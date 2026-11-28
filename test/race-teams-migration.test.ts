@@ -173,6 +173,7 @@ describe("the race teams migration", { timeout: 30_000 }, () => {
     const db = await database();
     await db.exec(`UPDATE programs SET google_group_id = '${id(6)}' WHERE id = '${id(15)}'`);
     await expect(migrate(db)).rejects.toThrow(/1 programs that aren't teams have a Google Group/);
+    expect(await rows(db, "SELECT to_regclass('program_groups') AS t")).toEqual([{ t: null }]);
   });
 
   it("does nothing when run again", async () => {

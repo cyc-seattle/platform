@@ -104,8 +104,14 @@ Feature: Crew
       Examples:
         | role      |
         | Community |
-        | Team      |
         | Crew      |
+
+  Rule: A family on a team sees no one on Crew but each race team's coaches and Parent Coordinators
+
+    Example: A family on a team can't see the Treasurer
+      Given a user with the Team role
+      And a crew member with a term as Treasurer
+      Then they can't see that crew member
 
   Rule: Being on Crew doesn't give a crew member any access
 

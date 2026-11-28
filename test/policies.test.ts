@@ -545,7 +545,7 @@ describe("the csc-website build's rules", () => {
     expect(own.every((rule) => rule.collection.startsWith("website_"))).toBe(true);
     expect(own.every((rule) => rule.permissions === undefined && rule.fields === undefined)).toBe(true);
     expect(own.map((rule) => rule.collection)).toEqual(
-      expect.arrayContaining(["website_settings", "website_programs"]),
+      expect.arrayContaining(["website_settings", "website_program_gallery"]),
     );
   });
 
@@ -581,10 +581,32 @@ describe("the csc-website build's rules", () => {
       "clubspot_camps",
       "offering_schedule",
       "offerings",
+      "program_groups",
       "programs",
+      "race_teams",
       "registration_forms",
     ]);
-    expect(read["programs"]!.fields).toEqual(["id", "product_id", "name", "min_age", "max_age"]);
+    expect(read["programs"]!.fields).toEqual([
+      "id",
+      "product_id",
+      "name",
+      "min_age",
+      "max_age",
+      "sort",
+      "program_group_id",
+      "website_slug",
+      "website_summary",
+      "website_card_image",
+      "website_banner",
+      "website_body",
+      "website_bottom",
+      "website_testimonial",
+      "website_gallery",
+      "website_faq_topics",
+      "website_crew_section_id",
+    ]);
+    expect(read["program_groups"]!.permissions).toEqual({ archived_at: { _null: true } });
+    expect(read["race_teams"]!.fields).toEqual(["id", "program_group_id"]);
     expect(read["offerings"]!.fields).not.toEqual(
       expect.arrayContaining(["clubspot_class_id", "clubspot_session_id", "registrations", "archived_at"]),
     );

@@ -58,13 +58,15 @@ permissions, plus any shared policies it's given:
   so changing one could hand someone else's person to a stranger. Who's in a household is Clubspot's,
   through the sync. Medical information follows guardian links, never the household.
 
-- A Crew term, such as a race team's Parent Coordinator, gives no access. A term on a race team only
-  puts its holder in the team's Google Group.
-- Team has the Community policy, plus Team: names, Team: contacts, and Team: schools. Names cover every team's
+- A Crew term, such as a race team's Parent Coordinator, gives no access. A current term on a race team
+  puts its holder in the team's Google Group, and shows their name and position to families on teams.
+- Team has the Community policy, plus Team: names, Team: crew, Team: contacts, and Team: schools. Names cover every team's
   sailors and their parents, and which parent belongs to which sailor, whether they shared or not. A
   team member's email and phone show only if they're an adult, or a guardian not known to be under
   18, whose household's `share_contact` is yes. A child's own never show. Names also cover each team's program area,
-  program group, race team and Google Group, which sail-team's rosters group and link teams by. Schools cover each sailor's school, but not
+  program group, race team and Google Group, which sail-team's rosters group and link teams by. Crew covers each race team's coaches and
+  Parent Coordinators while their term is current: their position and first and last name, and nothing
+  else of Crew. Schools cover each sailor's school, but not
   their parents'.
 - Crew has its own rules, in `stacks/backend/policies.ts`, plus the Community policy, so a Crew
   member who is a parent sees what any parent sees. It reads every person, contact, contact point,

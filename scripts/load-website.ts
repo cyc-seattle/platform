@@ -1,6 +1,7 @@
 // Loads the public website's content and pictures into a Directus, once, by hand (cyc-seattle/platform#150),
 // from the proof of concept that copied them from Wix: its src/data/*.json and its pictures. No deploy runs
-// it. Each row's ID comes from what the row is, so a second run updates the same rows and adds nothing. It
+// it. Program and category pages live on the catalog now (cyc-seattle/platform#404), so it loads none.
+// Each row's ID comes from what the row is, so a second run updates the same rows and adds nothing. It
 // puts each row's lists back as the proof of concept has them, so it undoes any edit made since.
 //
 //   DIRECTUS_URL=https://directus.<domain> DIRECTUS_TOKEN=<an admin's token> mise run load-website -- <proof of concept>
@@ -50,36 +51,6 @@ interface Data {
     menu: { label: string; items: Action[] }[];
     policies: string[];
   };
-  categories: {
-    slug: string;
-    title: string;
-    summary: string;
-    status: "open" | "closed" | "coming-soon";
-    sort: number;
-    image?: string;
-    banner?: string;
-    top: string;
-    bottom: string;
-    testimonial?: string;
-    gallery: string[];
-    programs: string[];
-    faqs: string[];
-  }[];
-  programs: {
-    slug: string;
-    title: string;
-    sort: number;
-    subtitle: string;
-    summary: string;
-    cardImage?: string;
-    cardButtonLabel: string;
-    cardLink?: string;
-    banner?: string;
-    body: string;
-    registrationLabel: string;
-    registrationUrl?: string;
-    gallery: string[];
-  }[];
   faqs: { id: string; heading: string; title: string; body: string }[];
   policies: { slug: string; title: string; versions: { title: string; effective: string; body: string }[] }[];
   sponsorLevels: { id: string; name: string; amount: string; benefits: string }[];
@@ -97,7 +68,7 @@ interface Data {
   }[];
 }
 
-const FILES = ["settings", "categories", "programs", "faqs", "policies", "sponsorLevels", "sponsors", "pages"];
+const FILES = ["settings", "faqs", "policies", "sponsorLevels", "sponsors", "pages"];
 
 export function readData(dir: string): Data {
   return Object.fromEntries(
@@ -141,8 +112,6 @@ export function picturesIn(data: Data): string[] {
   const all = [
     data.settings.logo,
     data.settings.badge,
-    ...data.categories.flatMap((c) => [c.image, c.banner, ...c.gallery]),
-    ...data.programs.flatMap((p) => [p.cardImage, p.banner, ...p.gallery]),
     ...data.sponsors.map((s) => s.logo),
     ...data.pages.flatMap((p) => [p.banner, p.image, ...(p.sections ?? []).map((s) => s.image)]),
   ];
@@ -219,60 +188,6 @@ export function plan(data: Data, file: (media: string | undefined) => string | n
         answer,
         sort,
       })),
-    );
-  }
-
-  const programId = (slug: string) => stableId("website_programs", slug);
-  for (const p of data.programs) {
-    const id = programId(p.slug);
-    add("website_programs", {
-      id,
-      slug: p.slug,
-      title: p.title,
-      status: "published",
-      sort: p.sort,
-      subtitle: p.subtitle,
-      summary: p.summary,
-      card_image: file(p.cardImage),
-      card_button_label: p.cardButtonLabel,
-      card_link: p.cardLink ?? null,
-      banner: file(p.banner),
-      body: p.body,
-      registration_label: p.registrationLabel,
-      registration_url: p.registrationUrl ?? null,
-    });
-    links(
-      "website_programs_files",
-      "program_id",
-      "file_id",
-      id,
-      p.gallery.map((m) => file(m)!),
-    );
-  }
-
-  for (const c of data.categories) {
-    const id = stableId("website_categories", c.slug);
-    add("website_categories", {
-      id,
-      slug: c.slug,
-      title: c.title,
-      summary: c.summary,
-      status: c.status === "coming-soon" ? "coming_soon" : c.status,
-      sort: c.sort,
-      image: file(c.image),
-      banner: file(c.banner),
-      top: c.top,
-      bottom: c.bottom,
-      testimonial: c.testimonial ?? null,
-    });
-    links("website_categories_programs", "category_id", "program_id", id, c.programs.map(programId));
-    links("website_categories_faq_topics", "category_id", "topic_id", id, c.faqs);
-    links(
-      "website_categories_files",
-      "category_id",
-      "file_id",
-      id,
-      c.gallery.map((m) => file(m)!),
     );
   }
 
@@ -499,7 +414,7 @@ async function main(): Promise<void> {
   }
   const data = readData(dir);
   console.log(
-    `Loading ${data.pages.length} pages, ${data.categories.length} categories, ${data.programs.length} programs, ` +
+    `Loading ${data.pages.length} pages, ` +
       `${picturesIn(data).length} pictures and the rest into ${baseUrl}. It replaces what's there with the proof of concept's.`,
   );
   const prompt = readline.createInterface({ input: process.stdin, output: process.stdout });

@@ -225,7 +225,7 @@ Feature: The CRM
       When they look at the roster
       Then they don't see the sailor
 
-  Rule: A household on a team sees each sailor's school, and each team's program area and Google Group
+  Rule: A household on a team sees each sailor's school, and each team's program area, Google Group, and coaches and Parent Coordinators
 
     Background:
       Given a parent whose child is on a team
@@ -240,6 +240,12 @@ Feature: The CRM
       Given the team has a Google Group
       When they look up the teams
       Then they see the team's program area and Google Group
+
+    Example: The parent sees the team's Parent Coordinator by name, but not one whose term has ended
+      Given the team has a Parent Coordinator, and one whose term ended
+      When they look up the teams' coaches and Parent Coordinators
+      Then they see the Parent Coordinator's name and position
+      And they don't see the one whose term ended
 
     Example: The parent doesn't see a Google Group that isn't a team's
       Given a Google Group that isn't a team's
