@@ -10,10 +10,10 @@ import {
 } from "../../../src/model/clubspot/index.ts";
 import {
   type MembershipTables,
-  planProgramMemberPeople,
-  planProgramMembers,
-  programLeavers,
-  type ProgramTermRow,
+  planTeamMemberPeople,
+  planTeamMembers,
+  teamLeavers,
+  type TeamTermRow,
 } from "../../../src/syncs/gsuite/membership.ts";
 
 const now = new Date("2026-06-15T00:00:00Z");
@@ -96,11 +96,11 @@ function camp(id: string, endDate: string | null, archived = false): CampRow {
   };
 }
 
-/** A person's term for a program, as Crew holds it: through their crew member. */
-function term(personId: string, overrides: Partial<ProgramTermRow> = {}): ProgramTermRow & { person_id: string } {
+/** A person's term on a race team, as Crew holds it: through their crew member. */
+function term(personId: string, overrides: Partial<TeamTermRow> = {}): TeamTermRow & { person_id: string } {
   return {
     crew_member_id: `crew-${personId}`,
-    program_id: "program-1",
+    race_team_id: TEAM_ID,
     starts_on: null,
     ends_on: null,
     ...overrides,
@@ -109,13 +109,11 @@ function term(personId: string, overrides: Partial<ProgramTermRow> = {}): Progra
 }
 
 /** The Crew tables for `terms`, with a crew member for each person. */
-function crew(
-  ...terms: (ProgramTermRow & { person_id: string })[]
-): Pick<MembershipTables, "crewTerms" | "crewMembers"> {
+function crew(...terms: (TeamTermRow & { person_id: string })[]): Pick<MembershipTables, "crewTerms" | "crewMembers"> {
   return {
-    crewTerms: terms.map(({ crew_member_id, program_id, starts_on, ends_on }) => ({
+    crewTerms: terms.map(({ crew_member_id, race_team_id, starts_on, ends_on }) => ({
       crew_member_id,
-      program_id,
+      race_team_id,
       starts_on,
       ends_on,
     })),
@@ -125,9 +123,18 @@ function crew(
 
 const PROGRAM_ID = "program-1";
 const CLASS_ID = "class-1";
+const TEAM_ID = "team-1";
 
 function tables(overrides: Partial<MembershipTables>): MembershipTables {
   return {
+    programs: [
+      { id: PROGRAM_ID, program_group_id: "group-1" },
+      { id: "other-program", program_group_id: "other-group" },
+    ],
+    raceTeams: [
+      { id: TEAM_ID, program_group_id: "group-1", google_group_id: null },
+      { id: "other-team", program_group_id: "other-group", google_group_id: null },
+    ],
     classes: [cls(CLASS_ID, PROGRAM_ID)],
     camps: [camp("camp-1", null)],
     registrationEntries: [],
@@ -141,10 +148,10 @@ function tables(overrides: Partial<MembershipTables>): MembershipTables {
   };
 }
 
-describe("planProgramMembers", () => {
+describe("planTeamMembers", () => {
   it("skips an unusable guardian email and keeps everyone else", () => {
-    const result = planProgramMembers(
-      PROGRAM_ID,
+    const result = planTeamMembers(
+      TEAM_ID,
       tables({
         registrationEntries: [entry("e1", "r1", CLASS_ID, "confirmed")],
         registrations: [registration("r1")],
@@ -166,8 +173,8 @@ describe("planProgramMembers", () => {
   });
 
   it("includes a guardian and excludes an emergency contact", () => {
-    const result = planProgramMembers(
-      PROGRAM_ID,
+    const result = planTeamMembers(
+      TEAM_ID,
       tables({
         registrationEntries: [entry("e1", "r1", CLASS_ID, "confirmed")],
         registrations: [registration("r1")],
@@ -189,8 +196,8 @@ describe("planProgramMembers", () => {
   });
 
   it("includes an adult participant's own email with no guardian row", () => {
-    const result = planProgramMembers(
-      PROGRAM_ID,
+    const result = planTeamMembers(
+      TEAM_ID,
       tables({
         registrationEntries: [entry("e1", "r1", CLASS_ID, "confirmed")],
         registrations: [registration("r1")],
@@ -205,8 +212,8 @@ describe("planProgramMembers", () => {
   });
 
   it("dedupes an email shared by a participant and their guardian", () => {
-    const result = planProgramMembers(
-      PROGRAM_ID,
+    const result = planTeamMembers(
+      TEAM_ID,
       tables({
         registrationEntries: [entry("e1", "r1", CLASS_ID, "confirmed")],
         registrations: [registration("r1")],
@@ -221,8 +228,8 @@ describe("planProgramMembers", () => {
   });
 
   it("excludes a registration entry that isn't confirmed", () => {
-    const result = planProgramMembers(
-      PROGRAM_ID,
+    const result = planTeamMembers(
+      TEAM_ID,
       tables({
         registrationEntries: [entry("e1", "r1", CLASS_ID, "waitlist")],
         registrations: [registration("r1")],
@@ -236,9 +243,9 @@ describe("planProgramMembers", () => {
     expect(result).toEqual([]);
   });
 
-  it("ignores a confirmed entry for a class outside the program", () => {
-    const result = planProgramMembers(
-      PROGRAM_ID,
+  it("ignores a confirmed entry for a class of a program outside the team's group", () => {
+    const result = planTeamMembers(
+      TEAM_ID,
       tables({
         classes: [cls(CLASS_ID, PROGRAM_ID), cls("other-class", "other-program")],
         registrationEntries: [entry("e1", "r1", "other-class", "confirmed")],
@@ -253,9 +260,9 @@ describe("planProgramMembers", () => {
     expect(result).toEqual([]);
   });
 
-  it("reaches a participant through program -> classes -> registration_entries", () => {
-    const result = planProgramMembers(
-      PROGRAM_ID,
+  it("reaches a participant through team -> group -> programs -> classes -> registration_entries", () => {
+    const result = planTeamMembers(
+      TEAM_ID,
       tables({
         classes: [cls("j-pod", PROGRAM_ID), cls("k-pod", PROGRAM_ID)],
         registrationEntries: [entry("e1", "r1", "k-pod", "confirmed")],
@@ -270,9 +277,35 @@ describe("planProgramMembers", () => {
     expect(result).toEqual(["participant@example.com"]);
   });
 
-  it("includes a person with a current Crew term for the program", () => {
-    const result = planProgramMembers(
-      PROGRAM_ID,
+  it("counts every program in the team's group, and none of a pod's in its parent team", () => {
+    const sailors = {
+      programs: [
+        { id: "opti", program_group_id: "group-1" },
+        { id: "opti-regional", program_group_id: "group-1" },
+        { id: "j-pod", program_group_id: "pod-group" },
+      ],
+      raceTeams: [
+        { id: TEAM_ID, program_group_id: "group-1", google_group_id: null },
+        { id: "pod", program_group_id: "pod-group", google_group_id: null },
+      ],
+      classes: [cls("c-opti", "opti"), cls("c-regional", "opti-regional"), cls("c-pod", "j-pod")],
+      registrationEntries: [
+        entry("e1", "r1", "c-opti", "confirmed"),
+        entry("e2", "r2", "c-regional", "confirmed"),
+        entry("e3", "r3", "c-pod", "confirmed"),
+      ],
+      registrations: [registration("r1"), registration("r2"), registration("r3")],
+      participants: [linkedParticipant("r1", "a"), linkedParticipant("r2", "b"), linkedParticipant("r3", "c")],
+      people: [person("a", "a@example.com"), person("b", "b@example.com"), person("c", "c@example.com")],
+    };
+
+    expect(planTeamMembers(TEAM_ID, tables(sailors), now)).toEqual(["a@example.com", "b@example.com"]);
+    expect(planTeamMembers("pod", tables(sailors), now)).toEqual(["c@example.com"]);
+  });
+
+  it("includes a person with a current Crew term on the team", () => {
+    const result = planTeamMembers(
+      TEAM_ID,
       tables({
         people: [person("coordinator", "coordinator@example.com")],
         ...crew(term("coordinator")),
@@ -284,8 +317,8 @@ describe("planProgramMembers", () => {
   });
 
   it("excludes a term that hasn't started", () => {
-    const result = planProgramMembers(
-      PROGRAM_ID,
+    const result = planTeamMembers(
+      TEAM_ID,
       tables({
         people: [person("coordinator", "coordinator@example.com")],
         ...crew(term("coordinator", { starts_on: "2026-08-01" })),
@@ -296,12 +329,12 @@ describe("planProgramMembers", () => {
     expect(result).toEqual([]);
   });
 
-  it("excludes a term for a different program", () => {
-    const result = planProgramMembers(
-      PROGRAM_ID,
+  it("excludes a term on a different team", () => {
+    const result = planTeamMembers(
+      TEAM_ID,
       tables({
         people: [person("coordinator", "coordinator@example.com")],
-        ...crew(term("coordinator", { program_id: "other-program" })),
+        ...crew(term("coordinator", { race_team_id: "other-team" })),
       }),
       now,
     );
@@ -309,11 +342,11 @@ describe("planProgramMembers", () => {
     expect(result).toEqual([]);
   });
 
-  it("includes a term holder even when the program has no class at all", () => {
-    // A program whose only activity is a term - off-season, or set up before its first class exists -
+  it("includes a term holder even when the team has no class at all", () => {
+    // A team whose only activity is a term - off-season, or set up before its first class exists -
     // must still get its term holder (cyc-seattle/isthmia#149).
-    const result = planProgramMembers(
-      PROGRAM_ID,
+    const result = planTeamMembers(
+      TEAM_ID,
       tables({
         classes: [],
         camps: [],
@@ -327,8 +360,8 @@ describe("planProgramMembers", () => {
   });
 
   it("excludes a participant whose class's camp has ended", () => {
-    const result = planProgramMembers(
-      PROGRAM_ID,
+    const result = planTeamMembers(
+      TEAM_ID,
       tables({
         camps: [camp("camp-1", "2026-06-01")],
         registrationEntries: [entry("e1", "r1", CLASS_ID, "confirmed")],
@@ -343,8 +376,8 @@ describe("planProgramMembers", () => {
   });
 
   it("includes a participant whose class's camp is upcoming", () => {
-    const result = planProgramMembers(
-      PROGRAM_ID,
+    const result = planTeamMembers(
+      TEAM_ID,
       tables({
         camps: [camp("camp-1", "2026-08-01T00:00:00Z")],
         registrationEntries: [entry("e1", "r1", CLASS_ID, "confirmed")],
@@ -359,8 +392,8 @@ describe("planProgramMembers", () => {
   });
 
   it("excludes a participant whose class's camp is archived, even before it ends", () => {
-    const result = planProgramMembers(
-      PROGRAM_ID,
+    const result = planTeamMembers(
+      TEAM_ID,
       tables({
         camps: [camp("camp-1", "2026-08-01T00:00:00Z", true)],
         registrationEntries: [entry("e1", "r1", CLASS_ID, "confirmed")],
@@ -375,8 +408,8 @@ describe("planProgramMembers", () => {
   });
 
   it("counts inactive camps when includeInactiveCamps is set", () => {
-    const result = planProgramMembers(
-      PROGRAM_ID,
+    const result = planTeamMembers(
+      TEAM_ID,
       tables({
         camps: [camp("camp-1", "2020-01-01T00:00:00Z", true)],
         registrationEntries: [entry("e1", "r1", CLASS_ID, "confirmed")],
@@ -394,8 +427,8 @@ describe("planProgramMembers", () => {
   it("skips a confirmed participant with no resolved person, and warns once with the count", () => {
     const warn = vi.spyOn(winston, "warn").mockReturnThis();
     try {
-      const result = planProgramMemberPeople(
-        PROGRAM_ID,
+      const result = planTeamMemberPeople(
+        TEAM_ID,
         tables({
           registrationEntries: [entry("e1", "r1", CLASS_ID, "confirmed"), entry("e2", "r2", CLASS_ID, "confirmed")],
           registrations: [registration("r1"), registration("r2")],
@@ -418,11 +451,11 @@ describe("planProgramMembers", () => {
   });
 });
 
-describe("programLeavers", () => {
-  it("are the people whose last term for the program ended before today", () => {
+describe("teamLeavers", () => {
+  it("are the people whose last term on the team ended before today", () => {
     const people = ["ended", "current", "both", "future", "elsewhere"].map((id) => person(id, `${id}@example.com`));
-    const leavers = programLeavers(
-      PROGRAM_ID,
+    const leavers = teamLeavers(
+      TEAM_ID,
       tables({
         people,
         ...crew(
@@ -431,7 +464,7 @@ describe("programLeavers", () => {
           term("both", { ends_on: "2026-01-01" }),
           term("both", { starts_on: "2026-01-02" }),
           term("future", { starts_on: "2026-07-01" }),
-          term("elsewhere", { program_id: "other-program", ends_on: "2026-01-01" }),
+          term("elsewhere", { race_team_id: "other-team", ends_on: "2026-01-01" }),
         ),
       }),
       now,

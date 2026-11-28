@@ -401,9 +401,9 @@ fields:
         template: "{{name}}"
       field: programs
       group: null
-      hidden: false
+      hidden: true
       interface: list-o2m
-      note: The programs that use this group.
+      note: "Moved to the race teams. Going away."
       options:
         template: "{{name}}"
       readonly: true
@@ -681,9 +681,9 @@ fields:
         template: "{{name}} <{{email}}>"
       field: google_group_id
       group: null
-      hidden: false
+      hidden: true
       interface: select-dropdown-m2o
-      note: The program's Google Group, if it has one. Most programs don't.
+      note: "Moved to the race team. Going away."
       options: null
       readonly: false
       required: false
@@ -714,6 +714,77 @@ fields:
       has_auto_increment: false
       foreign_key_table: google_groups
       foreign_key_column: id
+  - collection: race_teams
+    field: google_group_id
+    type: uuid
+    meta:
+      collection: race_teams
+      conditions: null
+      display: related-values
+      display_options:
+        template: "{{email}}"
+      field: google_group_id
+      group: null
+      hidden: false
+      interface: select-dropdown-m2o
+      note: >-
+        The team's Google Group. Its sailors, their parents, and the team's coaches and Parent Coordinators are its
+        members.
+      options: null
+      readonly: false
+      required: false
+      searchable: true
+      sort: 3
+      special:
+        - m2o
+      translations:
+        - language: en-US
+          translation: Google Group
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: google_group_id
+      table: race_teams
+      data_type: uuid
+      default_value: null
+      max_length: null
+      numeric_precision: null
+      numeric_scale: null
+      is_nullable: true
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: google_groups
+      foreign_key_column: id
+  - collection: google_groups
+    field: race_teams
+    type: alias
+    meta:
+      collection: google_groups
+      conditions: null
+      display: related-values
+      display_options:
+        template: "{{program_group_id.name}}"
+      field: race_teams
+      group: null
+      hidden: false
+      interface: list-o2m
+      note: The race teams that use this group.
+      options: null
+      readonly: false
+      required: false
+      searchable: true
+      sort: 9
+      special:
+        - o2m
+      translations: null
+      validation: null
+      validation_message: null
+      width: full
   - collection: groups
     field: google_group_id
     type: uuid
@@ -846,6 +917,27 @@ relations:
       foreign_key_table: google_groups
       foreign_key_column: id
       constraint_name: programs_google_group_id_foreign
+      on_update: NO ACTION
+      on_delete: SET NULL
+  - collection: race_teams
+    field: google_group_id
+    related_collection: google_groups
+    meta:
+      junction_field: null
+      many_collection: race_teams
+      many_field: google_group_id
+      one_allowed_collections: null
+      one_collection: google_groups
+      one_collection_field: null
+      one_deselect_action: nullify
+      one_field: race_teams
+      sort_field: null
+    schema:
+      table: race_teams
+      column: google_group_id
+      foreign_key_table: google_groups
+      foreign_key_column: id
+      constraint_name: race_teams_google_group_id_foreign
       on_update: NO ACTION
       on_delete: SET NULL
   - collection: groups

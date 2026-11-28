@@ -31,11 +31,11 @@ import {
 } from "./access-groups.ts";
 import { type MemberAdder, type MemberRemover } from "./directory-writer.ts";
 import { type GroupDirectoryReader, runDiscovery } from "./discovery-writer.ts";
-import { planMembershipWrites, planProgramGroupRemovals } from "./group-memberships.ts";
-import { type MembershipTables, planProgramMemberPeople, readCrew } from "./membership.ts";
+import { planMembershipWrites, planTeamGroupRemovals } from "./group-memberships.ts";
+import { type MembershipTables, planTeamMemberPeople, readCrew, readRaceTeams } from "./membership.ts";
 import { planGroupNesting } from "./nesting.ts";
 import { planGroupOwners } from "./owners.ts";
-import { type GoogleGroupMembershipRow, type GoogleGroupRow, type ProgramWithGoogleGroup } from "./schema.ts";
+import { type GoogleGroupMembershipRow, type GoogleGroupRow, type ProgramInGroup } from "./schema.ts";
 import { planGroupsWithSettings } from "./settings.ts";
 import { type SettingsApplier } from "./settings-writer.ts";
 
@@ -45,7 +45,10 @@ const QUEUE = "gsuite-sync";
 // notion of priority between kinds sharing one queue, so a shared drain couldn't guarantee this.
 const DISCOVERY_QUEUE = "gsuite-sync-discovery";
 const DISCOVERY_KIND = "sync_group_discovery";
-const PROGRAM_MEMBERS_KIND = "sync_program_members";
+const RACE_TEAM_MEMBERS_KIND = "sync_race_team_members";
+// Programs filled Google Groups before race teams did. A row of this kind a past run left pending is
+// cancelled, since `runQueue` stops the whole run on a kind with no handler.
+const RETIRED_PROGRAM_MEMBERS_KIND = "sync_program_members";
 const ACCESS_GROUP_MEMBERS_KIND = "sync_access_group_members";
 const SETTINGS_KIND = "sync_group_settings";
 const NESTING_KIND = "sync_group_nesting";
@@ -72,9 +75,8 @@ export async function enqueueDiscovery(now: Date, queue: SyncQueue): Promise<str
 }
 
 /** The rows every membership task plans from. Nothing in a run's main queue writes them, so one
- * read serves every program (cyc-seattle/isthmia#271). */
+ * read serves every race team (cyc-seattle/isthmia#271). */
 export interface MembershipSnapshot extends MembershipTables {
-  programs: ProgramWithGoogleGroup[];
   groups: GoogleGroupRow[];
   accessGroups: AccessGroupRow[];
   accessGroupMembers: AccessGroupMemberRow[];
@@ -83,6 +85,7 @@ export interface MembershipSnapshot extends MembershipTables {
 async function readMembershipSnapshot(directus: DirectusClient): Promise<MembershipSnapshot> {
   const [
     programs,
+    [raceTeams],
     groups,
     classes,
     camps,
@@ -94,7 +97,8 @@ async function readMembershipSnapshot(directus: DirectusClient): Promise<Members
     [crewTerms, crewMembers],
     [accessGroups, accessGroupMembers],
   ] = await Promise.all([
-    directus.readItems<ProgramWithGoogleGroup>("programs", { limit: -1 }),
+    directus.readItems<ProgramInGroup>("programs", { limit: -1 }),
+    readRaceTeams(directus),
     directus.readItems<GoogleGroupRow>("google_groups", { limit: -1 }),
     directus.readItems<ClassRow>("clubspot_classes", { limit: -1 }),
     directus.readItems<CampRow>("clubspot_camps", { limit: -1 }),
@@ -111,6 +115,7 @@ async function readMembershipSnapshot(directus: DirectusClient): Promise<Members
   ]);
   return {
     programs,
+    raceTeams,
     groups,
     accessGroups,
     accessGroupMembers,
@@ -138,9 +143,9 @@ export function sharedMembershipSnapshot(directus: DirectusClient): () => Promis
   };
 }
 
-/** Adds a program's members to its group, and records who it added and who left. */
-async function syncProgramMembers(
-  programId: string,
+/** Adds a race team's members to its Google Group, and records who it added and who left. */
+async function syncRaceTeamMembers(
+  raceTeamId: string,
   directus: DirectusClient,
   directory: DirectoryReader,
   adder: MemberAdder,
@@ -149,42 +154,41 @@ async function syncProgramMembers(
   now: Date,
   allowMassRemoval: boolean,
 ): Promise<void> {
-  const { programs, groups, accessGroups, ...tables } = await snapshot();
+  const { groups, accessGroups, ...tables } = await snapshot();
 
-  const program = programs.find((row) => row.id === programId);
-  if (!program?.google_group_id) {
-    throw new TaskOrphaned(`Program ${programId} has no google_group_id; this task should not have been enqueued`);
+  const team = tables.raceTeams.find((row) => row.id === raceTeamId);
+  const googleGroupId = team?.google_group_id;
+  if (!googleGroupId) {
+    throw new TaskOrphaned(`Race team ${raceTeamId} has no Google Group; this task should not have been enqueued`);
   }
-  const group = groups.find((row) => row.id === program.google_group_id);
+  const group = groups.find((row) => row.id === googleGroupId);
   if (!group || group.archived) {
     throw new TaskOrphaned(
-      `Program ${programId} references google_groups id ${program.google_group_id}, which is missing or archived`,
+      `Race team ${raceTeamId} references google_groups id ${googleGroupId}, which is missing or archived`,
     );
   }
 
-  if (contestedGoogleGroups(googleGroupSources(programs, accessGroups)).has(program.google_group_id)) {
-    throw new TaskOrphaned(`Program ${programId}'s Google Group has another source, so neither fills it`);
+  if (contestedGoogleGroups(googleGroupSources(tables.raceTeams, accessGroups)).has(googleGroupId)) {
+    throw new TaskOrphaned(`Race team ${raceTeamId}'s Google Group has another source, so neither fills it`);
   }
 
-  const planned = planProgramMemberPeople(programId, tables, now);
+  const planned = planTeamMemberPeople(raceTeamId, tables, now);
   const [liveMembers, membershipRows] = await Promise.all([
     directory.listMembers(group.email),
     directus.readItems<GoogleGroupMembershipRow>("google_group_memberships", {
-      filter: { group_id: { _eq: program.google_group_id } },
+      filter: { group_id: { _eq: googleGroupId } },
       limit: -1,
     }),
   ]);
 
-  // Programs share a Google Group, so whoever any of them still wants stays.
-  const sharing = programs.flatMap((row) =>
-    row.id && row.google_group_id === program.google_group_id ? [row.id] : [],
-  );
-  const removals = planProgramGroupRemovals(sharing, program.google_group_id, tables, liveMembers, membershipRows, now);
+  // Race teams can share a Google Group, so whoever any of them still wants stays.
+  const sharing = tables.raceTeams.flatMap((row) => (row.id && row.google_group_id === googleGroupId ? [row.id] : []));
+  const removals = planTeamGroupRemovals(sharing, googleGroupId, tables, liveMembers, membershipRows, now);
   const removed = new Set<string>();
   logPlannedRemovals(group.email, removals.remove, removals.massRemoval && !allowMassRemoval);
   if (removals.massRemoval && !allowMassRemoval) {
     // The audit raises `google_group_mass_removal` for it.
-    winston.warn("Not taking so many out of a program's Google Group without --allow-mass-removal", {
+    winston.warn("Not taking so many out of a race team's Google Group without --allow-mass-removal", {
       group: group.email,
       remove: removals.remove,
     });
@@ -200,7 +204,7 @@ async function syncProgramMembers(
   const forgotten = new Set(removed.size > 0 ? removals.forget : []);
 
   const plan = planMembershipWrites(
-    program.google_group_id,
+    googleGroupId,
     planned,
     new Set(
       liveMembers.flatMap((member) =>
@@ -223,11 +227,10 @@ async function syncProgramMembers(
 }
 
 /**
- * One program group's membership task queued per due program, per `enqueueDueProgramGroups`. A
- * worker only ever sees the claimed row, so the handler recovers the program id
- * `SyncQueue.enqueue` folded into the task's key.
+ * One race team's membership task, per `enqueueRaceTeamGroups`. A worker only ever sees the claimed
+ * row, so the handler recovers the race team id `SyncQueue.enqueue` folded into the task's key.
  */
-function programMembersTaskHandler(
+function raceTeamMembersTaskHandler(
   directus: DirectusClient,
   directory: DirectoryReader,
   adder: MemberAdder,
@@ -237,42 +240,37 @@ function programMembersTaskHandler(
   allowMassRemoval: boolean,
 ): SyncTaskHandler {
   return (task: SyncTaskRow) =>
-    syncProgramMembers(targetFromKey(task), directus, directory, adder, remover, snapshot, now, allowMassRemoval);
+    syncRaceTeamMembers(targetFromKey(task), directus, directory, adder, remover, snapshot, now, allowMassRemoval);
 }
 
 /**
- * Enqueues one `sync_program_members` task per program with a `google_group_id` set. That's the
- * only gate: a program whose only current activity is a Crew term - an off-season program, or one
- * with no class yet - still needs its term holders synced, so this no
- * longer requires a due class (cyc-seattle/isthmia#149). Which participants get added is `planProgramMembers`'s
- * call, not this one's.
- * `SyncQueue.enqueue`'s composed `key` means a program already queued from a prior run is reset to
+ * Enqueues one `sync_race_team_members` task per race team with a Google Group. That's the only
+ * gate: a team whose only current activity is a Crew term - off-season, or with no class yet - still
+ * needs its term holders synced, so this doesn't require a due class (cyc-seattle/isthmia#149). Which
+ * participants get added is `planTeamMembers`'s call, not this one's.
+ * `SyncQueue.enqueue`'s composed `key` means a team already queued from a prior run is reset to
  * pending here, not duplicated.
  */
-export async function enqueueDueProgramGroups(
-  now: Date,
-  directus: DirectusClient,
-  queue: SyncQueue,
-): Promise<string[]> {
-  const [programs, groups, [accessGroups]] = await Promise.all([
-    directus.readItems<ProgramWithGoogleGroup>("programs", { limit: -1 }),
+export async function enqueueRaceTeamGroups(now: Date, directus: DirectusClient, queue: SyncQueue): Promise<string[]> {
+  const [[raceTeams], groups, [accessGroups]] = await Promise.all([
+    readRaceTeams(directus),
     directus.readItems<GoogleGroupRow>("google_groups", { limit: -1 }),
     readAccessGroups(directus),
   ]);
   const archivedGroupIds = new Set(groups.filter((group) => group.archived && group.id).map((group) => group.id));
-  const contested = contestedGoogleGroups(googleGroupSources(programs, accessGroups));
+  const contested = contestedGoogleGroups(googleGroupSources(raceTeams, accessGroups));
 
   const taskIds: string[] = [];
-  for (const program of programs) {
+  for (const team of raceTeams) {
     if (
-      !program.id ||
-      !program.google_group_id ||
-      archivedGroupIds.has(program.google_group_id) ||
-      contested.has(program.google_group_id)
+      !team.id ||
+      !team.google_group_id ||
+      archivedGroupIds.has(team.google_group_id) ||
+      contested.has(team.google_group_id)
     ) {
       continue;
     }
-    const task = await queue.enqueue({ queue: QUEUE, kind: PROGRAM_MEMBERS_KIND, target: program.id }, now);
+    const task = await queue.enqueue({ queue: QUEUE, kind: RACE_TEAM_MEMBERS_KIND, target: team.id }, now);
     if (task.id) {
       taskIds.push(task.id);
     }
@@ -282,7 +280,7 @@ export async function enqueueDueProgramGroups(
 
 /**
  * One line per Google Group with who a run would take out, so a `--dry-run` lists them by group
- * before a change, such as moving program roles into Crew, takes anyone out for real.
+ * before a change, such as moving Crew terms onto race teams, takes anyone out for real.
  */
 function logPlannedRemovals(group: string, remove: readonly string[], heldBack: boolean): void {
   if (remove.length > 0) winston.info("Planned removals", { group, remove, heldBack });
@@ -297,7 +295,7 @@ async function syncAccessGroupMembers(
   snapshot: () => Promise<MembershipSnapshot>,
   allowMassRemoval: boolean,
 ): Promise<void> {
-  const { programs, groups, accessGroups, accessGroupMembers, people } = await snapshot();
+  const { raceTeams, groups, accessGroups, accessGroupMembers, people } = await snapshot();
   const accessGroup = accessGroups.find((row) => row.id === groupId);
   if (!accessGroup?.google_group_id) {
     throw new TaskOrphaned(`Group ${groupId} fills no Google Group; this task should not have been enqueued`);
@@ -306,7 +304,7 @@ async function syncAccessGroupMembers(
   if (!googleGroup || googleGroup.archived) {
     throw new TaskOrphaned(`Group ${groupId}'s Google Group ${accessGroup.google_group_id} is missing or archived`);
   }
-  if (contestedGoogleGroups(googleGroupSources(programs, accessGroups)).has(accessGroup.google_group_id)) {
+  if (contestedGoogleGroups(googleGroupSources(raceTeams, accessGroups)).has(accessGroup.google_group_id)) {
     throw new TaskOrphaned(`Group ${groupId}'s Google Group has another source, so neither fills it`);
   }
 
@@ -334,13 +332,13 @@ async function syncAccessGroupMembers(
 
 /** Enqueues one `sync_access_group_members` task per CRM group whose Google Group it alone fills. */
 export async function enqueueAccessGroups(now: Date, directus: DirectusClient, queue: SyncQueue): Promise<string[]> {
-  const [programs, groups, [accessGroups]] = await Promise.all([
-    directus.readItems<ProgramWithGoogleGroup>("programs", { limit: -1 }),
+  const [[raceTeams], groups, [accessGroups]] = await Promise.all([
+    readRaceTeams(directus),
     directus.readItems<GoogleGroupRow>("google_groups", { limit: -1 }),
     readAccessGroups(directus),
   ]);
   const archived = new Set(groups.filter((group) => group.archived && group.id).map((group) => group.id));
-  const contested = contestedGoogleGroups(googleGroupSources(programs, accessGroups));
+  const contested = contestedGoogleGroups(googleGroupSources(raceTeams, accessGroups));
 
   const taskIds: string[] = [];
   for (const group of accessGroups) {
@@ -476,7 +474,7 @@ export async function enqueueGroupOwners(now: Date, directus: DirectusClient, qu
 }
 
 /** The audit pass's task, keyed on a fixed target - it's one comparison over every group and
- * program each run, not one task per row like the write passes. */
+ * race team each run, not one task per row like the write passes. */
 function auditTaskHandler(
   directus: DirectusClient,
   directory: DirectoryReader,
@@ -511,10 +509,10 @@ export interface RunGroupSyncOptions {
   /** The Workspace customer id the discovery pass lists groups for - see `DirectoryClient.listGroups`. */
   customer: string;
   /**
-   * Syncs only this program's group membership, bypassing discovery, the queue, and the other
-   * passes, as clubspot-sync's `campId` does for one camp. The features run it in their own process.
+   * Syncs only this race team's Google Group membership, bypassing discovery, the queue, and the
+   * other passes, as clubspot-sync's `campId` does for one camp. The features run it in their own process.
    */
-  programId?: string;
+  raceTeamId?: string;
   /** Syncs only this CRM group's Google Group, the same way. */
   accessGroupId?: string;
   /**
@@ -551,7 +549,7 @@ export async function runGroupSync(options: RunGroupSyncOptions): Promise<RunGro
     settingsReader,
     groupOwners,
     customer,
-    programId,
+    raceTeamId,
     accessGroupId,
     allowMassRemoval = false,
   } = options;
@@ -576,10 +574,10 @@ export async function runGroupSync(options: RunGroupSyncOptions): Promise<RunGro
     }
   }
 
-  if (programId !== undefined) {
+  if (raceTeamId !== undefined) {
     try {
-      await syncProgramMembers(
-        programId,
+      await syncRaceTeamMembers(
+        raceTeamId,
         directus,
         directory,
         adder,
@@ -590,8 +588,8 @@ export async function runGroupSync(options: RunGroupSyncOptions): Promise<RunGro
       );
       return { status: "ok", tasksChecked: 1, tasksFailed: 0 };
     } catch (error) {
-      winston.error("Group sync of one program failed", {
-        programId,
+      winston.error("Group sync of one race team failed", {
+        raceTeamId,
         error: error instanceof Error ? { message: error.message, stack: error.stack } : error,
       });
       return { status: "failed", tasksChecked: 1, tasksFailed: 1 };
@@ -616,7 +614,7 @@ export async function runGroupSync(options: RunGroupSyncOptions): Promise<RunGro
       );
 
       const enqueued = await Promise.all([
-        enqueueDueProgramGroups(now, directus, queue),
+        enqueueRaceTeamGroups(now, directus, queue),
         enqueueAccessGroups(now, directus, queue),
         enqueueGroupSettings(now, directus, queue),
         enqueueGroupNesting(now, directus, queue),
@@ -630,7 +628,7 @@ export async function runGroupSync(options: RunGroupSyncOptions): Promise<RunGro
         directus,
         QUEUE,
         {
-          [PROGRAM_MEMBERS_KIND]: programMembersTaskHandler(
+          [RACE_TEAM_MEMBERS_KIND]: raceTeamMembersTaskHandler(
             directus,
             directory,
             adder,
@@ -639,6 +637,9 @@ export async function runGroupSync(options: RunGroupSyncOptions): Promise<RunGro
             now,
             allowMassRemoval,
           ),
+          [RETIRED_PROGRAM_MEMBERS_KIND]: () => {
+            throw new TaskOrphaned("Programs no longer fill Google Groups: race teams do");
+          },
           [ACCESS_GROUP_MEMBERS_KIND]: (task: SyncTaskRow) =>
             syncAccessGroupMembers(targetFromKey(task), directory, adder, remover, snapshot, allowMassRemoval),
           [SETTINGS_KIND]: groupSettingsTaskHandler(directus, settingsApplier),
@@ -649,7 +650,7 @@ export async function runGroupSync(options: RunGroupSyncOptions): Promise<RunGro
         signal,
       );
 
-      // The union, not just what this run enqueued: a task the seeder orphaned earlier (its program
+      // The union, not just what this run enqueued: a task the seeder orphaned earlier (its race team
       // or group deleted, say) is claimed and retired here without ever being re-enqueued, and still
       // belongs in what this run reports on - see `TaskOrphaned`.
       checkedTaskIds = [

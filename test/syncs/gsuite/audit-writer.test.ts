@@ -107,7 +107,8 @@ describe("runAudit", () => {
   it("raises an unexpected_member finding for a live member outside the plan", async () => {
     const { fetchMock, tables } = makeDirectusStore({
       google_groups: [{ id: "group-1", email: "class@cyccommunitysailing.org" }],
-      programs: [{ id: "program-1", name: "Double-handed", google_group_id: "group-1", product_id: "product-1" }],
+      programs: [{ id: "program-1", name: "Double-handed", program_group_id: "pg-program-1", product_id: "product-1" }],
+      race_teams: [{ id: "team-1", program_group_id: "pg-program-1", google_group_id: "group-1" }],
       products: [{ id: "product-1", kind: "program", revenue_account_id: null }],
     });
     vi.stubGlobal("fetch", fetchMock);
@@ -129,13 +130,14 @@ describe("runAudit", () => {
   it("raises secondary_email_member, not unexpected_member, for a planned person's known secondary address", async () => {
     const { fetchMock, tables } = makeDirectusStore({
       google_groups: [{ id: "group-1", email: "class@cyccommunitysailing.org" }],
-      programs: [{ id: "program-1", name: "Double-handed", google_group_id: "group-1", product_id: "product-1" }],
+      programs: [{ id: "program-1", name: "Double-handed", program_group_id: "pg-program-1", product_id: "product-1" }],
+      race_teams: [{ id: "team-1", program_group_id: "pg-program-1", google_group_id: "group-1" }],
       products: [{ id: "product-1", kind: "program", revenue_account_id: null }],
-      program_terms: [
+      team_terms: [
         {
           id: "pra-1",
           person_id: "coordinator",
-          program_id: "program-1",
+          race_team_id: "team-1",
           program_role_id: "parent-coordinator",
           starts_on: null,
           ends_on: null,
@@ -160,7 +162,39 @@ describe("runAudit", () => {
     ]);
   });
 
-  it("does not audit the membership of a group no program points at", async () => {
+  it("raises race_team_without_group for a team with no Google Group, and resolves an open program_without_group", async () => {
+    const { fetchMock, tables } = makeDirectusStore({
+      race_teams: [{ id: "team-1", program_group_id: "pg-1", google_group_id: null }],
+      program_groups: [{ id: "pg-1", name: "Opti Race Team" }],
+      audit_findings: [
+        {
+          id: "old",
+          source: "gsuite-sync",
+          kind: "program_without_group",
+          subject: "program-1",
+          detail: 'Program "Opti" (program-1) has no google_group_id',
+          status: "open",
+          fingerprint: "old",
+        },
+      ],
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const directus = new DirectusClient(baseUrl, token);
+
+    await runAudit({ directus, directory: fakeDirectory(), settings: fakeSettingsReader(), now, groupOwners: [] });
+
+    expect(tables.get("audit_findings")).toMatchObject([
+      { id: "old", kind: "program_without_group", status: "resolved" },
+      {
+        kind: "race_team_without_group",
+        subject: "team-1",
+        detail: 'Race team "Opti Race Team" (team-1) has no Google Group',
+        status: "open",
+      },
+    ]);
+  });
+
+  it("does not audit the membership of a group no race team points at", async () => {
     const { fetchMock, tables } = makeDirectusStore({
       google_groups: [{ id: "group-1", email: "doublehanded@cyccommunitysailing.org" }],
     });
@@ -180,7 +214,8 @@ describe("runAudit", () => {
   it("raises stale_member, not unexpected_member, for a live member whose camp has ended", async () => {
     const { fetchMock, tables } = makeDirectusStore({
       google_groups: [{ id: "group-1", email: "program@cyccommunitysailing.org" }],
-      programs: [{ id: "program-1", name: "Double-handed", google_group_id: "group-1", product_id: "product-1" }],
+      programs: [{ id: "program-1", name: "Double-handed", program_group_id: "pg-program-1", product_id: "product-1" }],
+      race_teams: [{ id: "team-1", program_group_id: "pg-program-1", google_group_id: "group-1" }],
       products: [{ id: "product-1", kind: "program", revenue_account_id: null }],
       clubspot_classes: [{ id: "class-1", camp_id: "camp-1", program_id: "program-1" }],
       clubspot_camps: [{ id: "camp-1", end_date: "2026-06-01T00:00:00Z" }],
@@ -216,8 +251,12 @@ describe("runAudit", () => {
         { id: "class-2", camp_id: "camp-1", program_id: "program-2" },
       ],
       programs: [
-        { id: "program-1", name: "Program 1", google_group_id: "group-1", product_id: "product-1" },
-        { id: "program-2", name: "Program 2", google_group_id: "group-1", product_id: "product-2" },
+        { id: "program-1", name: "Program 1", program_group_id: "pg-program-1", product_id: "product-1" },
+        { id: "program-2", name: "Program 2", program_group_id: "pg-program-2", product_id: "product-2" },
+      ],
+      race_teams: [
+        { id: "team-1", program_group_id: "pg-program-1", google_group_id: "group-1" },
+        { id: "team-2", program_group_id: "pg-program-2", google_group_id: "group-1" },
       ],
       products: [
         { id: "product-1", kind: "program", revenue_account_id: "account-1" },
@@ -241,7 +280,8 @@ describe("runAudit", () => {
 
   it("raises program_product_wrong_kind when a program's product isn't of kind program", async () => {
     const { fetchMock, tables } = makeDirectusStore({
-      programs: [{ id: "program-1", name: "Program 1", google_group_id: "group-1", product_id: "product-1" }],
+      programs: [{ id: "program-1", name: "Program 1", program_group_id: "pg-program-1", product_id: "product-1" }],
+      race_teams: [{ id: "team-1", program_group_id: "pg-program-1", google_group_id: "group-1" }],
       products: [{ id: "product-1", kind: "charter", revenue_account_id: null }],
       google_groups: [{ id: "group-1", email: "program@cyccommunitysailing.org" }],
     });
@@ -337,7 +377,8 @@ describe("runAudit", () => {
     });
     const { fetchMock, tables } = makeDirectusStore({
       google_groups: [{ id: "group-1", email: "class@cyccommunitysailing.org" }],
-      programs: [{ id: "program-1", name: "Double-handed", google_group_id: "group-1", product_id: "product-1" }],
+      programs: [{ id: "program-1", name: "Double-handed", program_group_id: "pg-program-1", product_id: "product-1" }],
+      race_teams: [{ id: "team-1", program_group_id: "pg-program-1", google_group_id: "group-1" }],
       products: [{ id: "product-1", kind: "program", revenue_account_id: null }],
       audit_findings: [
         {
@@ -365,10 +406,11 @@ describe("runAudit", () => {
     expect(findings).toMatchObject([{ id: "existing-1", status: "open", fingerprint }]);
   });
 
-  it("raises missing_group for an archived group a program still points at, without checking Workspace", async () => {
+  it("raises missing_group for an archived group a race team still points at, without checking Workspace", async () => {
     const { fetchMock, tables } = makeDirectusStore({
       google_groups: [{ id: "group-1", email: "program@cyccommunitysailing.org", archived: true }],
-      programs: [{ id: "program-1", name: "Double-handed", google_group_id: "group-1", product_id: "product-1" }],
+      programs: [{ id: "program-1", name: "Double-handed", program_group_id: "pg-program-1", product_id: "product-1" }],
+      race_teams: [{ id: "team-1", program_group_id: "pg-program-1", google_group_id: "group-1" }],
       products: [{ id: "product-1", kind: "program", revenue_account_id: null }],
     });
     vi.stubGlobal("fetch", fetchMock);
@@ -387,7 +429,7 @@ describe("runAudit", () => {
     expect(listMembers).not.toHaveBeenCalled();
   });
 
-  it("raises nothing for an archived group no program points at", async () => {
+  it("raises nothing for an archived group no race team points at", async () => {
     const { fetchMock, tables } = makeDirectusStore({
       google_groups: [{ id: "group-1", email: "old@cyccommunitysailing.org", archived: true }],
     });

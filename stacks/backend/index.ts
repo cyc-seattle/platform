@@ -546,8 +546,12 @@ permissionRule(
 // fills a Google Group needs only its name, its Google Group, and who's in it, never its policies.
 for (const [collection, fields] of [
   ["groups", ["id", "name", "google_group_id"]],
-  // A term's program and dates put its holder in the program's group. Never a term's pay.
-  ["crew_terms", ["id", "crew_member_id", "program_id", "starts_on", "ends_on"]],
+  // A race team's group links a class's program to the team, whose Google Group it fills. A group's
+  // name only names a team in a finding.
+  ["race_teams", ["id", "program_group_id", "google_group_id"]],
+  ["program_groups", ["id", "name"]],
+  // A term's race team and dates put its holder in the team's group. Never a term's pay.
+  ["crew_terms", ["id", "crew_member_id", "race_team_id", "starts_on", "ends_on"]],
   ["crew_members", ["id", "person_id"]],
   ["group_members", ["id", "group_id", "person_id"]],
   ["products", ["id", "name", "kind", "revenue_account_id", "program_area_id"]],

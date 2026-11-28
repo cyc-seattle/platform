@@ -13,10 +13,17 @@ import { type AuditFindingInput } from "../runtime/index.ts";
 import { type GroupMember } from "@cyc-seattle/gsuite-sdk";
 import { type AccessGroupRow, contestedGoogleGroups, googleGroupLabel, type GroupSource } from "./access-groups.ts";
 import { removedPersonIds } from "./group-memberships.ts";
-import { type MembershipTables, planProgramMemberPeople, planProgramMembers } from "./membership.ts";
+import { type MembershipTables, planTeamMemberPeople, planTeamMembers } from "./membership.ts";
 import { planGroupNesting } from "./nesting.ts";
 import { planGroupOwners } from "./owners.ts";
-import { type GoogleGroupMembershipRow, type GoogleGroupRow, type ProgramWithGoogleGroup } from "./schema.ts";
+import {
+  type GoogleGroupMembershipRow,
+  type GoogleGroupRow,
+  type ProgramGroupRow,
+  type ProgramInGroup,
+  type RaceTeamRow,
+  raceTeamName,
+} from "./schema.ts";
 
 /** Which sync raised a finding. `class_without_program` tags `clubspot-sync` even though this
  * pass computes it - see `findClassesWithoutProgram`. */
@@ -29,6 +36,7 @@ export type AuditFindingKind =
   | "stale_member"
   | "settings_drift"
   | "missing_group"
+  | "race_team_without_group"
   | "program_without_group"
   | "class_without_program"
   | "mismatched_revenue_account"
@@ -47,6 +55,9 @@ export const AUDIT_FINDING_KINDS: readonly AuditFindingKind[] = [
   "stale_member",
   "settings_drift",
   "missing_group",
+  "race_team_without_group",
+  // No longer raised, now that a race team holds the Google Group, not a program. Listed so the next
+  // run resolves any finding still open.
   "program_without_group",
   "class_without_program",
   "mismatched_revenue_account",
@@ -100,7 +111,7 @@ export function findSecondaryEmailAddresses(
  * `unexpected_member` findings: a live member of `group` whose email isn't in `plannedEmails` -
  * the union every write pass would ever add there, counting inactive camps too (see
  * `plannedGroupMembers`'s `all` plan). Add-only means nobody already in a group is ever
- * compared against the plan until now; this is where a person who left the program, or was added
+ * compared against the plan until now; this is where a person who left the team, or was added
  * by hand for reasons the CRM doesn't know about, becomes visible for a human to decide about, not
  * flagged as an error. A member whose only registration is for an inactive camp is `stale_member`
  * instead - see `findStaleMembers`.
@@ -180,16 +191,16 @@ export function findMissingGroup(group: Pick<GoogleGroupRow, "id" | "email">, ex
 }
 
 /**
- * `missing_group` finding for an archived `google_groups` row a program still points at.
+ * `missing_group` finding for an archived `google_groups` row a race team still points at.
  * Archiving skips every other check for the row - see `runAudit` - so this is the one thing about
- * an archived row that still needs a human's attention: a program pointing at a group Workspace no
+ * an archived row that still needs a human's attention: a team pointing at a group Workspace no
  * longer has.
  */
-export function findMissingGroupForArchivedProgramGroup(
+export function findMissingGroupForArchivedTeamGroup(
   group: Pick<GoogleGroupRow, "id" | "email">,
-  isProgramGroup: boolean,
+  isTeamGroup: boolean,
 ): GsuiteAuditFinding[] {
-  if (!isProgramGroup) {
+  if (!isTeamGroup) {
     return [];
   }
   return [
@@ -197,24 +208,26 @@ export function findMissingGroupForArchivedProgramGroup(
       source: GSUITE_SYNC_SOURCE,
       kind: "missing_group",
       subject: group.email,
-      detail: `google_groups row ${group.id ?? "?"} for ${group.email} is archived, but a program still references it`,
+      detail: `google_groups row ${group.id ?? "?"} for ${group.email} is archived, but a race team still references it`,
     },
   ];
 }
 
 /**
- * `program_without_group` findings: a `programs` row with no `google_group_id` set. That's the
- * only rule for whether a program gets a group, so this finding is what makes an omission visible
- * instead of silent.
+ * `race_team_without_group` findings: a race team with no Google Group. Every race team has one,
+ * so its families and coaches get its email, and this makes an omission visible instead of silent.
  */
-export function findProgramsWithoutGroup(programs: readonly ProgramWithGoogleGroup[]): GsuiteAuditFinding[] {
-  return programs
-    .filter((program) => program.id && !program.google_group_id)
-    .map((program) => ({
+export function findRaceTeamsWithoutGroup(
+  raceTeams: readonly RaceTeamRow[],
+  programGroups: readonly ProgramGroupRow[],
+): GsuiteAuditFinding[] {
+  return raceTeams
+    .filter((team) => team.id && !team.google_group_id)
+    .map((team) => ({
       source: GSUITE_SYNC_SOURCE,
-      kind: "program_without_group" as const,
-      subject: program.id as string,
-      detail: `Program "${program.name}" (${program.id}) has no google_group_id`,
+      kind: "race_team_without_group" as const,
+      subject: team.id as string,
+      detail: `Race team "${raceTeamName(team.id as string, raceTeams, programGroups)}" (${team.id}) has no Google Group`,
     }));
 }
 
@@ -237,19 +250,19 @@ export function findClassesWithoutProgram(classes: readonly ClassRow[]): GsuiteA
 }
 
 /**
- * Everyone the membership pass would try to add right now, across every program whose group is
+ * Everyone the membership pass would try to add right now, across every race team whose group is
  * live: active camps only, so an old registration's bad address isn't reported, and not removed
  * from that group (`google_group_memberships.removed_at`), since the sync won't add them back.
  */
 export function candidateMemberPeople(tables: AuditTables, now: Date): PersonRow[] {
   const liveGroupIds = new Set(tables.groups.filter((group) => group.id && !group.archived).map((group) => group.id));
   const people = new Map<string, PersonRow>();
-  for (const program of tables.programs) {
-    if (!program.id || !program.google_group_id || !liveGroupIds.has(program.google_group_id)) {
+  for (const team of tables.raceTeams) {
+    if (!team.id || !team.google_group_id || !liveGroupIds.has(team.google_group_id)) {
       continue;
     }
-    const removed = removedPersonIds(program.google_group_id, tables.groupMemberships);
-    for (const person of planProgramMemberPeople(program.id, tables, now)) {
+    const removed = removedPersonIds(team.google_group_id, tables.groupMemberships);
+    for (const person of planTeamMemberPeople(team.id, tables, now)) {
       if (!removed.has(person.id as string)) {
         people.set(person.id as string, person);
       }
@@ -259,18 +272,19 @@ export function candidateMemberPeople(tables: AuditTables, now: Date): PersonRow
 }
 
 /**
- * `google_group_filled_twice` findings: a Google Group a CRM group fills along with a program or
+ * `google_group_filled_twice` findings: a Google Group a CRM group fills along with a race team or
  * another group. The sync fills it from none of them, so it waits for someone to pick one.
  */
 export function findContestedGoogleGroups(
   groups: readonly GoogleGroupRow[],
   sources: ReadonlyMap<string, GroupSource[]>,
-  programs: readonly Pick<ProgramWithGoogleGroup, "id" | "name">[],
+  raceTeams: readonly RaceTeamRow[],
+  programGroups: readonly ProgramGroupRow[],
   accessGroups: readonly AccessGroupRow[],
 ): GsuiteAuditFinding[] {
   const name = (source: GroupSource): string =>
-    "program" in source
-      ? `the program ${programs.find((program) => program.id === source.program)?.name ?? source.program}`
+    "raceTeam" in source
+      ? `the race team ${raceTeamName(source.raceTeam, raceTeams, programGroups)}`
       : `the group ${accessGroups.find((group) => group.id === source.group)?.name ?? source.group}`;
   return [...contestedGoogleGroups(sources)].sort().map((id) => {
     const label = googleGroupLabel(groups, id);
@@ -441,7 +455,9 @@ function byId<T extends { id?: string }>(rows: readonly T[]): Map<string, T> {
 export interface AuditTables extends MembershipTables {
   groups: readonly GoogleGroupRow[];
   camps: readonly CampRow[];
-  programs: readonly ProgramWithGoogleGroup[];
+  programs: readonly ProgramInGroup[];
+  /** Read only to name a race team in a finding. */
+  programGroups: readonly ProgramGroupRow[];
   products: readonly Pick<ProductRow, "id" | "name" | "kind" | "revenue_account_id" | "program_area_id">[];
   programAreas: readonly Pick<ProgramAreaRow, "id" | "name" | "revenue_account_id">[];
   accounts: readonly Pick<AccountRow, "id" | "number">[];
@@ -462,21 +478,21 @@ export interface PlannedGroupMembers {
 }
 
 /**
- * Whether some program points at `group`. Gates both membership auditing - an unmapped group has
+ * Whether some race team points at `group`. Gates both membership auditing - an unmapped group has
  * no plan beyond its owners, so auditing it would report every member as unexpected, including
- * parent groups like `doublehanded@` whose only planned members are nested groups - and, for an
+ * umbrella groups like `race-team@` whose only planned members are nested groups - and, for an
  * archived group, whether `missing_group` is worth raising at all.
  */
-export function isProgramGroup(
+export function isTeamGroup(
   group: Pick<GoogleGroupRow, "id">,
-  programs: readonly Pick<ProgramWithGoogleGroup, "google_group_id">[],
+  raceTeams: readonly Pick<RaceTeamRow, "google_group_id">[],
 ): boolean {
-  return group.id != null && programs.some((program) => program.google_group_id === group.id);
+  return group.id != null && raceTeams.some((team) => team.google_group_id === group.id);
 }
 
 /**
- * Computes both membership views for `group`: program members (participants, guardians, and role
- * assignments - see `planProgramMembers`), nested child groups, and owners. This is deliberately
+ * Computes both membership views for `group`: race team members (participants, guardians, and Crew
+ * terms - see `planTeamMembers`), nested child groups, and owners. This is deliberately
  * the union of every role - `findUnexpectedMembers`/`findStaleMembers` only care whether someone
  * belongs at all, not which role they hold.
  */
@@ -489,15 +505,15 @@ export function plannedGroupMembers(
   const current = new Set<string>();
   const all = new Set<string>();
 
-  for (const program of tables.programs) {
-    if (!program.id || program.google_group_id !== group.id) {
+  for (const team of tables.raceTeams) {
+    if (!team.id || team.google_group_id !== group.id) {
       continue;
     }
-    for (const email of planProgramMembers(program.id, tables, now)) {
+    for (const email of planTeamMembers(team.id, tables, now)) {
       current.add(email);
       all.add(email);
     }
-    for (const email of planProgramMembers(program.id, tables, now, { includeInactiveCamps: true })) {
+    for (const email of planTeamMembers(team.id, tables, now, { includeInactiveCamps: true })) {
       all.add(email);
     }
   }

@@ -228,6 +228,8 @@ describe("the Catalog policies", () => {
     "boats",
     "programs",
     "program_boat_classes",
+    "program_groups",
+    "race_teams",
     "offerings",
     "offering_schedule",
     "activities",

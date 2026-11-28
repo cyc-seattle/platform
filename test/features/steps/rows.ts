@@ -105,10 +105,17 @@ export const builders: Record<string, (fixed: Row) => Promise<Row>> = {
     body: "Something **new** in Sail Team.",
     published_on: daysFromNow(0),
   }),
+  program_groups: async () => ({ id: randomUUID(), name: `Group ${key("group")}`, kind: "group" }),
+  // A race team is the subtype of a program group of kind `race_team`, and each has its own.
+  race_teams: async () => ({
+    id: randomUUID(),
+    program_group_id: (await adminCreate("program_groups", await newRow("program_groups", { kind: "race_team" }))).id,
+  }),
   // A program is the subtype of a product of kind `program`, and each has its own.
   programs: async () => ({
     id: randomUUID(),
     name: `Program ${runId}`,
+    program_group_id: row["program_groups"],
     product_id: (
       await adminCreate(
         "products",
@@ -277,7 +284,7 @@ export const builders: Record<string, (fixed: Row) => Promise<Row>> = {
     id: randomUUID(),
     crew_member_id: row["crew_members"],
     position_id: row["crew_positions"],
-    program_id: row["programs"],
+    race_team_id: row["race_teams"],
     starts_on: daysFromNow(-30),
     staff_level_id: row["staff_levels"],
     hourly_rate_cents: 2_500,
@@ -504,6 +511,8 @@ export const changes: Record<string, () => Row> = {
   links: () => ({ note: `Changed ${runId}` }),
   announcements: () => ({ title: `Announcement ${runId} (renamed)` }),
   programs: () => ({ name: `Program ${runId} (renamed)` }),
+  program_groups: () => ({ name: `Group ${key("group")} (renamed)` }),
+  race_teams: () => ({ google_group_id: null }),
   organizations: () => ({ short_name: "Changed" }),
   venues: () => ({ name: `Venue ${key("venue")} (renamed)` }),
   schools: () => ({ aliases: [`changed ${runId}`] }),
@@ -602,6 +611,8 @@ async function createRows(): Promise<void> {
     ["boats", () => ({})],
     ["organizations", () => ({})],
     ["venues", () => ({})],
+    ["program_groups", () => ({})],
+    ["race_teams", () => ({})],
     ["programs", () => ({})],
     ["clubspot_camps", () => ({})],
     ["clubspot_sessions", () => ({})],

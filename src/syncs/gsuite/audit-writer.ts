@@ -33,18 +33,18 @@ import {
   findMismatchedRevenueAccounts,
   findProgramProductProblems,
   findMissingGroup,
-  findMissingGroupForArchivedProgramGroup,
-  findProgramsWithoutGroup,
+  findMissingGroupForArchivedTeamGroup,
+  findRaceTeamsWithoutGroup,
   findSecondaryEmailAddresses,
   findStaleMembers,
   findUnexpectedMembers,
   type GsuiteAuditFinding,
-  isProgramGroup,
+  isTeamGroup,
   plannedGroupMembers,
 } from "./audit.ts";
 import { findSettingsDrift, type SettingsReader } from "./audit-settings.ts";
-import { planProgramGroupRemovals } from "./group-memberships.ts";
-import { readCrew } from "./membership.ts";
+import { planTeamGroupRemovals } from "./group-memberships.ts";
+import { readCrew, readRaceTeams } from "./membership.ts";
 import {
   accessGroupPeople,
   contestedGoogleGroups,
@@ -52,7 +52,7 @@ import {
   planAccessGroup,
   readAccessGroups,
 } from "./access-groups.ts";
-import { type GoogleGroupMembershipRow, type GoogleGroupRow, type ProgramWithGoogleGroup } from "./schema.ts";
+import { type GoogleGroupMembershipRow, type GoogleGroupRow, type ProgramInGroup, raceTeamName } from "./schema.ts";
 
 /** The slice of `DirectoryClient` the audit pass reads through - narrow enough that a real
  * instance satisfies it structurally, matching `MemberAdder`'s pattern. Reads have no side
@@ -71,6 +71,7 @@ async function readAuditTables(directus: DirectusClient): Promise<AuditTables> {
     classes,
     camps,
     programs,
+    [raceTeams, programGroups],
     products,
     programAreas,
     accounts,
@@ -86,7 +87,8 @@ async function readAuditTables(directus: DirectusClient): Promise<AuditTables> {
     directus.readItems<GoogleGroupRow>("google_groups", { limit: -1 }),
     directus.readItems<ClassRow>("clubspot_classes", { limit: -1 }),
     directus.readItems<CampRow>("clubspot_camps", { limit: -1 }),
-    directus.readItems<ProgramWithGoogleGroup>("programs", { limit: -1 }),
+    directus.readItems<ProgramInGroup>("programs", { limit: -1 }),
+    readRaceTeams(directus),
     directus.readItems<Pick<ProductRow, "id" | "name" | "kind" | "revenue_account_id" | "program_area_id">>(
       "products",
       { fields: ["id", "name", "kind", "revenue_account_id", "program_area_id"], limit: -1 },
@@ -117,6 +119,8 @@ async function readAuditTables(directus: DirectusClient): Promise<AuditTables> {
     classes,
     camps,
     programs,
+    raceTeams,
+    programGroups,
     products,
     programAreas,
     accounts,
@@ -160,10 +164,10 @@ export async function runAudit(options: RunAuditOptions): Promise<void> {
     .flatMap((group) => accessGroupPeople(group.id as string, accessGroupMembers, tables.people));
   const reported = new Set(candidatePeople.map((person) => person.id));
 
-  const sources = googleGroupSources(tables.programs, accessGroups);
+  const sources = googleGroupSources(tables.raceTeams, accessGroups);
   const findings: GsuiteAuditFinding[] = [
-    ...findContestedGoogleGroups(tables.groups, sources, tables.programs, accessGroups),
-    ...findProgramsWithoutGroup(tables.programs),
+    ...findContestedGoogleGroups(tables.groups, sources, tables.raceTeams, tables.programGroups, accessGroups),
+    ...findRaceTeamsWithoutGroup(tables.raceTeams, tables.programGroups),
     ...findClassesWithoutProgram(tables.classes),
     ...findProgramProductProblems(tables.programs, tables.products),
     ...findMismatchedRevenueAccounts(
@@ -183,9 +187,9 @@ export async function runAudit(options: RunAuditOptions): Promise<void> {
 
   for (const group of tables.groups) {
     // An archived row no longer exists in Workspace, so nothing else about it is checkable - see
-    // `findMissingGroupForArchivedProgramGroup`.
+    // `findMissingGroupForArchivedTeamGroup`.
     if (group.archived) {
-      findings.push(...findMissingGroupForArchivedProgramGroup(group, isProgramGroup(group, tables.programs)));
+      findings.push(...findMissingGroupForArchivedTeamGroup(group, isTeamGroup(group, tables.raceTeams)));
       continue;
     }
 
@@ -207,16 +211,18 @@ export async function runAudit(options: RunAuditOptions): Promise<void> {
       if (plan.massRemoval) findings.push(findMassRemoval(group, `The group ${accessGroup.name}`, plan.remove));
     }
 
-    if (isProgramGroup(group, tables.programs)) {
+    if (isTeamGroup(group, tables.raceTeams)) {
       const liveMembers = await directory.listMembers(group.email);
       const planned = plannedGroupMembers(group, tables, now, groupOwners);
       findings.push(...findUnexpectedMembers(group, planned.all, liveMembers, secondaryEmails));
       findings.push(...findStaleMembers(group, planned.current, planned.all, liveMembers));
       // A contested Google Group is filled from no source, so it takes no one out either.
       if (!contested.has(group.id as string)) {
-        const sharing = tables.programs.filter((program) => program.id && program.google_group_id === group.id);
-        const removals = planProgramGroupRemovals(
-          sharing.map((program) => program.id as string),
+        const sharing = tables.raceTeams.flatMap((team) =>
+          team.id && team.google_group_id === group.id ? [team.id] : [],
+        );
+        const removals = planTeamGroupRemovals(
+          sharing,
           group.id as string,
           tables,
           liveMembers,
@@ -224,7 +230,7 @@ export async function runAudit(options: RunAuditOptions): Promise<void> {
           now,
         );
         if (removals.massRemoval) {
-          const names = sharing.map((program) => program.name).join(", ");
+          const names = sharing.map((id) => raceTeamName(id, tables.raceTeams, tables.programGroups)).join(", ");
           findings.push(findMassRemoval(group, `Ended Crew terms for ${names}`, removals.remove));
         }
       }

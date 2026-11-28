@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   planMembershipWrites,
-  planProgramGroupRemovals,
+  planTeamGroupRemovals,
   removedPersonIds,
 } from "../../../src/syncs/gsuite/group-memberships.ts";
-import { type MembershipTables } from "../../../src/syncs/gsuite/membership.ts";
+import { planTeamMemberPeople, type MembershipTables } from "../../../src/syncs/gsuite/membership.ts";
 import { type GoogleGroupMembershipRow } from "../../../src/syncs/gsuite/schema.ts";
 
 const now = new Date("2026-10-24T12:00:00Z");
@@ -209,9 +209,11 @@ describe("removedPersonIds", () => {
   });
 });
 
-describe("planProgramGroupRemovals", () => {
+describe("planTeamGroupRemovals", () => {
   const leavers = ["synced", "by-hand", "left", "renamed"];
   const tables: MembershipTables = {
+    programs: [],
+    raceTeams: [{ id: "team-1", program_group_id: "program-group-1", google_group_id: "group-1" }],
     classes: [],
     camps: [],
     registrationEntries: [],
@@ -221,7 +223,7 @@ describe("planProgramGroupRemovals", () => {
     contacts: [],
     crewTerms: leavers.map((id) => ({
       crew_member_id: `crew-${id}`,
-      program_id: "program-1",
+      race_team_id: "team-1",
       starts_on: null,
       ends_on: "2026-09-30",
     })),
@@ -233,8 +235,8 @@ describe("planProgramGroupRemovals", () => {
   ];
 
   it("takes out only a leaver the sync added, at the address its open row records, and forgets that row", () => {
-    const removals = planProgramGroupRemovals(
-      ["program-1"],
+    const removals = planTeamGroupRemovals(
+      ["team-1"],
       "group-1",
       tables,
       live,
@@ -250,6 +252,42 @@ describe("planProgramGroupRemovals", () => {
     expect(removals).toEqual({
       remove: ["old-renamed@example.com", "synced@example.com"],
       forget: ["r-synced", "r-renamed"],
+      massRemoval: false,
+    });
+  });
+});
+
+describe("a parent race team with no programs or terms of its own, such as Doublehanded Race Team", () => {
+  const tables: MembershipTables = {
+    programs: [{ id: "j-pod", program_group_id: "pod-group" }],
+    raceTeams: [
+      { id: "parent", program_group_id: "parent-group", google_group_id: "group-1" },
+      { id: "pod", program_group_id: "pod-group", google_group_id: "group-2" },
+    ],
+    classes: [],
+    camps: [],
+    registrationEntries: [],
+    registrations: [],
+    participants: [],
+    people: [],
+    contacts: [],
+    crewTerms: [],
+    crewMembers: [],
+  };
+  // Its pods' groups, and someone staff added by hand.
+  const live = [
+    { email: "j-pod@example.com", role: "MEMBER" as const, type: "GROUP" as const },
+    { email: "by-hand@example.com", role: "MEMBER" as const, type: "USER" as const },
+  ];
+
+  it("adds and takes out no one in its Google Group", () => {
+    const planned = planTeamMemberPeople("parent", tables, now);
+    expect(planned).toEqual([]);
+    const liveEmails = new Set(live.map((member) => member.email));
+    expect(planMembershipWrites("group-1", planned, liveEmails, [], now)).toMatchObject({ add: [], update: [] });
+    expect(planTeamGroupRemovals(["parent"], "group-1", tables, live, [], now)).toEqual({
+      remove: [],
+      forget: [],
       massRemoval: false,
     });
   });

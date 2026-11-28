@@ -794,9 +794,9 @@ fields:
         template: "{{name}}"
       field: program_id
       group: null
-      hidden: false
+      hidden: true
       interface: select-dropdown-m2o
-      note: The program the job is in, such as the team a Parent Coordinator helps. They're in its Google Group.
+      note: "Moved to the race team. Going away."
       options:
         template: "{{name}}"
       readonly: false
@@ -1129,6 +1129,77 @@ fields:
       has_auto_increment: false
       foreign_key_table: null
       foreign_key_column: null
+  - collection: crew_terms
+    field: race_team_id
+    type: uuid
+    meta:
+      collection: crew_terms
+      conditions: null
+      display: related-values
+      display_options:
+        template: "{{program_group_id.name}}"
+      field: race_team_id
+      group: null
+      hidden: false
+      interface: select-dropdown-m2o
+      note: The race team the job is on, such as the team a Parent Coordinator helps. They're in its Google Group.
+      options: null
+      readonly: false
+      required: false
+      searchable: true
+      sort: 4
+      special:
+        - m2o
+      translations:
+        - language: en-US
+          translation: Race team
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: race_team_id
+      table: crew_terms
+      data_type: uuid
+      default_value: null
+      max_length: null
+      numeric_precision: null
+      numeric_scale: null
+      is_nullable: true
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: race_teams
+      foreign_key_column: id
+  - collection: race_teams
+    field: crew_terms
+    type: alias
+    meta:
+      collection: race_teams
+      conditions: null
+      display: related-values
+      display_options:
+        template: "{{crew_member_id.person_id.first_name}} {{crew_member_id.person_id.last_name}}, {{position_id.name}}"
+      field: crew_terms
+      group: null
+      hidden: false
+      interface: list-o2m
+      note: Its coaches and Parent Coordinators, and anyone else with a job on it.
+      options: null
+      readonly: false
+      required: false
+      searchable: true
+      sort: 4
+      special:
+        - o2m
+      translations:
+        - language: en-US
+          translation: Crew
+      validation: null
+      validation_message: null
+      width: full
   - collection: crew_qualifications
     field: id
     type: uuid
@@ -1690,6 +1761,27 @@ relations:
       foreign_key_table: staff_levels
       foreign_key_column: id
       constraint_name: crew_terms_staff_level_id_foreign
+      on_update: NO ACTION
+      on_delete: RESTRICT
+  - collection: crew_terms
+    field: race_team_id
+    related_collection: race_teams
+    meta:
+      junction_field: null
+      many_collection: crew_terms
+      many_field: race_team_id
+      one_allowed_collections: null
+      one_collection: race_teams
+      one_collection_field: null
+      one_deselect_action: nullify
+      one_field: crew_terms
+      sort_field: null
+    schema:
+      table: crew_terms
+      column: race_team_id
+      foreign_key_table: race_teams
+      foreign_key_column: id
+      constraint_name: crew_terms_race_team_id_foreign
       on_update: NO ACTION
       on_delete: RESTRICT
   - collection: crew_qualifications

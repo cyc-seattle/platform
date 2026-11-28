@@ -42,6 +42,13 @@ const subtypes = [
     alias: "programs",
   },
   {
+    base: "program_groups",
+    kinds: ["race_team"],
+    subtype: "race_teams",
+    foreignKey: "program_group_id",
+    alias: "race_teams",
+  },
+  {
     base: "assets",
     kinds: ["sailboat", "powerboat"],
     subtype: "boats",

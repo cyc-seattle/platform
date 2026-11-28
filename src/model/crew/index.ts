@@ -25,6 +25,7 @@ export interface CrewTermRow {
   crew_member_id: string;
   position_id: string;
   program_id: string | null;
+  race_team_id: string | null;
   program_area_id: string | null;
   starts_on: string | null;
   ends_on: string | null;

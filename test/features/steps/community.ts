@@ -3,7 +3,7 @@ import { expect } from "vitest";
 import type { DirectusSession } from "../directus.ts";
 import { expectRefusal, onEachScenario, parameter, setThey, Step, theirSession } from "./index.ts";
 import { createUser, hasRole, linkLogin, type User } from "./logins.ts";
-import { admin, adminCreate, email, key, runId } from "./rows.ts";
+import { admin, adminCreate, email, itemPath, key, runId } from "./rows.ts";
 import { newCamp, newProgram, signUp, type Camp, type Program, type Season } from "./teams.ts";
 
 // The season a family's scenario stands in: camps, rosters, sailors, and the people who sign in. Each
@@ -338,22 +338,23 @@ Step("a teammate with a school on file, and their parent, who has one on file to
   await (await admin()).ok("PATCH", `/items/people/${parent.id}`, { school: SCHOOL });
 });
 
-/** A Google Group for `programId`, archived so gsuite-sync's discovery and membership passes leave it alone. */
-async function groupFor(programId: string): Promise<string> {
-  const { id } = await adminCreate("google_groups", { id: randomUUID(), email: email("group"), archived: true });
-  await (await admin()).ok("PATCH", `/items/programs/${programId}`, { google_group_id: id });
-  return id;
+/** A Google Group, archived so gsuite-sync's discovery and membership passes leave it alone. */
+async function aGoogleGroup(): Promise<string> {
+  return (await adminCreate("google_groups", { id: randomUUID(), email: email("group"), archived: true })).id;
 }
 
 let groupId: string;
 let programId: string;
 Step("the team has a Google Group", async () => {
   programId = (await theTeam()).programId;
-  groupId = await groupFor(programId);
+  groupId = await aGoogleGroup();
+  const { program_group_id: programGroupId } = await (await admin()).ok("GET", itemPath("programs", programId));
+  const filter = `filter[program_group_id][_eq]=${programGroupId}&fields=id`;
+  const [raceTeam] = (await (await admin()).ok("GET", `/items/race_teams?${filter}`)) as { id: string }[];
+  await (await admin()).ok("PATCH", itemPath("race_teams", raceTeam!.id), { google_group_id: groupId });
 });
-Step("a program that isn't a team, with a Google Group", async () => {
-  programId = (await team()).programId;
-  groupId = await groupFor(programId);
+Step("a Google Group that isn't a team's", async () => {
+  groupId = await aGoogleGroup();
 });
 
 // Whens: what they look at, or change.
@@ -386,7 +387,7 @@ Step("they look up the teammate's registration", async () => {
 });
 
 Step("they look up the teams", async () => {
-  const fields = "id,google_group_id.email,product_id.program_area_id.name";
+  const fields = "id,program_group_id.race_teams.google_group_id.email,product_id.program_area_id.name";
   scene.rows = await read(await theirSession(), "programs", `?fields=${fields}&filter[id][_eq]=${programId}`);
 });
 Step("they look up the Google Groups", async () => {
@@ -430,12 +431,12 @@ Step("they see the team's program area and Google Group", () => {
   expect(scene.rows).toEqual([
     {
       id: programId,
-      google_group_id: { email: expect.any(String) },
+      program_group_id: { race_teams: [{ google_group_id: { email: expect.any(String) } }] },
       product_id: { program_area_id: { name: expect.any(String) } },
     },
   ]);
 });
-Step("they don't see that program's Google Group", () => {
+Step("they don't see that Google Group", () => {
   expect(ids(scene.rows)).not.toContain(groupId);
 });
 

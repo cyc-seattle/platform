@@ -30,6 +30,12 @@ export interface Program {
   offeringId: string;
 }
 
+/** A new race team's program group. */
+async function raceTeamGroup(): Promise<string> {
+  const { program_group_id } = await adminCreate("race_teams", await newRow("race_teams"));
+  return program_group_id as string;
+}
+
 export async function newCamp(season: Season): Promise<Camp> {
   const [start, end] = SEASONS[season];
   const startsOn = daysFromNow(start);
@@ -49,11 +55,18 @@ export async function newCamp(season: Season): Promise<Camp> {
   return { id, sessionId: session.id, startsOn, endsOn };
 }
 
-/** A program's class in `camp`, and its offering. A team is a program the club marks as one. */
+/** A program's class in `camp`, and its offering. A team's program is in a race team's group. */
 export async function newProgram(camp: Camp, { team = false, programId }: { team?: boolean; programId?: string } = {}) {
   const { id: program, product_id: productId } = programId
     ? await (await admin()).ok("GET", `/items/programs/${programId}?fields=id,product_id`)
-    : await adminCreate("programs", await newRow("programs", { name: `Program ${key("program")}`, team }));
+    : await adminCreate(
+        "programs",
+        await newRow("programs", {
+          name: `Program ${key("program")}`,
+          team,
+          program_group_id: team ? await raceTeamGroup() : null,
+        }),
+      );
   const { id: classId } = await adminCreate("clubspot_classes", {
     id: key("class"),
     name: `Class ${runId}`,

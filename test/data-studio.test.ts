@@ -80,6 +80,11 @@ const VISIBLE_JOIN_TABLES: Record<string, string> = {
   plan_result_versions: "The versions a saved version's results were worked out with. Nothing links to it.",
 };
 
+/** Tables of an ID and two links that aren't join tables. */
+const NOT_JOIN_TABLES: Record<string, string> = {
+  race_teams: "A program group's race team details, which Crew terms link to, not a pairing of two tables.",
+};
+
 /** Fields a Clubspot sync copies but staff set by hand. Matches the writer rules in policies.ts. */
 const SET_BY_HAND = new Set(["clubspot_participants.person_id"]);
 
@@ -100,6 +105,7 @@ const label = (field: Field) => field.meta.translations?.find((t) => t.language 
 
 /** A table that only pairs two others: its own ID and two links. */
 function isJoinTable(collection: string): boolean {
+  if (collection in NOT_JOIN_TABLES) return false;
   const own = columns.filter((field) => field.collection === collection && !isPrimaryKey(field));
   return own.length === 2 && own.every((field) => relationOf(field) !== undefined);
 }

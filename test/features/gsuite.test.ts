@@ -3,8 +3,8 @@ import { asAdmin, newRunId, proxyOk } from "./cluster.ts";
 import { describeAccessFeature, readOnly, Step } from "./steps/index.ts";
 import { runGoogleSync, runGoogleSyncForGroup } from "./syncs.ts";
 
-// The sync scenarios set up a program and its role holders in the CRM, run gsuite-sync on that
-// program, and read the Workspace fake's Directory API. Their groups and people carry a run ID, so runs never depend on each other.
+// The sync scenarios set up a race team and its term holders in the CRM, run gsuite-sync on that
+// team, and read the Workspace fake's Directory API. Their groups and people carry a run ID, so runs never depend on each other.
 
 interface MembershipRow {
   id: string;
@@ -23,12 +23,12 @@ Step("it can see only each extra email or phone number, and whose it is", () =>
   readOnly("contact_points", ["id", "person_id", "kind", "normalized"]),
 );
 
-/** A program with a Google group, in the CRM and the Workspace fake, for one scenario. */
-function programWithGroup() {
+/** A race team with a Google group, in the CRM and the Workspace fake, for one scenario. */
+function teamWithGroup() {
   const runId = newRunId();
-  const groupEmail = `program.${runId}@example.test`;
+  const groupEmail = `team.${runId}@example.test`;
   let groupId: string;
-  let programId: string;
+  let raceTeamId: string;
 
   return {
     async create(): Promise<void> {
@@ -36,19 +36,13 @@ function programWithGroup() {
         email: groupEmail,
         name: `Program ${runId}`,
       });
-      // Discovery matches the row to the live group by email. Staff link a program to its row by hand.
+      // Discovery matches the row to the live group by email. Staff link a team to its row by hand.
       const group = await asAdmin("POST", "/items/google_groups", { email: groupEmail, name: `Program ${runId}` });
-      const product = await asAdmin("POST", "/items/products", { name: `Program ${runId}`, kind: "program" });
-      const program = await asAdmin("POST", "/items/programs", {
-        name: `Program ${runId}`,
-        product_id: product.id,
-        google_group_id: group.id,
-      });
+      raceTeamId = await raceTeam(`Team ${runId}`, group.id);
       groupId = group.id;
-      programId = program.id;
     },
 
-    /** A person on Crew with a term for the program in `positionName`, from and to the given days. */
+    /** A person on Crew with a term on the team in `positionName`, from and to the given days. */
     async termHolder(
       positionName: string,
       dates: { starts_on?: string; ends_on?: string } = {},
@@ -60,7 +54,7 @@ function programWithGroup() {
       await asAdmin("POST", "/items/crew_terms", {
         crew_member_id: member.id,
         position_id: position.id,
-        program_id: programId,
+        race_team_id: raceTeamId,
         ...dates,
       });
       return { id: person.id, email };
@@ -105,7 +99,7 @@ function programWithGroup() {
     },
 
     sync(): Promise<void> {
-      return runGoogleSync(programId);
+      return runGoogleSync(raceTeamId);
     },
   };
 }
@@ -161,14 +155,9 @@ function crmGroupWithGoogleGroup() {
       );
       return email;
     },
-    /** A program whose Google group is this group's too. */
-    async sharedWithAProgram(): Promise<void> {
-      const product = await asAdmin("POST", "/items/products", { name: `Program ${runId}`, kind: "program" });
-      await asAdmin("POST", "/items/programs", {
-        name: `Program ${runId}`,
-        product_id: product.id,
-        google_group_id: googleGroupId,
-      });
+    /** A race team whose Google group is this group's too. */
+    async sharedWithATeam(): Promise<void> {
+      await raceTeam(`Team ${runId}`, googleGroupId);
     },
     /** The Google group's members, by email, with their role. */
     async members(): Promise<Record<string, string>> {
@@ -188,46 +177,49 @@ function crmGroupWithGoogleGroup() {
   };
 }
 
+/** A race team named `name`, whose Google group is `googleGroupId`, and its id. */
+async function raceTeam(name: string, googleGroupId: string): Promise<string> {
+  const group = await asAdmin("POST", "/items/program_groups", { name, kind: "race_team" });
+  return (await asAdmin("POST", "/items/race_teams", { program_group_id: group.id, google_group_id: googleGroupId }))
+    .id;
+}
+
 /** A day `days` from today, as a date. */
 function daysFromNow(days: number): string {
   return new Date(Date.now() + days * 24 * 60 * 60_000).toISOString().slice(0, 10);
 }
 
-Step("it can see only each term's crew member, program, and dates, and each crew member's person", async () => {
-  await readOnly("crew_terms", ["id", "crew_member_id", "program_id", "starts_on", "ends_on"]);
+Step("it can see only each term's crew member, race team, and dates, and each crew member's person", async () => {
+  await readOnly("crew_terms", ["id", "crew_member_id", "race_team_id", "starts_on", "ends_on"]);
   await readOnly("crew_members", ["id", "person_id"]);
 });
 
 describeAccessFeature("gsuite.feature", {
   "A coach whose term starts next month isn't added yet": ({ Given, And, When, Then }) => {
-    const program = programWithGroup();
+    const team = teamWithGroup();
     let coach: { email: string };
-    Given("a program with a Google group", () => program.create());
-    And("a coach whose term for the program starts next month", async () => {
-      coach = await program.termHolder("Coach", { starts_on: daysFromNow(30) });
+    Given("a race team with a Google group", () => team.create());
+    And("a coach whose term on the team starts next month", async () => {
+      coach = await team.termHolder("Coach", { starts_on: daysFromNow(30) });
     });
-    When("the Google sync runs", () => program.sync());
+    When("the Google sync runs", () => team.sync());
     Then("they're not in the group", async () => {
-      expect(await program.members()).not.toContain(coach.email);
+      expect(await team.members()).not.toContain(coach.email);
     });
   },
   "A coach whose term ended leaves the group": ({ Given, And, When, Then }) => {
-    const program = programWithGroup();
+    const team = teamWithGroup();
     let coach: { id: string; email: string };
-    Given("a program with a Google group", () => program.create());
+    Given("a race team with a Google group", () => team.create());
     // In the group, and noted in the CRM, as the Google sync left them when their term began.
-    And("a coach in the group, whose term for the program ended last month", async () => {
-      coach = await program.termHolder("Coach", { starts_on: daysFromNow(-120), ends_on: daysFromNow(-30) });
-      await program.addToGroup(coach.email);
-      await program.recordMembership(
-        coach.id,
-        coach.email,
-        new Date(Date.now() - 120 * 24 * 60 * 60_000).toISOString(),
-      );
+    And("a coach in the group, whose term on the team ended last month", async () => {
+      coach = await team.termHolder("Coach", { starts_on: daysFromNow(-120), ends_on: daysFromNow(-30) });
+      await team.addToGroup(coach.email);
+      await team.recordMembership(coach.id, coach.email, new Date(Date.now() - 120 * 24 * 60 * 60_000).toISOString());
     });
-    When("the Google sync runs", () => program.sync());
+    When("the Google sync runs", () => team.sync());
     Then("they're not in the group", async () => {
-      expect(await program.members()).not.toContain(coach.email);
+      expect(await team.members()).not.toContain(coach.email);
     });
   },
   "A new board member gets the board's email": ({ Given, When, And, Then }) => {
@@ -294,11 +286,11 @@ describeAccessFeature("gsuite.feature", {
       expect(await group.members()).toHaveProperty([manager], "MANAGER");
     });
   },
-  "A program and a group fill the same Google group": ({ Given, And, When, Then }) => {
+  "A race team and a group fill the same Google group": ({ Given, And, When, Then }) => {
     const group = crmGroupWithGoogleGroup();
     let added: { email: string };
     Given("a group in the CRM that fills a Google group", () => group.create());
-    And("a program whose Google group is the same one", () => group.sharedWithAProgram());
+    And("a race team whose Google group is the same one", () => group.sharedWithATeam());
     When("an admin adds someone to the group", async () => {
       added = await group.addPerson();
     });
@@ -308,41 +300,41 @@ describeAccessFeature("gsuite.feature", {
       expect(await group.members()).not.toHaveProperty([added.email]);
     });
   },
-  "A coach joins their program's group": ({ Given, And, When, Then }) => {
-    const program = programWithGroup();
+  "A coach joins their team's group": ({ Given, And, When, Then }) => {
+    const team = teamWithGroup();
     let coach: { id: string; email: string };
 
-    Given("a program with a Google group", () => program.create());
-    And("a coach in the program", async () => {
-      coach = await program.termHolder("Coach");
+    Given("a race team with a Google group", () => team.create());
+    And("a coach on the team", async () => {
+      coach = await team.termHolder("Coach");
     });
-    When("the Google sync runs", () => program.sync());
+    When("the Google sync runs", () => team.sync());
     Then("they're in the group", async () => {
-      expect(await program.members()).toContain(coach.email);
+      expect(await team.members()).toContain(coach.email);
     });
   },
 
   "Staff let someone who left back into the group": ({ Given, And, When, Then }) => {
-    const program = programWithGroup();
+    const team = teamWithGroup();
     const addedAt = new Date(Date.now() - 24 * 60 * 60_000).toISOString();
     let leaver: { id: string; email: string };
     let removedRowId: string | undefined;
 
-    Given("a program with a Google group", () => program.create());
+    Given("a race team with a Google group", () => team.create());
 
     // The Workspace fake can't remove a member, so the person is out of the group from the start,
     // while the CRM still notes that gsuite-sync added them.
-    And("a coach in the program who has left the group", async () => {
-      leaver = await program.termHolder("Coach");
-      await program.recordMembership(leaver.id, leaver.email, addedAt);
+    And("a coach on the team who has left the group", async () => {
+      leaver = await team.termHolder("Coach");
+      await team.recordMembership(leaver.id, leaver.email, addedAt);
     });
 
-    When("the Google sync runs", () => program.sync());
+    When("the Google sync runs", () => team.sync());
 
     // The CRM notes that they left, which is what keeps gsuite-sync from adding them back.
     Then("they're still not in the group", async () => {
-      expect(await program.members()).not.toContain(leaver.email);
-      const rows = await program.memberships(leaver.id);
+      expect(await team.members()).not.toContain(leaver.email);
+      const rows = await team.memberships(leaver.id);
       expect(rows).toHaveLength(1);
       expect(rows[0]!.removed_at).not.toBeNull();
       removedRowId = rows[0]!.id;
@@ -356,11 +348,11 @@ describeAccessFeature("gsuite.feature", {
       await asAdmin("DELETE", `/items/google_group_memberships/${removedRowId}`);
     });
 
-    And("the Google sync runs again", () => program.sync());
+    And("the Google sync runs again", () => team.sync());
 
     Then("they're in the group again", async () => {
-      expect(await program.members()).toContain(leaver.email);
-      const rows = await program.memberships(leaver.id);
+      expect(await team.members()).toContain(leaver.email);
+      const rows = await team.memberships(leaver.id);
       expect(rows).toHaveLength(1);
       expect(rows[0]!.id).not.toBe(removedRowId);
       expect(rows[0]!.removed_at).toBeNull();

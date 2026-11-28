@@ -1,11 +1,11 @@
 import { type GroupMember } from "@cyc-seattle/gsuite-sdk";
 import { isValidEmail, normalizeEmail, type PersonRow } from "../../model/crm/index.ts";
 import { type DirectusClient } from "../runtime/index.ts";
-import { type GoogleGroupRow, type ProgramWithGoogleGroup } from "./schema.ts";
+import { type GoogleGroupRow, type RaceTeamRow } from "./schema.ts";
 
 // A group in the CRM (`schemas/access.yaml`), such as the Board of Directors, can fill a Google
 // Group: its members become exactly the group's members (docs/access.md). This module is the one
-// place that decides which Google Groups a program or a group fills.
+// place that decides which Google Groups a race team or a group fills.
 
 /** A `groups` row, with the Google Group it fills (`groups.google_group_id`, in `schemas/gsuite.yaml`). */
 export interface AccessGroupRow {
@@ -20,20 +20,20 @@ export interface AccessGroupMemberRow {
   person_id: string;
 }
 
-/** What fills one Google Group: a program, or a group in the CRM. */
-export type GroupSource = { program: string } | { group: string };
+/** What fills one Google Group: a race team, or a group in the CRM. */
+export type GroupSource = { raceTeam: string } | { group: string };
 
 /** Each Google Group's sources, by `google_groups` id. */
 export function googleGroupSources(
-  programs: readonly Pick<ProgramWithGoogleGroup, "id" | "google_group_id">[],
+  raceTeams: readonly Pick<RaceTeamRow, "id" | "google_group_id">[],
   accessGroups: readonly AccessGroupRow[],
 ): Map<string, GroupSource[]> {
   const sources = new Map<string, GroupSource[]>();
   const add = (googleGroupId: string | null | undefined, source: GroupSource) => {
     if (googleGroupId) sources.set(googleGroupId, [...(sources.get(googleGroupId) ?? []), source]);
   };
-  for (const program of programs) {
-    if (program.id) add(program.google_group_id, { program: program.id });
+  for (const team of raceTeams) {
+    if (team.id) add(team.google_group_id, { raceTeam: team.id });
   }
   for (const group of accessGroups) {
     if (group.id) add(group.google_group_id, { group: group.id });
@@ -43,8 +43,8 @@ export function googleGroupSources(
 
 /**
  * The Google Groups a CRM group fills along with anything else, which the sync fills from none of
- * them until only one does. A CRM group takes out whoever isn't in it, so it can't share. Programs
- * only add, so several can share one Google Group, as they always have.
+ * them until only one does. A CRM group takes out whoever isn't in it, so it can't share. Race teams
+ * only add, so several can share one Google Group.
  */
 export function contestedGoogleGroups(sources: ReadonlyMap<string, GroupSource[]>): Set<string> {
   return new Set(
