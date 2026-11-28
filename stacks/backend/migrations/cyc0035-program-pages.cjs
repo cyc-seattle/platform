@@ -31,8 +31,29 @@ const CATEGORIES = [
   ["clinics", "Performance Clinics", "performance-clinics", "junior-race-teams", 5],
 ];
 
-/** The race team categories, whose pages are now the race teams' own. */
-const DROPPED_CATEGORIES = ["doublehanded-race-team", "opti-race-team", "ilca-race-team"];
+/** The race team categories, whose pages are now the race teams' own, and the address each sends to. */
+const DROPPED_CATEGORIES = [
+  ["doublehanded-race-team", "/doublehanded-race-team"],
+  ["opti-race-team", "/opti-race-team"],
+  ["ilca-race-team", "/ilca-race-team"],
+];
+
+/** Where the website's text and menu can link to a page, which this points at its new address. */
+const TEXT = [
+  ["website_settings", "menu"],
+  ["website_settings", "announcement"],
+  ["website_pages", "body"],
+  ["website_pages", "action_url"],
+  ["website_page_sections", "body"],
+  ["website_page_sections", "action_url"],
+  ["website_faqs", "answer"],
+  ["website_policy_versions", "body"],
+  ["programs", "website_summary"],
+  ["programs", "website_body"],
+  ["program_groups", "website_summary"],
+  ["program_groups", "website_body"],
+  ["program_groups", "website_bottom"],
+];
 
 /** The category race teams with no parent go in. */
 const TEAMS_CATEGORY = "junior-race-teams";
@@ -131,6 +152,8 @@ const SQL = `
 DO $migration$
 DECLARE
   page record;
+  target record;
+  address record;
   unknown text;
   target_group uuid;
   target_program uuid;
@@ -139,9 +162,14 @@ DECLARE
   parents_count integer;
   all_on_teams boolean;
 BEGIN
-  IF to_regclass('website_programs') IS NULL OR to_regclass('website_categories') IS NULL
-    OR to_regclass('program_groups') IS NULL THEN
+  IF to_regclass('website_programs') IS NULL OR to_regclass('website_categories') IS NULL THEN
     RETURN;
+  END IF;
+  IF to_regclass('program_groups') IS NULL THEN
+    RAISE EXCEPTION 'cyc0035: program_groups is missing, so cyc0034 hasn''t run';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM website_categories WHERE slug = ${literal(TEAMS_CATEGORY)}) THEN
+    RAISE EXCEPTION 'cyc0035: there''s no ${TEAMS_CATEGORY} category for the race teams to go in';
   END IF;
 
   CREATE TEMPORARY TABLE cyc_categories (slug text PRIMARY KEY, name text, new_slug text, parent text, sort integer)
@@ -149,9 +177,13 @@ BEGIN
   INSERT INTO cyc_categories VALUES ${rows(CATEGORIES)};
   CREATE TEMPORARY TABLE cyc_slugs (slug text PRIMARY KEY, new_slug text) ON COMMIT DROP;
   INSERT INTO cyc_slugs VALUES ${rows(SLUGS)};
+  -- Each old address, and the new one the website's links go to instead.
+  CREATE TEMPORARY TABLE cyc_addresses (old text PRIMARY KEY, new text) ON COMMIT DROP;
+  INSERT INTO cyc_addresses SELECT '/program-category/' || slug, '/' || new_slug FROM cyc_categories;
+  INSERT INTO cyc_addresses VALUES ${rows(DROPPED_CATEGORIES.map(([slug, address]) => [`/program-category/${slug}`, address]))};
 
   SELECT string_agg(slug, ', ') INTO unknown FROM website_categories
-    WHERE slug NOT IN (SELECT slug FROM cyc_categories) AND slug <> ALL (ARRAY[${DROPPED_CATEGORIES.map(literal).join(", ")}]);
+    WHERE slug NOT IN (SELECT slug FROM cyc_categories) AND slug <> ALL (ARRAY[${DROPPED_CATEGORIES.map(([slug]) => literal(slug)).join(", ")}]);
   IF unknown IS NOT NULL THEN
     RAISE EXCEPTION 'cyc0035: categories it has no place for: %', unknown;
   END IF;
@@ -202,8 +234,13 @@ BEGIN
     target_program := NULL;
 
     IF programs_count = 0 THEN
-      INSERT INTO website_pages (id, slug, title, description, banner, image, body)
-        VALUES (page.id, page.new_slug, page.title, page.summary, page.banner, page.card_image, page.body);
+      -- A page's summary, meant for its card, is longer than a fixed page's description, so it's the body
+      -- when the page has none.
+      INSERT INTO website_pages (id, slug, title, banner, image, body, action_label, action_url)
+        VALUES (page.id, page.new_slug, page.title, page.banner, page.card_image,
+          coalesce(nullif(page.body, ''), page.summary), coalesce(page.registration_label, page.card_button_label),
+          coalesce(page.registration_url, page.card_link));
+      INSERT INTO cyc_addresses VALUES ('/program/' || page.slug, '/' || page.new_slug);
       CONTINUE;
     ELSIF all_on_teams AND groups_count = 1 THEN
       SELECT p.program_group_id INTO target_group FROM website_programs_catalog_programs l
@@ -219,10 +256,21 @@ BEGIN
       RAISE EXCEPTION 'cyc0035: the page % has no one program or team to move onto', page.slug;
     END IF;
 
+    IF EXISTS (SELECT 1 FROM program_groups WHERE id = target_group AND website_slug IS NOT NULL)
+      OR EXISTS (SELECT 1 FROM programs WHERE id = target_program AND website_slug IS NOT NULL) THEN
+      RAISE EXCEPTION 'cyc0035: the page % would replace another page', page.slug;
+    END IF;
+
     IF target_group IS NOT NULL THEN
-      UPDATE program_groups SET website_slug = page.new_slug, website_summary = page.summary,
-          website_card_image = page.card_image, website_banner = page.banner, website_body = page.body
+      -- A team keeps the order its category listed it in.
+      UPDATE program_groups g SET website_slug = page.new_slug, website_summary = page.summary,
+          website_card_image = page.card_image, website_banner = page.banner, website_body = page.body,
+          sort = coalesce(
+            (SELECT l.sort FROM website_categories_programs l WHERE l.program_id = page.id AND l.category_id = g.parent_id),
+            g.sort
+          )
         WHERE id = target_group;
+      INSERT INTO cyc_addresses VALUES ('/program/' || page.slug, '/' || page.new_slug);
       INSERT INTO website_program_group_gallery (id, program_group_id, file_id, sort)
         SELECT gen_random_uuid(), target_group, f.file_id, f.sort FROM website_programs_files f WHERE f.program_id = page.id;
     ELSE
@@ -233,9 +281,31 @@ BEGIN
               WHERE l.program_id = page.id ORDER BY l.sort NULLS LAST LIMIT 1
           ))
         WHERE id = target_program;
+      -- Prod's programs have no sort, so each takes the order its category listed it in, or its page's.
+      UPDATE programs p SET sort = coalesce(p.sort, (
+          SELECT l.sort FROM website_categories_programs l JOIN program_groups g ON g.id = p.program_group_id
+            WHERE l.program_id = page.id AND l.category_id IN (g.id, g.parent_id) LIMIT 1
+        ), page.sort)
+        WHERE id = target_program;
+      INSERT INTO cyc_addresses VALUES ('/program/' || page.slug, '/program/' || page.new_slug);
       INSERT INTO website_program_gallery (id, program_id, file_id, sort)
         SELECT gen_random_uuid(), target_program, f.file_id, f.sort FROM website_programs_files f WHERE f.program_id = page.id;
     END IF;
+  END LOOP;
+
+  -- An address ends where a path can't go on, so /program/youth doesn't match /program/youth-advanced.
+  FOR target IN
+    SELECT c.table_name, c.column_name, c.data_type FROM information_schema.columns c
+      JOIN (VALUES ${rows(TEXT)}) AS t (table_name, column_name)
+        ON t.table_name = c.table_name AND t.column_name = c.column_name
+      WHERE c.table_schema = current_schema()
+  LOOP
+    FOR address IN SELECT * FROM cyc_addresses WHERE old <> new LOOP
+      EXECUTE format(
+        'UPDATE %I SET %I = regexp_replace(%I::text, $1, $2, ''g'')::%s WHERE %I::text ~ $1',
+        target.table_name, target.column_name, target.column_name, target.data_type, target.column_name
+      ) USING address.old || '(?![A-Za-z0-9_-])', address.new;
+    END LOOP;
   END LOOP;
 
   UPDATE programs p SET name = r.new_name FROM (VALUES ${rows(RENAMES)}) AS r (old_name, new_name) WHERE p.name = r.old_name;
@@ -265,4 +335,4 @@ async function up(knex) {
 // One way: the website-only collections are gone.
 async function down() {}
 
-module.exports = { up, down, SQL, CATEGORIES, DROPPED_CATEGORIES, SLUGS, RENAMES };
+module.exports = { up, down, SQL, CATEGORIES, DROPPED_CATEGORIES, SLUGS, RENAMES, TEXT };

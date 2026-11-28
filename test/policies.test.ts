@@ -586,9 +586,25 @@ describe("the csc-website build's rules", () => {
       "race_teams",
       "registration_forms",
     ]);
-    expect(read["programs"]!.fields).not.toEqual(
-      expect.arrayContaining(["color", "team", "google_group_id", "boat_classes"]),
-    );
+    expect(read["programs"]!.fields).toEqual([
+      "id",
+      "product_id",
+      "name",
+      "min_age",
+      "max_age",
+      "sort",
+      "program_group_id",
+      "website_slug",
+      "website_summary",
+      "website_card_image",
+      "website_banner",
+      "website_body",
+      "website_bottom",
+      "website_testimonial",
+      "website_gallery",
+      "website_faq_topics",
+      "website_crew_section_id",
+    ]);
     expect(read["program_groups"]!.permissions).toEqual({ archived_at: { _null: true } });
     expect(read["race_teams"]!.fields).toEqual(["id", "program_group_id"]);
     expect(read["offerings"]!.fields).not.toEqual(

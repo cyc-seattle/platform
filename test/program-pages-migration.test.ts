@@ -26,13 +26,17 @@ async function database(): Promise<PGlite> {
     CREATE TABLE website_faq_topics (id uuid PRIMARY KEY);
     CREATE TABLE website_pages (
       id uuid PRIMARY KEY, slug varchar(255) NOT NULL, title varchar(255) NOT NULL, description text, banner uuid,
-      image uuid, body text
+      image uuid, body text, action_label varchar(255), action_url varchar(255)
     );
+    CREATE TABLE website_settings (id serial PRIMARY KEY, menu json);
+    CREATE TABLE website_faqs (id uuid PRIMARY KEY, answer text);
     CREATE TABLE program_groups (
       id uuid PRIMARY KEY, name varchar(255) NOT NULL, kind varchar(255) NOT NULL,
       parent_id uuid REFERENCES program_groups (id), sort integer
     );
-    CREATE TABLE programs (id uuid PRIMARY KEY, name varchar(255) NOT NULL, program_group_id uuid REFERENCES program_groups (id));
+    CREATE TABLE programs (
+      id uuid PRIMARY KEY, name varchar(255) NOT NULL, program_group_id uuid REFERENCES program_groups (id), sort integer
+    );
     CREATE TABLE website_categories (
       id uuid PRIMARY KEY, slug varchar(255), title varchar(255), status varchar(255), summary text, image uuid,
       banner uuid, top text, bottom text, testimonial text, crew_section_id uuid
@@ -40,7 +44,8 @@ async function database(): Promise<PGlite> {
     CREATE TABLE website_program_groups (id uuid PRIMARY KEY, title varchar(255), category_id uuid, sort integer);
     CREATE TABLE website_programs (
       id uuid PRIMARY KEY, slug varchar(255), title varchar(255), summary text, card_image uuid, banner uuid, body text,
-      group_id uuid
+      group_id uuid, sort integer, card_button_label varchar(255), card_link varchar(255),
+      registration_label varchar(255), registration_url varchar(255)
     );
     CREATE TABLE website_categories_programs (id uuid PRIMARY KEY, category_id uuid, program_id uuid, sort integer);
     CREATE TABLE website_categories_files (id uuid PRIMARY KEY, category_id uuid, file_id uuid, sort integer);
@@ -82,7 +87,14 @@ async function database(): Promise<PGlite> {
       ('${id(43)}', 'doublehanded-race-team', 'Doublehanded Race Team', 'Pods', NULL, NULL, NULL),
       ('${id(44)}', 'adult-sailing-101', 'Adult Learn to Sail', NULL, NULL, NULL, NULL),
       ('${id(45)}', 'opti-clinics', 'Opti Performance Clinics', NULL, NULL, NULL, NULL),
-      ('${id(46)}', 'sailfest', 'Summer Sailfest', 'A day of sailing', NULL, 'Come sail', NULL);
+      ('${id(46)}', 'sailfest', 'Summer Sailfest', 'A day of sailing', NULL, '', NULL);
+    UPDATE website_programs SET card_button_label = 'Get Notified', card_link = '/newsletter' WHERE id = '${id(46)}';
+    UPDATE website_programs SET sort = 9 WHERE id = '${id(41)}';
+    INSERT INTO website_settings (menu) VALUES (
+      '[{"label":"Junior","items":[{"label":"Teams","href":"/program-category/junior-race-teams"},{"label":"Optis","href":"/program-category/opti-race-team"},{"label":"Sailfest","href":"/program/sailfest"}]}]'
+    );
+    INSERT INTO website_faqs VALUES
+      ('${id(63)}', 'See [camps](/program-category/summer-camp) and [Youth](/program/youth-sailing-camp), not /program-category/summer-campers.');
     INSERT INTO website_programs_catalog_programs VALUES
       ('${id(81)}', '${id(41)}', '${id(31)}', 1), ('${id(82)}', '${id(42)}', '${id(32)}', 1),
       ('${id(83)}', '${id(42)}', '${id(33)}', 2), ('${id(84)}', '${id(43)}', '${id(34)}', 1),
@@ -90,8 +102,8 @@ async function database(): Promise<PGlite> {
       ('${id(85)}', '${id(44)}', '${id(35)}', 1), ('${id(86)}', '${id(45)}', '${id(36)}', 1);
     INSERT INTO website_programs_files VALUES ('${id(87)}', '${id(42)}', '${id(52)}', 1);
     INSERT INTO website_categories_programs VALUES
-      ('${id(91)}', '${id(1)}', '${id(41)}', 1), ('${id(92)}', '${id(2)}', '${id(42)}', 1),
-      ('${id(93)}', '${id(2)}', '${id(43)}', 2), ('${id(94)}', '${id(3)}', '${id(44)}', 1),
+      ('${id(91)}', '${id(1)}', '${id(41)}', 1), ('${id(92)}', '${id(2)}', '${id(42)}', 7),
+      ('${id(93)}', '${id(2)}', '${id(43)}', 6), ('${id(94)}', '${id(3)}', '${id(44)}', 1),
       ('${id(95)}', '${id(4)}', '${id(42)}', 1), ('${id(96)}', '${id(5)}', '${id(45)}', 1);
   `);
   return db;
@@ -187,8 +199,17 @@ describe("the program pages migration", { timeout: 30_000 }, () => {
   it("makes a page with no program a fixed page, at its new address", async () => {
     const db = await database();
     await migrate(db);
-    expect(await rows(db, "SELECT slug, title, description, body FROM website_pages")).toEqual([
-      { slug: "summer-sailfest", title: "Summer Sailfest", description: "A day of sailing", body: "Come sail" },
+    expect(
+      await rows(db, "SELECT slug, title, description, body, action_label, action_url FROM website_pages"),
+    ).toEqual([
+      {
+        slug: "summer-sailfest",
+        title: "Summer Sailfest",
+        description: null,
+        body: "A day of sailing",
+        action_label: "Get Notified",
+        action_url: "/newsletter",
+      },
     ]);
   });
 
@@ -202,11 +223,13 @@ describe("the program pages migration", { timeout: 30_000 }, () => {
     expect((left as { table_name: string }[]).map((row) => row.table_name)).toEqual([
       "website_crew_sections",
       "website_faq_topics",
+      "website_faqs",
       "website_pages",
       "website_program_faq_topics",
       "website_program_gallery",
       "website_program_group_faq_topics",
       "website_program_group_gallery",
+      "website_settings",
     ]);
     expect(await rows(db, "SELECT collection FROM directus_permissions")).toEqual([{ collection: "website_pages" }]);
     expect(await rows(db, "SELECT collection FROM directus_collections ORDER BY 1")).toEqual([
@@ -221,6 +244,70 @@ describe("the program pages migration", { timeout: 30_000 }, () => {
         "SELECT one_field FROM directus_relations WHERE many_collection = 'website_program_gallery' ORDER BY 1",
       ),
     ).toEqual([{ one_field: "website_gallery" }, { one_field: null }]);
+  });
+
+  it("keeps each team and program in the order its category listed it", async () => {
+    const db = await database();
+    await migrate(db);
+    expect(
+      await rows(
+        db,
+        "SELECT name, sort FROM program_groups WHERE kind = 'race_team' AND parent_id IS NOT NULL ORDER BY name",
+      ),
+    ).toEqual([
+      { name: "Doublehanded Race Team", sort: 6 },
+      { name: "J Pod", sort: 1 },
+      { name: "K Pod", sort: 2 },
+      { name: "Opti Race Team", sort: 7 },
+    ]);
+    expect(await rows(db, "SELECT name, sort FROM programs WHERE website_slug IS NOT NULL ORDER BY name")).toEqual([
+      { name: "Adult Learn to Sail", sort: 1 },
+      { name: "Opti Performance Clinics", sort: 1 },
+      { name: "Youth Beginner", sort: 1 },
+    ]);
+  });
+
+  it("points the menu and the website's text at each page's new address", async () => {
+    const db = await database();
+    await migrate(db);
+    expect(await rows(db, "SELECT menu FROM website_settings")).toEqual([
+      {
+        menu: [
+          {
+            label: "Junior",
+            items: [
+              { label: "Teams", href: "/race-teams" },
+              { label: "Optis", href: "/opti-race-team" },
+              { label: "Sailfest", href: "/summer-sailfest" },
+            ],
+          },
+        ],
+      },
+    ]);
+    expect(await rows(db, "SELECT answer FROM website_faqs")).toEqual([
+      {
+        answer:
+          "See [camps](/summer-camps) and [Youth](/program/youth-sailing-camp), not /program-category/summer-campers.",
+      },
+    ]);
+  });
+
+  it("stops on a page that would replace another's", async () => {
+    const db = await database();
+    await db.exec(`
+      INSERT INTO website_programs (id, slug, title) VALUES ('${id(47)}', 'youth-again', 'Youth again');
+      INSERT INTO website_programs_catalog_programs VALUES ('${id(98)}', '${id(47)}', '${id(31)}', 1);
+    `);
+    await expect(migrate(db)).rejects.toThrow(/would replace another page/);
+  });
+
+  it("stops when the race teams aren't there yet, or have no category to go in", async () => {
+    const noTeams = await database();
+    await noTeams.exec("DROP TABLE programs; DROP TABLE program_groups");
+    await expect(migrate(noTeams)).rejects.toThrow(/program_groups is missing/);
+    const noCategory = await database();
+    await noCategory.exec("DELETE FROM website_categories WHERE slug = 'junior-race-teams'");
+    await expect(migrate(noCategory)).rejects.toThrow(/no junior-race-teams category/);
   });
 
   it("refuses a second page with one address", async () => {
