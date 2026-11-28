@@ -6,10 +6,12 @@ import { admin, adminCreate, created, itemPath, newRow, row, runId, runRows } fr
 // The data model's rules hold for everyone, so an admin checks them.
 
 let personId: string | undefined;
+let memberId: string | undefined;
 let positionId: string | undefined;
 let raceTeamId: string | undefined;
 onEachScenario(() => {
   personId = undefined;
+  memberId = undefined;
   positionId = undefined;
   raceTeamId = undefined;
 });
@@ -18,6 +20,7 @@ async function aCrewMember(term: Record<string, unknown> = {}): Promise<void> {
   await runRows();
   const member = await adminCreate("crew_members", await newRow("crew_members"));
   personId = member["person_id"] as string;
+  memberId = member.id;
   if (Object.keys(term).length > 0) {
     await adminCreate("crew_terms", await newRow("crew_terms", { crew_member_id: member.id, ...term }));
   }
@@ -104,3 +107,11 @@ Step("they can see people's names and emails, but nothing else about them", asyn
 export function describeCrew(): void {
   describeAccessFeature("crew.feature");
 }
+
+// Directus answers a filter on rows the user can't read with no rows, not a refusal.
+Step("they can't see that crew member", async () => {
+  const { status, body } = await (
+    await theirSession()
+  ).request("GET", `/items/crew_members?filter[id][_eq]=${memberId}&fields=id`);
+  expect(status === 200 ? (body as { data: unknown[] }).data : [], JSON.stringify(body)).toEqual([]);
+});
