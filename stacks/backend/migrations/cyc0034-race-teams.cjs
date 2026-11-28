@@ -5,7 +5,8 @@
 // Each team program joins the team in TEAMS whose Google Group it has, and a team program no team
 // takes becomes a team of its own, by its name, so no one leaves a roster. A team in TEAMS is made
 // only if a program joins it, or a team it holds is made. Each crew term on a team program moves to
-// its team.
+// its team. It stops on a crew term or a Google Group on a program that isn't a team, which would
+// have no team to move to.
 //
 // programs.team, programs.google_group_id and crew_terms.program_id stay until Sail Team stops
 // reading them, so this leaves them as they are.
@@ -34,6 +35,8 @@ const teams = TEAMS.map(
 
 const SQL = `
 DO $migration$
+DECLARE
+  stranded integer;
 BEGIN
   IF to_regclass('program_groups') IS NOT NULL OR to_regclass('google_groups') IS NULL
     OR to_regclass('crew_terms') IS NULL OR NOT EXISTS (
@@ -41,6 +44,18 @@ BEGIN
         WHERE table_schema = current_schema() AND table_name = 'programs' AND column_name = 'team'
     ) THEN
     RETURN;
+  END IF;
+
+  -- Only a team program's term or Google Group has a team to move to. Anything else would stop
+  -- filling its Google Group without a word, so it stops the migration instead.
+  SELECT count(*) INTO stranded FROM crew_terms term JOIN programs program ON program.id = term.program_id
+    WHERE NOT program.team;
+  IF stranded > 0 THEN
+    RAISE EXCEPTION 'cyc0034: % crew terms are on a program that isn''t a team', stranded;
+  END IF;
+  SELECT count(*) INTO stranded FROM programs WHERE NOT team AND google_group_id IS NOT NULL;
+  IF stranded > 0 THEN
+    RAISE EXCEPTION 'cyc0034: % programs that aren''t teams have a Google Group', stranded;
   END IF;
 
   CREATE TABLE program_groups (

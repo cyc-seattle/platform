@@ -319,7 +319,10 @@ The code is in `src/syncs/gsuite/`. Each pass is a pure plan function, and a thi
 - `membership.ts` - plans a race team's members: participants and guardians reached through
   classes of active camps whose program is in the team's group (`programs.program_group_id`), and
   anyone with a current Crew term on the team (`crew_terms.race_team_id`). A parent team, such as
-  Doublehanded Race Team, gets only its own: its pods' Google Groups are nested in its own.
+  Doublehanded Race Team, gets only its own. Its pods' Google Groups reach it by nesting, which
+  follows `google_groups.parent_id`, copied from Workspace. `race_teams.parent_id` is the team
+  structure that rosters and the website show, and the sync never reads it, so the two can differ
+  without either changing the other.
 - `group-memberships.ts` - plans a race team's adds and `google_group_memberships` writes from
   its planned people, its live members, and the rows already recorded.
 - `nesting.ts` - plans which groups nest under another.

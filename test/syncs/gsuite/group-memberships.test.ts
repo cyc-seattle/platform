@@ -4,7 +4,7 @@ import {
   planTeamGroupRemovals,
   removedPersonIds,
 } from "../../../src/syncs/gsuite/group-memberships.ts";
-import { type MembershipTables } from "../../../src/syncs/gsuite/membership.ts";
+import { planTeamMemberPeople, type MembershipTables } from "../../../src/syncs/gsuite/membership.ts";
 import { type GoogleGroupMembershipRow } from "../../../src/syncs/gsuite/schema.ts";
 
 const now = new Date("2026-10-24T12:00:00Z");
@@ -252,6 +252,42 @@ describe("planTeamGroupRemovals", () => {
     expect(removals).toEqual({
       remove: ["old-renamed@example.com", "synced@example.com"],
       forget: ["r-synced", "r-renamed"],
+      massRemoval: false,
+    });
+  });
+});
+
+describe("a parent race team with no programs or terms of its own, such as Doublehanded Race Team", () => {
+  const tables: MembershipTables = {
+    programs: [{ id: "j-pod", program_group_id: "pod-group" }],
+    raceTeams: [
+      { id: "parent", program_group_id: "parent-group", google_group_id: "group-1" },
+      { id: "pod", program_group_id: "pod-group", google_group_id: "group-2" },
+    ],
+    classes: [],
+    camps: [],
+    registrationEntries: [],
+    registrations: [],
+    participants: [],
+    people: [],
+    contacts: [],
+    crewTerms: [],
+    crewMembers: [],
+  };
+  // Its pods' groups, and someone staff added by hand.
+  const live = [
+    { email: "j-pod@example.com", role: "MEMBER" as const, type: "GROUP" as const },
+    { email: "by-hand@example.com", role: "MEMBER" as const, type: "USER" as const },
+  ];
+
+  it("adds and takes out no one in its Google Group", () => {
+    const planned = planTeamMemberPeople("parent", tables, now);
+    expect(planned).toEqual([]);
+    const liveEmails = new Set(live.map((member) => member.email));
+    expect(planMembershipWrites("group-1", planned, liveEmails, [], now)).toMatchObject({ add: [], update: [] });
+    expect(planTeamGroupRemovals(["parent"], "group-1", tables, live, [], now)).toEqual({
+      remove: [],
+      forget: [],
       massRemoval: false,
     });
   });

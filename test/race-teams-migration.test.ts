@@ -158,6 +158,19 @@ describe("the race teams migration", { timeout: 30_000 }, () => {
     ]);
   });
 
+  it("stops on a crew term on a program that isn't a team", async () => {
+    const db = await database();
+    await db.exec(`INSERT INTO crew_terms VALUES ('${id(24)}', '${id(15)}')`);
+    await expect(migrate(db)).rejects.toThrow(/1 crew terms are on a program that isn't a team/);
+    expect(await rows(db, "SELECT to_regclass('program_groups') AS t")).toEqual([{ t: null }]);
+  });
+
+  it("stops on a program that isn't a team with a Google Group", async () => {
+    const db = await database();
+    await db.exec(`UPDATE programs SET google_group_id = '${id(6)}' WHERE id = '${id(15)}'`);
+    await expect(migrate(db)).rejects.toThrow(/1 programs that aren't teams have a Google Group/);
+  });
+
   it("does nothing when run again", async () => {
     const db = await database();
     await migrate(db);

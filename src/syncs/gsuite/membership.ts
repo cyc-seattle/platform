@@ -199,8 +199,8 @@ export function planTeamMemberPeople(
  * `clubspot_registration_entries` row for a class of one of the programs in the team's group
  * (`classes.program_id`, then `programs.program_group_id`), their guardians, the participant's own
  * email when set - which is what makes an adult with no guardian row work with no special case - and
- * every person with a current Crew term on the team. A parent team gets only its own: its pods'
- * Google Groups are nested in its own by hand. Each
+ * every person with a current Crew term on the team. A parent team gets only its own. Its pods'
+ * Google Groups reach it by nesting, which follows `google_groups.parent_id`, not the race teams. Each
  * is a plain `MEMBER`; there's no separate manager mapping. Never emergency contacts. Deduped by lowercased, trimmed email, since a family commonly shares one.
  *
  * This is who belongs, not what to write: the membership task diffs these people against live
