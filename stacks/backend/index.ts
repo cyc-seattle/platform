@@ -356,7 +356,20 @@ const calendarImportFields = [
   "event_url",
   "archived_at",
 ];
-for (const action of ["create", "read", "update"] as const) {
+// Only the events a feed owns, on a calendar with a feed that isn't archived. An update changes only what
+// the feed sets, never the calendar, the feed ID, or staff's link.
+const feedEvents = {
+  _and: [
+    { feed_uid: { _nnull: true } },
+    { calendar_id: { feed_url: { _nnull: true } } },
+    { calendar_id: { archived_at: { _null: true } } },
+  ],
+};
+for (const [action, fields] of [
+  ["create", calendarImportFields],
+  ["read", calendarImportFields],
+  ["update", ["name", "starts_on", "ends_on", "start_time", "end_time", "archived_at"]],
+] as const) {
   permissionRule(
     `calendar-import-events-${action}`,
     {
@@ -364,12 +377,8 @@ for (const action of ["create", "read", "update"] as const) {
       policyId: calendarImportPolicyId,
       collection: "events",
       action,
-      fields: action === "update" ? calendarImportFields.filter((field) => field !== "id") : calendarImportFields,
-      // Only the events a feed owns. Directus checks a create's rule against what it sends, so not through the calendar.
-      permissions:
-        action === "create"
-          ? { feed_uid: { _nnull: true } }
-          : { _and: [{ feed_uid: { _nnull: true } }, { calendar_id: { feed_url: { _nnull: true } } }] },
+      fields: [...fields],
+      permissions: feedEvents,
     },
     { dependsOn: crmSchema },
   );

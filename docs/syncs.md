@@ -515,6 +515,11 @@ archived, and for each:
   classes and note are staff's, and the import never changes them.
 - It marks as cancelled (`archived_at`) a future event the feed drops or cancels, and clears the mark
   on one that comes back. It never deletes an event, and leaves past events alone.
+- The feed is the source of truth for whether its events are cancelled. An event staff mark as
+  cancelled by hand while it's still in the feed, and not cancelled there, comes back the next night.
+  Cancel it in the feed, or keep the event on a calendar of your own.
+- A feed must answer within 30 seconds, without a redirect, and send at most 5 MB and 2,000 events in
+  the window, or its calendar fails for the night and the rest carry on.
 - It matches an event to the feed's by calendar and feed UID. Directus can't make that pair unique,
   so the import keeps it so, and logs a pair two events share, updating only the first.
 

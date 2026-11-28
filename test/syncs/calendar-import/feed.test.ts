@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseFeed } from "../../../src/syncs/calendar-import/feed.ts";
+import { MAX_EVENTS, parseFeed } from "../../../src/syncs/calendar-import/feed.ts";
 
 const window = { from: "2027-01-01", until: "2027-12-31" };
 
@@ -122,5 +122,38 @@ describe("parseFeed", () => {
   it("names an event with no summary", () => {
     const [event] = parseFeed(feed("BEGIN:VEVENT\nUID:blank\nDTSTART;VALUE=DATE:20270301\nEND:VEVENT"), window);
     expect(event?.name).toBe("Untitled event");
+  });
+
+  it("fails a feed with more events in the window than the cap", () => {
+    const daily = feed(
+      "BEGIN:VEVENT\nUID:daily\nSUMMARY:Daily\nDTSTART;VALUE=DATE:20270101\nRRULE:FREQ=DAILY\nEND:VEVENT",
+    );
+    expect(() => parseFeed(daily, { from: "2027-01-01", until: "2035-12-31" })).toThrow(`more than ${MAX_EVENTS}`);
+  });
+
+  it("forgets a feed's time zones before the next feed", () => {
+    const zone = [
+      "BEGIN:VTIMEZONE",
+      "TZID:Test/Plus5",
+      "BEGIN:STANDARD",
+      "TZOFFSETFROM:+0500",
+      "TZOFFSETTO:+0500",
+      "DTSTART:19700101T000000",
+      "END:STANDARD",
+      "END:VTIMEZONE",
+    ].join("\r\n");
+    const event = (uid: string) => `BEGIN:VEVENT\nUID:${uid}\nDTSTART;TZID=Test/Plus5:20270701T090000\nEND:VEVENT`;
+    const wrap = (...parts: string[]) => ["BEGIN:VCALENDAR", "VERSION:2.0", ...parts, "END:VCALENDAR"].join("\r\n");
+
+    // 9:00 at +05:00 is 21:00 the day before in Seattle.
+    expect(parseFeed(wrap(zone, event("first")), window)[0]).toMatchObject({
+      startsOn: "2027-06-30",
+      startTime: "21:00:00",
+    });
+    // The next feed doesn't define the zone, so its time is read as written, not in the last feed's zone.
+    expect(parseFeed(wrap(event("second")), window)[0]).toMatchObject({
+      startsOn: "2027-07-01",
+      startTime: "09:00:00",
+    });
   });
 });

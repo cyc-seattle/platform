@@ -1,5 +1,5 @@
 import winston from "winston";
-import { type DirectusClient, httpFetch } from "../runtime/index.ts";
+import type { DirectusClient } from "../runtime/index.ts";
 import { CLUB_TIME_ZONE, parseFeed } from "./feed.ts";
 import { type EventRow, planCalendar } from "./plan.ts";
 
@@ -28,10 +28,33 @@ interface CalendarRow {
 /** Fetches a feed's text. A test passes its own. */
 export type FetchFeed = (url: string) => Promise<string>;
 
+/** The longest a feed may take, and the most it may send, so one bad feed fails only its calendar. */
+export const FETCH_TIMEOUT_MS = 30_000;
+export const MAX_FEED_BYTES = 5 * 1024 * 1024;
+
+// The ambient `fetch` types are empty under this tsconfig (see runtime/client.ts), so the shape used is spelled out.
+interface FeedResponse {
+  ok: boolean;
+  status: number;
+  body: ReadableStream<Uint8Array> | null;
+}
+
 export const fetchFeed: FetchFeed = async (url) => {
-  const res = await httpFetch(url, { headers: { Accept: "text/calendar" } });
-  if (!res.ok) throw new Error(`GET ${url} -> ${res.status}`);
-  return res.text();
+  // No redirects: one could leave https://, which the calendar's URL had to start with.
+  const res = (await fetch(url, {
+    headers: { Accept: "text/calendar" },
+    redirect: "error",
+    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+  })) as unknown as FeedResponse;
+  if (!res.ok || res.body === null) throw new Error(`GET ${url} -> ${res.status}`);
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for await (const chunk of res.body) {
+    size += chunk.byteLength;
+    if (size > MAX_FEED_BYTES) throw new Error(`GET ${url} sent more than ${MAX_FEED_BYTES} bytes.`);
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks).toString("utf8");
 };
 
 export interface ImportOptions {

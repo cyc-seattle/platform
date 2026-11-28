@@ -28,6 +28,9 @@ export interface FeedWindow {
 
 const UNTITLED = "Untitled event";
 
+/** The most events one feed may give in the window, so a runaway recurrence fails its calendar, not the run. */
+export const MAX_EVENTS = 2_000;
+
 /** A time's date and wall-clock time in the club's zone. A floating time is already wall-clock. */
 function local(time: ICAL.Time): { date: string; time: string } {
   if (time.zone === ICAL.Timezone.localTimezone) {
@@ -103,6 +106,17 @@ const isCancelled = (event: ICAL.Event) =>
  * occurrence, with the feed's changes to single occurrences applied.
  */
 export function parseFeed(text: string, window: FeedWindow): FeedEvent[] {
+  // ical.js keeps time zones in one global registry, so each feed's are cleared after it, and no feed
+  // reads another's.
+  ICAL.TimezoneService.reset();
+  try {
+    return parseEvents(text, window);
+  } finally {
+    ICAL.TimezoneService.reset();
+  }
+}
+
+function parseEvents(text: string, window: FeedWindow): FeedEvent[] {
   const calendar = new ICAL.Component(ICAL.parse(text));
   // So a TZID names the zone the feed defines, not a floating time.
   for (const zone of calendar.getAllSubcomponents("vtimezone")) {
@@ -126,9 +140,14 @@ export function parseFeed(text: string, window: FeedWindow): FeedEvent[] {
   const inWindow = (event: FeedEvent) =>
     (event.endsOn ?? event.startsOn) >= window.from && event.startsOn <= window.until;
   const events: FeedEvent[] = [];
+  const add = (event: FeedEvent) => {
+    if (!inWindow(event)) return;
+    if (events.length >= MAX_EVENTS) throw new Error(`The feed has more than ${MAX_EVENTS} events in the window.`);
+    events.push(event);
+  };
   for (const [uid, event] of masters) {
     if (!event.isRecurring()) {
-      events.push(toFeedEvent(uid, event, event.startDate, event.endDate, isCancelled(event)));
+      add(toFeedEvent(uid, event, event.startDate, event.endDate, isCancelled(event)));
       continue;
     }
     const iterator = event.iterator();
@@ -142,8 +161,8 @@ export function parseFeed(text: string, window: FeedWindow): FeedEvent[] {
         isCancelled(event) || isCancelled(details.item),
       );
       if (occurrence.startsOn > window.until) break;
-      events.push(occurrence);
+      add(occurrence);
     }
   }
-  return events.filter(inWindow);
+  return events;
 }
