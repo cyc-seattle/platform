@@ -27,8 +27,8 @@ Feature: The CRM
     every roster, everyone's email and phone, everyone's parents and emergency contacts, and every
     sailor's medical information.
 
-  A team is a program the club marks as one, such as a race team. A program's roster is everyone
-  signed up for it. A sailor is on a team from when they sign up for it until 12 months after their
+  A team is a race team, such as Opti Race Team: a group of programs. A team's roster is everyone
+  signed up for one of its programs. A sailor is on a team from when they sign up for it until 12 months after their
   last time on it ends, and a sailor's parents are on the team with them. "Parent" means anyone
   listed as a sailor's parent or guardian. A child is anyone under 18, or whose date of birth isn't
   on file.

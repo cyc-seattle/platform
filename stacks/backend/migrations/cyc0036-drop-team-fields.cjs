@@ -4,7 +4,8 @@
 // Race teams hold what programs held for teams (cyc-seattle/platform#404), and Sail Team no longer reads
 // the old fields, so this drops programs.team, programs.google_group_id and crew_terms.program_id, with
 // Directus's records of them, which the schema apply never deletes. It stops on a term on a program but
-// on no race team, or a team program in no race team's group, since either would lose who's on a team.
+// on no race team, a team program in no race team's group, or a program whose Google Group its race team
+// hasn't, since each would lose who's on a team or in a Google Group.
 //
 // It's one statement, so Postgres runs it in one transaction. It does nothing once programs.team is
 // gone, or on a new database.
@@ -36,6 +37,13 @@ BEGIN
     WHERE p.team AND NOT EXISTS (SELECT 1 FROM race_teams t WHERE t.program_group_id = p.program_group_id);
   IF stranded > 0 THEN
     RAISE EXCEPTION 'cyc0036: % team programs are in no race team''s group', stranded;
+  END IF;
+  SELECT count(*) INTO stranded FROM programs p
+    WHERE p.google_group_id IS NOT NULL AND p.google_group_id IS DISTINCT FROM (
+      SELECT t.google_group_id FROM race_teams t WHERE t.program_group_id = p.program_group_id
+    );
+  IF stranded > 0 THEN
+    RAISE EXCEPTION 'cyc0036: % programs have a Google Group their race team hasn''t', stranded;
   END IF;
 
   -- Nested, because PL/pgSQL prepares a statement only when it reaches it, and a database without

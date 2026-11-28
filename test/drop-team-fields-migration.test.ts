@@ -22,7 +22,10 @@ async function database(): Promise<PGlite> {
     CREATE TABLE directus_relations (id serial PRIMARY KEY, many_collection varchar(64), many_field varchar(64));
     CREATE TABLE google_groups (id uuid PRIMARY KEY);
     CREATE TABLE program_groups (id uuid PRIMARY KEY);
-    CREATE TABLE race_teams (id uuid PRIMARY KEY, program_group_id uuid NOT NULL REFERENCES program_groups (id));
+    CREATE TABLE race_teams (
+      id uuid PRIMARY KEY, program_group_id uuid NOT NULL REFERENCES program_groups (id),
+      google_group_id uuid REFERENCES google_groups (id)
+    );
     CREATE TABLE programs (
       id uuid PRIMARY KEY, team boolean NOT NULL DEFAULT false, google_group_id uuid REFERENCES google_groups (id),
       program_group_id uuid REFERENCES program_groups (id)
@@ -38,7 +41,7 @@ async function database(): Promise<PGlite> {
 
     INSERT INTO google_groups VALUES ('${id(1)}');
     INSERT INTO program_groups VALUES ('${id(2)}');
-    INSERT INTO race_teams VALUES ('${id(3)}', '${id(2)}');
+    INSERT INTO race_teams VALUES ('${id(3)}', '${id(2)}', '${id(1)}');
     INSERT INTO programs VALUES ('${id(4)}', true, '${id(1)}', '${id(2)}'), ('${id(5)}', false, NULL, NULL);
     INSERT INTO crew_terms VALUES ('${id(6)}', '${id(4)}', '${id(3)}');
   `);
@@ -72,6 +75,12 @@ describe("the drop team fields migration", { timeout: 30_000 }, () => {
     const db = await database();
     await db.exec(`UPDATE programs SET team = true WHERE id = '${id(5)}'`);
     await expect(migrate(db)).rejects.toThrow(/1 team programs are in no race team's group/);
+  });
+
+  it("stops on a program whose Google Group its race team hasn't", async () => {
+    const db = await database();
+    await db.exec(`UPDATE race_teams SET google_group_id = NULL`);
+    await expect(migrate(db)).rejects.toThrow(/1 programs have a Google Group their race team hasn't/);
   });
 
   it("does nothing when run again, or on a new database", async () => {

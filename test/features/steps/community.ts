@@ -248,9 +248,11 @@ Step("a user with the Community role whose email isn't in the CRM", async () => 
 /** A phone number unique to the run, so a search on it can't match anyone else's. */
 const phone = () => `+1206${String(randomInt(10_000_000)).padStart(7, "0")}`;
 
-/** A volunteer with a term in a position on a race team. */
+/** A volunteer with a term in a position on the race team the scenario's program is in. */
 async function aVolunteer(positionId: string, endsOn: string | null): Promise<void> {
   const raceTeam = await adminCreate("race_teams", await newRow("race_teams"));
+  const { programId: program } = await theTeam();
+  await (await admin()).ok("PATCH", itemPath("programs", program), { program_group_id: raceTeam["program_group_id"] });
   const volunteer = call("the volunteer", await person("volunteer", null));
   const member = await adminCreate("crew_members", { person_id: volunteer.id });
   await adminCreate("crew_terms", {
