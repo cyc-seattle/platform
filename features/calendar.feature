@@ -55,6 +55,29 @@ Feature: The calendar
       Then the event is gone
       But the boat class is still in the catalog
 
+  Rule: Each night, a calendar with a feed gets its events from the feed
+
+    Example: An event in the feed is added to the calendar
+      Given a calendar with a feed that has a regatta in it
+      When the calendar's feed is imported
+      Then the regatta is on the calendar
+
+    Example: A regatta the feed moves moves on the calendar, and keeps staff's note
+      Given a calendar with a feed that has a regatta in it
+      And the calendar's feed is imported
+      And staff add a note to the regatta
+      When the feed moves the regatta a day later
+      And the calendar's feed is imported again
+      Then the regatta is on its new day
+      And it still has staff's note
+
+    Example: A regatta that drops out of the feed is marked as cancelled
+      Given a calendar with a feed that has a regatta in it
+      And the calendar's feed is imported
+      When the feed no longer has the regatta
+      And the calendar's feed is imported again
+      Then the regatta is still on the calendar, marked as cancelled
+
   Rule: A Calendar Reader can see the calendars, but can't change them
 
     Example: A Calendar Reader looks up the calendars

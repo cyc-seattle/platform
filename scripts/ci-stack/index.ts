@@ -340,6 +340,7 @@ const setAdminToken = () =>
 interface Tokens {
   clubspot: string;
   gsuite: string;
+  calendarImport: string;
   /** The group-policies hook's Authentik token. */
   authentikAccess: string;
 }
@@ -392,7 +393,7 @@ async function up(): Promise<void> {
     const failed = applied.find((result) => result.status === "rejected");
     if (failed) throw failed.reason;
     tokens = {
-      ...stackOutput<{ clubspot: string; gsuite: string }>("backend", "syncTokens"),
+      ...stackOutput<{ clubspot: string; gsuite: string; calendarImport: string }>("backend", "syncTokens"),
       authentikAccess: stackOutput<string>("authentik", "localAccessToken"),
     };
     writeAuthentikAccess(tokens.authentikAccess);
@@ -456,6 +457,7 @@ async function up(): Promise<void> {
         CLUBSPOT_EMAIL: "dockmaster@example.test",
         CLUBSPOT_PASSWORD: "fake-password",
       },
+      "calendar-import": { DIRECTUS_TOKEN: tokens.calendarImport },
       "gsuite-sync": {
         DIRECTUS_TOKEN: tokens.gsuite,
         GSUITE_ROOT_URL: "http://workspace-fake:8080",

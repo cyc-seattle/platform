@@ -15,6 +15,7 @@ export interface CrmIdentityArgs {
   externalDomain: string;
   clubspotSyncToken: pulumi.Input<string>;
   gsuiteSyncToken: pulumi.Input<string>;
+  calendarImportToken: pulumi.Input<string>;
   /** The csc-website build's token. */
   websiteBuildToken: pulumi.Input<string>;
   /** Fixes the Community role's ID, so Directus can name it as the default role before it exists. */
@@ -31,6 +32,8 @@ export interface CrmIdentities {
   gsuiteSyncRole: DirectusRole;
   clubspotSyncUser: DirectusUser;
   gsuiteSyncUser: DirectusUser;
+  calendarImportRole: DirectusRole;
+  calendarImportUser: DirectusUser;
   websiteBuildRole: DirectusRole;
   websiteBuildUser: DirectusUser;
 }
@@ -177,6 +180,28 @@ export function crmIdentities(args: CrmIdentityArgs): CrmIdentities {
     token: args.gsuiteSyncToken,
   });
 
+  // The same again, for the calendar-import job: it reads the calendars with a feed, and writes their
+  // events, per its rules in stacks/backend/index.ts.
+  const calendarImportRole = new DirectusRole(
+    "calendar-import",
+    {
+      ...auth,
+      name: "Calendar Import",
+      icon: "sync",
+      description: "Machine user for the calendar-import job. API-only, least privilege.",
+      appAccess: false,
+    },
+    { dependsOn: readyForApiCalls },
+  );
+
+  const calendarImportUser = new DirectusUser("calendar-import-user", {
+    ...auth,
+    email: `calendar-import@${args.externalDomain}`,
+    roleId: calendarImportRole.roleId,
+    provider: "default",
+    token: args.calendarImportToken,
+  });
+
   // The public website's build, in cyc-seattle/csc-website's Actions (cyc-seattle/platform#150). It reads the
   // website's content and images, per its rules in stacks/backend/index.ts, and nothing else.
   const websiteBuildRole = new DirectusRole(
@@ -209,6 +234,8 @@ export function crmIdentities(args: CrmIdentityArgs): CrmIdentities {
     gsuiteSyncRole,
     clubspotSyncUser,
     gsuiteSyncUser,
+    calendarImportRole,
+    calendarImportUser,
     websiteBuildRole,
     websiteBuildUser,
   };

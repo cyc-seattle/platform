@@ -87,6 +87,8 @@ function stringData(secret: string): Record<string, unknown> {
   return find("kubernetes:core/v1:Secret", secret).inputs["stringData"].value;
 }
 
+const SYNCS = ["clubspot-sync", "gsuite-sync", "calendar-import"];
+
 const settle = () => new Promise((resolve) => setTimeout(resolve, 200));
 
 beforeAll(async () => {
@@ -94,8 +96,13 @@ beforeAll(async () => {
   const { loadCluster } = await import("../src/app/cluster.ts");
   const { deployClubspotSync } = await import("../stacks/backend/clubspot-sync.ts");
   const { deployGsuiteSync } = await import("../stacks/backend/gsuite-sync.ts");
+  const { deployCalendarImport } = await import("../stacks/backend/calendar-import.ts");
   const cluster = await loadCluster();
-  await Promise.all([deployClubspotSync(cluster, "clubspot-token"), deployGsuiteSync(cluster, "gsuite-token")]);
+  await Promise.all([
+    deployClubspotSync(cluster, "clubspot-token"),
+    deployGsuiteSync(cluster, "gsuite-token"),
+    deployCalendarImport(cluster, "calendar-import-token"),
+  ]);
   await settle();
 });
 
@@ -104,6 +111,7 @@ describe("The syncs on prod's cluster", () => {
     const { syncImageTag } = await import("../stacks/backend/sync-image.ts");
     const looked = calls.filter((c) => c.token === "gcp:artifactregistry/getDockerImage:getDockerImage");
     expect(looked.map((c) => c.inputs["imageName"]).sort()).toEqual([
+      `calendar-import:${syncImageTag}`,
       `clubspot-sync:${syncImageTag}`,
       `gsuite-sync:${syncImageTag}`,
     ]);
@@ -134,18 +142,30 @@ describe("The syncs on prod's cluster", () => {
   });
 
   it("aren't suspended", () => {
-    expect(cronJob("clubspot-sync")).not.toHaveProperty("suspend");
-    expect(cronJob("gsuite-sync")).not.toHaveProperty("suspend");
+    for (const sync of SYNCS) expect(cronJob(sync)).not.toHaveProperty("suspend");
   });
 
   it("run on regular capacity, not Spot", () => {
-    expect(cronJob("clubspot-sync").jobTemplate.spec.template.spec).not.toHaveProperty("nodeSelector");
-    expect(cronJob("gsuite-sync").jobTemplate.spec.template.spec).not.toHaveProperty("nodeSelector");
+    for (const sync of SYNCS) expect(cronJob(sync).jobTemplate.spec.template.spec).not.toHaveProperty("nodeSelector");
   });
 
   it("reach Directus inside the namespace", () => {
-    expect(env("clubspot-sync")["DIRECTUS_URL"]).toBe("http://directus");
-    expect(env("gsuite-sync")["DIRECTUS_URL"]).toBe("http://directus");
+    for (const sync of SYNCS) expect(env(sync)["DIRECTUS_URL"]).toBe("http://directus");
+  });
+});
+
+describe("calendar-import on prod's cluster", () => {
+  it("runs nightly in Seattle's small hours, never overlapping", () => {
+    expect(cronJob("calendar-import")).toMatchObject({
+      schedule: "15 2 * * *",
+      timeZone: "America/Los_Angeles",
+      concurrencyPolicy: "Forbid",
+    });
+  });
+
+  it("needs only Directus, and its token", () => {
+    expect(env("calendar-import")).toEqual({ DIRECTUS_URL: "http://directus" });
+    expect(stringData("calendar-import")).toEqual({ DIRECTUS_TOKEN: "calendar-import-token" });
   });
 });
 

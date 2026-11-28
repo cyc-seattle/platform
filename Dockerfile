@@ -22,9 +22,10 @@ COPY src/model/ src/model/
 COPY src/syncs/runtime/ src/syncs/runtime/
 COPY src/syncs/clubspot/ src/syncs/clubspot/
 COPY src/syncs/gsuite/ src/syncs/gsuite/
+COPY src/syncs/calendar-import/ src/syncs/calendar-import/
 # Each sync becomes one file with its dependencies inside, so the images need no node_modules. The
 # banner gives the CommonJS dependencies the `require` an ES module lacks.
-RUN pnpm exec esbuild src/syncs/clubspot/main.ts src/syncs/gsuite/main.ts \
+RUN pnpm exec esbuild src/syncs/clubspot/main.ts src/syncs/gsuite/main.ts src/syncs/calendar-import/main.ts \
     --bundle --platform=node --target=node22 --format=esm \
     --outbase=src/syncs --outdir=/usr/app --out-extension:.js=.mjs \
     --banner:js="import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);"
@@ -39,6 +40,13 @@ CMD ["node", "main.mjs", "--logging", "json"]
 
 FROM base AS gsuite-sync
 COPY --from=build --chown=node:node /usr/app/gsuite/main.mjs /usr/app/main.mjs
+WORKDIR /usr/app
+USER 1000:1000
+ENV NODE_ENV=production
+CMD ["node", "main.mjs", "--logging", "json"]
+
+FROM base AS calendar-import
+COPY --from=build --chown=node:node /usr/app/calendar-import/main.mjs /usr/app/main.mjs
 WORKDIR /usr/app
 USER 1000:1000
 ENV NODE_ENV=production
