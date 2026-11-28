@@ -79,24 +79,26 @@ permissions, plus any shared policies it's given:
 Groups give the rest. `groupPolicies` in `stacks/backend/policies.ts` declares the policies a group
 can give, attached to no role:
 
-| Policy              | Gives                                                                                                                                             |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| CRM Reader          | Reads every CRM collection but medical information, and each product's name                                                                       |
-| CRM Writer          | Changes every CRM collection but medical information. Clubspot's records and programs stay read-only. Reads each product's name                   |
-| Medical Reader      | Reads every sailor's medical information                                                                                                          |
-| Medical Writer      | Changes every sailor's medical information                                                                                                        |
-| Catalog Reader      | Reads the catalog: every collection in `schemas/core.yaml`, programs included, and the directory                                                  |
-| Catalog Writer      | Changes the catalog, and reads the directory                                                                                                      |
-| Plan Reader         | Reads every plan, wages and bonus rates included, the catalog, and users' names                                                                   |
-| Plan Writer         | Starts and deletes a draft Financial Plan, and changes any Program Plan in a draft. Reads what Plan Reader does                                   |
-| Plan Admin          | Changes the Operations Plan in a draft, and a Financial Plan's plans; freezes, dates, and archives one. Reads the same. Given with Catalog Writer |
-| Crew Reader         | Reads Crew, but a term's pay ([crew-schema.md](crew-schema.md))                                                                                   |
-| Crew Writer         | Changes Crew, pay included, and adds a crew member's photo to the Website folder                                                                  |
-| Link Writer         | Changes Sail Team's links, but not their previews                                                                                                 |
-| Announcement Writer | Changes Sail Team's announcements                                                                                                                 |
-| FreeScout Agent     | Signs in to FreeScout, the shared inbox. Nothing in Directus                                                                                      |
-| Listmonk Write      | Signs in to Listmonk with its Write role: writes and tests newsletters, and manages subscribers. Nothing in Directus                              |
-| Listmonk Send       | Signs in to Listmonk with its Send role: Listmonk Write's, and sends newsletters. Nothing in Directus                                             |
+| Policy              | Gives                                                                                                                                                             |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| CRM Reader          | Reads every CRM collection but medical information, and each product's name                                                                                       |
+| CRM Writer          | Changes every CRM collection but medical information. Clubspot's records and programs stay read-only. Reads each product's name                                   |
+| Medical Reader      | Reads every sailor's medical information                                                                                                                          |
+| Medical Writer      | Changes every sailor's medical information                                                                                                                        |
+| Calendar Reader     | Reads the calendars and their events ([calendar-schema.md](calendar-schema.md)), and the organizations, venues, boat classes and program group names they link to |
+| Calendar Writer     | Changes the calendars and their events, and reads what Calendar Reader does beside them                                                                           |
+| Catalog Reader      | Reads the catalog: every collection in `schemas/core.yaml`, programs included, and the directory                                                                  |
+| Catalog Writer      | Changes the catalog, and reads the directory                                                                                                                      |
+| Plan Reader         | Reads every plan, wages and bonus rates included, the catalog, and users' names                                                                                   |
+| Plan Writer         | Starts and deletes a draft Financial Plan, and changes any Program Plan in a draft. Reads what Plan Reader does                                                   |
+| Plan Admin          | Changes the Operations Plan in a draft, and a Financial Plan's plans; freezes, dates, and archives one. Reads the same. Given with Catalog Writer                 |
+| Crew Reader         | Reads Crew, but a term's pay ([crew-schema.md](crew-schema.md))                                                                                                   |
+| Crew Writer         | Changes Crew, pay included, and adds a crew member's photo to the Website folder                                                                                  |
+| Link Writer         | Changes Sail Team's links, but not their previews                                                                                                                 |
+| Announcement Writer | Changes Sail Team's announcements                                                                                                                                 |
+| FreeScout Agent     | Signs in to FreeScout, the shared inbox. Nothing in Directus                                                                                                      |
+| Listmonk Write      | Signs in to Listmonk with its Write role: writes and tests newsletters, and manages subscribers. Nothing in Directus                                              |
+| Listmonk Send       | Signs in to Listmonk with its Send role: Listmonk Write's, and sends newsletters. Nothing in Directus                                                             |
 
 They're coarse: whole collections, with no row filters and no hidden fields, but for users, people,
 link previews, and Crew: a Plan policy reads only each user's and person's first and last name, so a
@@ -119,7 +121,7 @@ Programs and offerings belong to the catalog, so only a Catalog Writer changes t
 offerings to Clubspot's classes included. A CRM policy reads them, and so do Crew and the Google sync,
 but none of them changes them. The Clubspot sync reads offerings, and writes only each one's count of
 confirmed sailors, which no one else writes. It reads programs too, to set a Clubspot class's program,
-but never changes one. The directory, `schemas/directory.yaml`, is the organizations and venues; every catalog and plan policy reads it, and only an admin changes it.
+but never changes one. The directory, `schemas/directory.yaml`, is the organizations and venues; every calendar, catalog and plan policy reads it, and only an admin changes it.
 
 One field is held back: no policy a person can hold sets a login's person,
 `directus_users.person_id`, or the list of a person's logins, `people.logins`, because a login's

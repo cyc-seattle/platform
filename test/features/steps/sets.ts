@@ -134,6 +134,11 @@ const sets: Record<string, Target[]> = {
   "revenue accounts": plain("accounts"),
   // The directory, as directory.feature defines it.
   "the directory": plain("organizations", "venues"),
+  // Everything calendar.feature calls the calendars, with the lists that link them.
+  "the calendars": plain("calendars", "events", "event_boat_classes", "calendar_program_groups"),
+  "boat classes": plain("boat_classes"),
+  "program groups": plain("program_groups"),
+  "program groups' names": [{ collection: "program_groups", rows: ["program_groups"], fields: "id,name" }],
   // CSC's boats and equipment, as assets.feature defines them.
   "the asset list": plain("assets", "boats"),
   // As sail-team.feature defines them.

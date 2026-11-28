@@ -275,6 +275,8 @@ fields:
               - Announcement Writer
               - CRM Reader
               - CRM Writer
+              - Calendar Reader
+              - Calendar Writer
               - Catalog Reader
               - Catalog Writer
               - Crew Reader

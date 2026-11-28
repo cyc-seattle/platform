@@ -20,7 +20,7 @@ const platform = [
   "manual-setup",
   "testing",
 ];
-const dataModel = ["crm-schema", "crew-schema", "hr-schema", "planning-schema", "planning-engine"];
+const dataModel = ["calendar-schema", "crm-schema", "crew-schema", "hr-schema", "planning-schema", "planning-engine"];
 // A new page lands here until it's given a section.
 const reference = fs
   .readdirSync(docsDir)

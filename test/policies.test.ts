@@ -45,11 +45,13 @@ describe("the group-policies hook", () => {
 });
 
 describe("the policies a group can give", () => {
-  it("are the CRM, Medical, Catalog, Crew, Plan, Sail Team writer, and sign-in policies", () => {
+  it("are the CRM, Medical, Calendar, Catalog, Crew, Plan, Sail Team writer, and sign-in policies", () => {
     expect(groupPoliciesConfig(policies).grantable).toEqual([
       "Announcement Writer",
       "CRM Reader",
       "CRM Writer",
+      "Calendar Reader",
+      "Calendar Writer",
       "Catalog Reader",
       "Catalog Writer",
       "Crew Reader",
@@ -269,6 +271,30 @@ describe("the Catalog policies", () => {
     );
     expect(writers.map(({ name }) => name)).toEqual(["Catalog Writer"]);
     expect(collections("CRM Writer", "read").has("programs")).toBe(true);
+  });
+});
+
+describe("the Calendar policies", () => {
+  const calendar = ["calendars", "events", "event_boat_classes", "calendar_program_groups"];
+  const linked = ["organizations", "venues", "boat_classes", "program_groups"];
+
+  it("let a Calendar Reader see the calendars and what they name, and change none of it", () => {
+    expect([...collections("Calendar Reader", "read")].sort()).toEqual([...calendar, ...linked].sort());
+    expect(named("Calendar Reader").rules.every((rule) => rule.action === "read")).toBe(true);
+  });
+
+  it("let a Calendar Writer change the calendars, and only see what they name", () => {
+    for (const action of ["create", "update", "delete"]) {
+      expect([...collections("Calendar Writer", action)].sort()).toEqual([...calendar].sort());
+    }
+    expect([...collections("Calendar Writer", "read")].sort()).toEqual([...calendar, ...linked].sort());
+  });
+
+  it("read only a program group's name", () => {
+    for (const name of ["Calendar Reader", "Calendar Writer"]) {
+      const rule = named(name).rules.find(({ collection }) => collection === "program_groups");
+      expect(rule?.fields).toEqual(["id", "name"]);
+    }
   });
 });
 

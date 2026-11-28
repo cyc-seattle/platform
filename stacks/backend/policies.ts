@@ -87,6 +87,15 @@ export function directoryCollections(schemas: LoadedSchema[]): string[] {
   return collectionsInSchema(directory);
 }
 
+/** The calendar's collections: every one in the calendar schema. */
+export function calendarCollections(schemas: LoadedSchema[]): string[] {
+  const calendar = schemas.find(({ name }) => name === "calendar")?.schema;
+  if (calendar === undefined) {
+    throw new Error("backend: expected a schemas/calendar.yaml to find the calendar's collections");
+  }
+  return collectionsInSchema(calendar);
+}
+
 /** The public website's collections: every one in the website schema. */
 export function websiteCollections(schemas: LoadedSchema[]): string[] {
   const website = schemas.find(({ name }) => name === "website")?.schema;
@@ -407,6 +416,13 @@ export function groupPolicies(schemas: LoadedSchema[]): PolicyData[] {
   const plans = planCollections(schemas);
   const readDirectory = directoryCollections(schemas).map((collection) => ({ collection, action: "read" as const }));
   const readCatalog = [...catalog.map((collection) => ({ collection, action: "read" as const })), ...readDirectory];
+  const calendar = calendarCollections(schemas);
+  // What a calendar and its events name: an organization, a venue, boat classes and program groups.
+  const calendarLinks: PermissionRuleInput[] = [
+    ...readDirectory,
+    { collection: "boat_classes", action: "read" },
+    { collection: "program_groups", action: "read", fields: ["id", "name"] },
+  ];
   // So a frozen Financial Plan can name who froze it (cyc-seattle/platform#138).
   const readUserNames = {
     collection: "directus_users",
@@ -488,6 +504,27 @@ export function groupPolicies(schemas: LoadedSchema[]): PolicyData[] {
       icon: "medical_services",
       description: "Changes every sailor's medical information. Given with a CRM policy.",
       rules: (["create", "read", "update", "delete"] as const).map((action) => ({ collection: MEDICAL, action })),
+    },
+    {
+      key: "calendar-reader",
+      name: "Calendar Reader",
+      icon: "calendar_month",
+      description:
+        "Sees the calendars of regattas, holidays and school days off, and their events. Also the organizations, venues, boat classes and program groups they name.",
+      rules: [...calendar.map((collection) => ({ collection, action: "read" as const })), ...calendarLinks],
+    },
+    {
+      key: "calendar-writer",
+      name: "Calendar Writer",
+      icon: "event_available",
+      description:
+        "Changes the calendars of regattas, holidays and school days off, and their events. Sees the organizations, venues, boat classes and program groups they name.",
+      rules: [
+        ...calendar.flatMap((collection) =>
+          (["create", "read", "update", "delete"] as const).map((action) => ({ collection, action })),
+        ),
+        ...calendarLinks,
+      ],
     },
     {
       key: "catalog-reader",
