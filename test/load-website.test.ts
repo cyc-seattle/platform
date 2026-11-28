@@ -27,35 +27,6 @@ const data = {
     menu: [{ label: "About Us", items: [{ label: "Contact Us", href: "/contact-us" }] }],
     policies: ["sick-policy"],
   },
-  categories: [
-    {
-      slug: "summer-camp",
-      title: "Summer Sailing Camps",
-      summary: "Week-long camps.",
-      status: "coming-soon" as const,
-      sort: 0,
-      banner: "a_banner~mv2.jpg",
-      top: "Ages 6 to 16",
-      bottom: "",
-      gallery: ["a_photo~mv2.jpg", "a_banner~mv2.jpg"],
-      programs: ["guppy"],
-      faqs: ["00000000-0000-4000-8000-0000000000f1"],
-    },
-  ],
-  programs: [
-    {
-      slug: "guppy",
-      title: "Guppy Sailing",
-      sort: 0,
-      subtitle: "Ages 6-8",
-      summary: "First sails.",
-      cardButtonLabel: "Register Now",
-      body: "## Guppies",
-      registrationLabel: "Register Now",
-      registrationUrl: "https://clubspot.example.com",
-      gallery: [],
-    },
-  ],
   faqs: [
     {
       id: "00000000-0000-4000-8000-0000000000f1",
@@ -83,6 +54,8 @@ const data = {
       slug: "donate",
       title: "Donate",
       description: "Give.",
+      banner: "a_banner~mv2.jpg",
+      image: "a_photo~mv2.jpg",
       faqs: "Registration Questions",
       sections: [{ title: "Online", body: "Give online.", action: { label: "Donate", href: "/donate" } }],
     },
@@ -179,21 +152,17 @@ describe("loading the website's proof of concept", () => {
   it("puts a list back as the proof of concept has it", async () => {
     const directus = fakeDirectus();
     await load(directus.api, data, readPicture);
-    const category = stableId("website_categories", "summer-camp");
-    await directus.api.upsert("website_categories_programs", { id: "added", category_id: category, program_id: "x" });
+    const page = stableId("website_pages", "donate");
+    await directus.api.upsert("website_page_sections", { id: "added", page_id: page, title: "Extra" });
     await load(directus.api, data, readPicture);
-    expect([...directus.table("website_categories_programs").keys()]).not.toContain("added");
+    expect([...directus.table("website_page_sections").keys()]).not.toContain("added");
   });
 
   it("links each picture by its file", async () => {
     const directus = fakeDirectus();
     await load(directus.api, data, readPicture);
-    const category = directus.table("website_categories").get(stableId("website_categories", "summer-camp"))!;
-    expect(category).toMatchObject({ banner: "file-a_banner_mv2.jpg", status: "coming_soon" });
-    const gallery = [...directus.table("website_categories_files").values()].sort(
-      (a, b) => Number(a["sort"]) - Number(b["sort"]),
-    );
-    expect(gallery.map((row) => row["file_id"])).toEqual(["file-a_photo_mv2.jpg", "file-a_banner_mv2.jpg"]);
+    const page = directus.table("website_pages").get(stableId("website_pages", "donate"))!;
+    expect(page).toMatchObject({ banner: "file-a_banner_mv2.jpg", image: "file-a_photo_mv2.jpg" });
     expect(directus.settings()).toMatchObject({
       logo: "file-a_logo_mv2.png",
       badge: null,

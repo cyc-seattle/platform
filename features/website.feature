@@ -1,7 +1,8 @@
 @licensed
 Feature: The public website
   The center's public website, cyccommunitysailing.org, is built from content kept here: its pages,
-  program categories and programs, questions and answers, policies, and sponsors. Its crew come from
+  the pages of program groups and programs, questions and answers, policies, and sponsors. A program
+  group, such as Summer Camps or Opti Race Team, and a program, each have a page only when it's turned on. Its crew come from
   Crew: each crew member's public profile, shown while they hold a position the page lists. A
   profile is their name, a bio, and a photo. The pictures the website shows are kept in a Website
   folder of their own.
@@ -9,8 +10,8 @@ Feature: The public website
   The website is built outside the club's systems, by a service account of its own: the website
   build. Anything it can see could end up on the public website. So it can see the website, its
   pictures, and the public profiles of crew on the website, with the first and last name of each.
-  It can see what's on sale, so a program page shows its dates and prices: each program's name and
-  ages, and each offering on sale. An offering is on sale when it isn't archived, and is on a
+  It can see each program's and group's page, which groups hold which, and what's on sale, so a
+  program page shows its dates and prices: each program's name and ages, and each offering on sale. An offering is on sale when it isn't archived, and is on a
   registration form that isn't archived. It sees each one's price, capacity and how many are
   confirmed, its registration form, whether that form's Clubspot camp, once public, takes
   registrations, its schedule (the days and times it meets each week), and each day it meets
@@ -132,11 +133,11 @@ Feature: The public website
       And a picture outside the website's folder
       Then it can't see the picture
 
-    Example: The website build sees only a catalog program's name, ages and product through the website
+    Example: The website build sees only a program's name, ages, group and page through its group
       Given the website build's service account
-      And a program on the website linked to a program in the catalog
-      When it looks at the catalog program through the website's program
-      Then it sees only the catalog program's name, ages and product
+      And a program with a page, in a group
+      When it looks at the program through its group
+      Then it sees only the program's name, ages, group and page
 
     Example: The website build can't find out about a picture kept elsewhere by searching
       Given the website build's service account

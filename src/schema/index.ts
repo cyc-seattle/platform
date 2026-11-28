@@ -90,10 +90,6 @@ export interface Schema {
   sync_runs: SyncRuns[];
   sync_tasks: SyncTasks[];
   venues: Venues[];
-  website_categories: WebsiteCategories[];
-  website_categories_faq_topics: WebsiteCategoriesFaqTopics[];
-  website_categories_files: WebsiteCategoriesFiles[];
-  website_categories_programs: WebsiteCategoriesPrograms[];
   website_crew_sections: WebsiteCrewSections[];
   website_crew_sections_positions: WebsiteCrewSectionsPositions[];
   website_faq_topics: WebsiteFaqTopics[];
@@ -103,10 +99,10 @@ export interface Schema {
   website_pages_faq_topics: WebsitePagesFaqTopics[];
   website_policies: WebsitePolicies[];
   website_policy_versions: WebsitePolicyVersions[];
-  website_program_groups: WebsiteProgramGroups[];
-  website_programs: WebsitePrograms[];
-  website_programs_catalog_programs: WebsiteProgramsCatalogPrograms[];
-  website_programs_files: WebsiteProgramsFiles[];
+  website_program_faq_topics: WebsiteProgramFaqTopics[];
+  website_program_gallery: WebsiteProgramGallery[];
+  website_program_group_faq_topics: WebsiteProgramGroupFaqTopics[];
+  website_program_group_gallery: WebsiteProgramGroupGallery[];
   website_settings: WebsiteSettings;
   website_sponsor_levels: WebsiteSponsorLevels[];
   website_sponsors: WebsiteSponsors[];
@@ -1315,6 +1311,23 @@ export interface ProgramGroups {
   sort: number | null;
   /** Set when the group stops running. Sail Team and the website stop showing it. */
   archived_at: string | null;
+  /** The group's address: /summer-camps for summer-camps. Its page exists only when this is set. */
+  website_slug: string | null;
+  /** The text on its card. */
+  website_summary: string | null;
+  website_card_image: string | null;
+  website_banner: string | null;
+  /** Markdown, above what's in it. */
+  website_body: string | null;
+  /** Markdown, at the bottom of its page. */
+  website_bottom: string | null;
+  /** A quote from a family. Leave it empty for none. */
+  website_testimonial: string | null;
+  /** Photos shown on the group's page, in order. */
+  website_gallery: (string | WebsiteProgramGroupGallery)[];
+  website_faq_topics: (string | WebsiteProgramGroupFaqTopics)[];
+  /** The crew list its page shows under Meet Our Crew. */
+  website_crew_section_id: string | WebsiteCrewSections | null;
 }
 
 /** A lasting program, such as Youth Camp, that staff link each Clubspot class to. Not the same as a Clubspot camp. */
@@ -1341,6 +1354,23 @@ export interface Programs {
   program_group_id: string | ProgramGroups | null;
   /** Moved to the race team. Going away. */
   google_group_id: string | GoogleGroups | null;
+  /** The program's address: /program/youth-sailing for youth-sailing. Its page exists only when this is set. */
+  website_slug: string | null;
+  /** The text on its card. */
+  website_summary: string | null;
+  website_card_image: string | null;
+  website_banner: string | null;
+  /** Markdown, above its dates and prices. */
+  website_body: string | null;
+  /** Markdown, at the bottom of its page. */
+  website_bottom: string | null;
+  /** A quote from a family. Leave it empty for none. */
+  website_testimonial: string | null;
+  /** Photos shown on the program's page, in order. */
+  website_gallery: (string | WebsiteProgramGallery)[];
+  website_faq_topics: (string | WebsiteProgramFaqTopics)[];
+  /** The crew list its page shows under Meet Our Crew. */
+  website_crew_section_id: string | WebsiteCrewSections | null;
 }
 
 /** Holding one qualification also meets a requirement for another. */
@@ -1490,56 +1520,6 @@ export interface Venues {
   aliases: string[] | null;
 }
 
-/** Program categories, such as Summer Sailing Camps, each with a page at /program-category/ and its slug. */
-export interface WebsiteCategories {
-  id: string;
-  /** The category's address: /program-category/clinics for clinics. */
-  slug: string;
-  title: string;
-  summary: string | null;
-  /** Open sends a program's button to Clubspot. Coming soon sends it to the newsletter. */
-  status: "open" | "closed" | "coming_soon";
-  sort: number | null;
-  image: string | null;
-  banner: string | null;
-  /** Markdown. */
-  top: string | null;
-  /** Markdown. */
-  bottom: string | null;
-  /** A quote from a family. Leave it empty for none. */
-  testimonial: string | null;
-  /** In the order the page shows them. */
-  programs: (string | WebsiteCategoriesPrograms)[];
-  faq_topics: (string | WebsiteCategoriesFaqTopics)[];
-  /** Photos shown on the category's page, in order. */
-  gallery: (string | WebsiteCategoriesFiles)[];
-  /** The crew list this category's page shows under Meet Our Crew. */
-  crew_section_id: string | WebsiteCrewSections | null;
-  /** Sections of its page, each with some of its programs, in the order the page shows them. With none, the page shows its programs under no heading. */
-  program_groups: (string | WebsiteProgramGroups)[];
-}
-
-export interface WebsiteCategoriesFaqTopics {
-  id: string;
-  category_id: string | WebsiteCategories | null;
-  topic_id: string | WebsiteFaqTopics | null;
-  sort: number | null;
-}
-
-export interface WebsiteCategoriesFiles {
-  id: string;
-  category_id: string | WebsiteCategories | null;
-  file_id: string | null;
-  sort: number | null;
-}
-
-export interface WebsiteCategoriesPrograms {
-  id: string;
-  category_id: string | WebsiteCategories | null;
-  program_id: string | WebsitePrograms | null;
-  sort: number | null;
-}
-
 /** A list on Our Crew, such as the board. It shows whoever holds its positions today and is on the website. */
 export interface WebsiteCrewSections {
   id: string;
@@ -1638,59 +1618,30 @@ export interface WebsitePolicyVersions {
   body: string | null;
 }
 
-/** A section on a category's page, such as Youth Sailing, holding some of its programs. */
-export interface WebsiteProgramGroups {
+export interface WebsiteProgramFaqTopics {
   id: string;
-  /** The section's heading, such as Youth Sailing. */
-  title: string;
-  /** The category whose page shows it. */
-  category_id: string | WebsiteCategories;
-  sort: number | null;
-  /** The programs in it. A program shows in it only on this category's page, and with no section anywhere else. */
-  programs: (string | WebsitePrograms)[];
-}
-
-/** A program's page, at /program/ and its slug, and its card on each category's page. */
-export interface WebsitePrograms {
-  id: string;
-  /** The program's address: /program/opti-race-team for opti-race-team. */
-  slug: string;
-  title: string;
-  /** A hidden program has no page and no card. */
-  status: "published" | "hidden";
-  sort: number | null;
-  /** Such as the ages, under the title. */
-  subtitle: string | null;
-  /** The text on the program's card. */
-  summary: string | null;
-  card_image: string | null;
-  card_button_label: string | null;
-  /** Where the card's button goes: the program's page, or Clubspot. */
-  card_link: string | null;
-  banner: string | null;
-  /** Markdown. */
-  body: string | null;
-  registration_label: string | null;
-  /** The program's Clubspot sign-up page. */
-  registration_url: string | null;
-  /** Photos shown on the program's page, in order. */
-  gallery: (string | WebsiteProgramsFiles)[];
-  /** The programs in the catalog this page is about, for their dates and prices later. Optional. */
-  catalog_programs: (string | WebsiteProgramsCatalogPrograms)[];
-  /** The section it's in on its group's category page. A group of another category has no effect here. */
-  group_id: string | WebsiteProgramGroups | null;
-}
-
-export interface WebsiteProgramsCatalogPrograms {
-  id: string;
-  website_program_id: string | WebsitePrograms | null;
-  catalog_program_id: string | Programs | null;
+  program_id: string | Programs | null;
+  topic_id: string | WebsiteFaqTopics | null;
   sort: number | null;
 }
 
-export interface WebsiteProgramsFiles {
+export interface WebsiteProgramGallery {
   id: string;
-  program_id: string | WebsitePrograms | null;
+  program_id: string | Programs | null;
+  file_id: string | null;
+  sort: number | null;
+}
+
+export interface WebsiteProgramGroupFaqTopics {
+  id: string;
+  program_group_id: string | ProgramGroups | null;
+  topic_id: string | WebsiteFaqTopics | null;
+  sort: number | null;
+}
+
+export interface WebsiteProgramGroupGallery {
+  id: string;
+  program_group_id: string | ProgramGroups | null;
   file_id: string | null;
   sort: number | null;
 }

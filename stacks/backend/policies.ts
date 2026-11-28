@@ -177,9 +177,24 @@ const SHOWN_OFFERING = {
   ],
 };
 
+/** A program's or group's page, declared on each in `schemas/website.yaml`. */
+const WEBSITE_PAGE_FIELDS = [
+  "website_slug",
+  "website_summary",
+  "website_card_image",
+  "website_banner",
+  "website_body",
+  "website_bottom",
+  "website_testimonial",
+  "website_gallery",
+  "website_faq_topics",
+  "website_crew_section_id",
+];
+
 /**
  * What the site reads outside the website's own collections (cyc-seattle/platform#332): what's on sale, so a
- * program page shows its dates, days and times, price, ages, and whether it takes registrations. Only these fields, and
+ * program page shows its dates, days and times, price, ages, and whether it takes registrations,
+ * and the programs and groups that have pages. Only these fields, and
  * only the rows the filters let through: never a registration, an offering's link to Clubspot, or a
  * program's money. Each row filter's field is watched too, so a change that adds or drops a row publishes.
  */
@@ -189,7 +204,19 @@ export const WEBSITE_CATALOG_READS: {
   permissions?: Record<string, unknown>;
   watch: string[];
 }[] = [
-  { collection: "programs", fields: ["id", "product_id", "name", "min_age", "max_age"], watch: [] },
+  {
+    collection: "programs",
+    fields: ["id", "product_id", "name", "min_age", "max_age", "sort", "program_group_id", ...WEBSITE_PAGE_FIELDS],
+    watch: [],
+  },
+  {
+    collection: "program_groups",
+    fields: ["id", "name", "kind", "parent_id", "children", "programs", "sort", ...WEBSITE_PAGE_FIELDS],
+    permissions: { archived_at: { _null: true } },
+    watch: ["archived_at"],
+  },
+  // Which groups are race teams, but not their Google Groups.
+  { collection: "race_teams", fields: ["id", "program_group_id"], watch: [] },
   {
     collection: "offerings",
     fields: [
