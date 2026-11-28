@@ -222,8 +222,7 @@ export const teamPolicies: CommunityPolicyData[] = [
       {
         collection: "programs",
         action: "read",
-        // Sail Team reads `team` and `google_group_id` until its rosters read race teams (cyc-seattle/platform#404).
-        fields: ["id", "name", "team", "product_id", "program_group_id", "google_group_id"],
+        fields: ["id", "name", "product_id", "program_group_id"],
         permissions: TEAM_PROGRAM,
       },
       {
@@ -244,7 +243,7 @@ export const teamPolicies: CommunityPolicyData[] = [
         collection: "google_groups",
         action: "read",
         fields: ["id", "name", "email"],
-        permissions: { _or: [{ race_teams: { id: { _nnull: true } } }, { programs: TEAM_PROGRAM }] },
+        permissions: { race_teams: { id: { _nnull: true } } },
       },
       {
         collection: "offerings",

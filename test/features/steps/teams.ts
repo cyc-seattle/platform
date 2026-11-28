@@ -63,7 +63,6 @@ export async function newProgram(camp: Camp, { team = false, programId }: { team
         "programs",
         await newRow("programs", {
           name: `Program ${key("program")}`,
-          team,
           program_group_id: team ? await raceTeamGroup() : null,
         }),
       );

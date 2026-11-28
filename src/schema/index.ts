@@ -491,8 +491,6 @@ export interface CrewTerms {
   id: string;
   crew_member_id: string | CrewMembers;
   position_id: string | CrewPositions;
-  /** Moved to the race team. Going away. */
-  program_id: string | Programs | null;
   /** The program area the job is in, such as Summer for its director. */
   program_area_id: string | ProgramAreas | null;
   /** The first day. Leave empty if it began before anyone wrote it down. */
@@ -566,8 +564,6 @@ export interface GoogleGroups {
   description: string | null;
   /** Set when the group no longer exists in Google Workspace, and cleared if it comes back. */
   archived: boolean;
-  /** Moved to the race teams. Going away. */
-  programs: (string | Programs)[];
   /** The race teams that use this group. */
   race_teams: (string | RaceTeams)[];
 }
@@ -1338,8 +1334,6 @@ export interface Programs {
   name: string;
   /** The product this program belongs to. Its kind must be Program. */
   product_id: string | Products;
-  /** Moved to the program's group: a program is on a team when its group is a race team. Going away. */
-  team: boolean;
   /** The program's color on calendars and charts in Sail Team. Leave it empty and it gets one of its own. */
   color: string | null;
   /** The boat classes its sailors can sail. When a class runs short, the boat checks count the others here that are spare that day. */
@@ -1352,8 +1346,6 @@ export interface Programs {
   sort: number | null;
   /** The group it's in, such as Youth Sailing or Opti Race Team. A program is in one group at most. */
   program_group_id: string | ProgramGroups | null;
-  /** Moved to the race team. Going away. */
-  google_group_id: string | GoogleGroups | null;
   /** The program's address: /program/youth-sailing for youth-sailing. Its page exists only when this is set. */
   website_slug: string | null;
   /** The text on its card. */

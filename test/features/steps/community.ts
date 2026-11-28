@@ -3,7 +3,7 @@ import { expect } from "vitest";
 import type { DirectusSession } from "../directus.ts";
 import { expectRefusal, onEachScenario, parameter, setThey, Step, theirSession } from "./index.ts";
 import { createUser, hasRole, linkLogin, type User } from "./logins.ts";
-import { admin, adminCreate, email, itemPath, key, runId } from "./rows.ts";
+import { admin, adminCreate, email, itemPath, key, newRow, runId } from "./rows.ts";
 import { newCamp, newProgram, signUp, type Camp, type Program, type Season } from "./teams.ts";
 
 // The season a family's scenario stands in: camps, rosters, sailors, and the people who sign in. Each
@@ -248,15 +248,17 @@ Step("a user with the Community role whose email isn't in the CRM", async () => 
 /** A phone number unique to the run, so a search on it can't match anyone else's. */
 const phone = () => `+1206${String(randomInt(10_000_000)).padStart(7, "0")}`;
 
-/** A volunteer with a term in a position in the team's program. */
+/** A volunteer with a term in a position on the race team the scenario's program is in. */
 async function aVolunteer(positionId: string, endsOn: string | null): Promise<void> {
-  const on = await theTeam();
+  const raceTeam = await adminCreate("race_teams", await newRow("race_teams"));
+  const { programId: program } = await theTeam();
+  await (await admin()).ok("PATCH", itemPath("programs", program), { program_group_id: raceTeam["program_group_id"] });
   const volunteer = call("the volunteer", await person("volunteer", null));
   const member = await adminCreate("crew_members", { person_id: volunteer.id });
   await adminCreate("crew_terms", {
     crew_member_id: member.id,
     position_id: positionId,
-    program_id: on.programId,
+    race_team_id: raceTeam.id,
     ends_on: endsOn,
   });
   await signIn(volunteer);
@@ -271,8 +273,8 @@ async function parentCoordinator(): Promise<string> {
   return existing?.id ?? (await (await admin()).ok("POST", "/items/crew_positions", { name: PARENT_COORDINATOR })).id;
 }
 
-Step("a Parent Coordinator for a program", async () => aVolunteer(await parentCoordinator(), null));
-Step("a family member who is on race committee for a program", async () => {
+Step("a Parent Coordinator for a race team", async () => aVolunteer(await parentCoordinator(), null));
+Step("a family member who is on race committee for a race team", async () => {
   const position = await adminCreate("crew_positions", { name: `Race committee ${key("position")}` });
   await aVolunteer(position.id, null);
   await aTeammate({ share: true, dateOfBirth: ADULT }, "the sailor");

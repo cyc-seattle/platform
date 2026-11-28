@@ -3,7 +3,8 @@ Feature: The catalog
   the club sells year after year, such as the J-Pod Race Team, boat charters, or storage. Each
   product is one of these kinds: a program, a charter, a storage lease, merchandise, event hosting,
   or other. Some products are programs, which sailors sign up for, such as Summer Camp or the race
-  team. A program has details of its own, such as its Google group and the ages it takes. The
+  team. A program has details of its own, such as the ages it takes, and can be in a
+  program group, such as Youth Sailing or a race team. A race team has its own Google group. The
   catalog's offerings say what CSC sells: one product for one dated period, such as Guppies week 3
   of summer 2027, with its price and how many sailors it takes. An offering's schedule gives the
   days and times it meets each week, such as Tuesdays and Thursdays from 4:15 to 7:30 pm, and the
