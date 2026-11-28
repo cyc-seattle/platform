@@ -63,7 +63,7 @@ describe("effectiveAccess", () => {
         "share_contact",
       ],
       products: ["program_area_id"],
-      programs: ["google_group_id", "program_group_id", "team"],
+      programs: ["program_group_id"],
     });
     expect(team.open).toEqual(["program_areas", "race_teams", "schools"]);
   });

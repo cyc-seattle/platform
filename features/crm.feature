@@ -435,10 +435,10 @@ Feature: The CRM
       When they stop sharing
       Then they don't share their email and phone
 
-  Rule: A position in a program doesn't change what someone sees
+  Rule: A position on a race team doesn't change what someone sees
 
     Example: A Parent Coordinator without the Crew role sees only their own family
-      Given a Parent Coordinator for a program
+      Given a Parent Coordinator for a race team
       And a sailor in the program who hasn't answered the sharing question, and their parent
       When they look at the roster
       Then they don't see the sailor
@@ -447,7 +447,7 @@ Feature: The CRM
   Rule: Being on race committee doesn't let a family member see the program's roster
 
     Example: A family member on race committee sees no one in the program
-      Given a family member who is on race committee for a program
+      Given a family member who is on race committee for a race team
       When they look at the roster
       Then they see no one in the program
 

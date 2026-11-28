@@ -81,8 +81,8 @@ subtype pattern, so every program has one. `gsuite-sync`'s audit reports a progr
 of another kind.
 
 `gsuite-sync` extends collections it doesn't own rather than owning separate ones: it declares
-`programs.google_group_id` in its own schema, even though `programs` belongs to `core`, not this
-package - groups hang off programs only. `clubspot_classes.program_id`, by contrast, is a plain field
+`race_teams.google_group_id` in its own schema, even though `race_teams` belongs to `core`, not this
+package - Google Groups hang off race teams only. `clubspot_classes.program_id`, by contrast, is a plain field
 declared directly in `schemas/clubspot.yaml`, since `clubspot-sync` owns the collection it
 came from. clubspot-sync sets it from the offerings linked to the class, for gsuite-sync, which still
 reads it. Every package's schema is merged into one snapshot and applied together, so a
