@@ -55,6 +55,14 @@ that isn't archived, with its page, and which groups are race teams, and nothing
 registration, no offering's link to Clubspot, no race team's Google Group, and no program's money
 ([crm-schema.md](crm-schema.md#collections)).
 
+The website's calendar shows our own sessions and the calendars marked on the website
+(cyc-seattle/platform#124, [calendar-schema.md](calendar-schema.md)). For our own, the build reads each
+upcoming day that isn't archived of every offering of a program with a page, on sale or not, so a race
+team's practices show too. An offering it reads isn't necessarily on sale: one is on sale only when its
+registration form is set and isn't archived. For the rest, it reads each calendar on the website that
+isn't archived, its events, cancelled ones included, which program groups follow it, so the calendar
+can filter by group, and the names of its organization and its events' venues and boat classes.
+
 The site's build reads them as the Website Build user ([access.md](access.md#the-website-build)).
 
 ## Publishing
@@ -66,7 +74,10 @@ term, or position, or a file in the Website folder, is created, changed, sorted,
 on sale, it starts one when a program, offering, schedule row, day, registration form, or Clubspot camp
 comes or goes, or when a field the site reads changes, or the field that decides whether the site sees
 the row: `archived_at` or the camp's `public`. A camp's sync bookkeeping, such as `synced_through`, publishes
-nothing (`WEBSITE_CATALOG_READS` in `stacks/backend/policies.ts`). It waits until edits have stopped for 30
+nothing (`WEBSITE_CATALOG_READS` in `stacks/backend/policies.ts`). The calendars publish the same way
+(`WEBSITE_CALENDAR_READS`): a calendar, event, followed group or event's boat class that comes or goes,
+a field the site reads, or a calendar's `on_website` or `archived_at`. So the nightly feed import
+publishes when it changes an event. It waits until edits have stopped for 30
 seconds, and no more than 5 minutes, so a burst of edits is one build. The workflow's nightly run
 publishes anything a failed start missed, and a term that starts or ends that day.
 

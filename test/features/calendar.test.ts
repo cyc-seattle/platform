@@ -2,6 +2,7 @@ import { expect } from "vitest";
 import { describeAccessFeature, expectRefusal, onEachScenario, parameter, Step } from "./steps/index.ts";
 import { admin, adminCreate, created, itemPath, key, newRow, runRows, type Row } from "./steps/rows.ts";
 import { runCalendarImport } from "./syncs.ts";
+import { localTarget } from "./target.ts";
 
 // The data model's rules hold for everyone, so an admin checks them.
 
@@ -177,6 +178,47 @@ Step("the feed no longer has the regatta", () => {
 });
 Step("the regatta is still on the calendar, marked as cancelled", async () => {
   expect((await regatta())["archived_at"]).not.toBeNull();
+});
+
+let shown: { calendarId: string; eventId: string } | undefined;
+onEachScenario(() => {
+  shown = undefined;
+});
+
+/** A GET with no token, as someone who isn't signed in. */
+async function anonymous(path: string): Promise<{ status: number; body: { data?: unknown } }> {
+  const res = await fetch(`${localTarget().directus.url}${path}`);
+  return { status: res.status, body: (await res.json().catch(() => ({}))) as { data?: unknown } };
+}
+
+async function aCalendar(fixed: Row): Promise<void> {
+  await runRows();
+  const calendarId = await calendar(fixed);
+  shown = { calendarId, eventId: await event({ calendar_id: calendarId }) };
+}
+Step("a calendar with a regatta on it", () => aCalendar({}));
+Step("an archived calendar with a regatta on it", () => aCalendar({ archived_at: new Date().toISOString() }));
+Step("someone who isn't signed in can see the calendar and its regatta", async () => {
+  const { status, body } = await anonymous(`${itemPath("events", shown!.eventId)}?fields=id,name,calendar_id.name`);
+  expect(status, JSON.stringify(body)).toBe(200);
+  expect(body.data).toMatchObject({ id: shown!.eventId, calendar_id: { name: expect.any(String) } });
+});
+Step("someone who isn't signed in can't see the calendar or its regatta", async () => {
+  for (const [collection, id] of [
+    ["calendars", shown!.calendarId],
+    ["events", shown!.eventId],
+  ] as const) {
+    const { status, body } = await anonymous(`/items/${collection}?fields=id&filter[id][_eq]=${id}`);
+    if (status !== 403) expect(body.data).toEqual([]);
+  }
+});
+Step("a regatta from a calendar's feed", async () => {
+  await runRows();
+  eventId = await event({ feed_uid: `regatta-${key("uid")}@example.test` });
+});
+Step("someone who isn't signed in can't see where it came from in the feed", async () => {
+  const { status } = await anonymous(`${itemPath("events", eventId)}?fields=feed_uid`);
+  expect(status).toBe(403);
 });
 
 describeAccessFeature("calendar.feature");

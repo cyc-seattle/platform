@@ -259,7 +259,12 @@ new DirectusAccess("crm-staff-crew", { ...auth, roleId: staffRoleId, policyId: c
  * Declares a policy once, attached to each of `roleIds`, or to none for one that groups give. Its
  * rules are named by collection and action, and by their fields where a policy has two of a pair.
  */
-function declarePolicy(prefix: string, policy: PolicyData, roleIds: pulumi.Input<string>[] = []): void {
+function declarePolicy(
+  prefix: string,
+  policy: PolicyData,
+  roleIds: pulumi.Input<string>[] = [],
+  { isPublic = false } = {},
+): void {
   const [roleId, ...others] = roleIds;
   const resource = new DirectusPolicy(
     prefix,
@@ -275,6 +280,9 @@ function declarePolicy(prefix: string, policy: PolicyData, roleIds: pulumi.Input
   others.forEach((other, index) => {
     new DirectusAccess(`${prefix}-role-${index + 1}`, { ...auth, roleId: other, policyId: resource.policyId });
   });
+  if (isPublic) {
+    new DirectusAccess(`${prefix}-public`, { ...auth, policyId: resource.policyId });
+  }
   const named = new Set<string>();
   for (const rule of policy.rules) {
     let name = `${prefix}-${rule.collection}-${rule.action}`;
@@ -667,7 +675,9 @@ for (const rule of websiteBuild) {
 // The Community role's policies (./community-rules.ts), which Team, Crew, and Staff have too, so a
 // Crew member who is a parent sees what any parent sees.
 for (const policy of familyPolicies) {
-  declarePolicy(`crm-community-${policy.key}`, policy, [communityRoleId, teamRoleId, crewRoleId, staffRoleId]);
+  declarePolicy(`crm-community-${policy.key}`, policy, [communityRoleId, teamRoleId, crewRoleId, staffRoleId], {
+    isPublic: policy.isPublic ?? false,
+  });
 }
 
 // Everyone who signs in reads Sail Team's links and announcements.

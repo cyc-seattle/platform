@@ -11,8 +11,9 @@ Feature: The calendar
 
   Race and program staff change the calendars. They have the Calendar Writer policy. The Calendar
   Reader policy lets someone see them without changing them. Both can see the organizations, venues,
-  boat classes, and program groups a calendar names, but can't change them. To change something
-  means to add, edit, or delete it.
+  boat classes, and program groups a calendar names, but can't change them. Calendars are public:
+  anyone, signed in or not, sees every calendar that isn't archived and its events, but not where an
+  event came from in its feed. To change something means to add, edit, or delete it.
 
   Rule: A calendar doesn't need an organization
 
@@ -106,13 +107,21 @@ Feature: The calendar
         | Calendar Reader |
         | Calendar Writer |
 
-  Rule: Only admins and the Calendar policies can see the calendars, for now
+  Rule: Anyone can see the calendars that aren't archived, but only the Calendar policies change them
 
-    Scenario Outline: A <policy> can't see the calendars
-      Given a user with the <policy> policy
-      Then they can't see the calendars
+    Example: A family sees the calendars and their events
+      Given a user with the Community role
+      Then they can see the calendars
+      But they can't change the calendars
 
-      Examples:
-        | policy         |
-        | Catalog Writer |
-        | Plan Writer    |
+    Example: Someone who isn't signed in sees a calendar and its regatta
+      Given a calendar with a regatta on it
+      Then someone who isn't signed in can see the calendar and its regatta
+
+    Example: No one but staff sees an archived calendar
+      Given an archived calendar with a regatta on it
+      Then someone who isn't signed in can't see the calendar or its regatta
+
+    Example: No one but staff sees where a regatta came from in its calendar's feed
+      Given a regatta from a calendar's feed
+      Then someone who isn't signed in can't see where it came from in the feed

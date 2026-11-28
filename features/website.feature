@@ -15,7 +15,11 @@ Feature: The public website
   registration form that isn't archived. It sees each one's price, capacity and how many are
   confirmed, its registration form, whether that form's Clubspot camp, once public, takes
   registrations, its schedule (the days and times it meets each week), and each day it meets
-  that isn't cancelled. It can see nothing else. The website shows only the first name unless staff choose the full name.
+  that isn't cancelled. It also sees each upcoming day, not cancelled, of an offering of a program
+  with a page, on sale or not, so the website's calendar shows our own sessions. And it sees the
+  calendars marked on the website that aren't archived, such as regional regattas, with their
+  events, cancelled ones included, the program groups that follow each, and the names of the
+  organizations, venues and boat classes they name. It can see nothing else. The website shows only the first name unless staff choose the full name.
 
   Rule: The website build can see the website and its pictures
 
@@ -108,11 +112,35 @@ Feature: The public website
       And an offering on the form of a Clubspot camp that isn't public
       Then it can't see the camp
 
+  Rule: The website build sees the calendars on the website, and the days our programs with a page meet
+
+    Example: The website build sees a calendar on the website and its regattas
+      Given the website build's service account
+      And a calendar on the website, with a regatta on it at a venue, for a boat class
+      Then it can see the calendar and the regatta, with its venue and boat class
+      But it can't see where the regatta came from in the calendar's feed
+
+    Example: The website build can't see a calendar that isn't on the website
+      Given the website build's service account
+      And a calendar that isn't on the website, with a regatta on it
+      Then it can't see the calendar or the regatta
+
+    Example: The website build can't see an archived calendar
+      Given the website build's service account
+      And an archived calendar that was on the website, with a regatta on it
+      Then it can't see the calendar or the regatta
+
+    Example: The website build sees the upcoming days of a program with a page, even when it isn't on sale
+      Given the website build's service account
+      And an offering on no registration form, of a program with a page, which met last week and meets next week
+      Then it can see the day it meets next week
+      But it can't see the day it met last week
+
   Rule: The website build can't see anything else
 
-    Example: The website build can't see anything outside the website, crew's public profiles, and what's on sale
+    Example: The website build can't see anything outside the website, crew's public profiles, what's on sale, and the calendars
       Given the website build's service account
-      Then it can't see anything outside the website, crew's public profiles, and what's on sale
+      Then it can't see anything outside the website, crew's public profiles, what's on sale, and the calendars
 
     Scenario Outline: The website build can't see <records>
       Given the website build's service account

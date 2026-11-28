@@ -296,7 +296,7 @@ describe("DirectusAccess", () => {
     const result = await directusAccessProvider.create({ ...auth, roleId: "crew", policyId: "names" });
     expect(result.outs).toMatchObject({ accessId: "access-1" });
     const [, init] = fetchMock.mock.calls.at(-1)!;
-    expect(JSON.parse(init.body)).toEqual({ role: "crew", policy: "names" });
+    expect(JSON.parse(init.body)).toEqual({ role: "crew", user: null, policy: "names" });
 
     const diff = await directusAccessProvider.diff?.("access-1", result.outs, {
       ...auth,
@@ -304,6 +304,18 @@ describe("DirectusAccess", () => {
       policyId: "names",
     });
     expect(diff).toMatchObject({ changes: true, replaces: ["roleId"] });
+  });
+
+  it("gives a policy to Public with an access row of no role and no user", async () => {
+    const fetchMock = vi.fn();
+    fetchMock.mockResolvedValueOnce(jsonResponse(200, { data: "pong" })); // GET /server/ping
+    stubLogin(fetchMock);
+    fetchMock.mockResolvedValueOnce(jsonResponse(200, { data: { id: "access-2" } })); // POST /access
+    vi.stubGlobal("fetch", fetchMock);
+
+    await directusAccessProvider.create({ ...auth, policyId: "calendars" });
+    const [, init] = fetchMock.mock.calls.at(-1)!;
+    expect(JSON.parse(init.body)).toEqual({ role: null, user: null, policy: "calendars" });
   });
 });
 

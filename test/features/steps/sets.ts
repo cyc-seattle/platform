@@ -114,17 +114,19 @@ const sets: Record<string, Target[]> = {
     "staff_roles",
     "staff_levels",
   ),
-  // The catalog but what's on sale, which the website build sees part of.
-  "the rest of the catalog": plain(
-    "products",
-    "program_areas",
-    "accounts",
-    "qualifications",
-    "qualification_covers",
-    "boat_classes",
-    "staff_roles",
-    "staff_levels",
-  ),
+  // The catalog but what's on sale and the boat classes' names, which the website build sees.
+  "the rest of the catalog": [
+    ...plain(
+      "products",
+      "program_areas",
+      "accounts",
+      "qualifications",
+      "qualification_covers",
+      "staff_roles",
+      "staff_levels",
+    ),
+    { collection: "boat_classes", rows: ["boat_classes"], fields: "id,max_capacity" },
+  ],
   products: plain("products"),
   "products' names": [{ collection: "products", rows: ["products"], fields: "id,name" }],
   "the rest of the products": [
