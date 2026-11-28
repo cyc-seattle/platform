@@ -25,6 +25,7 @@ export function prodDirectus({ adminEmail, admins, externalDomain, baseUrl }: Pr
   new Secret("directus-license-key");
   const clubspotSyncToken = randomSecret("clubspot-sync-directus-token");
   const gsuiteSyncToken = randomSecret("gsuite-sync-directus-token");
+  const calendarImportToken = randomSecret("calendar-import-directus-token");
   // cyc-seattle/csc-website's build reads it from Secret Manager.
   const websiteBuildToken = randomSecret("csc-website-directus-token");
   // Set by hand: the key of the GitHub App that starts the site's publish workflow (docs/manual-setup.md §6).
@@ -46,6 +47,7 @@ export function prodDirectus({ adminEmail, admins, externalDomain, baseUrl }: Pr
     externalDomain,
     clubspotSyncToken: clubspotSyncToken.value,
     gsuiteSyncToken: gsuiteSyncToken.value,
+    calendarImportToken: calendarImportToken.value,
     websiteBuildToken: websiteBuildToken.value,
   });
 
@@ -61,6 +63,7 @@ export function prodDirectus({ adminEmail, admins, externalDomain, baseUrl }: Pr
     roles,
     clubspotSyncToken: pulumi.secret(clubspotSyncToken.value),
     gsuiteSyncToken: pulumi.secret(gsuiteSyncToken.value),
+    calendarImportToken: pulumi.secret(calendarImportToken.value),
     values: {
       key: key.value,
       secret: secret.value,

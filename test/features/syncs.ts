@@ -4,6 +4,7 @@ import winston from "winston";
 import { gateway } from "../../src/syncs/clubspot/main.ts";
 import { PersonSync } from "../../src/syncs/clubspot/person-sync.ts";
 import { runSync } from "../../src/syncs/clubspot/sync-run.ts";
+import { importCalendars } from "../../src/syncs/calendar-import/run.ts";
 import { googleClients } from "../../src/syncs/gsuite/main.ts";
 import { runGroupSync } from "../../src/syncs/gsuite/run.ts";
 import { DirectusClient, SyncQueue } from "../../src/syncs/runtime/index.ts";
@@ -103,5 +104,19 @@ async function runGoogleSyncFor(target: { raceTeamId: string } | { accessGroupId
   );
   if (result.status !== "ok") {
     throw new Error(`gsuite-sync failed for ${JSON.stringify(target)}: ${JSON.stringify(result)}`);
+  }
+}
+
+/** Runs calendar-import for one calendar, with `feed` as its feed's text, and fails if the run does. */
+export async function runCalendarImport(calendarId: string, feed: string): Promise<void> {
+  const env = cronJobEnv("calendar-import");
+  const result = await importCalendars({
+    directus: directus(env["DIRECTUS_TOKEN"]!),
+    now: new Date(),
+    fetch: async () => feed,
+    calendarId,
+  });
+  if (result.calendars !== 1 || result.failed.length > 0) {
+    throw new Error(`calendar-import failed for the calendar ${calendarId}: ${JSON.stringify(result)}`);
   }
 }

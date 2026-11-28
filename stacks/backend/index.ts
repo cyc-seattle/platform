@@ -26,6 +26,7 @@ import { localDirectus } from "./local.ts";
 import { backendPolicies } from "./extensions.ts";
 import { deployClubspotSync } from "./clubspot-sync.ts";
 import { deployGsuiteSync } from "./gsuite-sync.ts";
+import { deployCalendarImport } from "./calendar-import.ts";
 import { fingerprint } from "./frozen-plans.cjs";
 import { defaultViews, familyViews } from "./default-views.ts";
 
@@ -97,6 +98,7 @@ function roleIds(roles: CrmIdentities) {
     crewPolicyId: roles.crewRole.policyId,
     clubspotSyncPolicyId: roles.clubspotSyncRole.policyId,
     gsuiteSyncPolicyId: roles.gsuiteSyncRole.policyId,
+    calendarImportPolicyId: roles.calendarImportRole.policyId,
     websiteBuildPolicyId: roles.websiteBuildRole.policyId,
     communityRoleId: roles.communityRole.roleId,
     teamRoleId: roles.teamRole.roleId,
@@ -105,11 +107,18 @@ function roleIds(roles: CrmIdentities) {
   };
 }
 
-function prodIdentities({ auth, roles, clubspotSyncToken, gsuiteSyncToken }: NonNullable<typeof prod>) {
+function prodIdentities({
+  auth,
+  roles,
+  clubspotSyncToken,
+  gsuiteSyncToken,
+  calendarImportToken,
+}: NonNullable<typeof prod>) {
   return {
     auth,
     clubspotSyncToken,
     gsuiteSyncToken,
+    calendarImportToken,
     ...roleIds(roles),
   };
 }
@@ -123,6 +132,7 @@ function localIdentities(directus: typeof app) {
   const token = (name: string) => pulumi.secret(new random.RandomPassword(name, { length: 64, special: false }).result);
   const clubspotSyncToken = token("clubspot-sync-directus-token");
   const gsuiteSyncToken = token("gsuite-sync-directus-token");
+  const calendarImportToken = token("calendar-import-directus-token");
   const roles = crmIdentities({
     auth,
     readyForApiCalls: [directus.then(({ ready }) => ready)],
@@ -131,6 +141,7 @@ function localIdentities(directus: typeof app) {
     externalDomain: config.require("externalDomain"),
     clubspotSyncToken,
     gsuiteSyncToken,
+    calendarImportToken,
     websiteBuildToken: token("website-build-directus-token"),
     communityRoleId: pulumi.output(directus.then(({ communityRoleId }) => communityRoleId)),
   });
@@ -138,6 +149,7 @@ function localIdentities(directus: typeof app) {
     auth,
     clubspotSyncToken,
     gsuiteSyncToken,
+    calendarImportToken,
     ...roleIds(roles),
   };
 }
@@ -148,6 +160,7 @@ const {
   crewPolicyId,
   clubspotSyncPolicyId,
   gsuiteSyncPolicyId,
+  calendarImportPolicyId,
   websiteBuildPolicyId,
   communityRoleId,
   teamRoleId,
@@ -156,14 +169,20 @@ const {
 } = identities;
 
 // The syncs' CronJobs take their machine users' tokens straight into their Secrets.
-const { clubspotSyncToken, gsuiteSyncToken } = identities;
+const { clubspotSyncToken, gsuiteSyncToken, calendarImportToken } = identities;
 if (!local) {
   void loadCluster().then((cluster) =>
-    Promise.all([deployClubspotSync(cluster, clubspotSyncToken), deployGsuiteSync(cluster, gsuiteSyncToken)]),
+    Promise.all([
+      deployClubspotSync(cluster, clubspotSyncToken),
+      deployGsuiteSync(cluster, gsuiteSyncToken),
+      deployCalendarImport(cluster, calendarImportToken),
+    ]),
   );
 }
 // CI runs the syncs itself, with these tokens. Undefined, and so no output, on the cluster.
-export const syncTokens = local ? pulumi.secret({ clubspot: clubspotSyncToken, gsuite: gsuiteSyncToken }) : undefined;
+export const syncTokens = local
+  ? pulumi.secret({ clubspot: clubspotSyncToken, gsuite: gsuiteSyncToken, calendarImport: calendarImportToken })
+  : undefined;
 
 // Authentik registers Directus's client from these (cyc-seattle/workplace#6).
 export const directusOidcClientId = pulumi.output(app.then(({ oidcClientId }) => oidcClientId));
@@ -308,6 +327,50 @@ for (const action of ["create", "read", "update", "delete"] as const) {
   permissionRule(
     `crm-clubspot-sync-session_classes-${action}`,
     { ...auth, policyId: clubspotSyncPolicyId, collection: "clubspot_session_classes", action },
+    { dependsOn: crmSchema },
+  );
+}
+
+// The calendar-import machine user (src/directus/roles.ts) reads the calendars with a feed, and adds and
+// updates their events. It never deletes one: an event the feed drops is marked cancelled.
+permissionRule(
+  "calendar-import-calendars-read",
+  {
+    ...auth,
+    policyId: calendarImportPolicyId,
+    collection: "calendars",
+    action: "read",
+    fields: ["id", "name", "feed_url", "archived_at"],
+  },
+  { dependsOn: crmSchema },
+);
+const calendarImportFields = [
+  "id",
+  "calendar_id",
+  "feed_uid",
+  "name",
+  "starts_on",
+  "ends_on",
+  "start_time",
+  "end_time",
+  "event_url",
+  "archived_at",
+];
+for (const action of ["create", "read", "update"] as const) {
+  permissionRule(
+    `calendar-import-events-${action}`,
+    {
+      ...auth,
+      policyId: calendarImportPolicyId,
+      collection: "events",
+      action,
+      fields: action === "update" ? calendarImportFields.filter((field) => field !== "id") : calendarImportFields,
+      // Only the events a feed owns. Directus checks a create's rule against what it sends, so not through the calendar.
+      permissions:
+        action === "create"
+          ? { feed_uid: { _nnull: true } }
+          : { _and: [{ feed_uid: { _nnull: true } }, { calendar_id: { feed_url: { _nnull: true } } }] },
+    },
     { dependsOn: crmSchema },
   );
 }

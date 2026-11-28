@@ -12,6 +12,7 @@ export const syncImageInputs = [
   "src/syncs/runtime",
   "src/syncs/clubspot",
   "src/syncs/gsuite",
+  "src/syncs/calendar-import",
 ];
 
 export const syncImageTag = inputsTag(path.join(import.meta.dirname, "../.."), syncImageInputs);

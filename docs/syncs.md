@@ -1,7 +1,7 @@
 # The syncs
 
-clubspot-sync and gsuite-sync are hourly CronJobs in the `backend` stack. [backend.md](backend.md#the-syncs)
-says how they're built and deployed. calendar-sync isn't deployed: someone runs it by hand.
+clubspot-sync and gsuite-sync are hourly CronJobs in the `backend` stack, and calendar-import a nightly
+one. [backend.md](backend.md#the-syncs) says how they're built and deployed. calendar-sync isn't deployed: someone runs it by hand.
 
 The code lives in `src/`, outside the published package:
 
@@ -14,7 +14,7 @@ The code lives in `src/`, outside the published package:
   such as a manual Job during a scheduled one, skips the queue instead of claiming tasks the first
   holds. A lease lasts five minutes and the run renews it every minute, so a run that dies frees its
   queue within five minutes, and the next run resets the task it left `running`.
-- `src/syncs/clubspot/`, `src/syncs/gsuite/` and `src/syncs/calendar/` are the syncs. Each has a
+- `src/syncs/clubspot/`, `src/syncs/gsuite/`, `src/syncs/calendar-import/` and `src/syncs/calendar/` are the syncs. Each has a
   `main.ts`, the CLI.
 
 Node runs a sync's CLI straight from source, so `node src/syncs/<sync>/main.ts --help` lists its
@@ -498,6 +498,41 @@ and re-enqueues it by hand.
 
 - **Sync notifications.** Deferred (cyc-seattle/isthmia#122). `sync_tasks.needs_attention` makes a chronically failing
   task visible in the Directus admin UI today.
+
+## calendar-import
+
+A nightly CronJob, at 2:15 in Seattle, that imports each calendar's iCal feed into its events
+([calendar-schema.md](calendar-schema.md)). It reads each calendar that has a feed URL and isn't
+archived, and for each:
+
+- It reads the feed's events from today to 18 months ahead, in Seattle's dates and times. An all-day
+  event has no times. A recurring event becomes one event per occurrence, with the feed's changes to
+  single occurrences, and its feed UID is the event's UID and the occurrence's start
+  (`<uid>/<RECURRENCE-ID>`).
+- It adds an event the calendar doesn't have, with its feed UID, and its link if the feed gives an
+  `https://` one.
+- It updates an event's name, dates and times when the feed changes them. Its link, venue, boat
+  classes and note are staff's, and the import never changes them.
+- It marks as cancelled (`archived_at`) a future event the feed drops or cancels, and clears the mark
+  on one that comes back. It never deletes an event, and leaves past events alone.
+- It matches an event to the feed's by calendar and feed UID. Directus can't make that pair unique,
+  so the import keeps it so, and logs a pair two events share, updating only the first.
+
+One calendar's failure, such as a feed that's down, is logged and doesn't stop the rest. The run
+then exits non-zero. Its machine user, Calendar Import, reads calendars, and reads, adds and updates
+only the events of a calendar with a feed.
+
+```sh
+DIRECTUS_URL=<directus.url> DIRECTUS_TOKEN=... node src/syncs/calendar-import/main.ts --dry-run
+```
+
+Options:
+
+- `--directus-url <url>` - the base URL of the CRM's Directus instance (env `DIRECTUS_URL`)
+- `--directus-token <token>` - a Directus static token for the sync's machine user (env
+  `DIRECTUS_TOKEN`)
+- `--calendar <id>` - import only this calendar
+- `--dry-run` - log the writes the import would make, without making them
 
 ## calendar-sync
 

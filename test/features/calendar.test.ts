@@ -1,6 +1,7 @@
 import { expect } from "vitest";
 import { describeAccessFeature, expectRefusal, onEachScenario, parameter, Step } from "./steps/index.ts";
-import { admin, adminCreate, created, itemPath, newRow, runRows, type Row } from "./steps/rows.ts";
+import { admin, adminCreate, created, itemPath, key, newRow, runRows, type Row } from "./steps/rows.ts";
+import { runCalendarImport } from "./syncs.ts";
 
 // The data model's rules hold for everyone, so an admin checks them.
 
@@ -102,6 +103,77 @@ Step("the event is gone", async () => {
 });
 Step("the boat class is still in the catalog", async () => {
   await (await admin()).ok("GET", itemPath("boat_classes", boatClassId));
+});
+
+/** The regatta a scenario's feed has, by its feed UID, or none once the feed drops it. */
+let feed: { calendarId: string; uid: string; startsOn: string } | undefined;
+let regattaInFeed = true;
+onEachScenario(() => {
+  feed = undefined;
+  regattaInFeed = true;
+});
+
+const daysFromNow = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
+const icalDate = (date: string) => date.replaceAll("-", "");
+
+function feedText(): string {
+  const event = feed!;
+  const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//cyc-seattle//calendar.feature//EN"];
+  if (regattaInFeed) {
+    lines.push(
+      "BEGIN:VEVENT",
+      `UID:${event.uid}`,
+      "SUMMARY:Turkey Bowl",
+      `DTSTART;VALUE=DATE:${icalDate(event.startsOn)}`,
+      "END:VEVENT",
+    );
+  }
+  lines.push("END:VCALENDAR");
+  return lines.join("\r\n");
+}
+
+/** The scenario's regatta, as the calendar has it. */
+async function regatta(): Promise<Row & { id: string }> {
+  const rows: (Row & { id: string })[] = await (
+    await admin()
+  ).ok(
+    "GET",
+    `/items/events?filter[calendar_id][_eq]=${feed!.calendarId}&filter[feed_uid][_eq]=${encodeURIComponent(feed!.uid)}`,
+  );
+  expect(rows).toHaveLength(1);
+  return rows[0]!;
+}
+
+Step("a calendar with a feed that has a regatta in it", async () => {
+  await runRows();
+  const calendarId = await calendar({ feed_url: `https://example.test/${key("feed")}.ics` });
+  feed = { calendarId, uid: `${key("regatta")}@example.test`, startsOn: daysFromNow(30) };
+});
+Step("the calendar's feed is imported", async () => {
+  await runCalendarImport(feed!.calendarId, feedText());
+  const { id } = await regatta();
+  if (!created.some((row) => row.collection === "events" && row.id === id)) created.push({ collection: "events", id });
+});
+Step("the regatta is on the calendar", async () => {
+  expect(await regatta()).toMatchObject({ name: "Turkey Bowl", starts_on: feed!.startsOn, archived_at: null });
+});
+Step("staff add a note to the regatta", async () => {
+  await (await admin()).ok("PATCH", itemPath("events", (await regatta()).id), { note: "CSC sends two coaches." });
+});
+Step("the feed moves the regatta a day later", () => {
+  feed!.startsOn = daysFromNow(31);
+});
+Step("the regatta is on its new day", async () => {
+  expect((await regatta())["starts_on"]).toBe(feed!.startsOn);
+});
+Step("it still has staff's note", async () => {
+  expect((await regatta())["note"]).toBe("CSC sends two coaches.");
+});
+Step("the feed no longer has the regatta", () => {
+  regattaInFeed = false;
+});
+Step("the regatta is still on the calendar, marked as cancelled", async () => {
+  expect((await regatta())["archived_at"]).not.toBeNull();
 });
 
 describeAccessFeature("calendar.feature");

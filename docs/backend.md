@@ -125,16 +125,17 @@ create or an update. So the guard checks an MCP tool call's filter, sort, group,
 
 ## The syncs
 
-clubspot-sync and gsuite-sync live in `src/syncs/`, and [syncs.md](syncs.md) describes them. The root
+clubspot-sync, gsuite-sync and calendar-import live in `src/syncs/`, and [syncs.md](syncs.md) describes them. The root
 `Dockerfile` bundles each into one file with esbuild, so its image has no `node_modules`. An image's
 tag is a hash of what it's built from (`stacks/backend/sync-image.ts`), and each tag is pushed once.
 A deploy runs the tag from the registry if it's there, and builds and pushes it if it isn't. A preview
-never builds one. A commit that doesn't change the syncs changes neither image,
+never builds one. A commit that doesn't change the syncs changes no image,
 and its prod deploy is skipped (cyc-seattle/platform#72). Each CronJob reads its machine user's Directus token
 from its own Secret, which `backend` writes from the token it generates.
 
-In prod they run hourly, clubspot-sync on the hour and gsuite-sync at half past.
+In prod clubspot-sync and gsuite-sync run hourly, on the hour and at half past, and calendar-import
+nightly at 2:15 Seattle time.
 `kubectl create job --from=cronjob/<name>` runs one by hand. The features run each sync in the test's
-own process, against the fakes, on just their own camp or program ([testing.md](testing.md)).
+own process, against the fakes, on just their own camp, program or calendar ([testing.md](testing.md)).
 
 Their config keeps the `clubspot-sync:` and `gsuite-sync:` keys it had in isthmia's projects.
