@@ -9,6 +9,8 @@ export interface Schema {
   audit_findings: AuditFindings[];
   boat_classes: BoatClasses[];
   boats: Boats[];
+  calendar_program_groups: CalendarProgramGroups[];
+  calendars: Calendars[];
   clubspot_camps: ClubspotCamps[];
   clubspot_classes: ClubspotClasses[];
   clubspot_custom_field_definitions: ClubspotCustomFieldDefinitions[];
@@ -28,6 +30,8 @@ export interface Schema {
   crew_positions: CrewPositions[];
   crew_qualifications: CrewQualifications[];
   crew_terms: CrewTerms[];
+  event_boat_classes: EventBoatClasses[];
+  events: Events[];
   financial_plans: FinancialPlans[];
   google_group_memberships: GoogleGroupMemberships[];
   google_groups: GoogleGroups[];
@@ -213,6 +217,33 @@ export interface Boats {
   boat_class_id: string | BoatClasses;
   /** A sailboat's, if it has one. */
   sail_number: string | null;
+}
+
+/** A program group that follows a calendar. */
+export interface CalendarProgramGroups {
+  id: string;
+  calendar_id: string | Calendars;
+  program_group_id: string | ProgramGroups;
+}
+
+/** Calendars of other organizations' events, such as regional regattas, holidays and school days off. A calendar with an iCal feed gets its events from the feed each night. */
+export interface Calendars {
+  id: string;
+  /** Such as Seattle Public Schools or PNW regattas. */
+  name: string;
+  /** The color its events show in. */
+  color: string | null;
+  /** Who keeps it, such as a yacht club or a school district. Leave it empty for public holidays. */
+  organization_id: string | Organizations | null;
+  /** The address of its iCal feed, starting with https://. Its events are copied from the feed each night. Leave it empty to keep the calendar by hand. */
+  feed_url: string | null;
+  /** Shows its events on the website's calendar. */
+  on_website: boolean;
+  /** The program groups that follow it. Its events show on their calendars, in Sail Team and on the website. */
+  program_groups: (string | CalendarProgramGroups)[];
+  events: (string | Events)[];
+  /** Set when the calendar is no longer kept. Sail Team and the website stop showing it. */
+  archived_at: string | null;
 }
 
 /** A dated event, such as a season's race team. Copied from Clubspot, so edit it there. */
@@ -506,6 +537,40 @@ export interface CrewTerms {
   note: string | null;
   /** The race team the job is on, such as the team a Parent Coordinator helps. They're in its Google Group. */
   race_team_id: string | RaceTeams | null;
+}
+
+/** A boat class an event is for. */
+export interface EventBoatClasses {
+  id: string;
+  event_id: string | Events;
+  boat_class_id: string | BoatClasses;
+}
+
+/** The events on each calendar. An event from a calendar's feed changes when the feed does, so correct it there. Its venue, links, boat classes and note are yours to add. */
+export interface Events {
+  id: string;
+  calendar_id: string | Calendars;
+  name: string;
+  starts_on: string;
+  /** Leave it empty for a one-day event. */
+  ends_on: string | null;
+  /** Leave both times empty for an all-day event. */
+  start_time: string | null;
+  end_time: string | null;
+  /** Where it's sailed. */
+  venue_id: string | Venues | null;
+  /** Its page, starting with https://. */
+  event_url: string | null;
+  /** Where sailors sign up, starting with https://. */
+  registration_url: string | null;
+  /** Its notice of race, starting with https://. */
+  notice_of_race_url: string | null;
+  /** The boat classes it's for. */
+  boat_classes: (string | EventBoatClasses)[];
+  note: string | null;
+  /** Set when it's cancelled. It stays on the calendar, marked as cancelled. An event that drops out of its calendar's feed is marked for you. */
+  archived_at: string | null;
+  feed_uid: string | null;
 }
 
 /** The organization's plan for a year: an Operations Plan and a Program Plan for any of the program areas. Change it while it's a draft. Freezing it keeps it, and its plans, from changing. Pick a parent when you add one, and its plans are copied in. */

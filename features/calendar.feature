@@ -1,0 +1,95 @@
+Feature: The calendar
+  Besides our own sessions, families and staff plan around events other organizations run: regional
+  regattas and clinics, school days off, and public holidays. Each of these is a calendar, such as
+  PNW regattas or Seattle Public Schools, kept by an organization, such as a yacht club or a school
+  district, or by no one we track, as public holidays are. A calendar can show on the website, and
+  program groups, such as a race team, can follow it, so their families see its events. A calendar
+  with an iCal feed gets its events from the feed each night. One without is kept by hand.
+
+  An event is on one calendar, from its first day to its last, at a venue or none, and for one or more
+  boat classes, such as Opti or ILCA. A cancelled event stays on its calendar, marked as cancelled.
+
+  Race and program staff change the calendars. They have the Calendar Writer policy. The Calendar
+  Reader policy lets someone see them without changing them. Both can see the organizations, venues,
+  boat classes, and program groups a calendar names, but can't change them. To change something
+  means to add, edit, or delete it.
+
+  Rule: A calendar doesn't need an organization
+
+    Example: An admin adds a calendar of public holidays
+      When an admin adds a calendar with no organization
+      Then the calendar is kept
+
+  Rule: Each event is on a calendar, and has a name and a first day
+
+    Scenario Outline: An event with no <detail> isn't allowed
+      When an admin adds an event with no <detail>
+      Then the calendar doesn't allow it
+
+      Examples:
+        | detail    |
+        | calendar  |
+        | name      |
+        | first day |
+
+  Rule: A calendar, organization or venue that an event needs can't be deleted
+
+    Scenario Outline: Deleting <thing> isn't allowed
+      Given <thing>
+      When an admin deletes it
+      Then the calendar doesn't allow it
+      And it's still there
+
+      Examples:
+        | thing                         |
+        | a calendar with an event on it |
+        | an organization with a calendar |
+        | a venue an event is sailed at |
+
+  Rule: A wrong event can be deleted, even when it names boat classes
+
+    Example: Deleting an event for a boat class
+      Given an event for a boat class
+      When an admin deletes the event
+      Then the event is gone
+      But the boat class is still in the catalog
+
+  Rule: A Calendar Reader can see the calendars, but can't change them
+
+    Example: A Calendar Reader looks up the calendars
+      Given a user with the Calendar Reader policy
+      Then they can see the calendars
+      But they can't change the calendars
+
+  Rule: A Calendar Writer can change the calendars
+
+    Example: A Calendar Writer adds, edits, and deletes calendars and their events
+      Given a user with the Calendar Writer policy
+      Then they can change the calendars
+
+  Rule: The Calendar policies see what a calendar names, but can't change it
+
+    Scenario Outline: A <policy> looks up who keeps a calendar, where its events are, and who follows it
+      Given a user with the <policy> policy
+      Then they can see the directory
+      And they can see boat classes
+      And they can see program groups' names
+      But they can't change the directory
+      And they can't change boat classes
+      And they can't change program groups
+
+      Examples:
+        | policy          |
+        | Calendar Reader |
+        | Calendar Writer |
+
+  Rule: Only admins and the Calendar policies can see the calendars, for now
+
+    Scenario Outline: A <policy> can't see the calendars
+      Given a user with the <policy> policy
+      Then they can't see the calendars
+
+      Examples:
+        | policy         |
+        | Catalog Writer |
+        | Plan Writer    |

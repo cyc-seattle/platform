@@ -18,6 +18,7 @@ How CYC's shared Google Cloud platform is built and run, for anyone who works on
 
 ## Data model
 
+- [Calendar: schema](calendar-schema.md): calendars of regional regattas, holidays and school days off, and their events
 - [CRM: schema and permission model](crm-schema.md)
 - [Crew: schema](crew-schema.md): volunteers and staff, their positions, terms, pay, and qualifications
 - [HR: schema](hr-schema.md): staff roles and levels

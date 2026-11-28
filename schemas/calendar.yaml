@@ -1,0 +1,1603 @@
+# The calendars other organizations keep, such as regional regattas, holidays and school days off, and
+# their events (cyc-seattle/platform#124). Our own sessions are the catalog's activities, not events here.
+# A Calendar Writer changes them; a Calendar Reader reads them. A calendar or venue with events can't be
+# deleted, so archive a calendar instead.
+version: 1
+directus: 12.3.1
+vendor: postgres
+collections:
+  - collection: Calendar
+    meta:
+      accountability: all
+      archive_app_filter: true
+      archive_field: null
+      archive_value: null
+      autosave_revision_interval: null
+      collapse: open
+      collection: Calendar
+      color: null
+      display_template: null
+      group: null
+      hidden: false
+      icon: calendar_month
+      item_duplication_fields: null
+      note: null
+      preview_url: null
+      singleton: false
+      sort: null
+      sort_field: null
+      status: active
+      translations: null
+      unarchive_value: null
+      versioning: false
+  - collection: calendars
+    meta:
+      accountability: all
+      archive_app_filter: true
+      archive_field: null
+      archive_value: null
+      autosave_revision_interval: null
+      collapse: open
+      collection: calendars
+      color: null
+      display_template: "{{name}}"
+      group: Calendar
+      hidden: false
+      icon: event_note
+      item_duplication_fields: null
+      note: Calendars of other organizations' events, such as regional regattas, holidays and school days off. A calendar with an iCal feed gets its events from the feed each night.
+      preview_url: null
+      singleton: false
+      sort: null
+      sort_field: null
+      status: active
+      translations: null
+      unarchive_value: null
+      versioning: false
+    schema:
+      name: calendars
+  - collection: events
+    meta:
+      accountability: all
+      archive_app_filter: true
+      archive_field: null
+      archive_value: null
+      autosave_revision_interval: null
+      collapse: open
+      collection: events
+      color: null
+      display_template: "{{name}} · {{starts_on}}"
+      group: Calendar
+      hidden: false
+      icon: event
+      item_duplication_fields: null
+      note: The events on each calendar. An event from a calendar's feed changes when the feed does, so correct it there. Its venue, links, boat classes and note are yours to add.
+      preview_url: null
+      singleton: false
+      sort: null
+      sort_field: null
+      status: active
+      translations: null
+      unarchive_value: null
+      versioning: false
+    schema:
+      name: events
+  - collection: event_boat_classes
+    meta:
+      accountability: all
+      archive_app_filter: true
+      archive_field: null
+      archive_value: null
+      autosave_revision_interval: null
+      collapse: open
+      collection: event_boat_classes
+      color: null
+      display_template: "{{event_id.name}}: {{boat_class_id.name}}"
+      group: Calendar
+      hidden: true
+      icon: sailing
+      item_duplication_fields: null
+      note: A boat class an event is for.
+      preview_url: null
+      singleton: false
+      sort: null
+      sort_field: null
+      status: active
+      translations: null
+      unarchive_value: null
+      versioning: false
+    schema:
+      name: event_boat_classes
+  - collection: calendar_program_groups
+    meta:
+      accountability: all
+      archive_app_filter: true
+      archive_field: null
+      archive_value: null
+      autosave_revision_interval: null
+      collapse: open
+      collection: calendar_program_groups
+      color: null
+      display_template: "{{calendar_id.name}}: {{program_group_id.name}}"
+      group: Calendar
+      hidden: true
+      icon: groups
+      item_duplication_fields: null
+      note: A program group that follows a calendar.
+      preview_url: null
+      singleton: false
+      sort: null
+      sort_field: null
+      status: active
+      translations: null
+      unarchive_value: null
+      versioning: false
+    schema:
+      name: calendar_program_groups
+fields:
+  - collection: calendars
+    field: id
+    type: uuid
+    meta:
+      collection: calendars
+      conditions: null
+      display: null
+      display_options: null
+      field: id
+      group: null
+      hidden: true
+      interface: input
+      note: null
+      options: null
+      readonly: true
+      required: false
+      searchable: true
+      sort: 1
+      special:
+        - uuid
+      translations: null
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: id
+      table: calendars
+      data_type: uuid
+      default_value: null
+      max_length: null
+      numeric_precision: null
+      numeric_scale: null
+      is_nullable: false
+      is_unique: true
+      is_indexed: false
+      is_primary_key: true
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: null
+      foreign_key_column: null
+  - collection: calendars
+    field: name
+    type: string
+    meta:
+      collection: calendars
+      conditions: null
+      display: null
+      display_options: null
+      field: name
+      group: null
+      hidden: false
+      interface: input
+      note: Such as Seattle Public Schools or PNW regattas.
+      options: null
+      readonly: false
+      required: true
+      searchable: true
+      sort: 2
+      special: null
+      translations: null
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: name
+      table: calendars
+      data_type: character varying
+      default_value: null
+      max_length: 255
+      numeric_precision: null
+      numeric_scale: null
+      is_nullable: false
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: null
+      foreign_key_column: null
+  - collection: calendars
+    field: color
+    type: string
+    meta:
+      collection: calendars
+      conditions: null
+      display: color
+      display_options: null
+      field: color
+      group: null
+      hidden: false
+      interface: select-color
+      note: The color its events show in.
+      options: null
+      readonly: false
+      required: false
+      searchable: true
+      sort: 3
+      special: null
+      translations: null
+      validation:
+        _or:
+          - color:
+              _null: true
+          - color:
+              _regex: ^#[0-9A-Fa-f]{6}$
+      validation_message: "A color is a # and six hex digits, such as #0274c7."
+      width: half
+    schema:
+      name: color
+      table: calendars
+      data_type: character varying
+      default_value: null
+      max_length: 7
+      numeric_precision: null
+      numeric_scale: null
+      is_nullable: true
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: null
+      foreign_key_column: null
+  - collection: calendars
+    field: organization_id
+    type: uuid
+    meta:
+      collection: calendars
+      conditions: null
+      display: related-values
+      display_options:
+        template: "{{name}}"
+      field: organization_id
+      group: null
+      hidden: false
+      interface: select-dropdown-m2o
+      note: Who keeps it, such as a yacht club or a school district. Leave it empty for public holidays.
+      options: null
+      readonly: false
+      required: false
+      searchable: true
+      sort: 4
+      special:
+        - m2o
+      translations:
+        - language: en-US
+          translation: Organization
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: organization_id
+      table: calendars
+      data_type: uuid
+      default_value: null
+      max_length: null
+      numeric_precision: null
+      numeric_scale: null
+      is_nullable: true
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: organizations
+      foreign_key_column: id
+  - collection: calendars
+    field: feed_url
+    type: string
+    meta:
+      collection: calendars
+      conditions: null
+      display: null
+      display_options: null
+      field: feed_url
+      group: null
+      hidden: false
+      interface: input
+      note: The address of its iCal feed, starting with https://. Its events are copied from the feed each night. Leave it empty to keep the calendar by hand.
+      options: null
+      readonly: false
+      required: false
+      searchable: true
+      sort: 5
+      special: null
+      translations:
+        - language: en-US
+          translation: iCal feed
+      validation:
+        _or:
+          - feed_url:
+              _null: true
+          - feed_url:
+              _regex: ^https://
+      validation_message: Use an address that starts with https://.
+      width: full
+    schema:
+      name: feed_url
+      table: calendars
+      data_type: character varying
+      default_value: null
+      max_length: 255
+      numeric_precision: null
+      numeric_scale: null
+      is_nullable: true
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: null
+      foreign_key_column: null
+  - collection: calendars
+    field: on_website
+    type: boolean
+    meta:
+      collection: calendars
+      conditions: null
+      display: null
+      display_options: null
+      field: on_website
+      group: null
+      hidden: false
+      interface: boolean
+      note: Shows its events on the website's calendar.
+      options: null
+      readonly: false
+      required: true
+      searchable: true
+      sort: 6
+      special: null
+      translations:
+        - language: en-US
+          translation: On the website
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: on_website
+      table: calendars
+      data_type: boolean
+      default_value: false
+      max_length: null
+      numeric_precision: null
+      numeric_scale: null
+      is_nullable: false
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: null
+      foreign_key_column: null
+  - collection: calendars
+    field: program_groups
+    type: alias
+    meta:
+      collection: calendars
+      conditions: null
+      display: related-values
+      display_options:
+        template: "{{program_group_id.name}}"
+      field: program_groups
+      group: null
+      hidden: false
+      interface: list-m2m
+      note: The program groups that follow it. Its events show on their calendars, in Sail Team and on the website.
+      options: null
+      readonly: false
+      required: false
+      searchable: true
+      sort: 7
+      special:
+        - m2m
+      translations:
+        - language: en-US
+          translation: Followed by
+      validation: null
+      validation_message: null
+      width: full
+    schema: null
+  - collection: calendars
+    field: events
+    type: alias
+    meta:
+      collection: calendars
+      conditions: null
+      display: related-values
+      display_options:
+        template: "{{name}} · {{starts_on}}"
+      field: events
+      group: null
+      hidden: false
+      interface: list-o2m
+      note: null
+      options:
+        template: "{{name}} · {{starts_on}}"
+      readonly: false
+      required: false
+      searchable: true
+      sort: 8
+      special:
+        - o2m
+      translations: null
+      validation: null
+      validation_message: null
+      width: full
+    schema: null
+  - collection: calendars
+    field: archived_at
+    type: timestamp
+    meta:
+      collection: calendars
+      conditions: null
+      display: null
+      display_options: null
+      field: archived_at
+      group: null
+      hidden: false
+      interface: datetime
+      note: Set when the calendar is no longer kept. Sail Team and the website stop showing it.
+      options: null
+      readonly: false
+      required: false
+      searchable: true
+      sort: 9
+      special: null
+      translations:
+        - language: en-US
+          translation: Archived
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: archived_at
+      table: calendars
+      data_type: timestamp with time zone
+      default_value: null
+      max_length: null
+      numeric_precision: null
+      numeric_scale: null
+      is_nullable: true
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: null
+      foreign_key_column: null
+  - collection: events
+    field: id
+    type: uuid
+    meta:
+      collection: events
+      conditions: null
+      display: null
+      display_options: null
+      field: id
+      group: null
+      hidden: true
+      interface: input
+      note: null
+      options: null
+      readonly: true
+      required: false
+      searchable: true
+      sort: 1
+      special:
+        - uuid
+      translations: null
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: id
+      table: events
+      data_type: uuid
+      default_value: null
+      max_length: null
+      numeric_precision: null
+      numeric_scale: null
+      is_nullable: false
+      is_unique: true
+      is_indexed: false
+      is_primary_key: true
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: null
+      foreign_key_column: null
+  - collection: events
+    field: calendar_id
+    type: uuid
+    meta:
+      collection: events
+      conditions:
+        - name: A calendar's feed sets its calendar
+          rule:
+            _and:
+              - feed_uid:
+                  _nnull: true
+          hidden: false
+          readonly: true
+          required: false
+          options: null
+      display: related-values
+      display_options:
+        template: "{{name}}"
+      field: calendar_id
+      group: null
+      hidden: false
+      interface: select-dropdown-m2o
+      note: null
+      options: null
+      readonly: false
+      required: true
+      searchable: true
+      sort: 2
+      special:
+        - m2o
+      translations:
+        - language: en-US
+          translation: Calendar
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: calendar_id
+      table: events
+      data_type: uuid
+      default_value: null
+      max_length: null
+      numeric_precision: null
+      numeric_scale: null
+      is_nullable: false
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: calendars
+      foreign_key_column: id
+  - collection: events
+    field: name
+    type: string
+    meta:
+      collection: events
+      conditions:
+        - name: A calendar's feed sets its name
+          rule:
+            _and:
+              - feed_uid:
+                  _nnull: true
+          hidden: false
+          readonly: true
+          required: false
+          options: null
+      display: null
+      display_options: null
+      field: name
+      group: null
+      hidden: false
+      interface: input
+      note: null
+      options: null
+      readonly: false
+      required: true
+      searchable: true
+      sort: 3
+      special: null
+      translations: null
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: name
+      table: events
+      data_type: character varying
+      default_value: null
+      max_length: 255
+      numeric_precision: null
+      numeric_scale: null
+      is_nullable: false
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: null
+      foreign_key_column: null
+  - collection: events
+    field: starts_on
+    type: date
+    meta:
+      collection: events
+      conditions:
+        - name: A calendar's feed sets its dates
+          rule:
+            _and:
+              - feed_uid:
+                  _nnull: true
+          hidden: false
+          readonly: true
+          required: false
+          options: null
+      display: null
+      display_options: null
+      field: starts_on
+      group: null
+      hidden: false
+      interface: datetime
+      note: null
+      options: null
+      readonly: false
+      required: true
+      searchable: true
+      sort: 4
+      special: null
+      translations:
+        - language: en-US
+          translation: Starts
+      validation: null
+      validation_message: null
+      width: half
+    schema:
+      name: starts_on
+      table: events
+      data_type: date
+      default_value: null
+      max_length: null
+      numeric_precision: null
+      numeric_scale: null
+      is_nullable: false
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: null
+      foreign_key_column: null
+  - collection: events
+    field: ends_on
+    type: date
+    meta:
+      collection: events
+      conditions:
+        - name: A calendar's feed sets its dates
+          rule:
+            _and:
+              - feed_uid:
+                  _nnull: true
+          hidden: false
+          readonly: true
+          required: false
+          options: null
+      display: null
+      display_options: null
+      field: ends_on
+      group: null
+      hidden: false
+      interface: datetime
+      note: Leave it empty for a one-day event.
+      options: null
+      readonly: false
+      required: false
+      searchable: true
+      sort: 5
+      special: null
+      translations:
+        - language: en-US
+          translation: Ends
+      validation: null
+      validation_message: null
+      width: half
+    schema:
+      name: ends_on
+      table: events
+      data_type: date
+      default_value: null
+      max_length: null
+      numeric_precision: null
+      numeric_scale: null
+      is_nullable: true
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: null
+      foreign_key_column: null
+  - collection: events
+    field: start_time
+    type: time
+    meta:
+      collection: events
+      conditions:
+        - name: A calendar's feed sets its times
+          rule:
+            _and:
+              - feed_uid:
+                  _nnull: true
+          hidden: false
+          readonly: true
+          required: false
+          options: null
+        - name: An event with an end time needs a start time
+          rule:
+            _and:
+              - end_time:
+                  _nnull: true
+          hidden: false
+          readonly: false
+          required: true
+          options: null
+      display: null
+      display_options: null
+      field: start_time
+      group: null
+      hidden: false
+      interface: datetime
+      note: Leave both times empty for an all-day event.
+      options: null
+      readonly: false
+      required: false
+      searchable: true
+      sort: 6
+      special: null
+      translations:
+        - language: en-US
+          translation: Starts at
+      validation: null
+      validation_message: null
+      width: half
+    schema:
+      name: start_time
+      table: events
+      data_type: time without time zone
+      default_value: null
+      max_length: null
+      numeric_precision: null
+      numeric_scale: null
+      is_nullable: true
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: null
+      foreign_key_column: null
+  - collection: events
+    field: end_time
+    type: time
+    meta:
+      collection: events
+      conditions:
+        - name: A calendar's feed sets its times
+          rule:
+            _and:
+              - feed_uid:
+                  _nnull: true
+          hidden: false
+          readonly: true
+          required: false
+          options: null
+        - name: An event with a start time needs an end time
+          rule:
+            _and:
+              - start_time:
+                  _nnull: true
+          hidden: false
+          readonly: false
+          required: true
+          options: null
+      display: null
+      display_options: null
+      field: end_time
+      group: null
+      hidden: false
+      interface: datetime
+      note: null
+      options: null
+      readonly: false
+      required: false
+      searchable: true
+      sort: 7
+      special: null
+      translations:
+        - language: en-US
+          translation: Ends at
+      validation: null
+      validation_message: null
+      width: half
+    schema:
+      name: end_time
+      table: events
+      data_type: time without time zone
+      default_value: null
+      max_length: null
+      numeric_precision: null
+      numeric_scale: null
+      is_nullable: true
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: null
+      foreign_key_column: null
+  - collection: events
+    field: venue_id
+    type: uuid
+    meta:
+      collection: events
+      conditions: null
+      display: related-values
+      display_options:
+        template: "{{name}}"
+      field: venue_id
+      group: null
+      hidden: false
+      interface: select-dropdown-m2o
+      note: Where it's sailed.
+      options: null
+      readonly: false
+      required: false
+      searchable: true
+      sort: 8
+      special:
+        - m2o
+      translations:
+        - language: en-US
+          translation: Venue
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: venue_id
+      table: events
+      data_type: uuid
+      default_value: null
+      max_length: null
+      numeric_precision: null
+      numeric_scale: null
+      is_nullable: true
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: venues
+      foreign_key_column: id
+  - collection: events
+    field: event_url
+    type: string
+    meta:
+      collection: events
+      conditions: null
+      display: null
+      display_options: null
+      field: event_url
+      group: null
+      hidden: false
+      interface: input
+      note: Its page, starting with https://.
+      options: null
+      readonly: false
+      required: false
+      searchable: true
+      sort: 9
+      special: null
+      translations:
+        - language: en-US
+          translation: Event page
+      validation:
+        _or:
+          - event_url:
+              _null: true
+          - event_url:
+              _regex: ^https://
+      validation_message: Use an address that starts with https://.
+      width: full
+    schema:
+      name: event_url
+      table: events
+      data_type: character varying
+      default_value: null
+      max_length: 255
+      numeric_precision: null
+      numeric_scale: null
+      is_nullable: true
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: null
+      foreign_key_column: null
+  - collection: events
+    field: registration_url
+    type: string
+    meta:
+      collection: events
+      conditions: null
+      display: null
+      display_options: null
+      field: registration_url
+      group: null
+      hidden: false
+      interface: input
+      note: Where sailors sign up, starting with https://.
+      options: null
+      readonly: false
+      required: false
+      searchable: true
+      sort: 10
+      special: null
+      translations:
+        - language: en-US
+          translation: Registration
+      validation:
+        _or:
+          - registration_url:
+              _null: true
+          - registration_url:
+              _regex: ^https://
+      validation_message: Use an address that starts with https://.
+      width: full
+    schema:
+      name: registration_url
+      table: events
+      data_type: character varying
+      default_value: null
+      max_length: 255
+      numeric_precision: null
+      numeric_scale: null
+      is_nullable: true
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: null
+      foreign_key_column: null
+  - collection: events
+    field: notice_of_race_url
+    type: string
+    meta:
+      collection: events
+      conditions: null
+      display: null
+      display_options: null
+      field: notice_of_race_url
+      group: null
+      hidden: false
+      interface: input
+      note: Its notice of race, starting with https://.
+      options: null
+      readonly: false
+      required: false
+      searchable: true
+      sort: 11
+      special: null
+      translations:
+        - language: en-US
+          translation: Notice of race
+      validation:
+        _or:
+          - notice_of_race_url:
+              _null: true
+          - notice_of_race_url:
+              _regex: ^https://
+      validation_message: Use an address that starts with https://.
+      width: full
+    schema:
+      name: notice_of_race_url
+      table: events
+      data_type: character varying
+      default_value: null
+      max_length: 255
+      numeric_precision: null
+      numeric_scale: null
+      is_nullable: true
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: null
+      foreign_key_column: null
+  - collection: events
+    field: boat_classes
+    type: alias
+    meta:
+      collection: events
+      conditions: null
+      display: related-values
+      display_options:
+        template: "{{boat_class_id.name}}"
+      field: boat_classes
+      group: null
+      hidden: false
+      interface: list-m2m
+      note: The boat classes it's for.
+      options: null
+      readonly: false
+      required: false
+      searchable: true
+      sort: 12
+      special:
+        - m2m
+      translations:
+        - language: en-US
+          translation: Boat classes
+      validation: null
+      validation_message: null
+      width: full
+    schema: null
+  - collection: events
+    field: note
+    type: string
+    meta:
+      collection: events
+      conditions: null
+      display: null
+      display_options: null
+      field: note
+      group: null
+      hidden: false
+      interface: input
+      note: null
+      options: null
+      readonly: false
+      required: false
+      searchable: true
+      sort: 13
+      special: null
+      translations: null
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: note
+      table: events
+      data_type: character varying
+      default_value: null
+      max_length: 280
+      numeric_precision: null
+      numeric_scale: null
+      is_nullable: true
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: null
+      foreign_key_column: null
+  - collection: events
+    field: archived_at
+    type: timestamp
+    meta:
+      collection: events
+      conditions: null
+      display: null
+      display_options: null
+      field: archived_at
+      group: null
+      hidden: false
+      interface: datetime
+      note: Set when it's cancelled. It stays on the calendar, marked as cancelled. An event that drops out of its calendar's feed is marked for you.
+      options: null
+      readonly: false
+      required: false
+      searchable: true
+      sort: 14
+      special: null
+      translations:
+        - language: en-US
+          translation: Cancelled
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: archived_at
+      table: events
+      data_type: timestamp with time zone
+      default_value: null
+      max_length: null
+      numeric_precision: null
+      numeric_scale: null
+      is_nullable: true
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: null
+      foreign_key_column: null
+  # The feed's ID for the event. The calendar-import sync keeps (calendar_id, feed_uid) unique, since
+  # Directus can't declare a two-column unique (docs/calendar-schema.md).
+  - collection: events
+    field: feed_uid
+    type: string
+    meta:
+      collection: events
+      conditions: null
+      display: null
+      display_options: null
+      field: feed_uid
+      group: null
+      hidden: true
+      interface: input
+      note: null
+      options: null
+      readonly: true
+      required: false
+      searchable: true
+      sort: 15
+      special: null
+      translations:
+        - language: en-US
+          translation: Feed ID
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: feed_uid
+      table: events
+      data_type: character varying
+      default_value: null
+      max_length: 255
+      numeric_precision: null
+      numeric_scale: null
+      is_nullable: true
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: null
+      foreign_key_column: null
+  - collection: event_boat_classes
+    field: id
+    type: uuid
+    meta:
+      collection: event_boat_classes
+      conditions: null
+      display: null
+      display_options: null
+      field: id
+      group: null
+      hidden: true
+      interface: input
+      note: null
+      options: null
+      readonly: true
+      required: false
+      searchable: true
+      sort: 1
+      special:
+        - uuid
+      translations: null
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: id
+      table: event_boat_classes
+      data_type: uuid
+      default_value: null
+      max_length: null
+      numeric_precision: null
+      numeric_scale: null
+      is_nullable: false
+      is_unique: true
+      is_indexed: false
+      is_primary_key: true
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: null
+      foreign_key_column: null
+  - collection: event_boat_classes
+    field: event_id
+    type: uuid
+    meta:
+      collection: event_boat_classes
+      conditions: null
+      display: related-values
+      display_options:
+        template: "{{name}} · {{starts_on}}"
+      field: event_id
+      group: null
+      hidden: false
+      interface: select-dropdown-m2o
+      note: null
+      options: null
+      readonly: false
+      required: true
+      searchable: true
+      sort: 2
+      special:
+        - m2o
+      translations:
+        - language: en-US
+          translation: Event
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: event_id
+      table: event_boat_classes
+      data_type: uuid
+      default_value: null
+      max_length: null
+      numeric_precision: null
+      numeric_scale: null
+      is_nullable: false
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: events
+      foreign_key_column: id
+  - collection: event_boat_classes
+    field: boat_class_id
+    type: uuid
+    meta:
+      collection: event_boat_classes
+      conditions: null
+      display: related-values
+      display_options:
+        template: "{{name}}"
+      field: boat_class_id
+      group: null
+      hidden: false
+      interface: select-dropdown-m2o
+      note: null
+      options: null
+      readonly: false
+      required: true
+      searchable: true
+      sort: 3
+      special:
+        - m2o
+      translations:
+        - language: en-US
+          translation: Boat class
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: boat_class_id
+      table: event_boat_classes
+      data_type: uuid
+      default_value: null
+      max_length: null
+      numeric_precision: null
+      numeric_scale: null
+      is_nullable: false
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: boat_classes
+      foreign_key_column: id
+  - collection: calendar_program_groups
+    field: id
+    type: uuid
+    meta:
+      collection: calendar_program_groups
+      conditions: null
+      display: null
+      display_options: null
+      field: id
+      group: null
+      hidden: true
+      interface: input
+      note: null
+      options: null
+      readonly: true
+      required: false
+      searchable: true
+      sort: 1
+      special:
+        - uuid
+      translations: null
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: id
+      table: calendar_program_groups
+      data_type: uuid
+      default_value: null
+      max_length: null
+      numeric_precision: null
+      numeric_scale: null
+      is_nullable: false
+      is_unique: true
+      is_indexed: false
+      is_primary_key: true
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: null
+      foreign_key_column: null
+  - collection: calendar_program_groups
+    field: calendar_id
+    type: uuid
+    meta:
+      collection: calendar_program_groups
+      conditions: null
+      display: related-values
+      display_options:
+        template: "{{name}}"
+      field: calendar_id
+      group: null
+      hidden: false
+      interface: select-dropdown-m2o
+      note: null
+      options: null
+      readonly: false
+      required: true
+      searchable: true
+      sort: 2
+      special:
+        - m2o
+      translations:
+        - language: en-US
+          translation: Calendar
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: calendar_id
+      table: calendar_program_groups
+      data_type: uuid
+      default_value: null
+      max_length: null
+      numeric_precision: null
+      numeric_scale: null
+      is_nullable: false
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: calendars
+      foreign_key_column: id
+  - collection: calendar_program_groups
+    field: program_group_id
+    type: uuid
+    meta:
+      collection: calendar_program_groups
+      conditions: null
+      display: related-values
+      display_options:
+        template: "{{name}}"
+      field: program_group_id
+      group: null
+      hidden: false
+      interface: select-dropdown-m2o
+      note: null
+      options: null
+      readonly: false
+      required: true
+      searchable: true
+      sort: 3
+      special:
+        - m2o
+      translations:
+        - language: en-US
+          translation: Program group
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: program_group_id
+      table: calendar_program_groups
+      data_type: uuid
+      default_value: null
+      max_length: null
+      numeric_precision: null
+      numeric_scale: null
+      is_nullable: false
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: program_groups
+      foreign_key_column: id
+relations:
+  - collection: calendars
+    field: organization_id
+    related_collection: organizations
+    meta:
+      junction_field: null
+      many_collection: calendars
+      many_field: organization_id
+      one_allowed_collections: null
+      one_collection: organizations
+      one_collection_field: null
+      one_deselect_action: nullify
+      one_field: null
+      sort_field: null
+    schema:
+      table: calendars
+      column: organization_id
+      foreign_key_table: organizations
+      foreign_key_column: id
+      constraint_name: calendars_organization_id_foreign
+      on_update: NO ACTION
+      on_delete: RESTRICT
+  - collection: events
+    field: calendar_id
+    related_collection: calendars
+    meta:
+      junction_field: null
+      many_collection: events
+      many_field: calendar_id
+      one_allowed_collections: null
+      one_collection: calendars
+      one_collection_field: null
+      one_deselect_action: nullify
+      one_field: events
+      sort_field: null
+    schema:
+      table: events
+      column: calendar_id
+      foreign_key_table: calendars
+      foreign_key_column: id
+      constraint_name: events_calendar_id_foreign
+      on_update: NO ACTION
+      on_delete: RESTRICT
+  - collection: events
+    field: venue_id
+    related_collection: venues
+    meta:
+      junction_field: null
+      many_collection: events
+      many_field: venue_id
+      one_allowed_collections: null
+      one_collection: venues
+      one_collection_field: null
+      one_deselect_action: nullify
+      one_field: null
+      sort_field: null
+    schema:
+      table: events
+      column: venue_id
+      foreign_key_table: venues
+      foreign_key_column: id
+      constraint_name: events_venue_id_foreign
+      on_update: NO ACTION
+      on_delete: RESTRICT
+  - collection: event_boat_classes
+    field: boat_class_id
+    related_collection: boat_classes
+    meta:
+      junction_field: event_id
+      many_collection: event_boat_classes
+      many_field: boat_class_id
+      one_allowed_collections: null
+      one_collection: boat_classes
+      one_collection_field: null
+      one_deselect_action: nullify
+      one_field: null
+      sort_field: null
+    schema:
+      table: event_boat_classes
+      column: boat_class_id
+      foreign_key_table: boat_classes
+      foreign_key_column: id
+      constraint_name: event_boat_classes_boat_class_id_foreign
+      on_update: NO ACTION
+      on_delete: CASCADE
+  - collection: event_boat_classes
+    field: event_id
+    related_collection: events
+    meta:
+      junction_field: boat_class_id
+      many_collection: event_boat_classes
+      many_field: event_id
+      one_allowed_collections: null
+      one_collection: events
+      one_collection_field: null
+      one_deselect_action: delete
+      one_field: boat_classes
+      sort_field: null
+    schema:
+      table: event_boat_classes
+      column: event_id
+      foreign_key_table: events
+      foreign_key_column: id
+      constraint_name: event_boat_classes_event_id_foreign
+      on_update: NO ACTION
+      on_delete: CASCADE
+  - collection: calendar_program_groups
+    field: program_group_id
+    related_collection: program_groups
+    meta:
+      junction_field: calendar_id
+      many_collection: calendar_program_groups
+      many_field: program_group_id
+      one_allowed_collections: null
+      one_collection: program_groups
+      one_collection_field: null
+      one_deselect_action: nullify
+      one_field: null
+      sort_field: null
+    schema:
+      table: calendar_program_groups
+      column: program_group_id
+      foreign_key_table: program_groups
+      foreign_key_column: id
+      constraint_name: calendar_program_groups_program_group_id_foreign
+      on_update: NO ACTION
+      on_delete: CASCADE
+  - collection: calendar_program_groups
+    field: calendar_id
+    related_collection: calendars
+    meta:
+      junction_field: program_group_id
+      many_collection: calendar_program_groups
+      many_field: calendar_id
+      one_allowed_collections: null
+      one_collection: calendars
+      one_collection_field: null
+      one_deselect_action: delete
+      one_field: program_groups
+      sort_field: null
+    schema:
+      table: calendar_program_groups
+      column: calendar_id
+      foreign_key_table: calendars
+      foreign_key_column: id
+      constraint_name: calendar_program_groups_calendar_id_foreign
+      on_update: NO ACTION
+      on_delete: CASCADE

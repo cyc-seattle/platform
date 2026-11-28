@@ -8,6 +8,14 @@ export const defaultViews: DefaultView[] = [
   // Access
   { collection: "groups", sort: ["name"], fields: ["name", "description", "members", "policies"] },
 
+  // Calendar
+  { collection: "calendars", sort: ["name"], fields: ["name", "organization_id", "on_website", "program_groups"] },
+  {
+    collection: "events",
+    sort: ["-starts_on"],
+    fields: ["starts_on", "ends_on", "name", "calendar_id", "venue_id", "archived_at"],
+  },
+
   // Clubspot: Schedule
   { collection: "clubspot_camps", sort: ["-start_date"], fields: ["name", "start_date", "end_date", "archived"] },
   {
