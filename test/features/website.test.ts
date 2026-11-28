@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, expect } from "vitest";
 import { WEBSITE_FOLDER } from "../../stacks/backend/migrations/cyc0007-website-folder.cjs";
+import { WEBSITE_CATALOG_READS } from "../../stacks/backend/policies.ts";
 import { describeAccessFeature, onEachScenario, Step, theirSession } from "./steps/index.ts";
 import { admin, adminCreate, newRow, row, runId, runRows } from "./steps/rows.ts";
 import { newCamp, newProgram, signUp } from "./steps/teams.ts";
@@ -14,12 +15,12 @@ const PICTURE = Buffer.from(
 const uploaded: string[] = [];
 let pageId: string | undefined;
 let pictureId: string | undefined;
-let websiteProgramId: string | undefined;
+let programGroupId: string | undefined;
 let refused: { status: number; body: unknown } | undefined;
 onEachScenario(() => {
   pageId = undefined;
   pictureId = undefined;
-  websiteProgramId = undefined;
+  programGroupId = undefined;
   refused = undefined;
 });
 
@@ -87,6 +88,8 @@ Step("it can't see anything outside the website, crew's public profiles, and wha
     "crew_positions",
     "people",
     "programs",
+    "program_groups",
+    "race_teams",
     "offerings",
     "offering_schedule",
     "activities",
@@ -112,38 +115,32 @@ Step("it can't see anything outside the website, crew's public profiles, and wha
   expect(seen.length).toBeGreaterThan(50);
 });
 
-Step("a program on the website linked to a program in the catalog", async () => {
+Step("a program with a page, in a group", async () => {
   await runRows();
-  websiteProgramId = (
-    await adminCreate("website_programs", {
-      id: randomUUID(),
-      slug: `program-${runId}-${randomUUID().slice(0, 8)}`,
-      title: `Program ${runId}`,
-      catalog_programs: [{ catalog_program_id: row["programs"] }],
-    })
-  ).id;
+  const group = await adminCreate("program_groups", { id: randomUUID(), name: `Group ${runId}`, kind: "group" });
+  programGroupId = group.id;
+  await (
+    await admin()
+  ).ok("PATCH", `/items/programs/${row["programs"]}`, {
+    program_group_id: programGroupId,
+    website_slug: `program-${runId}-${randomUUID().slice(0, 8)}`,
+  });
 });
-Step("it looks at the catalog program through the website's program", async () => {
-  const fields = encodeURIComponent("id,catalog_programs.catalog_program_id.*");
-  refused = await (await theirSession()).request("GET", `/items/website_programs/${websiteProgramId}?fields=${fields}`);
+Step("it looks at the program through its group", async () => {
+  const fields = encodeURIComponent("id,programs.*");
+  refused = await (await theirSession()).request("GET", `/items/program_groups/${programGroupId}?fields=${fields}`);
 });
 
-// Directus leaves out the fields a user can't read, so a linked program has only the five it may.
-Step("it sees only the catalog program's name, ages and product", () => {
+// Directus leaves out the fields a user can't read, so a program has only the ones the website reads.
+Step("it sees only the program's name, ages, group and page", () => {
   expect(refused, "nothing was asked").toBeDefined();
   const { status, body } = refused!;
   expect(status, JSON.stringify(body)).toBe(200);
-  const links = (body as { data: { catalog_programs: { catalog_program_id: Record<string, unknown> }[] } }).data
-    .catalog_programs;
-  expect(links.length, "the website's program lists its link").toBeGreaterThan(0);
-  for (const { catalog_program_id: program } of links) {
-    expect(Object.keys(program).sort(), JSON.stringify(body)).toEqual([
-      "id",
-      "max_age",
-      "min_age",
-      "name",
-      "product_id",
-    ]);
+  const programs = (body as { data: { programs: Record<string, unknown>[] } }).data.programs;
+  expect(programs.length, "the group lists its program").toBeGreaterThan(0);
+  const reads = WEBSITE_CATALOG_READS.find(({ collection }) => collection === "programs")!.fields;
+  for (const program of programs) {
+    expect(Object.keys(program).sort(), JSON.stringify(body)).toEqual([...reads].sort());
   }
 });
 

@@ -12,40 +12,47 @@ Directus's API and MCP, as an admin, so every text field is Markdown.
 | --------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
 | `website_settings`                            | One row: the menu, the footer's contact details and social links, the logo, and an announcement banner |
 | `website_pages`, `website_page_sections`      | The fixed pages, by slug, and the blocks below a page's body                                           |
-| `website_categories`                          | Program categories, with their status, and sorted lists of programs, FAQ topics, crew, and photos      |
-| `website_programs`                            | Program pages. Hidden ones have no page. Each can link to programs in the catalog                      |
-| `website_program_groups`                      | Sections of a category's page, such as Youth Sailing, each holding some of its programs                |
 | `website_faq_topics`, `website_faqs`          | Sets of questions, one question per row                                                                |
 | `website_crew_sections`                       | The lists on Our Crew, each a sorted list of Crew's positions                                          |
 | `website_policies`, `website_policy_versions` | Policies and their dated versions. The site shows the latest version that has taken effect             |
 | `website_sponsor_levels`, `website_sponsors`  | Sponsorship levels, in cents, and sponsors                                                             |
 
-The rest are the join tables behind the sorted lists. Pictures are files in the Website folder, which
+The rest are the join tables behind the sorted lists. A program's or a program group's page is fields
+on the catalog's row, declared in `schemas/website.yaml` ([Program and group pages](#program-and-group-pages)). Pictures are files in the Website folder, which
 the `cyc0007` migration makes with a fixed ID. Directus keeps files in the environment's Cloud
 Storage bucket ([backend.md](backend.md)).
 
 The site's crew come from Crew ([crew-schema.md](crew-schema.md)). A list on Our Crew shows, for each
-of its positions in order, the crew members in it today who are on the website, by name. A category's
-Meet Our Crew shows the list it names. The build reads a crew member's bio, photo, and first and last
+of its positions in order, the crew members in it today who are on the website, by name. A program's or
+group's Meet Our Crew shows the list it names. The build reads a crew member's bio, photo, and first and last
 name, and shows the first name alone unless staff chose to show their full name
 ([crew-schema.md](crew-schema.md)). It reads nothing else about them in the CRM.
 
-A category's page shows its programs in sections (cyc-seattle/csc-website#18). A program group
-(`website_program_groups`) belongs to one category, in the order of its `sort`, and a program joins one with
-`website_programs.group_id`. A program can be on several categories but in one group, so its group counts
-only on its group's category page, and elsewhere the program is in no section. Directus can't check that.
-A category with no groups shows its programs as one section with no heading. A group's ages are never
-stored: the site works them out from its programs' catalog programs.
+## Program and group pages
 
-A program page links to the catalog programs it covers (`website_programs.catalog_programs`), and
-shows what's on sale of them, from the catalog (cyc-seattle/platform#332). An offering is on sale when it
+A program's page and a program group's are fields on the catalog's `programs` and `program_groups`, in
+their Website section (cyc-seattle/platform#404): an address, a summary for the card, a card picture, a
+banner, text above and below what's in it, a testimonial, a gallery, FAQ topics, and a crew list. A page
+exists only when its address, `website_slug`, is set. Its title is the row's name. A group's page is at
+`/<slug>`, beside the fixed pages, and a program's at `/program/<slug>`. Directus can't check a group's
+address against a fixed page's, so the site's build fails when two collide.
+
+Program groups form a tree ([planning-schema.md](planning-schema.md#terms)): Summer Camps holds Youth
+Sailing, which holds its programs. The home page shows a card for each top-level group that has a page,
+isn't archived, and has a program somewhere below it, in the order of its `sort`. A group's page shows the
+groups and programs in it, each by its card, in the order of their `sort`. A group's ages are never
+stored: the site works them out from its programs. Directus can't stop a group being in itself, so the
+site's build refuses a cycle.
+
+A program's page shows what's on sale of it, from the catalog (cyc-seattle/platform#332). An offering is on sale when it
 isn't archived and is on a registration form that isn't archived. The build reads each one's dates, price,
 capacity and confirmed count, its registration form, and, once the form's Clubspot camp is public, whether
 that camp takes registrations. It reads each offering's schedule, the days and times it meets each week
 (`offering_schedule`), and each day it meets that isn't archived (`activities`)
 (cyc-seattle/platform#395). An offering belongs to a product, and the build finds its program by the
-program's `product_id`. It reads each program's name and ages too, and nothing else of the catalog: no
-registration, no offering's link to Clubspot, and no program's money
+program's `product_id`. It reads each program's name, ages, sort, group and page too, each group
+that isn't archived, with its page, and which groups are race teams, and nothing else of the catalog: no
+registration, no offering's link to Clubspot, no race team's Google Group, and no program's money
 ([crm-schema.md](crm-schema.md#collections)).
 
 The site's build reads them as the Website Build user ([access.md](access.md#the-website-build)).
