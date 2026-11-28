@@ -18,6 +18,7 @@ import {
   WEBSITE_BUILD,
   WEBSITE_FILE_FIELDS,
   websiteBuildRules,
+  WEBSITE_CALENDAR_READS,
   WEBSITE_CATALOG_READS,
   WEBSITE_CREW_RULES,
   websitePublishConfig,
@@ -562,8 +563,8 @@ describe("the csc-website build's rules", () => {
     expect(new Set(rules.map((rule) => rule.action))).toEqual(new Set(["read"]));
   });
 
-  it("read every website collection whole, and no other collection but Crew's public profiles and names, and what's on sale", () => {
-    const catalog = new Set(WEBSITE_CATALOG_READS.map(({ collection }) => collection));
+  it("read every website collection whole, and no other collection but Crew's public profiles and names, what's on sale, and the calendars on the website", () => {
+    const catalog = new Set([...WEBSITE_CATALOG_READS, ...WEBSITE_CALENDAR_READS].map(({ collection }) => collection));
     const own = rules.filter(
       (rule) =>
         !rule.collection.startsWith("directus_") && !WEBSITE_CREW_RULES.includes(rule) && !catalog.has(rule.collection),
@@ -643,10 +644,16 @@ describe("the csc-website build's rules", () => {
         { registration_form_id: { archived_at: { _null: true } } },
       ],
     };
-    expect(read["offerings"]!.permissions).toEqual(shown);
+    const withPage = {
+      _and: [{ archived_at: { _null: true } }, { product_id: { programs: { website_slug: { _nnull: true } } } }],
+    };
+    expect(read["offerings"]!.permissions).toEqual({ _or: [shown, withPage] });
     expect(read["offering_schedule"]!.permissions).toEqual({ offering_id: shown });
     expect(read["activities"]!.permissions).toEqual({
-      _and: [{ archived_at: { _null: true } }, { offering_id: shown }],
+      _and: [
+        { archived_at: { _null: true } },
+        { _or: [{ offering_id: shown }, { _and: [{ offering_id: withPage }, { date: { _gte: "$NOW" } }] }] },
+      ],
     });
     expect(read["activities"]!.fields).toEqual(["id", "offering_id", "date", "start_time", "end_time"]);
     expect(read["registration_forms"]!.permissions).toEqual({ archived_at: { _null: true } });
@@ -654,6 +661,32 @@ describe("the csc-website build's rules", () => {
     expect(rules.map((rule) => rule.collection)).not.toEqual(
       expect.arrayContaining(["registrations", "products", "accounts", "clubspot_classes"]),
     );
+  });
+
+  it("read only the calendars on the website and theirs, and no event's feed ID", () => {
+    const read = Object.fromEntries(
+      rules
+        .filter((rule) => WEBSITE_CALENDAR_READS.some(({ collection }) => collection === rule.collection))
+        .map((r) => [r.collection, r]),
+    );
+    const shownCalendar = { _and: [{ on_website: { _eq: true } }, { archived_at: { _null: true } }] };
+    expect(read["calendars"]!.permissions).toEqual(shownCalendar);
+    expect(read["calendars"]!.fields).not.toContain("feed_url");
+    expect(read["events"]!.permissions).toEqual({ calendar_id: shownCalendar });
+    expect(read["events"]!.fields).not.toContain("feed_uid");
+    expect(read["calendar_program_groups"]!.permissions).toEqual({ calendar_id: shownCalendar });
+    expect(read["event_boat_classes"]!.permissions).toEqual({ event_id: { calendar_id: shownCalendar } });
+    expect(read["boat_classes"]!.fields).toEqual(["id", "name"]);
+    expect(read["venues"]!.fields).toEqual(["id", "name", "address"]);
+    expect(read["organizations"]!.fields).toEqual(["id", "name"]);
+  });
+
+  it("publishes when a calendar on the website or its events change", () => {
+    const { watched } = websitePublishConfig(schemas);
+    expect(watched["calendars"]).toEqual(expect.arrayContaining(["on_website", "archived_at"]));
+    expect(watched["events"]).toEqual(expect.arrayContaining(["name", "starts_on", "archived_at"]));
+    expect(watched["event_boat_classes"]).toBeDefined();
+    expect(watched["calendar_program_groups"]).toBeDefined();
   });
 
   it("publishes when what's on sale changes, but not for a camp's sync bookkeeping", () => {

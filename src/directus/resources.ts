@@ -710,7 +710,8 @@ export class DirectusPolicy extends pulumi.dynamic.Resource {
 // share, such as the Community policies Crew also gets.
 
 interface DirectusAccessInputs extends DirectusAuthProps {
-  roleId: string;
+  /** Omitted for Public: everyone, signed in or not. */
+  roleId?: string;
   policyId: string;
 }
 
@@ -722,8 +723,10 @@ export const directusAccessProvider: pulumi.dynamic.ResourceProvider = {
   create: reportErrors("DirectusAccess", "create", async (inputs: DirectusAccessInputs) => {
     await waitForReachable(inputs.baseUrl);
     const token = await login(inputs.baseUrl, inputs.adminEmail, inputs.adminPassword);
+    // Directus gives a policy to Public through an access row with neither a role nor a user.
     const access = await directusRequest<{ data: { id: string } }>(inputs.baseUrl, token, "POST", "/access", {
-      role: inputs.roleId,
+      role: inputs.roleId ?? null,
+      user: null,
       policy: inputs.policyId,
     });
     const outs: DirectusAccessOutputs = { ...inputs, accessId: access.data.id };
@@ -763,11 +766,12 @@ export const directusAccessProvider: pulumi.dynamic.ResourceProvider = {
 };
 
 export interface DirectusAccessArgs extends DirectusAuthArgs {
-  roleId: pulumi.Input<string>;
+  /** Omit for Public: everyone, signed in or not. */
+  roleId?: pulumi.Input<string>;
   policyId: pulumi.Input<string>;
 }
 
-/** Attaches a policy to a role, beside whatever else the role has. */
+/** Attaches a policy to a role, or to Public, beside whatever else it has. */
 export class DirectusAccess extends pulumi.dynamic.Resource {
   declare public readonly accessId: pulumi.Output<string>;
 

@@ -40,7 +40,7 @@ has users.
 A policy is a named set of permissions. Each role has a policy of its own, which holds its base
 permissions, plus any shared policies it's given:
 
-- Community has one policy, Community: own family, in `stacks/backend/community-rules.ts`. It
+- Community has Community: own family, in `stacks/backend/community-rules.ts`. It
   matches the signed-in user by their login's person, `directus_users.person_id`, not their email,
   so each of a person's logins sees the same, and a login with no person sees no one. It gives everyone in their household with their
   details, their children's registrations and medical information, the names of products, programs and
@@ -57,6 +57,12 @@ permissions, plus any shared policies it's given:
   No one in a household changes an email, a date of birth, or who's in it. The group-policies hook links a login to a person by email,
   so changing one could hand someone else's person to a stranger. Who's in a household is Clubspot's,
   through the sync. Medical information follows guardian links, never the household.
+
+- Calendars are public. Public: calendars, which Directus gives to Public and which Community, Team, Crew and Staff
+  have as well, reads every calendar that isn't archived, its events, cancelled ones included, which
+  program groups follow it, and the names of the organizations, venues and boat classes they name.
+  It never reads a calendar's feed URL or an event's feed ID. Anyone can read these, signed in or
+  not (cyc-seattle/platform#124).
 
 - A Crew term, such as a race team's Parent Coordinator, gives no access. A current term on a race team
   puts its holder in the team's Google Group, and shows their name and position to families on teams.
@@ -192,7 +198,11 @@ program's name, ages and product, each offering that isn't archived and is on a 
 isn't (its product, dates, price, capacity, confirmed count and form, never its registrations or its
 link to Clubspot), those offerings' schedules and the days they meet that aren't archived, each
 registration form that isn't archived, and, of a Clubspot camp that's public, whether it takes
-registrations and hides spots left.
+registrations and hides spots left. It also reads each upcoming day that isn't archived of an
+offering of a program with a page, on sale or not, and that offering, for the website's calendar.
+Of the calendars it reads each one marked on the website that isn't archived, all its events, cancelled
+ones included, but not an event's feed ID, which groups follow it, and the names of the organizations,
+venues and boat classes they name (`WEBSITE_CALENDAR_READS`). A calendar's feed URL stays private.
 `features/website.feature` gives the rule.
 
 Anything in the Website folder is public: never put a file there that the public website shouldn't show.

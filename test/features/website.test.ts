@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, expect } from "vitest";
 import { WEBSITE_FOLDER } from "../../stacks/backend/migrations/cyc0007-website-folder.cjs";
-import { WEBSITE_CATALOG_READS } from "../../stacks/backend/policies.ts";
+import { WEBSITE_CALENDAR_READS, WEBSITE_CATALOG_READS } from "../../stacks/backend/policies.ts";
 import { describeAccessFeature, onEachScenario, Step, theirSession } from "./steps/index.ts";
 import { admin, adminCreate, newRow, row, runId, runRows } from "./steps/rows.ts";
 import { newCamp, newProgram, signUp } from "./steps/teams.ts";
@@ -76,44 +76,48 @@ Step("it can't see the picture", async () => {
 
 // Every collection, the system's own included, read through its own route. A route Directus doesn't
 // serve, such as its migrations', is skipped.
-Step("it can't see anything outside the website, crew's public profiles, and what's on sale", async () => {
-  const everything: { collection: string; schema: unknown }[] = await (
-    await admin()
-  ).ok("GET", "/collections?limit=-1");
-  const allowed = new Set([
-    "directus_files",
-    "directus_folders",
-    "crew_members",
-    "crew_terms",
-    "crew_positions",
-    "people",
-    "programs",
-    "program_groups",
-    "race_teams",
-    "offerings",
-    "offering_schedule",
-    "activities",
-    "registration_forms",
-    "clubspot_camps",
-  ]);
-  const seen: string[] = [];
-  for (const { collection, schema } of everything) {
-    // A folder in the Data Studio has no table.
-    if (schema === null || collection.startsWith("website_") || allowed.has(collection)) {
-      continue;
+Step(
+  "it can't see anything outside the website, crew's public profiles, what's on sale, and the calendars",
+  async () => {
+    const everything: { collection: string; schema: unknown }[] = await (
+      await admin()
+    ).ok("GET", "/collections?limit=-1");
+    const allowed = new Set([
+      "directus_files",
+      "directus_folders",
+      "crew_members",
+      "crew_terms",
+      "crew_positions",
+      "people",
+      "programs",
+      "program_groups",
+      "race_teams",
+      "offerings",
+      "offering_schedule",
+      "activities",
+      "registration_forms",
+      "clubspot_camps",
+      ...WEBSITE_CALENDAR_READS.map(({ collection }) => collection),
+    ]);
+    const seen: string[] = [];
+    for (const { collection, schema } of everything) {
+      // A folder in the Data Studio has no table.
+      if (schema === null || collection.startsWith("website_") || allowed.has(collection)) {
+        continue;
+      }
+      const route = collection.startsWith("directus_")
+        ? `/${collection.slice("directus_".length)}?limit=1`
+        : `/items/${collection}?limit=1`;
+      if ((await (await admin()).request("GET", route)).status === 404) {
+        continue;
+      }
+      const { status } = await (await theirSession()).request("GET", route);
+      seen.push(`${collection}: ${status}`);
     }
-    const route = collection.startsWith("directus_")
-      ? `/${collection.slice("directus_".length)}?limit=1`
-      : `/items/${collection}?limit=1`;
-    if ((await (await admin()).request("GET", route)).status === 404) {
-      continue;
-    }
-    const { status } = await (await theirSession()).request("GET", route);
-    seen.push(`${collection}: ${status}`);
-  }
-  expect(seen.filter((line) => !line.endsWith(": 403"))).toEqual([]);
-  expect(seen.length).toBeGreaterThan(50);
-});
+    expect(seen.filter((line) => !line.endsWith(": 403"))).toEqual([]);
+    expect(seen.length).toBeGreaterThan(50);
+  },
+);
 
 Step("a program with a page, in a group", async () => {
   await runRows();
@@ -389,5 +393,75 @@ Step("it isn't allowed", () => {
   expect(refused, "nothing was asked").toBeDefined();
   expect(refused!.status, JSON.stringify(refused!.body)).toBe(403);
 });
+
+let shownCalendar: { calendarId: string; eventId: string } | undefined;
+let days: { next: string; last: string } | undefined;
+onEachScenario(() => {
+  shownCalendar = undefined;
+  days = undefined;
+});
+
+/** A calendar with a regatta on it, from a feed, at the run's venue and for its boat class. */
+async function aCalendar(fixed: Record<string, unknown>): Promise<void> {
+  await runRows();
+  const calendar = await adminCreate("calendars", await newRow("calendars", fixed));
+  const event = await adminCreate(
+    "events",
+    await newRow("events", { calendar_id: calendar.id, feed_uid: `regatta-${runId}@example.test` }),
+  );
+  await adminCreate("event_boat_classes", await newRow("event_boat_classes", { event_id: event.id }));
+  shownCalendar = { calendarId: calendar.id, eventId: event.id };
+}
+Step("a calendar on the website, with a regatta on it at a venue, for a boat class", () =>
+  aCalendar({ on_website: true }),
+);
+Step("a calendar that isn't on the website, with a regatta on it", () => aCalendar({ on_website: false }));
+Step("an archived calendar that was on the website, with a regatta on it", () =>
+  aCalendar({ on_website: true, archived_at: new Date().toISOString() }),
+);
+Step("it can see the calendar and the regatta, with its venue and boat class", async () => {
+  const fields = "id,name,calendar_id.name,venue_id.name,boat_classes.boat_class_id.name";
+  const { status, body } = await read(`/items/events/${shownCalendar!.eventId}?fields=${fields}`);
+  expect(status, JSON.stringify(body)).toBe(200);
+  expect(body.data).toMatchObject({
+    id: shownCalendar!.eventId,
+    calendar_id: { name: expect.any(String) },
+    venue_id: { name: expect.any(String) },
+    boat_classes: [{ boat_class_id: { name: expect.any(String) } }],
+  });
+});
+Step("it can't see where the regatta came from in the calendar's feed", async () => {
+  const { status } = await read(`/items/events/${shownCalendar!.eventId}?fields=feed_uid`);
+  expect(status).toBe(403);
+});
+Step("it can't see the calendar or the regatta", async () => {
+  await seesNothing(byId("calendars", shownCalendar!.calendarId));
+  await seesNothing(byId("events", shownCalendar!.eventId));
+});
+
+Step(
+  "an offering on no registration form, of a program with a page, which met last week and meets next week",
+  async () => {
+    const program = await newProgram(await newCamp("running"));
+    await adminPatch("programs", program.programId, { website_slug: `program-${runId}-${randomUUID().slice(0, 8)}` });
+    const day = async (date: string) =>
+      (
+        await adminCreate("activities", {
+          id: randomUUID(),
+          offering_id: program.offeringId,
+          date,
+          start_time: "16:15:00",
+          end_time: "19:30:00",
+        })
+      ).id;
+    days = { next: await day(daysAgo(-7)), last: await day(daysAgo(7)) };
+  },
+);
+Step("it can see the day it meets next week", async () => {
+  const { status, body } = await read(byId("activities", days!.next, "id,date,offering_id.product_id"));
+  expect(status, JSON.stringify(body)).toBe(200);
+  expect(body.data).toEqual([{ id: days!.next, date: daysAgo(-7), offering_id: { product_id: expect.any(String) } }]);
+});
+Step("it can't see the day it met last week", () => seesNothing(byId("activities", days!.last)));
 
 describeAccessFeature("website.feature");

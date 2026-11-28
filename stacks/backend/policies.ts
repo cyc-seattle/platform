@@ -1,6 +1,6 @@
 import type { PermissionRuleInput } from "../../src/directus/client.ts";
 import { collectionsInSchema } from "../../src/directus/client.ts";
-import { TEAM_MONTHS } from "./community-rules.ts";
+import { EVENT_FIELDS, TEAM_MONTHS } from "./community-rules.ts";
 import { WEBSITE_FOLDER } from "./migrations/cyc0007-website-folder.cjs";
 
 // Plain data (no `@pulumi/*` import): the policies `./index.ts` declares, and what the two hook
@@ -186,6 +186,14 @@ const SHOWN_OFFERING = {
   ],
 };
 
+/**
+ * An offering of a program with its own page, which the website's calendar shows the days of whether
+ * or not it's on sale. Only `SHOWN_OFFERING` is on sale.
+ */
+const PAGE_OFFERING = {
+  _and: [{ archived_at: { _null: true } }, { product_id: { programs: { website_slug: { _nnull: true } } } }],
+};
+
 /** A program's or group's page, declared on each in `schemas/website.yaml`. */
 const WEBSITE_PAGE_FIELDS = [
   "website_slug",
@@ -239,7 +247,7 @@ export const WEBSITE_CATALOG_READS: {
       "capacity",
       "confirmed_count",
     ],
-    permissions: SHOWN_OFFERING,
+    permissions: { _or: [SHOWN_OFFERING, PAGE_OFFERING] },
     watch: ["archived_at"],
   },
   {
@@ -251,7 +259,18 @@ export const WEBSITE_CATALOG_READS: {
   {
     collection: "activities",
     fields: ["id", "offering_id", "date", "start_time", "end_time"],
-    permissions: { _and: [{ archived_at: { _null: true } }, { offering_id: SHOWN_OFFERING }] },
+    // Directus compares a date with $NOW's date, in UTC, so a day is upcoming all of that day.
+    permissions: {
+      _and: [
+        { archived_at: { _null: true } },
+        {
+          _or: [
+            { offering_id: SHOWN_OFFERING },
+            { _and: [{ offering_id: PAGE_OFFERING }, { date: { _gte: "$NOW" } }] },
+          ],
+        },
+      ],
+    },
     watch: ["archived_at"],
   },
   {
@@ -268,16 +287,49 @@ export const WEBSITE_CATALOG_READS: {
   },
 ];
 
+/** A calendar the website shows: marked on the website, and not archived. */
+const SHOWN_CALENDAR = { _and: [{ on_website: { _eq: true } }, { archived_at: { _null: true } }] };
+
+/**
+ * What the site reads of the calendars (cyc-seattle/platform#124): the calendars marked on the website, all
+ * their events, cancelled ones included so the site can mark them, the groups that follow each, and the
+ * names of the venues, organizations and boat classes they name. Watched as `WEBSITE_CATALOG_READS` is.
+ */
+export const WEBSITE_CALENDAR_READS: typeof WEBSITE_CATALOG_READS = [
+  {
+    collection: "calendars",
+    fields: ["id", "name", "color", "organization_id", "program_groups", "events"],
+    permissions: SHOWN_CALENDAR,
+    watch: ["on_website", "archived_at"],
+  },
+  { collection: "events", fields: EVENT_FIELDS, permissions: { calendar_id: SHOWN_CALENDAR }, watch: [] },
+  {
+    collection: "calendar_program_groups",
+    fields: ["id", "calendar_id", "program_group_id"],
+    permissions: { calendar_id: SHOWN_CALENDAR },
+    watch: [],
+  },
+  {
+    collection: "event_boat_classes",
+    fields: ["id", "event_id", "boat_class_id"],
+    permissions: { event_id: { calendar_id: SHOWN_CALENDAR } },
+    watch: [],
+  },
+  { collection: "boat_classes", fields: ["id", "name"], watch: [] },
+  { collection: "venues", fields: ["id", "name", "address"], watch: [] },
+  { collection: "organizations", fields: ["id", "name"], watch: [] },
+];
+
 /**
  * The csc-website build's rules (cyc-seattle/platform#150): the website's collections, Crew's public
- * profiles, what's on sale (`WEBSITE_CATALOG_READS`), and the files in the Website folder, which its images
+ * profiles, what's on sale (`WEBSITE_CATALOG_READS`), the calendars on the website (`WEBSITE_CALENDAR_READS`), and the files in the Website folder, which its images
  * are. Nothing else, so the public site can't show CRM data.
  */
 export function websiteBuildRules(schemas: LoadedSchema[]): PermissionRuleInput[] {
   return [
     ...websiteCollections(schemas).map((collection) => ({ collection, action: "read" as const })),
     ...WEBSITE_CREW_RULES,
-    ...WEBSITE_CATALOG_READS.map(({ collection, fields, permissions }) => ({
+    ...[...WEBSITE_CATALOG_READS, ...WEBSITE_CALENDAR_READS].map(({ collection, fields, permissions }) => ({
       collection,
       action: "read" as const,
       fields,
@@ -877,7 +929,10 @@ export function websitePublishConfig(schemas: LoadedSchema[], appId?: string): W
   return {
     collections: [...websiteCollections(schemas), ...WEBSITE_CREW_COLLECTIONS],
     watched: Object.fromEntries(
-      WEBSITE_CATALOG_READS.map(({ collection, fields, watch }) => [collection, [...fields, ...watch]]),
+      [...WEBSITE_CATALOG_READS, ...WEBSITE_CALENDAR_READS].map(({ collection, fields, watch }) => [
+        collection,
+        [...fields, ...watch],
+      ]),
     ),
     folder: WEBSITE_FOLDER,
     repository: "cyc-seattle/csc-website",
