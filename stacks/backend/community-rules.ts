@@ -31,6 +31,8 @@ export interface CommunityPolicyData {
   icon: string;
   description: string;
   rules: CommunityRuleFields[];
+  /** Given to Public too: anyone reads it, signed in or not. */
+  isPublic?: boolean;
 }
 
 /** The signed-in user's own `people` row: the person their login is linked to. A person can have several logins.
@@ -108,6 +110,27 @@ const TEAM_OFFERING: Filter = {
     { _or: [{ ends_on: { _null: true } }, { ends_on: { _gte: `$NOW(-${TEAM_MONTHS} months)` } }] },
   ],
 };
+
+/** A calendar that isn't archived. Calendars are public (cyc-seattle/platform#124). */
+const KEPT_CALENDAR: Filter = { archived_at: { _null: true } };
+
+/** What anyone, and the website build, reads of an event. Not its feed's ID for it. */
+export const EVENT_FIELDS = [
+  "id",
+  "calendar_id",
+  "name",
+  "starts_on",
+  "ends_on",
+  "start_time",
+  "end_time",
+  "venue_id",
+  "event_url",
+  "registration_url",
+  "notice_of_race_url",
+  "note",
+  "archived_at",
+  "boat_classes",
+];
 
 /** Community's rules. Team and Crew have them too. */
 export const familyPolicies: CommunityPolicyData[] = [
@@ -189,6 +212,45 @@ export const familyPolicies: CommunityPolicyData[] = [
       // The list a family picks a school from.
       { collection: "schools", action: "read", fields: ["id", "name"] },
       { collection: "medical_profiles", action: "read", fields: ["*"], permissions: { person_id: MY_FAMILY } },
+    ],
+  },
+  // Public too, so anyone can read it signed in or not. The roles have it as well, in case Directus doesn't give
+  // the Public policies to a signed-in user.
+  {
+    key: "calendars",
+    name: "Public: calendars",
+    isPublic: true,
+    icon: "calendar_month",
+    description:
+      "Every calendar that isn't archived, such as regional regattas and school days off, and its events. Anyone can read it, signed in or not. See docs/access.md.",
+    rules: [
+      {
+        collection: "calendars",
+        action: "read",
+        fields: ["id", "name", "color", "organization_id", "program_groups", "events"],
+        permissions: KEPT_CALENDAR,
+      },
+      {
+        collection: "calendar_program_groups",
+        action: "read",
+        fields: ["id", "calendar_id", "program_group_id"],
+        permissions: { calendar_id: KEPT_CALENDAR },
+      },
+      {
+        collection: "events",
+        action: "read",
+        fields: EVENT_FIELDS,
+        permissions: { calendar_id: KEPT_CALENDAR },
+      },
+      {
+        collection: "event_boat_classes",
+        action: "read",
+        fields: ["id", "event_id", "boat_class_id"],
+        permissions: { event_id: { calendar_id: KEPT_CALENDAR } },
+      },
+      { collection: "boat_classes", action: "read", fields: ["id", "name"] },
+      { collection: "venues", action: "read", fields: ["id", "name", "address"] },
+      { collection: "organizations", action: "read", fields: ["id", "name"] },
     ],
   },
 ];

@@ -47,7 +47,10 @@ const check = (collection: string, query: Record<string, unknown>, access = team
 
 describe("effectiveAccess", () => {
   it("restricts nothing for Community, whose one rule per collection gives the same fields on every row", () => {
-    expect(accessOf(COMMUNITY)).toEqual({ restricted: {}, open: ["products", "program_areas", "programs", "schools"] });
+    expect(accessOf(COMMUNITY)).toEqual({
+      restricted: {},
+      open: ["boat_classes", "organizations", "products", "program_areas", "programs", "schools", "venues"],
+    });
   });
 
   it("restricts the fields some Team read rule withholds", () => {
@@ -65,7 +68,15 @@ describe("effectiveAccess", () => {
       products: ["program_area_id"],
       programs: ["program_group_id"],
     });
-    expect(team.open).toEqual(["crew_positions", "program_areas", "race_teams", "schools"]);
+    expect(team.open).toEqual([
+      "boat_classes",
+      "crew_positions",
+      "organizations",
+      "program_areas",
+      "race_teams",
+      "schools",
+      "venues",
+    ]);
   });
 
   it("checks nothing for a user whose rules never limit rows", () => {
