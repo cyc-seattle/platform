@@ -1296,13 +1296,17 @@ export interface ProgramBoatClasses {
   boat_class_id: string | BoatClasses;
 }
 
-/** Programs that go together, such as Youth Sailing or Opti Race Team. A group lasts from year to year. */
+/** Programs that go together, such as Summer Camps, Youth Sailing or Opti Race Team, in a tree. A top-level group is a card on the website's home page. Not the same as a program area, which is how programs are planned and booked. */
 export interface ProgramGroups {
   id: string;
   /** Such as Youth Sailing or Opti Race Team. */
   name: string;
   /** A race team has a roster, a Google Group, and coaches and Parent Coordinators. It also needs a row in Race teams. Directus can't check that, so keep them matching. */
   kind: "group" | "race_team";
+  /** The group it's in, such as Junior Race Teams for Doublehanded Race Team, or Doublehanded Race Team for J Pod. Leave empty for a top-level group, such as Summer Camps. */
+  parent_id: string | ProgramGroups | null;
+  /** The groups in this one, such as the pods in Doublehanded Race Team. */
+  children: (string | ProgramGroups)[];
   /** This group's race team details, if it's a race team. */
   race_teams: (string | RaceTeams)[];
   /** The programs in this group. */
@@ -1359,10 +1363,6 @@ export interface RaceTeams {
   id: string;
   /** The program group this team is. Its kind must be Race team. */
   program_group_id: string | ProgramGroups;
-  /** The team it's part of, such as Doublehanded Race Team for J Pod. Leave empty for a team of its own. */
-  parent_id: string | RaceTeams | null;
-  /** The teams that are part of this one, such as the pods. */
-  children: (string | RaceTeams)[];
   /** Its coaches and Parent Coordinators, and anyone else with a job on it. */
   crew_terms: (string | CrewTerms)[];
   /** The team's Google Group. Its sailors, their parents, and the team's coaches and Parent Coordinators are its members. */

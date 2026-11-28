@@ -17,7 +17,7 @@
 // It's one statement, so Postgres runs it in one transaction. It does nothing once program_groups
 // exists, or on a new database.
 
-/** Each team: its name, its Google Group, the team it's part of, and its sort. */
+/** Each team: its name, its Google Group, the group it's part of, and its sort. */
 const TEAMS = [
   ["Opti Race Team", "optis@cyccommunitysailing.org", null, 1],
   ["Doublehanded Race Team", "doublehanded@cyccommunitysailing.org", null, 2],
@@ -62,6 +62,7 @@ BEGIN
     id uuid PRIMARY KEY,
     name varchar(255) NOT NULL,
     kind varchar(255) NOT NULL,
+    parent_id uuid CONSTRAINT program_groups_parent_id_foreign REFERENCES program_groups (id) ON DELETE RESTRICT,
     sort integer
   );
   CREATE TABLE race_teams (
@@ -69,7 +70,6 @@ BEGIN
     program_group_id uuid NOT NULL
       CONSTRAINT race_teams_program_group_id_unique UNIQUE
       CONSTRAINT race_teams_program_group_id_foreign REFERENCES program_groups (id) ON DELETE RESTRICT,
-    parent_id uuid CONSTRAINT race_teams_parent_id_foreign REFERENCES race_teams (id) ON DELETE RESTRICT,
     google_group_id uuid CONSTRAINT race_teams_google_group_id_foreign REFERENCES google_groups (id) ON DELETE SET NULL
   );
   ALTER TABLE programs ADD COLUMN program_group_id uuid
@@ -104,9 +104,9 @@ BEGIN
 
   INSERT INTO program_groups (id, name, kind, sort) SELECT group_id, name, 'race_team', sort FROM cyc_made;
   INSERT INTO race_teams (id, program_group_id, google_group_id) SELECT team_id, group_id, google_group_id FROM cyc_made;
-  UPDATE race_teams SET parent_id = parent.team_id
+  UPDATE program_groups SET parent_id = parent.group_id
     FROM cyc_made child JOIN cyc_made parent ON parent.name = child.parent
-    WHERE race_teams.id = child.team_id;
+    WHERE program_groups.id = child.group_id;
   UPDATE programs SET program_group_id = made.group_id
     FROM cyc_team_programs p JOIN cyc_made made ON made.name = p.team
     WHERE programs.id = p.program_id;
@@ -122,16 +122,16 @@ BEGIN
       ('program_groups', 'id', 'uuid'),
       ('program_groups', 'name', NULL),
       ('program_groups', 'kind', NULL),
+      ('program_groups', 'parent_id', 'm2o'),
       ('program_groups', 'sort', NULL),
       ('race_teams', 'id', 'uuid'),
       ('race_teams', 'program_group_id', 'm2o'),
-      ('race_teams', 'parent_id', 'm2o'),
       ('race_teams', 'google_group_id', 'm2o'),
       ('programs', 'program_group_id', 'm2o'),
       ('crew_terms', 'race_team_id', 'm2o');
     INSERT INTO directus_relations (many_collection, many_field, one_collection, one_field) VALUES
       ('race_teams', 'program_group_id', 'program_groups', 'race_teams'),
-      ('race_teams', 'parent_id', 'race_teams', 'children'),
+      ('program_groups', 'parent_id', 'program_groups', 'children'),
       ('race_teams', 'google_group_id', 'google_groups', 'race_teams'),
       ('programs', 'program_group_id', 'program_groups', 'programs'),
       ('crew_terms', 'race_team_id', 'race_teams', 'crew_terms');

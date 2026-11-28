@@ -219,10 +219,10 @@ export const teamPolicies: CommunityPolicyData[] = [
       {
         collection: "program_groups",
         action: "read",
-        fields: ["id", "name", "kind", "sort", "archived_at"],
+        fields: ["id", "name", "kind", "parent_id", "sort", "archived_at"],
         permissions: { race_teams: { id: { _nnull: true } } },
       },
-      { collection: "race_teams", action: "read", fields: ["id", "program_group_id", "parent_id", "google_group_id"] },
+      { collection: "race_teams", action: "read", fields: ["id", "program_group_id", "google_group_id"] },
       // A team's program area is its product's, and the rosters group teams by it.
       {
         collection: "products",

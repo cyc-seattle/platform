@@ -12,7 +12,7 @@ A Financial Plan holds what planners enter, and the results the [planning engine
 
 - **Product:** a lasting thing CYC sells, such as J-Pod, boat charters or storage leasing. Products live in the new `core` domain.
 - **Program:** a product of kind `program`, such as J-Pod. Each application groups programs its own way: the website by category, Google Workspace by Group. A program's `color` is its color on calendars and charts in every app: `programColor()` in `@cyc-seattle/platform/planning` gives the one a Catalog Writer set, or else one of `PROGRAM_PALETTE`'s twelve, picked by its id, so it stays the same everywhere. Its `boat_classes` are the classes its sailors can sail, such as FJs and 420s for K Pod, which a Catalog Writer sets; the boat checks let one stand in for another (cyc-seattle/platform#313).
-- **Program group:** programs that go together, such as Youth Sailing or Opti Race Team, and last from year to year. A program is in one group at most. A group of kind `race_team` is a **race team**, with a `race_teams` row, per `AGENTS.md`'s subtype pattern: its Google Group, its Crew terms, such as its Parent Coordinators, and the team it's part of, as J Pod is part of Doublehanded Race Team. Everyone signed up for a race team's programs is on its roster ([access.md](access.md#roles)) (cyc-seattle/platform#404).
+- **Program group:** programs that go together, such as Youth Sailing or Opti Race Team, and last from year to year. Groups form a tree: each is in one group at most (`parent_id`), as J Pod is in Doublehanded Race Team, and that in Junior Race Teams. A top-level group, such as Summer Camps, is a card on the website's home page. A program is in one group at most, at any level. The tree is what families see; program areas are how the programs are planned and booked, and the two needn't match. A group of kind `race_team` is a **race team**, with a `race_teams` row, per `AGENTS.md`'s subtype pattern: its Google Group and its Crew terms, such as its Parent Coordinators. Everyone signed up for a race team's programs is on its roster ([access.md](access.md#roles)) (cyc-seattle/platform#404).
 - **Program area:** one part of the organization's programs, such as Summer or Singlehanded, with one revenue account. People hold Crew terms in it, such as its Director ([crew-schema.md](crew-schema.md)), and its directors plan it. Every program belongs to one. Areas are the program services the organization reports in Part III of Form 990. Merchandise, storage and charters belong to none.
 - **Offering:** a product sold for a period, such as J-Pod Fall 2027 or Guppies summer week 3. A program offering is one Clubspot session × class, the unit Clubspot caps enrollment on.
 - **Activity:** one dated, timed event that uses coaches, boats or other resources, such as a practice, a regatta day or a travel day. The planner, or a scheduling tool, enters each one.
@@ -45,7 +45,7 @@ erDiagram
     products ||--o| programs : "program subtype"
     program_groups |o--o{ programs : "group of"
     program_groups ||--o| race_teams : "race team subtype"
-    race_teams |o--o{ race_teams : "part of"
+    program_groups |o--o{ program_groups : "part of"
     products ||--o{ offerings : "offerings of"
     registration_forms ||--o{ offerings : "sold on"
     offerings ||--o{ offering_schedule : "meets weekly"
@@ -97,13 +97,13 @@ erDiagram
         uuid id PK
         string name
         string kind "group|race_team"
+        uuid parent_id FK "optional, the group it's in"
         int sort
         timestamp archived_at
     }
     race_teams {
         uuid id PK
         uuid program_group_id FK "unique, required, kind race_team"
-        uuid parent_id FK "optional, the team it's part of"
     }
     program_boat_classes {
         uuid id PK

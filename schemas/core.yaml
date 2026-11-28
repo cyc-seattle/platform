@@ -303,7 +303,9 @@ collections:
       hidden: false
       icon: workspaces
       item_duplication_fields: null
-      note: Programs that go together, such as Youth Sailing or Opti Race Team. A group lasts from year to year.
+      note: >-
+        Programs that go together, such as Summer Camps, Youth Sailing or Opti Race Team, in a tree. A top-level group is a
+        card on the website's home page. Not the same as a program area, which is how programs are planned and booked.
       preview_url: null
       singleton: false
       sort: null
@@ -2984,6 +2986,79 @@ fields:
       foreign_key_table: null
       foreign_key_column: null
   - collection: program_groups
+    field: parent_id
+    type: uuid
+    meta:
+      collection: program_groups
+      conditions: null
+      display: related-values
+      display_options:
+        template: "{{name}}"
+      field: parent_id
+      group: null
+      hidden: false
+      interface: select-dropdown-m2o
+      note: >-
+        The group it's in, such as Junior Race Teams for Doublehanded Race Team, or Doublehanded Race Team for J Pod.
+        Leave empty for a top-level group, such as Summer Camps.
+      options: null
+      readonly: false
+      required: false
+      searchable: true
+      sort: 4
+      special:
+        - m2o
+      translations:
+        - language: en-US
+          translation: Part of
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: parent_id
+      table: program_groups
+      data_type: uuid
+      default_value: null
+      max_length: null
+      numeric_precision: null
+      numeric_scale: null
+      is_nullable: true
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: program_groups
+      foreign_key_column: id
+  - collection: program_groups
+    field: children
+    type: alias
+    meta:
+      collection: program_groups
+      conditions: null
+      display: related-values
+      display_options:
+        template: "{{name}}"
+      field: children
+      group: null
+      hidden: false
+      interface: list-o2m
+      note: The groups in this one, such as the pods in Doublehanded Race Team.
+      options: null
+      readonly: false
+      required: false
+      searchable: true
+      sort: 5
+      special:
+        - o2m
+      translations:
+        - language: en-US
+          translation: Groups in it
+      validation: null
+      validation_message: null
+      width: full
+  - collection: program_groups
     field: race_teams
     type: alias
     meta:
@@ -3010,7 +3085,7 @@ fields:
       readonly: false
       required: false
       searchable: true
-      sort: 4
+      sort: 6
       special:
         - o2m
       translations:
@@ -3037,7 +3112,7 @@ fields:
       readonly: false
       required: false
       searchable: true
-      sort: 5
+      sort: 7
       special:
         - o2m
       translations: null
@@ -3061,7 +3136,7 @@ fields:
       readonly: false
       required: false
       searchable: true
-      sort: 6
+      sort: 8
       special: null
       translations: null
       validation: null
@@ -3101,7 +3176,7 @@ fields:
       readonly: false
       required: false
       searchable: true
-      sort: 7
+      sort: 9
       special: null
       translations:
         - language: en-US
@@ -3214,77 +3289,6 @@ fields:
       has_auto_increment: false
       foreign_key_table: program_groups
       foreign_key_column: id
-  - collection: race_teams
-    field: parent_id
-    type: uuid
-    meta:
-      collection: race_teams
-      conditions: null
-      display: related-values
-      display_options:
-        template: "{{program_group_id.name}}"
-      field: parent_id
-      group: null
-      hidden: false
-      interface: select-dropdown-m2o
-      note: The team it's part of, such as Doublehanded Race Team for J Pod. Leave empty for a team of its own.
-      options: null
-      readonly: false
-      required: false
-      searchable: true
-      sort: 3
-      special:
-        - m2o
-      translations:
-        - language: en-US
-          translation: Part of
-      validation: null
-      validation_message: null
-      width: full
-    schema:
-      name: parent_id
-      table: race_teams
-      data_type: uuid
-      default_value: null
-      max_length: null
-      numeric_precision: null
-      numeric_scale: null
-      is_nullable: true
-      is_unique: false
-      is_indexed: false
-      is_primary_key: false
-      is_generated: false
-      generation_expression: null
-      has_auto_increment: false
-      foreign_key_table: race_teams
-      foreign_key_column: id
-  - collection: race_teams
-    field: children
-    type: alias
-    meta:
-      collection: race_teams
-      conditions: null
-      display: related-values
-      display_options:
-        template: "{{program_group_id.name}}"
-      field: children
-      group: null
-      hidden: false
-      interface: list-o2m
-      note: The teams that are part of this one, such as the pods.
-      options: null
-      readonly: false
-      required: false
-      searchable: true
-      sort: 4
-      special:
-        - o2m
-      translations:
-        - language: en-US
-          translation: Teams in it
-      validation: null
-      validation_message: null
-      width: full
   - collection: programs
     field: program_group_id
     type: uuid
@@ -5315,27 +5319,6 @@ relations:
       constraint_name: race_teams_program_group_id_foreign
       on_update: NO ACTION
       on_delete: RESTRICT
-  - collection: race_teams
-    field: parent_id
-    related_collection: race_teams
-    meta:
-      junction_field: null
-      many_collection: race_teams
-      many_field: parent_id
-      one_allowed_collections: null
-      one_collection: race_teams
-      one_collection_field: null
-      one_deselect_action: nullify
-      one_field: children
-      sort_field: null
-    schema:
-      table: race_teams
-      column: parent_id
-      foreign_key_table: race_teams
-      foreign_key_column: id
-      constraint_name: race_teams_parent_id_foreign
-      on_update: NO ACTION
-      on_delete: RESTRICT
   - collection: programs
     field: program_group_id
     related_collection: program_groups
@@ -5357,6 +5340,27 @@ relations:
       constraint_name: programs_program_group_id_foreign
       on_update: NO ACTION
       on_delete: SET NULL
+  - collection: program_groups
+    field: parent_id
+    related_collection: program_groups
+    meta:
+      junction_field: null
+      many_collection: program_groups
+      many_field: parent_id
+      one_allowed_collections: null
+      one_collection: program_groups
+      one_collection_field: null
+      one_deselect_action: nullify
+      one_field: children
+      sort_field: null
+    schema:
+      table: program_groups
+      column: parent_id
+      foreign_key_table: program_groups
+      foreign_key_column: id
+      constraint_name: program_groups_parent_id_foreign
+      on_update: NO ACTION
+      on_delete: RESTRICT
   - collection: organization_cost_accounts
     field: organization_id
     related_collection: organizations

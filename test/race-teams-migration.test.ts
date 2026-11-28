@@ -47,8 +47,7 @@ const teams = (db: PGlite) =>
     db,
     `SELECT g.name, g.kind, g.sort, parent_group.name AS parent, gg.email AS google_group
       FROM race_teams t JOIN program_groups g ON g.id = t.program_group_id
-      LEFT JOIN race_teams parent ON parent.id = t.parent_id
-      LEFT JOIN program_groups parent_group ON parent_group.id = parent.program_group_id
+      LEFT JOIN program_groups parent_group ON parent_group.id = g.parent_id
       LEFT JOIN google_groups gg ON gg.id = t.google_group_id
       ORDER BY g.name`,
   );
@@ -137,6 +136,12 @@ describe("the race teams migration", { timeout: 30_000 }, () => {
         one_field: "crew_terms",
       },
       {
+        many_collection: "program_groups",
+        many_field: "parent_id",
+        one_collection: "program_groups",
+        one_field: "children",
+      },
+      {
         many_collection: "programs",
         many_field: "program_group_id",
         one_collection: "program_groups",
@@ -148,7 +153,6 @@ describe("the race teams migration", { timeout: 30_000 }, () => {
         one_collection: "google_groups",
         one_field: "race_teams",
       },
-      { many_collection: "race_teams", many_field: "parent_id", one_collection: "race_teams", one_field: "children" },
       {
         many_collection: "race_teams",
         many_field: "program_group_id",

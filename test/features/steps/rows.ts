@@ -512,7 +512,7 @@ export const changes: Record<string, () => Row> = {
   announcements: () => ({ title: `Announcement ${runId} (renamed)` }),
   programs: () => ({ name: `Program ${runId} (renamed)` }),
   program_groups: () => ({ name: `Group ${key("group")} (renamed)` }),
-  race_teams: () => ({ parent_id: null }),
+  race_teams: () => ({ google_group_id: null }),
   organizations: () => ({ short_name: "Changed" }),
   venues: () => ({ name: `Venue ${key("venue")} (renamed)` }),
   schools: () => ({ aliases: [`changed ${runId}`] }),

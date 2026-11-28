@@ -85,11 +85,15 @@ export const defaultViews: DefaultView[] = [
   { collection: "products", sort: ["name"], fields: ["name", "kind", "program_area_id", "revenue_account_id"] },
   { collection: "program_areas", sort: ["name"], fields: ["name", "revenue_account_id"] },
   { collection: "programs", sort: ["name"], fields: ["name", "product_id", "program_group_id", "color"] },
-  { collection: "program_groups", sort: ["sort", "name"], fields: ["name", "kind", "programs", "archived_at"] },
+  {
+    collection: "program_groups",
+    sort: ["sort", "name"],
+    fields: ["name", "kind", "parent_id", "programs", "archived_at"],
+  },
   {
     collection: "race_teams",
     sort: ["program_group_id.sort", "program_group_id.name"],
-    fields: ["program_group_id", "parent_id", "google_group_id", "crew_terms"],
+    fields: ["program_group_id", "google_group_id", "crew_terms"],
   },
   {
     collection: "offerings",

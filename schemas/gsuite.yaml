@@ -734,7 +734,7 @@ fields:
       readonly: false
       required: false
       searchable: true
-      sort: 5
+      sort: 3
       special:
         - m2o
       translations:
