@@ -211,7 +211,7 @@ export const WEBSITE_CATALOG_READS: {
   },
   {
     collection: "program_groups",
-    fields: ["id", "name", "kind", "parent_id", "sort", ...WEBSITE_PAGE_FIELDS],
+    fields: ["id", "name", "kind", "parent_id", "children", "programs", "sort", ...WEBSITE_PAGE_FIELDS],
     permissions: { archived_at: { _null: true } },
     watch: ["archived_at"],
   },
