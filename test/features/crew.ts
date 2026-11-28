@@ -7,11 +7,11 @@ import { admin, adminCreate, created, itemPath, newRow, row, runId, runRows } fr
 
 let personId: string | undefined;
 let positionId: string | undefined;
-let programId: string | undefined;
+let raceTeamId: string | undefined;
 onEachScenario(() => {
   personId = undefined;
   positionId = undefined;
-  programId = undefined;
+  raceTeamId = undefined;
 });
 
 async function aCrewMember(term: Record<string, unknown> = {}): Promise<void> {
@@ -51,7 +51,7 @@ Step("an admin deletes that person from the CRM", async () => {
 });
 
 Step("a crew member with a term as Treasurer", async () => {
-  await aCrewMember({ position_id: await aPosition("Treasurer"), program_id: null });
+  await aCrewMember({ position_id: await aPosition("Treasurer"), race_team_id: null });
 });
 Step("an admin deletes the Treasurer position", async () => {
   const { status } = await (await admin()).request("DELETE", itemPath("crew_positions", positionId));
@@ -61,16 +61,16 @@ Step("an admin deletes the Treasurer position", async () => {
   });
 });
 
-Step("a crew member who is Parent Coordinator for a program", async () => {
+Step("a crew member who is Parent Coordinator for a race team", async () => {
   await runRows();
-  programId = (await adminCreate("programs", await newRow("programs"))).id;
-  await aCrewMember({ position_id: await aPosition("Parent Coordinator"), program_id: programId });
+  raceTeamId = (await adminCreate("race_teams", await newRow("race_teams"))).id;
+  await aCrewMember({ position_id: await aPosition("Parent Coordinator"), race_team_id: raceTeamId });
 });
-Step("an admin deletes that program", async () => {
-  const { status } = await (await admin()).request("DELETE", itemPath("programs", programId));
+Step("an admin deletes that race team", async () => {
+  const { status } = await (await admin()).request("DELETE", itemPath("race_teams", raceTeamId));
   expectRefusal(async () => {
     expect(status).toBeGreaterThanOrEqual(400);
-    await (await admin()).ok("GET", itemPath("programs", programId));
+    await (await admin()).ok("GET", itemPath("race_teams", raceTeamId));
   });
 });
 

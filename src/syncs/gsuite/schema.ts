@@ -20,7 +20,7 @@ export interface GoogleGroupRow {
 }
 
 /** Row shape for `google_group_memberships`: one row per person the membership pass has seen in a
- * program group. A row's state comes from its dates; see `planMembershipWrites`. */
+ * race team group. A row's state comes from its dates; see `planMembershipWrites`. */
 export interface GoogleGroupMembershipRow {
   id?: string;
   group_id: string;
@@ -30,14 +30,32 @@ export interface GoogleGroupMembershipRow {
   removed_at: string | null;
 }
 
+/** A program, with the group it's in. A program in a race team's group puts its families in the team's Google Group. */
+export type ProgramInGroup = ProgramRow & { program_group_id: string | null };
+
 /**
- * `programs.google_group_id` is a provider extension field: a real column on `crm`'s `programs`
- * collection, declared in `schemas/gsuite.yaml` rather than `schemas/crm.yaml`. `crm`'s own `ProgramRow` doesn't carry it, so a caller
- * that needs both intersects this with the canonical type. Groups hang off programs only -
+ * A `race_teams` row. `google_group_id` is a provider extension field, declared in
+ * `schemas/gsuite.yaml` rather than `schemas/core.yaml`. Groups hang off race teams only -
  * `clubspot_classes` carries no such field.
  */
-export interface GoogleGroupFields {
+export interface RaceTeamRow {
+  id?: string;
+  program_group_id: string;
   google_group_id: string | null;
 }
 
-export type ProgramWithGoogleGroup = ProgramRow & GoogleGroupFields;
+/** A `program_groups` row, read only for a race team's name. */
+export interface ProgramGroupRow {
+  id?: string;
+  name: string;
+}
+
+/** A race team's name for a finding: its program group's, or its id if either row is gone. */
+export function raceTeamName(
+  teamId: string,
+  raceTeams: readonly Pick<RaceTeamRow, "id" | "program_group_id">[],
+  programGroups: readonly ProgramGroupRow[],
+): string {
+  const groupId = raceTeams.find((team) => team.id === teamId)?.program_group_id;
+  return programGroups.find((group) => group.id === groupId)?.name ?? `race team ${teamId}`;
+}

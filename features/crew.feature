@@ -1,7 +1,7 @@
 Feature: Crew
   Crew is everyone who works for CSC, volunteers and paid staff. Each crew member is someone in the
   CRM. A position is a job, such as Treasurer, Head Coach, or Parent Coordinator. A term is one crew member in one position, from a start date to an end date, and ended
-  terms are kept. A term can say which program or program area the job is in, such as the team a
+  terms are kept. A term can say which race team or program area the job is in, such as the team a
   Parent Coordinator helps, and what it pays: a staff level, a rate of the crew member's own, and
   whether they get a share of the profit. A crew member holds qualifications, such as first aid or
   SafeSport, each earned on a date, and most expiring on one.
@@ -39,11 +39,11 @@ Feature: Crew
       When an admin deletes the Treasurer position
       Then the CRM doesn't allow it
 
-  Rule: A program can't be deleted while a term names it
+  Rule: A race team can't be deleted while a term names it
 
-    Example: Deleting the program a Parent Coordinator helps isn't allowed
-      Given a crew member who is Parent Coordinator for a program
-      When an admin deletes that program
+    Example: Deleting the race team a Parent Coordinator helps isn't allowed
+      Given a crew member who is Parent Coordinator for a race team
+      When an admin deletes that race team
       Then the catalog doesn't allow it
 
   Rule: A Crew Writer can change Crew

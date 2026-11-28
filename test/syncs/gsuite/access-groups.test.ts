@@ -8,12 +8,12 @@ import {
   planAccessGroupMembers,
 } from "../../../src/syncs/gsuite/access-groups.ts";
 
-describe("which Google Groups a program or a CRM group fills", () => {
+describe("which Google Groups a race team or a CRM group fills", () => {
   it("lists each Google Group's sources, and the ones more than one fills", () => {
     const sources = googleGroupSources(
       [
         { id: "race-team", google_group_id: "g-race" },
-        { id: "camp", google_group_id: "g-board" },
+        { id: "opti", google_group_id: "g-board" },
         { id: "no-group", google_group_id: null },
       ],
       [
@@ -23,14 +23,14 @@ describe("which Google Groups a program or a CRM group fills", () => {
       ],
     );
     expect(Object.fromEntries(sources)).toEqual({
-      "g-race": [{ program: "race-team" }],
-      "g-board": [{ program: "camp" }, { group: "board" }],
+      "g-race": [{ raceTeam: "race-team" }],
+      "g-board": [{ raceTeam: "opti" }, { group: "board" }],
       "g-finance": [{ group: "finance" }],
     });
     expect(contestedGoogleGroups(sources)).toEqual(new Set(["g-board"]));
   });
 
-  it("lets programs share a Google Group, as they always have", () => {
+  it("lets race teams share a Google Group", () => {
     const sources = googleGroupSources(
       [
         { id: "a", google_group_id: "g" },

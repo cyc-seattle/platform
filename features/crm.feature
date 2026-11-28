@@ -241,10 +241,10 @@ Feature: The CRM
       When they look up the teams
       Then they see the team's program area and Google Group
 
-    Example: The parent doesn't see the Google Group of a program that isn't a team
-      Given a program that isn't a team, with a Google Group
+    Example: The parent doesn't see a Google Group that isn't a team's
+      Given a Google Group that isn't a team's
       When they look up the Google Groups
-      Then they don't see that program's Google Group
+      Then they don't see that Google Group
 
   Rule: The Clubspot sync puts a sailor and everyone listed as their parent in one household
 

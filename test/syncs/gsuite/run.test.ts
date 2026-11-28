@@ -17,7 +17,7 @@ import { type GroupDirectoryReader } from "../../../src/syncs/gsuite/discovery-w
 import {
   enqueueAudit,
   enqueueDiscovery,
-  enqueueDueProgramGroups,
+  enqueueRaceTeamGroups,
   enqueueGroupNesting,
   enqueueGroupOwners,
   enqueueGroupSettings,
@@ -197,59 +197,72 @@ function fakeSettingsReader(overrides: Partial<SettingsReader> = {}): SettingsRe
 
 const now = new Date("2026-06-15T00:00:00Z");
 
-describe("enqueueDueProgramGroups", () => {
-  it("enqueues every program with a google_group_id, regardless of whether it has a due class", async () => {
-    // A program's only current activity can be a role assignment - an off-season program, or one
-    // with no class yet - and it must still get a task (cyc-seattle/isthmia#149 step 14a).
+describe("enqueueRaceTeamGroups", () => {
+  it("enqueues every race team with a Google Group, regardless of whether it has a due class", async () => {
+    // A team's only current activity can be a Crew term - off-season, or with no class yet - and it
+    // must still get a task (cyc-seattle/isthmia#149 step 14a).
     const { fetchMock } = makeDirectusStore({
       programs: [
-        { id: "program-with-due-class", google_group_id: "group-1" },
-        { id: "program-with-past-class", google_group_id: "group-1" },
-        { id: "program-with-no-class", google_group_id: "group-1" },
-        { id: "program-no-group", google_group_id: null },
+        { id: "program-with-due-class", program_group_id: "pg-program-with-due-class" },
+        { id: "program-with-past-class", program_group_id: "pg-program-with-past-class" },
+        { id: "program-with-no-class", program_group_id: "pg-program-with-no-class" },
+        { id: "program-no-group", program_group_id: null },
+      ],
+      race_teams: [
+        { id: "team-with-due-class", program_group_id: "pg-program-with-due-class", google_group_id: "group-1" },
+        { id: "team-with-past-class", program_group_id: "pg-program-with-past-class", google_group_id: "group-1" },
+        { id: "team-with-no-class", program_group_id: "pg-program-with-no-class", google_group_id: "group-1" },
       ],
     });
     vi.stubGlobal("fetch", fetchMock);
     const directus = new DirectusClient(baseUrl, token);
     const queue = new SyncQueue(directus);
 
-    const taskIds = await enqueueDueProgramGroups(now, directus, queue);
+    const taskIds = await enqueueRaceTeamGroups(now, directus, queue);
 
     expect(taskIds).toHaveLength(3);
     const tasks = await directus.readItems("sync_tasks", { limit: -1 });
     expect(tasks).toMatchObject([
-      { key: "gsuite-sync:sync_program_members:program-with-due-class" },
-      { key: "gsuite-sync:sync_program_members:program-with-past-class" },
-      { key: "gsuite-sync:sync_program_members:program-with-no-class" },
+      { key: "gsuite-sync:sync_race_team_members:team-with-due-class" },
+      { key: "gsuite-sync:sync_race_team_members:team-with-past-class" },
+      { key: "gsuite-sync:sync_race_team_members:team-with-no-class" },
     ]);
   });
 
-  it("enqueues a separate task per program even when two programs share one Google Group", async () => {
+  it("enqueues a separate task per race team even when two teams share one Google Group", async () => {
     const { fetchMock } = makeDirectusStore({
       programs: [
-        { id: "program-1", google_group_id: "shared-group" },
-        { id: "program-2", google_group_id: "shared-group" },
+        { id: "program-1", program_group_id: "pg-program-1" },
+        { id: "program-2", program_group_id: "pg-program-2" },
+      ],
+      race_teams: [
+        { id: "team-1", program_group_id: "pg-program-1", google_group_id: "shared-group" },
+        { id: "team-2", program_group_id: "pg-program-2", google_group_id: "shared-group" },
       ],
     });
     vi.stubGlobal("fetch", fetchMock);
     const directus = new DirectusClient(baseUrl, token);
     const queue = new SyncQueue(directus);
 
-    const taskIds = await enqueueDueProgramGroups(now, directus, queue);
+    const taskIds = await enqueueRaceTeamGroups(now, directus, queue);
 
     expect(taskIds).toHaveLength(2);
     const tasks = await directus.readItems("sync_tasks", { limit: -1 });
     expect(tasks).toMatchObject([
-      { key: "gsuite-sync:sync_program_members:program-1" },
-      { key: "gsuite-sync:sync_program_members:program-2" },
+      { key: "gsuite-sync:sync_race_team_members:team-1" },
+      { key: "gsuite-sync:sync_race_team_members:team-2" },
     ]);
   });
 
-  it("skips a program whose google_group_id points at an archived row", async () => {
+  it("skips a race team whose Google Group points at an archived row", async () => {
     const { fetchMock } = makeDirectusStore({
       programs: [
-        { id: "program-live", google_group_id: "group-live" },
-        { id: "program-archived", google_group_id: "group-archived" },
+        { id: "program-live", program_group_id: "pg-program-live" },
+        { id: "program-archived", program_group_id: "pg-program-archived" },
+      ],
+      race_teams: [
+        { id: "team-live", program_group_id: "pg-program-live", google_group_id: "group-live" },
+        { id: "team-archived", program_group_id: "pg-program-archived", google_group_id: "group-archived" },
       ],
       google_groups: [
         { id: "group-live", email: "live@cyccommunitysailing.org", archived: false },
@@ -260,11 +273,11 @@ describe("enqueueDueProgramGroups", () => {
     const directus = new DirectusClient(baseUrl, token);
     const queue = new SyncQueue(directus);
 
-    const taskIds = await enqueueDueProgramGroups(now, directus, queue);
+    const taskIds = await enqueueRaceTeamGroups(now, directus, queue);
 
     expect(taskIds).toHaveLength(1);
     const tasks = await directus.readItems("sync_tasks", { limit: -1 });
-    expect(tasks).toMatchObject([{ key: "gsuite-sync:sync_program_members:program-live" }]);
+    expect(tasks).toMatchObject([{ key: "gsuite-sync:sync_race_team_members:team-live" }]);
   });
 });
 
@@ -365,7 +378,7 @@ describe("enqueueGroupOwners", () => {
 });
 
 describe("enqueueAudit", () => {
-  it("enqueues exactly one task, regardless of how many groups or programs exist", async () => {
+  it("enqueues exactly one task, regardless of how many groups or race teams exist", async () => {
     const { fetchMock } = makeDirectusStore({
       google_groups: [{ id: "group-1", email: "a@cyccommunitysailing.org" }],
     });
@@ -446,7 +459,7 @@ describe("runGroupSync", () => {
     expect(remover.calls).toEqual([["board@cyccommunitysailing.org", "left@example.com"]]);
   });
 
-  it("takes someone whose term ended out of the program's group, and forgets their row, but keeps a family, a manager, and a sharing program's term holder", async () => {
+  it("takes someone whose term ended out of the team's group, and forgets their row, but keeps a family, a manager, and a sharing team's term holder", async () => {
     const membership = (id: string) => ({
       id: `m-${id}`,
       group_id: "group-1",
@@ -455,11 +468,15 @@ describe("runGroupSync", () => {
       added_at: "2026-01-01T00:00:00.000Z",
       removed_at: null,
     });
-    const ended = { program_id: "program-1", ends_on: "2026-05-01" };
+    const ended = { race_team_id: "team-1", ends_on: "2026-05-01" };
     const { fetchMock, tables } = makeDirectusStore({
       programs: [
-        { id: "program-1", name: "J Pod", google_group_id: "group-1" },
-        { id: "program-2", name: "K Pod", google_group_id: "group-1" },
+        { id: "program-1", name: "J Pod", program_group_id: "pg-program-1" },
+        { id: "program-2", name: "K Pod", program_group_id: "pg-program-2" },
+      ],
+      race_teams: [
+        { id: "team-1", program_group_id: "pg-program-1", google_group_id: "group-1" },
+        { id: "team-2", program_group_id: "pg-program-2", google_group_id: "group-1" },
       ],
       google_groups: [{ id: "group-1", email: "pods@cyccommunitysailing.org" }],
       clubspot_classes: [{ id: "class-1", camp_id: "camp-1", program_id: "program-1" }],
@@ -467,12 +484,12 @@ describe("runGroupSync", () => {
       clubspot_registration_entries: [{ id: "e1", registration_id: "r1", class_id: "class-1", status: "confirmed" }],
       clubspot_registrations: [{ id: "r1", participant_id: "participant-r1" }],
       clubspot_participants: [{ id: "participant-r1", person_id: "parent" }],
-      program_terms: [
+      team_terms: [
         { person_id: "coach", ...ended },
         { person_id: "parent", ...ended },
         { person_id: "chair", ...ended },
         { person_id: "both", ...ended },
-        { person_id: "both", program_id: "program-2" },
+        { person_id: "both", race_team_id: "team-2" },
       ],
       people: ["coach", "parent", "chair", "both"].map((id) => ({ id, email: `${id}@example.com` })),
       google_group_memberships: ["coach", "parent", "both"].map(membership),
@@ -504,7 +521,7 @@ describe("runGroupSync", () => {
       settingsReader: fakeSettingsReader(),
       groupOwners: [],
       customer,
-      programId: "program-1",
+      raceTeamId: "team-1",
     });
 
     expect(remover.calls).toEqual([["pods@cyccommunitysailing.org", "coach@example.com"]]);
@@ -569,9 +586,11 @@ describe("runGroupSync", () => {
     ]);
   });
 
-  it("fills a Google Group from neither a program nor a CRM group when both fill it, and reports it", async () => {
+  it("fills a Google Group from neither a race team nor a CRM group when both fill it, and reports it", async () => {
     const { fetchMock, tables } = makeDirectusStore({
-      programs: [{ id: "program-1", name: "Double-handed", google_group_id: "group-1" }],
+      programs: [{ id: "program-1", name: "Double-handed", program_group_id: "pg-program-1" }],
+      race_teams: [{ id: "team-1", program_group_id: "pg-program-1", google_group_id: "group-1" }],
+      program_groups: [{ id: "pg-program-1", name: "Doublehanded Race Team" }],
       clubspot_classes: [{ id: "class-1", camp_id: "camp-1", program_id: "program-1" }],
       clubspot_camps: [{ id: "camp-1", end_date: null }],
       google_groups: [{ id: "group-1", email: "program-1@cyccommunitysailing.org" }],
@@ -618,15 +637,16 @@ describe("runGroupSync", () => {
           kind: "google_group_filled_twice",
           subject: "program-1@cyccommunitysailing.org",
           detail:
-            "program-1@cyccommunitysailing.org is filled by the program Double-handed and the group Board of Directors, so the Google sync fills it from neither until only one does",
+            "program-1@cyccommunitysailing.org is filled by the race team Doublehanded Race Team and the group Board of Directors, so the Google sync fills it from neither until only one does",
         }),
       ]),
     );
   });
 
-  it("adds every planned program member as MEMBER and reports the task as checked", async () => {
+  it("adds every planned race team member as MEMBER and reports the task as checked", async () => {
     const { fetchMock, tables } = makeDirectusStore({
-      programs: [{ id: "program-1", name: "Double-handed", google_group_id: "group-1" }],
+      programs: [{ id: "program-1", name: "Double-handed", program_group_id: "pg-program-1" }],
+      race_teams: [{ id: "team-1", program_group_id: "pg-program-1", google_group_id: "group-1" }],
       clubspot_classes: [{ id: "class-1", camp_id: "camp-1", program_id: "program-1" }],
       clubspot_camps: [{ id: "camp-1", end_date: null }],
       google_groups: [{ id: "group-1", email: "program-1@cyccommunitysailing.org" }],
@@ -678,7 +698,7 @@ describe("runGroupSync", () => {
     const roleHolder = (id: string) => ({
       id: `pra-${id}`,
       person_id: id,
-      program_id: "program-1",
+      race_team_id: "team-1",
       program_role_id: "parent-coordinator",
       starts_on: null,
       ends_on: null,
@@ -692,9 +712,10 @@ describe("runGroupSync", () => {
       removed_at: removedAt,
     });
     const { fetchMock, tables } = makeDirectusStore({
-      programs: [{ id: "program-1", name: "J Pod", google_group_id: "group-1" }],
+      programs: [{ id: "program-1", name: "J Pod", program_group_id: "pg-program-1" }],
+      race_teams: [{ id: "team-1", program_group_id: "pg-program-1", google_group_id: "group-1" }],
       google_groups: [{ id: "group-1", email: "j-pod@cyccommunitysailing.org" }],
-      program_terms: ["left", "gone", "back", "new"].map(roleHolder),
+      team_terms: ["left", "gone", "back", "new"].map(roleHolder),
       people: ["left", "gone", "back", "new"].map((id) => ({ id, email: `${id}@example.com` })),
       google_group_memberships: [
         membership("left", null),
@@ -737,9 +758,10 @@ describe("runGroupSync", () => {
     });
   });
 
-  it("cancels a program-members task instead of failing when its group can't be found", async () => {
+  it("cancels a race team's task instead of failing when its group can't be found", async () => {
     const { fetchMock, tables } = makeDirectusStore({
-      programs: [{ id: "program-1", name: "Double-handed", google_group_id: "missing-group" }],
+      programs: [{ id: "program-1", name: "Double-handed", program_group_id: "pg-program-1" }],
+      race_teams: [{ id: "team-1", program_group_id: "pg-program-1", google_group_id: "missing-group" }],
       clubspot_classes: [{ id: "class-1", camp_id: "camp-1", program_id: "program-1" }],
       clubspot_camps: [{ id: "camp-1", end_date: null }],
       google_groups: [],
@@ -757,7 +779,7 @@ describe("runGroupSync", () => {
       adder,
       remover: recordingRemover(),
       settingsApplier,
-      // The program's own group row is deliberately absent; a group unrelated to it stands in for
+      // The team's own group row is deliberately absent; a group unrelated to it stands in for
       // the live Workspace list, since `planGroupUpserts` throws on an empty one.
       directory: fakeDirectory({
         async listGroups() {
@@ -775,27 +797,31 @@ describe("runGroupSync", () => {
     expect(adder.calls).toEqual([]);
     const tasks = tables.get("sync_tasks") as { key: string; status: string }[];
     expect(tasks).toContainEqual(
-      expect.objectContaining({ key: "gsuite-sync:sync_program_members:program-1", status: "cancelled" }),
+      expect.objectContaining({ key: "gsuite-sync:sync_race_team_members:team-1", status: "cancelled" }),
     );
   });
 
-  it("adds both programs' term holders when two programs share one Google Group", async () => {
+  it("adds both teams' term holders when two race teams share one Google Group", async () => {
     const { fetchMock, tables } = makeDirectusStore({
       google_groups: [{ id: "shared-group", email: "shared@cyccommunitysailing.org" }],
       programs: [
-        { id: "program-1", name: "Double-handed", google_group_id: "shared-group" },
-        { id: "program-2", name: "Single-handed", google_group_id: "shared-group" },
+        { id: "program-1", name: "Double-handed", program_group_id: "pg-program-1" },
+        { id: "program-2", name: "Single-handed", program_group_id: "pg-program-2" },
+      ],
+      race_teams: [
+        { id: "team-1", program_group_id: "pg-program-1", google_group_id: "shared-group" },
+        { id: "team-2", program_group_id: "pg-program-2", google_group_id: "shared-group" },
       ],
       clubspot_classes: [
         { id: "class-1", camp_id: "camp-1", program_id: "program-1" },
         { id: "class-2", camp_id: "camp-1", program_id: "program-2" },
       ],
       clubspot_camps: [{ id: "camp-1", end_date: null }],
-      program_terms: [
+      team_terms: [
         {
           id: "pra-1",
           person_id: "manager-1",
-          program_id: "program-1",
+          race_team_id: "team-1",
           program_role_id: "parent-coordinator",
           starts_on: null,
           ends_on: null,
@@ -803,7 +829,7 @@ describe("runGroupSync", () => {
         {
           id: "pra-2",
           person_id: "manager-2",
-          program_id: "program-2",
+          race_team_id: "team-2",
           program_role_id: "parent-coordinator",
           starts_on: null,
           ends_on: null,
@@ -842,11 +868,11 @@ describe("runGroupSync", () => {
     expect(adder.calls).toContainEqual(["shared@cyccommunitysailing.org", "manager2@example.com", "MEMBER"]);
   });
 
-  it("syncs only one program's members when given its id, without the queue or the other passes", async () => {
-    const roleHolder = (program: string) => ({
-      id: `pra-${program}`,
-      person_id: `coach-${program}`,
-      program_id: program,
+  it("syncs only one race team's members when given its id, without the queue or the other passes", async () => {
+    const roleHolder = (team: string) => ({
+      id: `pra-${team}`,
+      person_id: `coach-${team}`,
+      race_team_id: team,
       program_role_id: "coach",
       starts_on: null,
       ends_on: null,
@@ -857,13 +883,17 @@ describe("runGroupSync", () => {
         { id: "group-2", email: "two@cyccommunitysailing.org", settings_template: "program" },
       ],
       programs: [
-        { id: "program-1", name: "Double-handed", google_group_id: "group-1" },
-        { id: "program-2", name: "Single-handed", google_group_id: "group-2" },
+        { id: "program-1", name: "Double-handed", program_group_id: "pg-program-1" },
+        { id: "program-2", name: "Single-handed", program_group_id: "pg-program-2" },
       ],
-      program_terms: [roleHolder("program-1"), roleHolder("program-2")],
+      race_teams: [
+        { id: "team-1", program_group_id: "pg-program-1", google_group_id: "group-1" },
+        { id: "team-2", program_group_id: "pg-program-2", google_group_id: "group-2" },
+      ],
+      team_terms: [roleHolder("team-1"), roleHolder("team-2")],
       people: [
-        { id: "coach-program-1", email: "coach1@example.com" },
-        { id: "coach-program-2", email: "coach2@example.com" },
+        { id: "coach-team-1", email: "coach1@example.com" },
+        { id: "coach-team-2", email: "coach2@example.com" },
       ],
     });
     vi.stubGlobal("fetch", fetchMock);
@@ -883,7 +913,7 @@ describe("runGroupSync", () => {
       settingsReader: fakeSettingsReader(),
       groupOwners: ["owner@example.com"],
       customer,
-      programId: "program-1",
+      raceTeamId: "team-1",
     });
 
     expect(result).toEqual({ status: "ok", tasksChecked: 1, tasksFailed: 0 });
@@ -893,8 +923,10 @@ describe("runGroupSync", () => {
     expect(tables.get("sync_tasks") ?? []).toEqual([]);
   });
 
-  it("fails a one-program run whose program has no group", async () => {
-    const { fetchMock } = makeDirectusStore({ programs: [{ id: "program-1", name: "Double-handed" }] });
+  it("fails a one-team run whose team has no group", async () => {
+    const { fetchMock } = makeDirectusStore({
+      race_teams: [{ id: "team-1", program_group_id: "pg-1", google_group_id: null }],
+    });
     vi.stubGlobal("fetch", fetchMock);
     const directus = new DirectusClient(baseUrl, token);
 
@@ -909,21 +941,22 @@ describe("runGroupSync", () => {
       settingsReader: fakeSettingsReader(),
       groupOwners: [],
       customer,
-      programId: "program-1",
+      raceTeamId: "team-1",
     });
 
     expect(result).toEqual({ status: "failed", tasksChecked: 1, tasksFailed: 1 });
   });
 
-  it("enqueues and adds a term holder for a program with no class at all (cyc-seattle/isthmia#149 step 14a)", async () => {
+  it("enqueues and adds a term holder for a race team with no class at all (cyc-seattle/isthmia#149 step 14a)", async () => {
     const { fetchMock, tables } = makeDirectusStore({
       google_groups: [{ id: "group-1", email: "offseason@cyccommunitysailing.org" }],
-      programs: [{ id: "program-1", name: "Off-season", google_group_id: "group-1" }],
-      program_terms: [
+      programs: [{ id: "program-1", name: "Off-season", program_group_id: "pg-program-1" }],
+      race_teams: [{ id: "team-1", program_group_id: "pg-program-1", google_group_id: "group-1" }],
+      team_terms: [
         {
           id: "pra-1",
           person_id: "lead",
-          program_id: "program-1",
+          race_team_id: "team-1",
           program_role_id: "program-lead",
           starts_on: null,
           ends_on: null,
@@ -957,21 +990,25 @@ describe("runGroupSync", () => {
     expect(result.status).toBe("ok");
     expect(adder.calls).toContainEqual(["offseason@cyccommunitysailing.org", "lead@example.com", "MEMBER"]);
     const memberTask = (tables.get("sync_tasks") as { key: string; status: string }[]).find(
-      (task) => task.key === "gsuite-sync:sync_program_members:program-1",
+      (task) => task.key === "gsuite-sync:sync_race_team_members:team-1",
     );
     expect(memberTask).toMatchObject({ status: "done" });
   });
 
-  it("accounts for a task claimed this run even though it wasn't enqueued this run", async () => {
-    // A program-members task left over from a prior run, whose program has since been deleted -
-    // `enqueueDueProgramGroups` won't re-enqueue it, but it's still pending and due.
+  it.each([
+    // A race team's task left over from a prior run, whose team has since been deleted.
+    ["sync_race_team_members", "ghost-team"],
+    // A program's task from before race teams filled Google Groups: no handler would stop the run.
+    ["sync_program_members", "ghost-program"],
+  ])("accounts for a %s task claimed this run even though it wasn't enqueued this run", async (kind, target) => {
+    // `enqueueRaceTeamGroups` won't re-enqueue it, but it's still pending and due.
     const { fetchMock, tables } = makeDirectusStore({
       sync_tasks: [
         {
           id: "orphan-task",
           queue: "gsuite-sync",
-          kind: "sync_program_members",
-          key: "gsuite-sync:sync_program_members:ghost-program",
+          kind,
+          key: `gsuite-sync:${kind}:${target}`,
           parent_id: null,
           status: "pending",
           attempts: 0,
@@ -1077,7 +1114,7 @@ describe("runGroupSync", () => {
     expect(leftover?.status).toBe("cancelled");
   });
 
-  it("applies settings, nests a group under its program group, adds a current role-assignment member, and adds every configured owner", async () => {
+  it("applies settings, nests a group under its team's group, adds a current term holder, and adds every configured owner", async () => {
     const { fetchMock, tables } = makeDirectusStore({
       google_groups: [
         { id: "program-group", email: "program@cyccommunitysailing.org", settings_template: null, parent_id: null },
@@ -1088,14 +1125,15 @@ describe("runGroupSync", () => {
           parent_id: "program-group",
         },
       ],
-      programs: [{ id: "program-1", name: "Double-handed", google_group_id: "program-group" }],
+      programs: [{ id: "program-1", name: "Double-handed", program_group_id: "pg-program-1" }],
+      race_teams: [{ id: "team-1", program_group_id: "pg-program-1", google_group_id: "program-group" }],
       clubspot_classes: [{ id: "class-1", camp_id: "camp-1", program_id: "program-1" }],
       clubspot_camps: [{ id: "camp-1", end_date: null }],
-      program_terms: [
+      team_terms: [
         {
           id: "pra-1",
           person_id: "coordinator",
-          program_id: "program-1",
+          race_team_id: "team-1",
           program_role_id: "parent-coordinator",
           starts_on: null,
           ends_on: null,

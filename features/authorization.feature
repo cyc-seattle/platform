@@ -9,8 +9,8 @@ Feature: Roles and groups
   - Staff, for paid staff, who can do everything Crew can.
   - Admin, for the people who run the system.
 
-  A team is a program the club marks as one, such as a race team. A program's roster is everyone
-  signed up for it. A sailor is on a team from when they sign up for it until 12 months after their
+  A team is a race team, such as Opti Race Team: a group of programs. A team's roster is everyone
+  signed up for one of its programs. A sailor is on a team from when they sign up for it until 12 months after their
   last time on it ends, and a sailor's parents are on the team with them.
 
   Anything more than a role gives comes from groups. A group gives

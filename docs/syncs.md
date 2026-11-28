@@ -264,21 +264,21 @@ regardless - then decides per camp whether it's due:
 
 ## gsuite-sync
 
-An hourly CronJob that syncs program group membership, owners, and settings from the CRM's Directus
+An hourly CronJob that syncs race teams' Google Group membership, owners, and settings from the CRM's Directus
 instance (`src/model/crm/`) into Google Groups, and syncs `google_groups` itself the other way: a
 discovery pass lists every group and its nesting from Workspace so staff never hand-type a group's
 address. Mirrors `clubspot-sync` on the Google Workspace side.
 
 Google is the source of truth for which groups exist and how they nest. The CRM stays the source
-of truth for who should be in them, and for which group a program points at. Groups hang off
-programs only - a class has no group of its own.
+of truth for who should be in them, and for which group a race team points at. Groups hang off
+race teams only - a program or a class has no group of its own.
 
 ### Running locally
 
 Run the CLI against a CI stack's Directus and Workspace fake, as for clubspot-sync, with the env in
 `cronJobs["gsuite-sync"]` and the fake at `services["workspace-fake:8080"]`. The discovery pass populates `google_groups` from Workspace;
-nothing needs to be entered there by hand. What staff still set by hand is the link from a program to its group
-(`programs.google_group_id`) - discovery can't infer that.
+nothing needs to be entered there by hand. What staff still set by hand is the link from a race team to its group
+(`race_teams.google_group_id`) - discovery can't infer that.
 
 ```sh
 GSUITE_ROOT_URL=<workspace-fake> GSUITE_SYNC_GROUP_OWNERS=... GSUITE_SYNC_CUSTOMER=... \
@@ -316,11 +316,13 @@ The code is in `src/syncs/gsuite/`. Each pass is a pure plan function, and a thi
 - `discovery.ts` - plans `google_groups` upserts and nesting from live Workspace state.
 - `camps.ts` - whether a class's camp is current or upcoming, so its participants count
   (`isCampActive`).
-- `membership.ts` - plans a program group's members: participants and guardians reached through
-  classes of active camps, and anyone with a current Crew term for the program (`crew_terms.program_id`).
-- `group-memberships.ts` - plans a program group's adds and `google_group_memberships` writes from
+- `membership.ts` - plans a race team's members: participants and guardians reached through
+  classes of active camps whose program is in the team's group (`programs.program_group_id`), and
+  anyone with a current Crew term on the team (`crew_terms.race_team_id`). A parent team, such as
+  Doublehanded Race Team, gets only its own: its pods' Google Groups are nested in its own.
+- `group-memberships.ts` - plans a race team's adds and `google_group_memberships` writes from
   its planned people, its live members, and the rows already recorded.
-- `nesting.ts` - plans which groups nest under a program group.
+- `nesting.ts` - plans which groups nest under another.
 - `owners.ts` - plans owner assignments from the configured owner list.
 - `settings.ts` - plans which groups have a settings template to apply.
 - `audit.ts` / `audit-settings.ts` - plan the findings an audit run should raise.
@@ -351,7 +353,7 @@ state, which is what makes today's hand-set `parent_id` redundant going forward.
 **Discovery mirrors `description` from Workspace the same way it does `name`.** One direction only:
 nothing writes a `google_groups` row's `description` back to a Workspace group.
 
-**Discovery never touches `settings_template`, or a program's `google_group_id`.** Those are
+**Discovery never touches `settings_template`, or a race team's `google_group_id`.** Those are
 staff-set and can't be inferred from Workspace - discovery only creates a row and refreshes its
 `name`, `description`, and `archived` state. `settings_template` is a template _name_ staff pick
 from a Directus dropdown (`announcement`,
@@ -360,22 +362,22 @@ from a Directus dropdown (`announcement`,
 than leaving the group unmanaged.
 
 **A `google_groups` row is archived, never deleted, when its group disappears from Workspace.**
-Deleting would silently break whatever program points at it. Archiving keeps `settings_template`
+Deleting would silently break whatever race team points at it. Archiving keeps `settings_template`
 and `parent_id` intact, so a group that reappears with the same email picks up right where it left
 off, unarchived on the next discovery run. Every write pass and most of the audit skip an archived
-row; the audit still raises `missing_group` for one if a program still points at it - the one case
+row; the audit still raises `missing_group` for one if a race team still points at it - the one case
 that needs a human.
 
-**A program's group loses only someone whose term ended.** A person removed from
+**A race team's group loses only someone whose term ended.** A person removed from
 `clubspot_registration_entries` simply stops being re-added on the next run. Someone whose last Crew
-term for a program ended before today is taken out of its group, unless they're still there as a
-family on any roster of any program that shares the group, past seasons included, or hold a current
-term for one of them. The sync never takes out a manager or an owner, and deletes the
+term on a race team ended before today is taken out of its group, unless they're still there as a
+family on any roster of any team that shares the group, past seasons included, or hold a current
+term on one of them. The sync never takes out a manager or an owner, and deletes the
 `google_group_memberships` row it kept for them, so a new term adds them again. More than five at
 once waits for `--allow-mass-removal`, and the audit raises `google_group_mass_removal`.
 
 **The membership pass never re-adds someone who left a group (cyc-seattle/isthmia#265).** It records each person it
-sees in a program group in `google_group_memberships`, keyed by group and person. Each run it lists
+sees in a race team's group in `google_group_memberships`, keyed by group and person. Each run it lists
 the group's live members once, then for each planned person:
 
 | Live member? | Row               | Action                                          |
@@ -412,14 +414,14 @@ members don't match yet is the usual cause. Fix the group, or run the CLI once w
 `google_group_memberships` rows for these, since the CRM group says exactly who belongs.
 
 **A Google Group a CRM group shares is filled by neither.** A CRM group takes out whoever isn't in
-it, so it can't share a Google Group with a program, which only adds, or with another CRM group.
+it, so it can't share a Google Group with a race team, which only adds, or with another CRM group.
 The sync fills such a Google Group from none of its sources, and the audit reports it as
-`google_group_filled_twice`, until only one source is left. Programs can still share one Google
+`google_group_filled_twice`, until only one source is left. Race teams can still share one Google
 Group with each other. `googleGroupSources` is the one place that decides which Google Group a
-program or a CRM group fills.
+race team or a CRM group fills.
 
-**A program's membership task is enqueued on `google_group_id` alone, not on having a due class.**
-A program whose only current activity is a Crew term — off-season, or set up
+**A race team's membership task is enqueued on `google_group_id` alone, not on having a due class.**
+A team whose only current activity is a Crew term — off-season, or set up
 before its first class exists — still needs its term holders synced (cyc-seattle/isthmia#149). Whether a class's camp is active, below, decides which
 _participants_ get added once the task runs; it plays no part in whether the task runs at all.
 
@@ -439,8 +441,9 @@ archived. A live member in `all` but not `current` has a real registration, just
 or upcoming camp, so it's flagged distinctly from someone who was never planned at all. Since the
 job never removes a family, every member of last season who hasn't registered again is one.
 
-**Only groups a program points at have their membership audited.** An unmapped group has no plan
-beyond its owners, so auditing it would report every member as unexpected. `missing_group` and
+**Only groups a race team points at have their membership audited.** An unmapped group, such as
+`race-team@`, has no plan beyond its owners and nested groups, so auditing it would report every
+member as unexpected. A race team with no Google Group raises `race_team_without_group`. `missing_group` and
 settings drift still cover every non-archived group.
 
 **An unusable email is skipped, not fatal.** Clubspot contact fields hold phone numbers and
@@ -475,7 +478,7 @@ a change to the underlying detail produces a new fingerprint and a fresh row.
 input to the owners pass. Ownership is a break-glass boundary and is deliberately not editable from
 the Directus admin UI.
 
-**A program group must not be used as an oauth2-proxy allowlist.** Nested group membership resolves
+**A race team's group must not be used as an oauth2-proxy allowlist.** Nested group membership resolves
 in-domain only — `hasMember` doesn't follow a cross-domain member through a nested group on
 Workspace Business Standard, and the tier that would fix it (`checkTransitiveMembership`) needs
 Enterprise or Cloud Identity Premium. See cyc-seattle/isthmia#65 and cyc-seattle/isthmia#98.

@@ -4,7 +4,7 @@ tags: [gsuite, google-groups]
 
 ## Google Groups: how nested groups behave
 
-gsuite-sync nests class groups under program groups. Nesting does not work the way most people
+Google Groups nest, such as each pod's group under `doublehanded@`. Nesting does not work the way most people
 expect, so read this before you change group structure, posting settings, or who sends
 announcements.
 
@@ -32,14 +32,14 @@ For the audit this causes, see cyc-seattle/isthmia#158.
 
 ### How we get announcements to every descendant
 
-Each program has an allowed-senders group, for example `race-team-announcers@`. gsuite-sync
-nests it as a member in the program group and in every group below it, with delivery set to **No
+Each race team has an allowed-senders group, for example `race-team-announcers@`. gsuite-sync
+nests it as a member in the team's group and in every group below it, with delivery set to **No
 email**. The members of the senders group then count as members everywhere, pass each group's
 posting check, and reach every descendant. The "No email" setting stops them from getting a copy
 from each group.
 
-Use one senders group per program, not one for the whole org, so a sender reaches only their own
-program's families.
+Use one senders group per race team, not one for the whole org, so a sender reaches only their own
+team's families.
 
 Members of the senders group can read the web archive of every group it is nested in.
 

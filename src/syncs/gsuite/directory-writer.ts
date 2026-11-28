@@ -18,7 +18,7 @@ export function dryRunMemberAdder(): MemberAdder {
   };
 }
 
-/** Takes a member out of a group: the one write a group in the CRM needs that a program's never does. */
+/** Takes a member out of a group: the one write a group in the CRM needs that a race team's never does. */
 export interface MemberRemover {
   removeMember(groupKey: string, email: string): Promise<RemoveMemberResult>;
 }

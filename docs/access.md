@@ -17,9 +17,9 @@ Data Studio.
 | Staff     | Paid staff                            | Everything Crew has                                                                                                                           |
 | Admin     | The people who run the system         | Everything                                                                                                                                    |
 
-A team is a program with `team` set. Someone is on a team while they have a confirmed registration in
-one of its offerings that hasn't ended, or ended less than 12 months ago, and a sailor's guardians are
-on the team with them.
+A team is a race team: a program group with a `race_teams` row. Someone is on a team while they have a
+confirmed registration in an offering of one of its programs that hasn't ended, or ended less than 12
+months ago, and a sailor's guardians are on the team with them.
 
 Every role can open the Data Studio. Directus applies the same policies in the Data Studio, through
 the API, and through MCP.
@@ -58,13 +58,13 @@ permissions, plus any shared policies it's given:
   so changing one could hand someone else's person to a stranger. Who's in a household is Clubspot's,
   through the sync. Medical information follows guardian links, never the household.
 
-- A Crew term, such as a program's Parent Coordinator, gives no access. A term in a program only puts
-  its holder in the program's Google Group.
+- A Crew term, such as a race team's Parent Coordinator, gives no access. A term on a race team only
+  puts its holder in the team's Google Group.
 - Team has the Community policy, plus Team: names, Team: contacts, and Team: schools. Names cover every team's
   sailors and their parents, and which parent belongs to which sailor, whether they shared or not. A
   team member's email and phone show only if they're an adult, or a guardian not known to be under
-  18, whose household's `share_contact` is yes. A child's own never show. Names also cover each team's program area and
-  Google Group, which sail-team's rosters group and link teams by. Schools cover each sailor's school, but not
+  18, whose household's `share_contact` is yes. A child's own never show. Names also cover each team's program area,
+  program group, race team and Google Group, which sail-team's rosters group and link teams by. Schools cover each sailor's school, but not
   their parents'.
 - Crew has its own rules, in `stacks/backend/policies.ts`, plus the Community policy, so a Crew
   member who is a parent sees what any parent sees. It reads every person, contact, contact point,

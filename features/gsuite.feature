@@ -1,5 +1,5 @@
-Feature: Google Groups for programs and groups
-  Each program has a Google group, and everyone on Crew with a current term for it, such as a coach
+Feature: Google Groups for race teams and groups
+  Each race team has a Google group, and everyone on Crew with a current term on it, such as a coach
   or a Parent Coordinator, belongs to the group. The Google sync adds them to the group, and takes
   them out once their last term for it ends, unless they're there as a family. A group in the CRM, such as the Board of Directors, can fill a
   Google group too: the Google sync makes its members exactly the group's members, taking out
@@ -10,40 +10,40 @@ Feature: Google Groups for programs and groups
   that Clubspot sells together whose programs book their money to different revenue accounts.
 
   The Google sync signs in to the CRM with an account of its own, called a service account. It can
-  see only what it needs. To fill the groups, it can see the programs, their rosters, who holds a
-  term for each, but not their pay, the CRM's groups and who is in each, and people's extra emails
-  and phone numbers. A program's roster is everyone
-  signed up for it, and each sign-up is a registration. To check the revenue accounts, it can see
+  see only what it needs. To fill the groups, it can see the race teams, their programs and rosters,
+  who holds a term on each, but not their pay, the CRM's groups and who is in each, and people's
+  extra emails and phone numbers. A race team's roster is everyone signed up for one of its programs,
+  and each sign-up is a registration. To check the revenue accounts, it can see
   products and their revenue accounts. It writes notes in the CRM: a list of tasks, and reports of
   problems for staff to fix. To change something means to add, edit, or delete it.
 
-  Rule: Everyone with a current term for a program is in that program's Google group
+  Rule: Everyone with a current term on a race team is in that team's Google group
 
-    Example: A coach joins their program's group
-      Given a program with a Google group
-      And a coach in the program
+    Example: A coach joins their team's group
+      Given a race team with a Google group
+      And a coach on the team
       When the Google sync runs
       Then they're in the group
 
     Example: A coach whose term starts next month isn't added yet
-      Given a program with a Google group
-      And a coach whose term for the program starts next month
+      Given a race team with a Google group
+      And a coach whose term on the team starts next month
       When the Google sync runs
       Then they're not in the group
 
-  Rule: Someone whose last term for a program has ended is taken out of its Google group
+  Rule: Someone whose last term on a race team has ended is taken out of its Google group
 
     Example: A coach whose term ended leaves the group
-      Given a program with a Google group
-      And a coach in the group, whose term for the program ended last month
+      Given a race team with a Google group
+      And a coach in the group, whose term on the team ended last month
       When the Google sync runs
       Then they're not in the group
 
-  Rule: Someone who leaves a program's group stays out until staff let them back in
+  Rule: Someone who leaves a race team's group stays out until staff let them back in
 
     Example: Staff let someone who left back into the group
-      Given a program with a Google group
-      And a coach in the program who has left the group
+      Given a race team with a Google group
+      And a coach on the team who has left the group
       When the Google sync runs
       Then they're still not in the group
       When staff let them back into the group
@@ -83,16 +83,16 @@ Feature: Google Groups for programs and groups
 
   Rule: A Google group that a group in the CRM fills along with anything else is filled by neither
 
-    Example: A program and a group fill the same Google group
+    Example: A race team and a group fill the same Google group
       Given a group in the CRM that fills a Google group
-      And a program whose Google group is the same one
+      And a race team whose Google group is the same one
       When an admin adds someone to the group
       And the Google sync runs for the group
       Then they're not in the Google group
 
   Rule: The Google sync can see what it uses to fill groups, but can't change it
 
-    Example: The Google sync looks up programs, rosters, and program roles
+    Example: The Google sync looks up race teams, rosters, and Crew's terms
       Given the Google sync's service account
       Then it can see what it uses to fill groups
       But it can't change what it uses to fill groups
@@ -138,11 +138,11 @@ Feature: Google Groups for programs and groups
       Given the Google sync's service account
       Then it can change whom it added to each Google group
 
-  Rule: The Google sync can see who holds a term for each program, but not their pay
+  Rule: The Google sync can see who holds a term on each race team, but not their pay
 
     Example: The Google sync looks up Crew's terms
       Given the Google sync's service account
-      Then it can see only each term's crew member, program, and dates, and each crew member's person
+      Then it can see only each term's crew member, race team, and dates, and each crew member's person
 
   Rule: The Google sync can see products and their revenue accounts, to check that classes Clubspot sells together book their money to one revenue account
 

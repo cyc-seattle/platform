@@ -65,9 +65,9 @@ export async function runClubspotSync(campId: string): Promise<void> {
   }
 }
 
-/** Runs gsuite-sync for one program's group, and fails if the run does. */
-export function runGoogleSync(programId: string): Promise<void> {
-  return runGoogleSyncFor({ programId });
+/** Runs gsuite-sync for one race team's group, and fails if the run does. */
+export function runGoogleSync(raceTeamId: string): Promise<void> {
+  return runGoogleSyncFor({ raceTeamId });
 }
 
 /** Runs gsuite-sync for one CRM group's Google group, and fails if the run does. */
@@ -75,7 +75,7 @@ export function runGoogleSyncForGroup(accessGroupId: string): Promise<void> {
   return runGoogleSyncFor({ accessGroupId });
 }
 
-async function runGoogleSyncFor(target: { programId: string } | { accessGroupId: string }): Promise<void> {
+async function runGoogleSyncFor(target: { raceTeamId: string } | { accessGroupId: string }): Promise<void> {
   const env = cronJobEnv("gsuite-sync");
   const client = directus(env["DIRECTUS_TOKEN"]!);
   // The Workspace fake ignores auth. A fixed token, since a GoogleAuth of its own would look for credentials the CI runner hasn't got.

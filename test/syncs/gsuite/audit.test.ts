@@ -9,14 +9,13 @@ import {
   findAreaAccountMismatches,
   findMismatchedRevenueAccounts,
   findProgramProductProblems,
-  findMissingGroupForArchivedProgramGroup,
-  findProgramsWithoutGroup,
+  findMissingGroupForArchivedTeamGroup,
+  findRaceTeamsWithoutGroup,
   findSecondaryEmailAddresses,
   findStaleMembers,
   findUnexpectedMembers,
-  isProgramGroup,
+  isTeamGroup,
 } from "../../../src/syncs/gsuite/audit.ts";
-import { type ProgramWithGoogleGroup } from "../../../src/syncs/gsuite/schema.ts";
 
 const NO_SECONDARY_EMAILS = new Set<string>();
 
@@ -189,32 +188,30 @@ describe("findStaleMembers", () => {
   });
 });
 
-describe("findProgramsWithoutGroup", () => {
-  function program(overrides: Partial<ProgramWithGoogleGroup>): ProgramWithGoogleGroup {
-    return {
-      id: "program-1",
-      name: "Double-handed",
-      product_id: "product-1",
-      google_group_id: null,
-      ...overrides,
-    };
-  }
+describe("findRaceTeamsWithoutGroup", () => {
+  const programGroups = [{ id: "pg-1", name: "Doublehanded Race Team" }];
 
-  it("raises a finding for a program with no google_group_id", () => {
-    const result = findProgramsWithoutGroup([program({ google_group_id: null })]);
+  it("raises a finding for a race team with no Google Group, by its group's name", () => {
+    const result = findRaceTeamsWithoutGroup(
+      [{ id: "team-1", program_group_id: "pg-1", google_group_id: null }],
+      programGroups,
+    );
 
     expect(result).toEqual([
       {
         source: "gsuite-sync",
-        kind: "program_without_group",
-        subject: "program-1",
-        detail: 'Program "Double-handed" (program-1) has no google_group_id',
+        kind: "race_team_without_group",
+        subject: "team-1",
+        detail: 'Race team "Doublehanded Race Team" (team-1) has no Google Group',
       },
     ]);
   });
 
-  it("raises nothing for a program with a google_group_id set", () => {
-    const result = findProgramsWithoutGroup([program({ google_group_id: "group-1" })]);
+  it("raises nothing for a race team with a Google Group", () => {
+    const result = findRaceTeamsWithoutGroup(
+      [{ id: "team-1", program_group_id: "pg-1", google_group_id: "group-1" }],
+      programGroups,
+    );
 
     expect(result).toEqual([]);
   });
@@ -382,39 +379,33 @@ describe("findProgramProductProblems", () => {
   });
 });
 
-describe("isProgramGroup", () => {
-  it("is true when a program points at the group", () => {
-    expect(isProgramGroup({ id: "group-1" }, [{ google_group_id: "group-1" }])).toBe(true);
+describe("isTeamGroup", () => {
+  it("is true when a race team points at the group", () => {
+    expect(isTeamGroup({ id: "group-1" }, [{ google_group_id: "group-1" }])).toBe(true);
   });
 
-  it("is false when no program points at the group", () => {
-    expect(isProgramGroup({ id: "group-1" }, [{ google_group_id: "group-2" }, { google_group_id: null }])).toBe(false);
+  it("is false when no race team points at the group", () => {
+    expect(isTeamGroup({ id: "group-1" }, [{ google_group_id: "group-2" }, { google_group_id: null }])).toBe(false);
   });
 });
 
-describe("findMissingGroupForArchivedProgramGroup", () => {
-  it("raises missing_group for an archived group a program still points at", () => {
-    const result = findMissingGroupForArchivedProgramGroup(
-      { id: "group-1", email: "program@cyccommunitysailing.org" },
-      true,
-    );
+describe("findMissingGroupForArchivedTeamGroup", () => {
+  it("raises missing_group for an archived group a race team still points at", () => {
+    const result = findMissingGroupForArchivedTeamGroup({ id: "group-1", email: "team@cyccommunitysailing.org" }, true);
 
     expect(result).toEqual([
       {
         source: "gsuite-sync",
         kind: "missing_group",
-        subject: "program@cyccommunitysailing.org",
+        subject: "team@cyccommunitysailing.org",
         detail:
-          "google_groups row group-1 for program@cyccommunitysailing.org is archived, but a program still references it",
+          "google_groups row group-1 for team@cyccommunitysailing.org is archived, but a race team still references it",
       },
     ]);
   });
 
-  it("raises nothing for an archived group no program points at", () => {
-    const result = findMissingGroupForArchivedProgramGroup(
-      { id: "group-1", email: "old@cyccommunitysailing.org" },
-      false,
-    );
+  it("raises nothing for an archived group no race team points at", () => {
+    const result = findMissingGroupForArchivedTeamGroup({ id: "group-1", email: "old@cyccommunitysailing.org" }, false);
 
     expect(result).toEqual([]);
   });
@@ -456,13 +447,14 @@ describe("candidateMemberPeople", () => {
     } as unknown as PersonRow;
   }
 
-  it("includes a current member of a live program group and nobody from an old camp or a groupless program", () => {
+  it("includes a current member of a live team group and nobody from an old camp or a program on no team", () => {
     const tables = {
       groups: [{ id: "group-1", email: "j-pod@cyccommunitysailing.org", archived: false }],
       programs: [
-        { id: "mapped", name: "J Pod", google_group_id: "group-1", product_id: "product-1" },
-        { id: "groupless", name: "Teen Sailing", google_group_id: null, product_id: "product-1" },
+        { id: "mapped", name: "J Pod", program_group_id: "pg-j-pod", product_id: "product-1" },
+        { id: "groupless", name: "Teen Sailing", program_group_id: "pg-teen", product_id: "product-1" },
       ],
+      raceTeams: [{ id: "j-pod", program_group_id: "pg-j-pod", google_group_id: "group-1" }],
       camps: [
         {
           id: "current-camp",
@@ -508,7 +500,8 @@ describe("candidateMemberPeople", () => {
   it("leaves out a person removed from the group, since the sync won't add them back (cyc-seattle/isthmia#265)", () => {
     const tables = {
       groups: [{ id: "group-1", email: "j-pod@cyccommunitysailing.org", archived: false }],
-      programs: [{ id: "mapped", name: "J Pod", google_group_id: "group-1", product_id: "product-1" }],
+      programs: [{ id: "mapped", name: "J Pod", program_group_id: "pg-j-pod", product_id: "product-1" }],
+      raceTeams: [{ id: "j-pod", program_group_id: "pg-j-pod", google_group_id: "group-1" }],
       camps: [],
       classes: [],
       registrations: [],
@@ -517,8 +510,8 @@ describe("candidateMemberPeople", () => {
       people: [person("left", "N/A"), person("stayed", "also bad")],
       contacts: [],
       crewTerms: [
-        { crew_member_id: "crew-left", program_id: "mapped", starts_on: null, ends_on: null },
-        { crew_member_id: "crew-stayed", program_id: "mapped", starts_on: null, ends_on: null },
+        { crew_member_id: "crew-left", race_team_id: "j-pod", starts_on: null, ends_on: null },
+        { crew_member_id: "crew-stayed", race_team_id: "j-pod", starts_on: null, ends_on: null },
       ],
       crewMembers: [
         { id: "crew-left", person_id: "left" },

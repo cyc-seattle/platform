@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   planMembershipWrites,
-  planProgramGroupRemovals,
+  planTeamGroupRemovals,
   removedPersonIds,
 } from "../../../src/syncs/gsuite/group-memberships.ts";
 import { type MembershipTables } from "../../../src/syncs/gsuite/membership.ts";
@@ -209,9 +209,11 @@ describe("removedPersonIds", () => {
   });
 });
 
-describe("planProgramGroupRemovals", () => {
+describe("planTeamGroupRemovals", () => {
   const leavers = ["synced", "by-hand", "left", "renamed"];
   const tables: MembershipTables = {
+    programs: [],
+    raceTeams: [{ id: "team-1", program_group_id: "program-group-1", google_group_id: "group-1" }],
     classes: [],
     camps: [],
     registrationEntries: [],
@@ -221,7 +223,7 @@ describe("planProgramGroupRemovals", () => {
     contacts: [],
     crewTerms: leavers.map((id) => ({
       crew_member_id: `crew-${id}`,
-      program_id: "program-1",
+      race_team_id: "team-1",
       starts_on: null,
       ends_on: "2026-09-30",
     })),
@@ -233,8 +235,8 @@ describe("planProgramGroupRemovals", () => {
   ];
 
   it("takes out only a leaver the sync added, at the address its open row records, and forgets that row", () => {
-    const removals = planProgramGroupRemovals(
-      ["program-1"],
+    const removals = planTeamGroupRemovals(
+      ["team-1"],
       "group-1",
       tables,
       live,

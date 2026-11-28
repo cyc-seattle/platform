@@ -59,15 +59,15 @@ erDiagram
 - **A crew member** is one person, once. Deleting a person on Crew is refused, as is deleting a crew
   member with terms or qualifications.
 - **A position** is a job, such as Treasurer, Head Coach, or Parent Coordinator. It's general: a
-  Parent Coordinator in each of three programs is one position and three terms. Directus calls a
+  Parent Coordinator on each of three race teams is one position and three terms. Directus calls a
   sign-in's access a role, so a job is never called one. A committee is a group, whose members an
   admin adds by hand, and a position doesn't name one. Giving access from positions is
   [cyc-seattle/platform#334](https://github.com/cyc-seattle/platform/issues/334).
 - **A term** is one crew member in one position. It's current on a day when `starts_on` is blank or
   on or before it, and `ends_on` is blank or on or after it, by the calendar in Seattle:
   `isCurrentTerm` in `src/model/crew/` says so for the syncs. Ended terms stay. A term can name the
-  program or program area its job is in, and gsuite-sync puts a term's holder in its program's Google
-  Group. Deleting a program, program area, position, or staff level a term names is refused.
+  race team or program area its job is in, and gsuite-sync puts a term's holder in its race team's
+  Google Group. Deleting a race team, program area, position, or staff level a term names is refused.
 - **A term's pay** is its staff level, the person's own hourly rate if not the level's, and whether
   they get a share of the profit ([cyc-seattle/platform#125](https://github.com/cyc-seattle/platform/issues/125)).
   A coach is active while their term is current. An archived staff level (`staff_levels.archived_at`

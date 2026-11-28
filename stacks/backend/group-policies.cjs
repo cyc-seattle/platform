@@ -16,7 +16,7 @@ const path = require("node:path");
 
 const WATCHED = new Set(["groups", "group_members", "group_policies"]);
 // What decides who is on a team.
-const TEAM_WATCHED = new Set(["registrations", "offerings", "programs", "contacts"]);
+const TEAM_WATCHED = new Set(["registrations", "offerings", "programs", "race_teams", "contacts"]);
 // Coalesces a burst of changes, such as a sync updating many people, into one pass.
 const DEBOUNCE_MS = 500;
 
@@ -339,9 +339,9 @@ function register({ filter, action, schedule }, { services, database, getSchema,
     const sailors = database("registrations")
       .join("offerings", "offerings.id", "registrations.offering_id")
       .join("programs", "programs.product_id", "offerings.product_id")
+      .join("race_teams", "race_teams.program_group_id", "programs.program_group_id")
       .select("registrations.person_id")
       .where("registrations.status", "confirmed")
-      .where("programs.team", true)
       .where((where) => where.whereNull("offerings.ends_on").orWhere("offerings.ends_on", ">=", cutoff));
     const onTeam = await database("people").select("id").whereIn("id", familyIds).whereIn("id", sailors.clone());
     const parents = await database("contacts")

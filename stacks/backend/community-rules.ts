@@ -67,12 +67,15 @@ const ME_AS_ADULT: Filter = {
  * uses the same window, so the Team role and the rosters agree. */
 export const TEAM_MONTHS = 12;
 
+/** A `programs` row on a race team: its group has a row in `race_teams`. */
+const TEAM_PROGRAM: Filter = { program_group_id: { race_teams: { id: { _nnull: true } } } };
+
 /** A `registrations` row that puts its person on a team: confirmed, in a team's offering that ended
  * less than `TEAM_MONTHS` ago, or hasn't ended. */
 export const TEAM_REGISTRATION: Filter = {
   _and: [
     { status: { _eq: "confirmed" } },
-    { offering_id: { product_id: { programs: { team: { _eq: true } } } } },
+    { offering_id: { product_id: { programs: TEAM_PROGRAM } } },
     {
       offering_id: {
         _or: [{ ends_on: { _null: true } }, { ends_on: { _gte: `$NOW(-${TEAM_MONTHS} months)` } }],
@@ -98,12 +101,10 @@ const SHARES_WITH_TEAMS: Filter = {
   ],
 };
 
-const TEAM_PROGRAM: Filter = { team: { _eq: true } };
-
 /** A team's offering, inside the window. */
 const TEAM_OFFERING: Filter = {
   _and: [
-    { product_id: { programs: { team: { _eq: true } } } },
+    { product_id: { programs: TEAM_PROGRAM } },
     { _or: [{ ends_on: { _null: true } }, { ends_on: { _gte: `$NOW(-${TEAM_MONTHS} months)` } }] },
   ],
 };
@@ -211,9 +212,17 @@ export const teamPolicies: CommunityPolicyData[] = [
       {
         collection: "programs",
         action: "read",
-        fields: ["id", "name", "team", "product_id", "google_group_id"],
+        // Sail Team reads `team` and `google_group_id` until its rosters read race teams (cyc-seattle/platform#404).
+        fields: ["id", "name", "team", "product_id", "program_group_id", "google_group_id"],
         permissions: TEAM_PROGRAM,
       },
+      {
+        collection: "program_groups",
+        action: "read",
+        fields: ["id", "name", "kind", "sort", "archived_at"],
+        permissions: { race_teams: { id: { _nnull: true } } },
+      },
+      { collection: "race_teams", action: "read", fields: ["id", "program_group_id", "parent_id", "google_group_id"] },
       // A team's program area is its product's, and the rosters group teams by it.
       {
         collection: "products",
@@ -225,7 +234,7 @@ export const teamPolicies: CommunityPolicyData[] = [
         collection: "google_groups",
         action: "read",
         fields: ["id", "name", "email"],
-        permissions: { programs: TEAM_PROGRAM },
+        permissions: { _or: [{ race_teams: { id: { _nnull: true } } }, { programs: TEAM_PROGRAM }] },
       },
       {
         collection: "offerings",

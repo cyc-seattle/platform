@@ -1,7 +1,7 @@
 import { type GroupMember } from "@cyc-seattle/gsuite-sdk";
 import { isValidEmail, normalizeEmail, type PersonRow } from "../../model/crm/index.ts";
 import { isPerson, MASS_REMOVAL_LIMIT } from "./access-groups.ts";
-import { type MembershipTables, planProgramMembers, programLeavers } from "./membership.ts";
+import { type MembershipTables, planTeamMembers, teamLeavers } from "./membership.ts";
 import { type GoogleGroupMembershipRow } from "./schema.ts";
 
 export interface MembershipRowUpdate {
@@ -9,7 +9,7 @@ export interface MembershipRowUpdate {
   patch: Partial<Omit<GoogleGroupMembershipRow, "id">>;
 }
 
-/** What one program group's membership task writes: Google adds first, then the rows that record them. */
+/** What one race team's membership task writes: Google adds first, then the rows that record them. */
 export interface MembershipWritePlan {
   add: string[];
   create: Omit<GoogleGroupMembershipRow, "id">[];
@@ -23,7 +23,7 @@ function rowFor(rows: readonly GoogleGroupMembershipRow[]): GoogleGroupMembershi
 }
 
 /**
- * Plans one program group's membership writes from its planned people, its live members, and the
+ * Plans one race team's Google Group membership writes from its planned people, its live members, and the
  * `google_group_memberships` rows the sync has already written for it (cyc-seattle/isthmia#265):
  *
  * | Live? | Row               | Action                                  |
@@ -137,8 +137,8 @@ export function removedPersonIds(groupId: string, rows: readonly GoogleGroupMemb
   return new Set(rows.filter((row) => row.group_id === groupId && row.removed_at != null).map((row) => row.person_id));
 }
 
-/** Who a program's Google Group loses because their term ended, and the rows that recorded them. */
-export interface ProgramGroupRemovals {
+/** Who a race team's Google Group loses because their term ended, and the rows that recorded them. */
+export interface TeamGroupRemovals {
   remove: string[];
   /** The `google_group_memberships` rows to delete, so a new term adds them again. */
   forget: string[];
@@ -147,26 +147,26 @@ export interface ProgramGroupRemovals {
 }
 
 /**
- * The plain members to take out of a Google Group because their last term for a program that fills
- * it has ended. `programIds` is every program that fills the group, since they share it. Only someone
+ * The plain members to take out of a Google Group because their last term on a race team that fills
+ * it has ended. `raceTeamIds` is every team that fills the group, since they share it. Only someone
  * the sync added, whose `google_group_memberships` row for the group is still open, goes, at the
  * address that row records: someone added by hand stays. So does anyone still there as a family, on
- * any of those programs' rosters past or present, or with a current term for any of them, and a
- * manager or an owner.
+ * any of those teams' rosters past or present, or with a current term on any of them, and a manager
+ * or an owner.
  */
-export function planProgramGroupRemovals(
-  programIds: readonly string[],
+export function planTeamGroupRemovals(
+  raceTeamIds: readonly string[],
   groupId: string,
   tables: MembershipTables,
   live: readonly GroupMember[],
   rows: readonly GoogleGroupMembershipRow[],
   now: Date,
-): ProgramGroupRemovals {
+): TeamGroupRemovals {
   const keep = new Set(
-    programIds.flatMap((programId) => planProgramMembers(programId, tables, now, { includeInactiveCamps: true })),
+    raceTeamIds.flatMap((teamId) => planTeamMembers(teamId, tables, now, { includeInactiveCamps: true })),
   );
   const leavers = new Set(
-    programIds.flatMap((programId) => programLeavers(programId, tables, now).flatMap((person) => person.id ?? [])),
+    raceTeamIds.flatMap((teamId) => teamLeavers(teamId, tables, now).flatMap((person) => person.id ?? [])),
   );
   const plain = new Set(
     live.filter((member) => member.role === "MEMBER" && isPerson(member)).map((member) => normalizeEmail(member.email)),

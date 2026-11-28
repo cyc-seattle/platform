@@ -75,9 +75,11 @@ export interface Schema {
   products: Products[];
   program_areas: ProgramAreas[];
   program_boat_classes: ProgramBoatClasses[];
+  program_groups: ProgramGroups[];
   programs: Programs[];
   qualification_covers: QualificationCovers[];
   qualifications: Qualifications[];
+  race_teams: RaceTeams[];
   registration_forms: RegistrationForms[];
   registrations: Registrations[];
   schools: Schools[];
@@ -493,7 +495,7 @@ export interface CrewTerms {
   id: string;
   crew_member_id: string | CrewMembers;
   position_id: string | CrewPositions;
-  /** The program the job is in, such as the team a Parent Coordinator helps. They're in its Google Group. */
+  /** Moved to the race team. Going away. */
   program_id: string | Programs | null;
   /** The program area the job is in, such as Summer for its director. */
   program_area_id: string | ProgramAreas | null;
@@ -508,6 +510,8 @@ export interface CrewTerms {
   /** Whether they get a share of the profit. */
   profit_share: boolean;
   note: string | null;
+  /** The race team the job is on, such as the team a Parent Coordinator helps. They're in its Google Group. */
+  race_team_id: string | RaceTeams | null;
 }
 
 /** The organization's plan for a year: an Operations Plan and a Program Plan for any of the program areas. Change it while it's a draft. Freezing it keeps it, and its plans, from changing. Pick a parent when you add one, and its plans are copied in. */
@@ -566,8 +570,10 @@ export interface GoogleGroups {
   description: string | null;
   /** Set when the group no longer exists in Google Workspace, and cleared if it comes back. */
   archived: boolean;
-  /** The programs that use this group. */
+  /** Moved to the race teams. Going away. */
   programs: (string | Programs)[];
+  /** The race teams that use this group. */
+  race_teams: (string | RaceTeams)[];
 }
 
 export interface GroupMembers {
@@ -1290,6 +1296,23 @@ export interface ProgramBoatClasses {
   boat_class_id: string | BoatClasses;
 }
 
+/** Programs that go together, such as Youth Sailing or Opti Race Team. A group lasts from year to year. */
+export interface ProgramGroups {
+  id: string;
+  /** Such as Youth Sailing or Opti Race Team. */
+  name: string;
+  /** A race team has a roster, a Google Group, and coaches and Parent Coordinators. It also needs a row in Race teams. Directus can't check that, so keep them matching. */
+  kind: "group" | "race_team";
+  /** This group's race team details, if it's a race team. */
+  race_teams: (string | RaceTeams)[];
+  /** The programs in this group. */
+  programs: (string | Programs)[];
+  /** Where it comes in lists of groups, lowest first. Groups with none come after, by name. */
+  sort: number | null;
+  /** Set when the group stops running. Sail Team and the website stop showing it. */
+  archived_at: string | null;
+}
+
 /** A lasting program, such as Youth Camp, that staff link each Clubspot class to. Not the same as a Clubspot camp. */
 export interface Programs {
   /** The Clubspot classes linked to this program. */
@@ -1298,7 +1321,7 @@ export interface Programs {
   name: string;
   /** The product this program belongs to. Its kind must be Program. */
   product_id: string | Products;
-  /** A team, such as a race team. Families on a team see everyone on every team. */
+  /** Moved to the program's group: a program is on a team when its group is a race team. Going away. */
   team: boolean;
   /** The program's color on calendars and charts in Sail Team. Leave it empty and it gets one of its own. */
   color: string | null;
@@ -1310,7 +1333,9 @@ export interface Programs {
   max_age: number | null;
   /** Where it comes in lists of programs, lowest first. Programs with none come after, by name. */
   sort: number | null;
-  /** The program's Google Group, if it has one. Most programs don't. */
+  /** The group it's in, such as Youth Sailing or Opti Race Team. A program is in one group at most. */
+  program_group_id: string | ProgramGroups | null;
+  /** Moved to the race team. Going away. */
   google_group_id: string | GoogleGroups | null;
 }
 
@@ -1327,6 +1352,21 @@ export interface Qualifications {
   name: string;
   /** The qualifications this one satisfies a requirement for. */
   covers: (string | QualificationCovers)[];
+}
+
+/** The program groups that are race teams, each with a roster, a Google Group, and coaches and Parent Coordinators. */
+export interface RaceTeams {
+  id: string;
+  /** The program group this team is. Its kind must be Race team. */
+  program_group_id: string | ProgramGroups;
+  /** The team it's part of, such as Doublehanded Race Team for J Pod. Leave empty for a team of its own. */
+  parent_id: string | RaceTeams | null;
+  /** The teams that are part of this one, such as the pods. */
+  children: (string | RaceTeams)[];
+  /** Its coaches and Parent Coordinators, and anyone else with a job on it. */
+  crew_terms: (string | CrewTerms)[];
+  /** The team's Google Group. Its sailors, their parents, and the team's coaches and Parent Coordinators are its members. */
+  google_group_id: string | GoogleGroups | null;
 }
 
 /** What families sign up on at once, such as 2027 Summer Sailing Camps. Each is one Clubspot camp. */
