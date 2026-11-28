@@ -65,7 +65,7 @@ describe("effectiveAccess", () => {
       products: ["program_area_id"],
       programs: ["google_group_id", "program_group_id", "team"],
     });
-    expect(team.open).toEqual(["program_areas", "race_teams", "schools"]);
+    expect(team.open).toEqual(["crew_positions", "program_areas", "race_teams", "schools"]);
   });
 
   it("checks nothing for a user whose rules never limit rows", () => {

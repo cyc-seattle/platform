@@ -193,6 +193,16 @@ export const familyPolicies: CommunityPolicyData[] = [
   },
 ];
 
+/** A Crew term on a race team, such as a coach's or a Parent Coordinator's, that's current today. Directus compares a
+ * date with $NOW's date, in UTC, so a term is current all of its last day. */
+const CURRENT_TEAM_TERM: Filter = {
+  _and: [
+    { race_team_id: { _nnull: true } },
+    { _or: [{ starts_on: { _null: true } }, { starts_on: { _lte: "$NOW" } }] },
+    { _or: [{ ends_on: { _null: true } }, { ends_on: { _gte: "$NOW" } }] },
+  ],
+};
+
 /** Team's own rules, beside Community's. */
 export const teamPolicies: CommunityPolicyData[] = [
   {
@@ -247,6 +257,35 @@ export const teamPolicies: CommunityPolicyData[] = [
         action: "read",
         fields: ["id", "person_id", "offering_id", "status"],
         permissions: TEAM_REGISTRATION,
+      },
+    ],
+  },
+  {
+    key: "crew",
+    name: "Team: crew",
+    icon: "sports",
+    description:
+      "Each race team's current coaches and Parent Coordinators: their position and name, and nothing else of Crew. " +
+      "See docs/access.md.",
+    rules: [
+      {
+        collection: "crew_terms",
+        action: "read",
+        fields: ["id", "crew_member_id", "position_id", "race_team_id", "starts_on", "ends_on"],
+        permissions: CURRENT_TEAM_TERM,
+      },
+      {
+        collection: "crew_members",
+        action: "read",
+        fields: ["id", "person_id"],
+        permissions: { terms: CURRENT_TEAM_TERM },
+      },
+      { collection: "crew_positions", action: "read", fields: ["id", "name"] },
+      {
+        collection: "people",
+        action: "read",
+        fields: ["id", "first_name", "last_name"],
+        permissions: { crew_members: { terms: CURRENT_TEAM_TERM } },
       },
     ],
   },

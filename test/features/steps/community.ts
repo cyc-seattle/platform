@@ -345,13 +345,37 @@ async function aGoogleGroup(): Promise<string> {
 
 let groupId: string;
 let programId: string;
-Step("the team has a Google Group", async () => {
+/** The race team the scenario's team program is in. */
+async function theRaceTeam(): Promise<string> {
   programId = (await theTeam()).programId;
-  groupId = await aGoogleGroup();
   const { program_group_id: programGroupId } = await (await admin()).ok("GET", itemPath("programs", programId));
   const filter = `filter[program_group_id][_eq]=${programGroupId}&fields=id`;
   const [raceTeam] = (await (await admin()).ok("GET", `/items/race_teams?${filter}`)) as { id: string }[];
-  await (await admin()).ok("PATCH", itemPath("race_teams", raceTeam!.id), { google_group_id: groupId });
+  return raceTeam!.id;
+}
+
+Step("the team has a Google Group", async () => {
+  const raceTeam = await theRaceTeam();
+  groupId = await aGoogleGroup();
+  await (await admin()).ok("PATCH", itemPath("race_teams", raceTeam), { google_group_id: groupId });
+});
+
+/** `who`, on Crew, with a term on the scenario's race team as Parent Coordinator, ending `endsOn`. */
+async function coordinator(who: string, endsOn: string | null): Promise<void> {
+  const raceTeam = await theRaceTeam();
+  const holder = call(who, await person(who.replaceAll(" ", "-"), ADULT));
+  const member = await adminCreate("crew_members", { person_id: holder.id });
+  await adminCreate("crew_terms", {
+    crew_member_id: member.id,
+    position_id: await parentCoordinator(),
+    race_team_id: raceTeam,
+    ends_on: endsOn,
+  });
+}
+
+Step("the team has a Parent Coordinator, and one whose term ended", async () => {
+  await coordinator("the Parent Coordinator", null);
+  await coordinator("the past Parent Coordinator", new Date(Date.now() - 30 * 86_400_000).toISOString().slice(0, 10));
 });
 Step("a Google Group that isn't a team's", async () => {
   groupId = await aGoogleGroup();
@@ -389,6 +413,10 @@ Step("they look up the teammate's registration", async () => {
 Step("they look up the teams", async () => {
   const fields = "id,program_group_id.race_teams.google_group_id.email,product_id.program_area_id.name";
   scene.rows = await read(await theirSession(), "programs", `?fields=${fields}&filter[id][_eq]=${programId}`);
+});
+Step("they look up the teams' coaches and Parent Coordinators", async () => {
+  const fields = "crew_member_id.person_id.id,crew_member_id.person_id.first_name,position_id.name,race_team_id";
+  scene.rows = await read(await theirSession(), "crew_terms", `?fields=${fields}&limit=-1`);
 });
 Step("they look up the Google Groups", async () => {
   scene.rows = await read(await theirSession(), "google_groups");
@@ -435,6 +463,19 @@ Step("they see the team's program area and Google Group", () => {
       product_id: { program_area_id: { name: expect.any(String) } },
     },
   ]);
+});
+const termOf = (label: string) =>
+  scene.rows.find(
+    (row) => (row["crew_member_id"] as { person_id?: { id?: string } } | null)?.person_id?.id === the(label).id,
+  );
+Step("they see the Parent Coordinator's name and position", () => {
+  expect(termOf("the Parent Coordinator")).toMatchObject({
+    crew_member_id: { person_id: { first_name: expect.any(String) } },
+    position_id: { name: PARENT_COORDINATOR },
+  });
+});
+Step("they don't see the one whose term ended", () => {
+  expect(termOf("the past Parent Coordinator")).toBeUndefined();
 });
 Step("they don't see that Google Group", () => {
   expect(ids(scene.rows)).not.toContain(groupId);
