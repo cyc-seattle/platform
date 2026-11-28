@@ -149,11 +149,14 @@ Step("a calendar with a feed that has a regatta in it", async () => {
   const calendarId = await calendar({ feed_url: `https://example.test/${key("feed")}.ics` });
   feed = { calendarId, uid: `${key("regatta")}@example.test`, startsOn: daysFromNow(30) };
 });
-Step("the calendar's feed is imported", async () => {
+async function imported(): Promise<void> {
   await runCalendarImport(feed!.calendarId, feedText());
   const { id } = await regatta();
   if (!created.some((row) => row.collection === "events" && row.id === id)) created.push({ collection: "events", id });
-});
+}
+// A scenario can't repeat a step's text, so the second import has its own.
+Step("the calendar's feed is imported", imported);
+Step("the calendar's feed is imported again", imported);
 Step("the regatta is on the calendar", async () => {
   expect(await regatta()).toMatchObject({ name: "Turkey Bowl", starts_on: feed!.startsOn, archived_at: null });
 });

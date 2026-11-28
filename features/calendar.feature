@@ -66,7 +66,7 @@ Feature: The calendar
       And the calendar's feed is imported
       And staff add a note to the regatta
       When the feed moves the regatta a day later
-      And the calendar's feed is imported
+      And the calendar's feed is imported again
       Then the regatta is on its new day
       And it still has staff's note
 
@@ -74,7 +74,7 @@ Feature: The calendar
       Given a calendar with a feed that has a regatta in it
       And the calendar's feed is imported
       When the feed no longer has the regatta
-      And the calendar's feed is imported
+      And the calendar's feed is imported again
       Then the regatta is still on the calendar, marked as cancelled
 
   Rule: A Calendar Reader can see the calendars, but can't change them
