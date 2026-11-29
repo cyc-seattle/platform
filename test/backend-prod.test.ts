@@ -21,6 +21,7 @@ const platform = {
   sqlHost: "10.1.2.3",
   gatewayAddress: "203.0.113.1",
   registry: "us-west1-docker.pkg.dev/test-project/images",
+  alertChannels: ["projects/example-project/notificationChannels/1"],
 };
 
 interface Registered {

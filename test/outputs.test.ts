@@ -17,6 +17,7 @@ const good = {
   sqlHost: "10.159.0.5",
   gatewayAddress: "203.0.113.10",
   registry: "us-west1-docker.pkg.dev/example-project/docker",
+  alertChannels: ["projects/example-project/notificationChannels/1"],
 };
 
 // The mocked bucket contents, by bucket name. A bucket missing here fails like a missing object.
