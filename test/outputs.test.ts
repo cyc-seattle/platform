@@ -20,15 +20,10 @@ const good = {
   alertChannels: ["projects/example-project/notificationChannels/1"],
 };
 
-// The file infra wrote before alertChannels. Prod's previews still read it until infra applies a newer one.
-const beforeAlertChannels: Partial<typeof good> = { ...good };
-delete beforeAlertChannels.alertChannels;
-
 // The mocked bucket contents, by bucket name. A bucket missing here fails like a missing object.
 const objects: Record<string, string> = {
   "example-project-pulumi-dev": JSON.stringify(good),
   "example-project-pulumi-empty": "",
-  "example-project-pulumi-old": JSON.stringify(beforeAlertChannels),
 };
 
 beforeAll(async () => {
@@ -59,14 +54,16 @@ describe("parsePlatformOutputs", () => {
     expect(parse(good)).toEqual(good);
   });
 
-  it("reads a file infra wrote before a field was added", () => {
-    expect(parse(beforeAlertChannels)).toEqual({ ...beforeAlertChannels, alertChannels: [] });
-  });
-
   it("names a missing field", () => {
     const missing: Partial<typeof good> = { ...good };
     delete missing.clusterEndpoint;
     expect(() => parse(missing)).toThrow(/outputs\.json doesn't hold the platform outputs:[\s\S]*clusterEndpoint/);
+  });
+
+  it("reads a file written before alertChannels", () => {
+    const older: Partial<typeof good> = { ...good };
+    delete older.alertChannels;
+    expect(parse(older)).toEqual(older);
   });
 
   it.each(["sqlHost", "gatewayAddress"] as const)("requires %s", (field) => {
@@ -93,13 +90,6 @@ describe("parsePlatformOutputs", () => {
 describe("readPlatformOutputs", () => {
   it("reads the stack's environment from its state bucket", async () => {
     expect(await valueOf(outputs.getPlatformOutputs())).toEqual(good);
-  });
-
-  it("reads the file infra wrote before alertChannels", async () => {
-    expect(await outputs.readPlatformOutputs({ environment: "old" })).toEqual({
-      ...beforeAlertChannels,
-      alertChannels: [],
-    });
   });
 
   it("says which object is missing", async () => {
