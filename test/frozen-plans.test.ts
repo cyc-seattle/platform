@@ -155,7 +155,11 @@ describe("the frozen-plans hook", () => {
 
   describe("a frozen Financial Plan", () => {
     it("can't be changed, apart from its name, its note, its date, and whether it's archived", async () => {
-      for (const payload of [{ fiscal_year: 2028 }, { status: "draft" }, { note: "Adopted", fiscal_year: 2028 }]) {
+      for (const payload of [
+        { fiscal_year: 2028 },
+        { status: "draft", note: "Corrected" },
+        { note: "Adopted", fiscal_year: 2028 },
+      ]) {
         await expect(
           check({ collection: "financial_plans", event: "update", payload, keys: ["frozen"] }),
         ).rejects.toThrow(SET_STAYS);
@@ -168,6 +172,29 @@ describe("the frozen-plans hook", () => {
         await expect(
           check({ collection: "financial_plans", event: "update", payload, keys: ["frozen"] }),
         ).resolves.toEqual(payload);
+      }
+    });
+
+    it("turns back into a draft, unstamped, when its status alone changes", async () => {
+      await expect(
+        check({ collection: "financial_plans", event: "update", payload: { status: "draft" }, keys: ["frozen"] }),
+      ).resolves.toEqual({ status: "draft", frozen_by: null, frozen_at: null });
+      await expect(
+        check({
+          collection: "financial_plans",
+          event: "update",
+          payload: { status: "draft" },
+          keys: ["frozen", "archived"],
+        }),
+      ).resolves.toEqual({ status: "draft", frozen_by: null, frozen_at: null });
+      for (const [payload, keys] of [
+        [{ status: "draft" }, ["frozen", "draft"]],
+        [{ status: "draft", plans: [{ id: "frozen", notes: ["Changed."] }] }, ["frozen"]],
+      ] as const) {
+        await expect(
+          check({ collection: "financial_plans", event: "update", payload, keys: [...keys] }),
+          JSON.stringify(payload),
+        ).rejects.toThrow(SET_STAYS);
       }
     });
 
