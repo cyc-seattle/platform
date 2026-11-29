@@ -307,7 +307,8 @@ BEGIN
     IF ${deletable} OR set_status IS NULL
       OR (to_jsonb(OLD) ->> 'plan_id' IS NOT NULL AND NOT EXISTS (
         SELECT 1 FROM ${PLANS} p WHERE p.id = (to_jsonb(OLD) ->> 'plan_id')::uuid))
-      OR ((set_status = 'draft' OR current_setting('cyc.unfreezing', true) = 'on')
+      -- An unfreeze clears a frozen one's from inside the financial_plans trigger, so SQL can't by setting it alone.
+      OR ((set_status = 'draft' OR (current_setting('cyc.unfreezing', true) = 'on' AND pg_trigger_depth() > 1))
         AND current_setting('cyc.writing_results', true) = 'on') THEN
       RETURN OLD;
     END IF;

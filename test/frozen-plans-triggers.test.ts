@@ -256,6 +256,23 @@ describe("the frozen-plans triggers", { timeout: 30_000 }, () => {
       expect(await w.remove("plan_results", id)).toEqual(refusal(RESULTS_BY_HOOK));
     });
 
+    it("refuse SQL that sets the unfreeze's settings to clear a frozen one's results", async () => {
+      const { set } = await plans(db, 2207);
+      expect(await hookWrites(set)).toBeUndefined();
+      const error = await db
+        .transaction(async (tx) => {
+          await tx.exec("SET LOCAL cyc.unfreezing = 'on'; SET LOCAL cyc.writing_results = 'on'");
+          await tx.query(`DELETE FROM plan_results WHERE financial_plan_id = $1`, [set]);
+        })
+        .then(
+          () => undefined,
+          (e: unknown) => e as { code?: string; message: string },
+        );
+      expect(error).toEqual(refusal(RESULTS_BY_HOOK));
+      const { rows } = await db.query(`SELECT 1 FROM plan_results WHERE financial_plan_id = $1`, [set]);
+      expect(rows).toHaveLength(1);
+    });
+
     it("refuse to change or delete them", async () => {
       const { set } = await plans(db, 2203);
       await hookWrites(set);

@@ -184,9 +184,18 @@ describe("the frozen-plans hook", () => {
           collection: "financial_plans",
           event: "update",
           payload: { status: "draft" },
-          keys: ["frozen", "draft"],
+          keys: ["frozen", "archived"],
         }),
-      ).rejects.toThrow(SET_STAYS);
+      ).resolves.toEqual({ status: "draft", frozen_by: null, frozen_at: null });
+      for (const [payload, keys] of [
+        [{ status: "draft" }, ["frozen", "draft"]],
+        [{ status: "draft", plans: [{ id: "frozen", notes: ["Changed."] }] }, ["frozen"]],
+      ] as const) {
+        await expect(
+          check({ collection: "financial_plans", event: "update", payload, keys: [...keys] }),
+          JSON.stringify(payload),
+        ).rejects.toThrow(SET_STAYS);
+      }
     });
 
     it("can't be deleted, but where the CI stack's tests clean up", async () => {
