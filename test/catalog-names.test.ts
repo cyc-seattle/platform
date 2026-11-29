@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
   acronymsIn,
+  datedName,
   cleanName,
   clinicRename,
   coachNames,
   offeringName,
   programName,
+  regattaName,
 } from "../scripts/catalog-names.ts";
 
 const coaches = coachNames([
@@ -49,6 +51,14 @@ describe("a program's name", () => {
       "Singlehanded Private Lessons",
     );
   });
+  it("follows the maintainer's names for 2024's camps and teams", () => {
+    expect(name("Adventure Sailing", "2024 Summer Sailing School")).toBe("Teen Adventure");
+    expect(name("Race Team", "Summer 2024 C420/FJ/Laser Race Team")).toBe("Teen Race Team");
+    expect(programName("Laser Race Team", "Fall 2024 FJ Race Program", [])).toMatchObject({
+      name: "ILCA Race Team",
+      ifNew: expect.any(String),
+    });
+  });
   it("comes from no rule for a race team with its own name", () => {
     expect(name("Varsity Race Team", "Spring 2024 Varsity Race Program")).toBeUndefined();
   });
@@ -89,16 +99,43 @@ describe("an offering's name", () => {
   });
   it("is the session's own name, without coaches, emoji, the year, or the program's name", () => {
     const clinic = { ...base, clinic: true, programName: "Opti Performance Clinics" };
-    expect(offeringName({ ...clinic, sessionName: "PSST July 4th 🇺🇸 Weekend (2-Days)" })).toBe(
-      "July 4th Weekend (2-Days)",
+    expect(offeringName({ ...clinic, sessionName: "PSST July 4th 🇺🇸 Weekend (2-Days)" })).toBe("July 4th Weekend");
+    expect(
+      offeringName({ ...base, programName: "After School Sailing", sessionName: "Wednesday Session (spring)" }),
+    ).toBe("Wednesday Session");
+  });
+  it("is the season, month, or short dates for one that only says when", () => {
+    const when = (sessionName: string, startsOn: string, endsOn: string) =>
+      offeringName({ ...base, clinic: true, programName: "Opti Performance Clinics", sessionName, startsOn, endsOn });
+    expect(when("June Mateo HP Clinic - Mon, 16th", "2025-06-16", "2025-06-16")).toBe("Jun 16");
+    expect(when("ILCA HP Aug 31 - Sep 2", "2024-08-31", "2024-09-02")).toBe("Aug 31 - Sep 2");
+    expect(when("PSST Clinic with Claire Aug 3rd & 4th (2-Days)", "2024-08-03", "2024-08-04")).toBe("Aug 3 - 4");
+    expect(when("Weekend 4/5: Jul 26th - 27th (former Aug 9th - 10th)", "2025-07-26", "2025-07-27")).toBe(
+      "Jul 26 - 27",
     );
-    expect(offeringName({ ...clinic, sessionName: "June Mateo HP Clinic - Mon, 16th" })).toBe("June - Mon, 16th");
-    expect(offeringName({ ...clinic, sessionName: "PSST Clinic with Claire Aug 3rd & 4th (2-Days)" })).toBe(
-      "Aug 3rd & 4th (2-Days)",
+    expect(
+      offeringName({
+        ...base,
+        programName: "Singlehanded Private Lessons",
+        sessionName: "FRI JULY 25 5pm-7pm",
+        startsOn: "2025-07-25",
+      }),
+    ).toBe("Jul 25");
+    expect(datedName("2024-03-27", "2024-06-05")).toBe("Spring");
+    expect(datedName("2024-07-01", "2024-07-30")).toBe("July");
+  });
+  it("is the regatta's short common name for regatta coaching", () => {
+    const regatta = { ...base, regatta: true, programName: "Opti Regatta Support" };
+    const named = (sessionName: string) => offeringName({ ...regatta, sessionName });
+    expect(named("NWYRC (1/4) Bellingham Youth Regatta with Claire")).toBe("Bellingham Youth Regatta");
+    expect(named("2024 WIND Regatta with Jack Barton")).toBe("WIND Regatta");
+    expect(named("Johnny Adams Memorial Regatta")).toBe("JAM Regatta");
+    expect(named("NWYRC (3/4) NW Junior Olympics with Mateo")).toBe("Junior Olympics");
+    expect(named("2025 Oktoberfest @SSP")).toBe("Octoberfest");
+    expect(named("Pumpkin Bowl @ WVYC")).toBe("Pumpkin Bowl");
+    expect(regattaName("NWYRC 3-Pack: JAM + JO + Octoberfest")).toBe(
+      "3-Pack: JAM Regatta, Junior Olympics, Octoberfest",
     );
-    const regatta = { ...base, programName: "Opti Regatta Support" };
-    expect(offeringName({ ...regatta, sessionName: "2024 WIND Regatta with Jack Barton" })).toBe("WIND Regatta");
-    expect(offeringName({ ...regatta, sessionName: "FRI JULY 25 5pm-7pm" })).toBe("Fri July 25 5pm-7pm");
   });
 });
 

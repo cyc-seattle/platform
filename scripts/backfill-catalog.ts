@@ -20,9 +20,11 @@ import {
   clinicRename,
   clinicWithoutBoat,
   coachNames,
+  isSeasonOrMonth,
   isSummerCamp,
   offeringName,
   programName,
+  shortDates,
 } from "./catalog-names.ts";
 
 export const SINCE = "2024-01-01";
@@ -299,6 +301,7 @@ export function mapClasses(
                 why: ruled.rule,
                 undecided:
                   ruled.undecided ??
+                  ruled.ifNew ??
                   (isSummerCamp(camp.name)
                     ? "No program has this summer camp's name; it may be one that does."
                     : undefined),
@@ -642,6 +645,8 @@ export function backfill(snapshot: Snapshot, today: string, now: string, newId: 
         name: offeringName({
           sessionName: p.session.name ?? "",
           startsOn: p.session.start_date ?? p.camp.start_date ?? "",
+          endsOn: p.session.end_date ?? p.session.start_date ?? p.camp.start_date ?? "",
+          regatta: /regatta (support|coaching)$/i.test(nameOfTarget(target)),
           programName: nameOfTarget(target),
           ...(campWeek(p.camp, p.session) !== undefined && { campWeek: campWeek(p.camp, p.session)! }),
           raceTeam:
@@ -662,6 +667,15 @@ export function backfill(snapshot: Snapshot, today: string, now: string, newId: 
     });
   }
   for (const o of offerings) o.row.id = o.id;
+  // Two of a program's offerings in a year named for the same season or month take their dates instead.
+  const byName = new Map<string, NewOffering[]>();
+  for (const o of offerings) {
+    const k = `${o.row.product_id}|${(o.row.starts_on ?? "").slice(0, 4)}|${o.row.name}`;
+    byName.set(k, [...(byName.get(k) ?? []), o]);
+  }
+  for (const same of byName.values())
+    if (same.length > 1 && isSeasonOrMonth(same[0]!.row.name ?? ""))
+      for (const o of same) o.row.name = shortDates(o.row.starts_on!, o.row.ends_on ?? o.row.starts_on!);
 
   const fromPlan = planTimes(snapshot, PLAN_YEAR);
   const scheduled = new Set(snapshot.schedule.map((s) => s.offering_id));
@@ -750,6 +764,7 @@ function whatsLeft(b: Backfill): string[] {
   const acronyms = [
     ...new Set(b.offerings.filter((o) => acronymsIn(o.row.name ?? "").length > 0).map((o) => o.row.name!)),
   ];
+  const packs = [...new Set(b.offerings.map((o) => o.row.name ?? "").filter((n) => /\d+-Pack:/.test(n)))];
   const { sameName, noBoat } = b.toDecide;
   const blank = new Map<string, number>();
   for (const s of b.schedules) {
@@ -764,6 +779,7 @@ function whatsLeft(b: Backfill): string[] {
     "",
     ...[...undecided].map(([name, why]) => `- Program "${name}": ${why}`),
     ...acronyms.map((name) => `- Offering "${name}": spell out ${acronymsIn(name).join(", ")}, or keep it.`),
+    ...packs.map((name) => `- Offering "${name}": a pack of regattas; check its name says what's in it.`),
     ...noBoat.flatMap((c) => [
       `- "${c.name}": a clinic with no boat, for Opti or ILCA Performance Clinics. Its offerings:`,
       ...c.offerings.map(
@@ -774,7 +790,7 @@ function whatsLeft(b: Backfill): string[] {
       (d) =>
         `- ${d.programs.length} programs are named "${d.name}" (${d.programs.map((p) => `\`${p.id}\``).join(", ")}): merge them by hand.`,
     ),
-    ...(undecided.size + acronyms.length + noBoat.length + sameName.length === 0 ? ["- None."] : []),
+    ...(undecided.size + acronyms.length + packs.length + noBoat.length + sameName.length === 0 ? ["- None."] : []),
     "",
     "**New programs needing a program area and group:** " +
       (b.newPrograms.length === 0 ? "none." : b.newPrograms.map((p) => p.name).join(", ") + "."),

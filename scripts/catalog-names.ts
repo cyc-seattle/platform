@@ -25,6 +25,8 @@ export interface ProgramName {
   rule: string;
   /** Why the rule couldn't be sure, for the maintainer. */
   undecided?: string | undefined;
+  /** What the maintainer decides if no program has the name yet. */
+  ifNew?: string;
 }
 
 /**
@@ -60,19 +62,25 @@ export function programName(className: string, campName: string, sessions: strin
       .replace(/\s*\([^)]*\)\s*/g, " ")
       .replace(/\s+/g, " ")
       .trim();
+    const known = SUMMER_CAMPS[bare.toLowerCase()];
+    if (known !== undefined) return { name: known, rule: `The maintainer's: ${bare} is ${known}.` };
     const words = bare.replace(/\s+sailing$/i, "");
     return { name: words.split(" ").length > 1 ? words : bare, rule: "A summer camp, with no boat." };
   }
-  if (/^race team$/i.test(className.trim())) {
-    const team = campName.replace(/^(spring|summer|fall|winter)?\s*20\d\d\s+/i, "").trim();
+  // The 2024 C420/FJ/Laser camp's one class, which the maintainer calls the Teen Race Team, as 2025's is.
+  if (/^race team$/i.test(className.trim()))
+    return { name: "Teen Race Team", rule: "The maintainer's: the 2024 team is the Teen Race Team, as in 2025." };
+  if (/\blaser race team\b/i.test(className))
     return {
-      name: team,
-      rule: "A race team, named for its camp.",
-      undecided: "Named for its camp, which says Laser, not ILCA.",
+      name: "ILCA Race Team",
+      rule: "Laser is ILCA.",
+      ifNew: "No program is named ILCA Race Team yet: make it, or name the one it is.",
     };
-  }
   return undefined;
 }
+
+/** Summer camps the maintainer named, by their class's name without its boat. */
+const SUMMER_CAMPS: Record<string, string> = { "adventure sailing": "Teen Adventure" };
 
 /** A clinic's name that carries no boat, such as HP Clinics, so the maintainer picks it. */
 export const clinicWithoutBoat = (name: string) =>
@@ -148,9 +156,90 @@ const SEASONS = [
 ];
 export const seasonOf = (date: string) => SEASONS[Number(date.slice(5, 7)) - 1]!;
 
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const FULL_MONTHS = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+];
+const DAY_MS = 86_400_000;
+const monthDay = (date: string) => `${MONTHS[Number(date.slice(5, 7)) - 1]} ${Number(date.slice(8, 10))}`;
+
+/** Dates in short form: "Jul 11", "Aug 3 - 4", or "Aug 31 - Sep 2". */
+export function shortDates(start: string, end: string): string {
+  if (start === end) return monthDay(start);
+  if (start.slice(0, 7) === end.slice(0, 7)) return `${monthDay(start)} - ${Number(end.slice(8, 10))}`;
+  return `${monthDay(start)} - ${monthDay(end)}`;
+}
+
+/** A name for dates: a season if they span one, a month if they fill most of one, and otherwise the dates. */
+export function datedName(start: string, end: string): string {
+  const days = (Date.parse(end) - Date.parse(start)) / DAY_MS + 1;
+  if (days >= 42) return seasonOf(start);
+  if (start.slice(0, 7) === end.slice(0, 7) && days >= 14) return FULL_MONTHS[Number(start.slice(5, 7)) - 1]!;
+  return shortDates(start, end);
+}
+
+/** Whether a name says only when, such as "June - Mon, 16th" or "Fri July 25 5pm-7pm". */
+export function isDateish(name: string): boolean {
+  const rest = name
+    .replace(/\b\d{1,2}(?::\d{2})?\s*[ap]m\b/gi, "")
+    .replace(new RegExp(`\\b${MONTH}\\b`, "gi"), "")
+    .replace(/\b(mon|tue|wed|thu|fri|sat|sun)[a-z]*\b/gi, "")
+    .replace(/\b\d{1,2}(?:st|nd|rd|th)?\b/gi, "")
+    .replace(/\b(only|to|and|through|thru)\b/gi, "")
+    .replace(/[\s\-–&,:/.]+/g, "");
+  return rest === "" && /\d/.test(name);
+}
+
+/** Regattas by their short common names, as the maintainer calls them. */
+const REGATTAS: [RegExp, string][] = [
+  [/johnny adams memorial|\bJAM\b/i, "JAM Regatta"],
+  [/o[ck]tober ?fest/i, "Octoberfest"],
+  [/junior olympics|\bJO\b/i, "Junior Olympics"],
+];
+
+/**
+ * A regatta's offering's name: the regatta's short common name, with no dates, place, or series numbering. A pack
+ * of regattas says what's in it.
+ */
+export function regattaName(name: string): string {
+  const pack = name.match(/(\d+)-pack\s*:?\s*(.*)$/i);
+  if (pack !== null) {
+    const parts = pack[2]!.split(/\s*(?:\+|,|&|\band\b)\s*/).filter((p) => p !== "");
+    return `${pack[1]}-Pack: ${parts.map((p) => REGATTAS.find(([re]) => re.test(p))?.[1] ?? p).join(", ")}`;
+  }
+  const s = name
+    .replace(/\bNWYRC\b/gi, "")
+    .replace(/\(\s*\d+\s*\/\s*\d+\s*\)/g, "")
+    .replace(/\s*@.*$/, "")
+    .replace(/\([^)]*\)/g, "")
+    .replace(
+      new RegExp(`\\b${MONTH}\\s+\\d{1,2}(?:st|nd|rd|th)?(?:\\s*[-–&]\\s*\\d{1,2}(?:st|nd|rd|th)?)?\\b`, "gi"),
+      "",
+    )
+    .replace(/\s+/g, " ")
+    .replace(/^[\s\-–:,]+|[\s\-–:,]+$/g, "")
+    .trim();
+  return REGATTAS.find(([re]) => re.test(s))?.[1] ?? s;
+}
+
 export interface OfferingNameInput {
   sessionName: string;
   startsOn: string;
+  /** Its last day; its first, if not given. */
+  endsOn?: string;
+  /** It's coaching at a regatta, named for the regatta. */
+  regatta?: boolean;
   programName: string;
   /** Its week of the summer's camps, from 1, if it's a camp week. */
   campWeek?: number;
@@ -160,15 +249,17 @@ export interface OfferingNameInput {
 }
 
 /**
- * An offering's name as the 2026 cleanup has them: "Week N" for a camp week, the season for a race team, and
- * otherwise the session's own name. Each keeps a real distinguishing option, such as "Women Only" or a regatta,
- * and never repeats its program's name or the year.
+ * An offering's name as the 2026 cleanup has them: "Week N" for a camp week, the season for a race team, the
+ * regatta for regatta coaching, and otherwise the session's own name, or for one that only says when, its season,
+ * month or dates. Each keeps a real distinguishing option, such as "Women Only", and never repeats its program's
+ * name or the year.
  */
 export function offeringName(o: OfferingNameInput): string {
   const programWords = o.clinic
     ? ["Opti", "Optimist", "ILCA", "Laser", "HP", "High[- ]Perf(?:ormance)?", "Clinics?"]
     : [];
-  const base = cleanName(o.sessionName, o.coaches, [escape(o.programName), ...programWords]);
+  // Parentheticals go everywhere, as the maintainer asked.
+  const base = cleanName(o.sessionName.replace(/\([^)]*\)/g, ""), o.coaches, [escape(o.programName), ...programWords]);
   if (o.campWeek !== undefined) {
     const extra = base
       .replace(/\([^)]*\)/g, "")
@@ -190,10 +281,16 @@ export function offeringName(o: OfferingNameInput): string {
     if (extra === "" || extra.toLowerCase() === season.toLowerCase()) return season;
     return new RegExp(`\\b${season}\\b`, "i").test(extra) ? extra : `${season}, ${extra}`;
   }
-  return base === "" ? o.startsOn : base;
+  if (o.regatta) return regattaName(base) || datedName(o.startsOn, o.endsOn ?? o.startsOn);
+  // Series numbering, such as "Weekend 4/5:", goes, so its dates name it.
+  const own = base.replace(/^[A-Za-z]+\s+\d+\s*\/\s*\d+\s*:\s*/, "");
+  return own === "" || isDateish(own) ? datedName(o.startsOn, o.endsOn ?? o.startsOn) : own;
 }
+
+/** Whether a name is only a season or a month, which two offerings of a program in a year can share. */
+export const isSeasonOrMonth = (name: string) => ["Spring", "Summer", "Fall", "Winter", ...FULL_MONTHS].includes(name);
 
 /** Acronyms left in a name, such as NWYRC, for the maintainer to spell out or keep. Boats' names don't count. */
 export function acronymsIn(name: string): string[] {
-  return [...name.matchAll(/\b[A-Z]{2,}\b/g)].map((m) => m[0]).filter((w) => !["ILCA", "RS", "FJ"].includes(w));
+  return [...name.matchAll(/\b[A-Z]{2,}\b/g)].map((m) => m[0]).filter((w) => !["ILCA", "RS", "FJ", "JAM"].includes(w));
 }
