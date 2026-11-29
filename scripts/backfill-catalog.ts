@@ -1,6 +1,5 @@
 // Backfills the catalog from 2024 (cyc-seattle/platform#413): a program for each Clubspot class, an offering for each
-// class and session with sailors, the 2026 plan-made offerings merged into their Clubspot match, and the schedules
-// that can be known. Run once, by hand.
+// class and session with sailors, and the schedules that can be known. The 2026 plans' own offerings are left alone. Run once, by hand.
 //
 // The dry run only reads (every request is a GET). It writes a review for the maintainer and a plan of the writes:
 //
@@ -101,10 +100,6 @@ export interface ScheduleRow {
   start_time: string;
   end_time: string;
 }
-export interface Activity {
-  id: string;
-  offering_id: string;
-}
 export interface RegistrationForm {
   id: string;
   name: string;
@@ -130,7 +125,6 @@ export interface Snapshot {
   planOfferings: PlanOffering[];
   planActivities: PlanActivity[];
   schedule: ScheduleRow[];
-  activities: Activity[];
   forms: RegistrationForm[];
 }
 
@@ -169,19 +163,6 @@ export interface NewOffering {
   copiedFrom: string | null;
 }
 
-export type Merge =
-  | {
-      kind: "merge";
-      planMade: Offering;
-      clubspot: Offering;
-      why: string;
-      /** `plan_link` moves each plan's link to the Clubspot offering; `clubspot_link`, which a frozen plan needs, moves
-       * the Clubspot link to the plan-made one. */
-      direction: "plan_link" | "clubspot_link";
-      frozenPlans: string[];
-    }
-  | { kind: "alone"; planMade: Offering; why: string };
-
 export interface ScheduleProposal {
   offeringId: string;
   /** What the offering is, for the review. */
@@ -193,15 +174,16 @@ export interface ScheduleProposal {
   why: string;
 }
 
-export type Operation =
-  | { op: "create"; collection: string; row: Record<string, unknown> & { id: string } }
-  | { op: "update"; collection: string; id: string; patch: Record<string, unknown> };
+export interface Operation {
+  op: "create";
+  collection: string;
+  row: Record<string, unknown> & { id: string };
+}
 
 export interface Backfill {
   mappings: ClassMapping[];
   newPrograms: NewProgram[];
   offerings: NewOffering[];
-  merges: Merge[];
   schedules: ScheduleProposal[];
   excluded: { what: string; why: string }[];
   operations: Operation[];
@@ -440,66 +422,6 @@ export function proposeSchedule(
   };
 }
 
-/** Plan-made offerings of a year, each merged into its Clubspot match, or left alone. */
-export function proposeMerges(snapshot: Snapshot, year: number): Merge[] {
-  const yearPlans = new Map(snapshot.financialPlans.filter((f) => f.fiscal_year === year).map((f) => [f.id, f]));
-  const financialOf = new Map(snapshot.plans.map((p) => [p.id, yearPlans.get(p.financial_plan_id)]));
-  const planned = new Map<string, FinancialPlan[]>();
-  for (const po of snapshot.planOfferings) {
-    const f = financialOf.get(po.plan_id);
-    if (f === undefined) continue;
-    planned.set(po.offering_id, [...(planned.get(po.offering_id) ?? []), f]);
-  }
-  const live = snapshot.offerings.filter((o) => o.archived_at === null);
-  const linked = live.filter((o) => o.clubspot_class_id !== null);
-  return live
-    .filter((o) => o.clubspot_class_id === null && planned.has(o.id))
-    .sort((a, b) => (a.starts_on ?? "").localeCompare(b.starts_on ?? "") || a.id.localeCompare(b.id))
-    .map((planMade): Merge => {
-      const sameDates = linked.filter(
-        (c) =>
-          c.product_id === planMade.product_id && c.starts_on === planMade.starts_on && c.ends_on === planMade.ends_on,
-      );
-      const sameName = sameDates.filter((c) => normalize(c.name ?? "") === normalize(planMade.name ?? ""));
-      const entire = sameDates.filter((c) => /entire program/i.test(c.name ?? ""));
-      const [clubspot, why] =
-        sameDates.length === 1
-          ? [sameDates[0], "Same product and dates."]
-          : sameName.length === 1
-            ? [sameName[0], "Same product, dates and name."]
-            : entire.length === 1
-              ? [entire[0], 'Same product and dates, and "Entire Program".']
-              : [undefined, ""];
-      if (clubspot === undefined)
-        return {
-          kind: "alone",
-          planMade,
-          why:
-            sameDates.length > 1
-              ? `${sameDates.length} Clubspot offerings have the same product and dates, so the maintainer picks.`
-              : "No Clubspot offering has the same product and dates.",
-        };
-      if (planned.has(clubspot.id))
-        return { kind: "alone", planMade, why: "Its Clubspot match is in a plan too, so the maintainer picks." };
-      const frozenPlans = [
-        ...new Set(
-          planned
-            .get(planMade.id)!
-            .filter((f) => f.status === "frozen")
-            .map((f) => f.name),
-        ),
-      ];
-      return {
-        kind: "merge",
-        planMade,
-        clubspot,
-        why,
-        direction: frozenPlans.length > 0 ? "clubspot_link" : "plan_link",
-        frozenPlans,
-      };
-    });
-}
-
 /** The backfill, from what Directus has. `now` stamps what it archives. */
 export function backfill(snapshot: Snapshot, today: string, now: string, newId: () => string = randomUUID): Backfill {
   const camps = new Map(snapshot.camps.map((c) => [c.id, c]));
@@ -612,10 +534,10 @@ export function backfill(snapshot: Snapshot, today: string, now: string, newId: 
   }
   for (const o of offerings) o.row.id = o.id;
 
-  const merges = proposeMerges(snapshot, PLAN_YEAR);
   const fromPlan = planTimes(snapshot, PLAN_YEAR);
   const scheduled = new Set(snapshot.schedule.map((s) => s.offering_id));
-  const merged = new Set(merges.flatMap((m) => (m.kind === "merge" ? [m.planMade.id, m.clubspot.id] : [])));
+  // A planned offering's schedule comes from its plan, through Sync from plan.
+  const planned = new Set(snapshot.planOfferings.map((po) => po.offering_id));
   const schedules: ScheduleProposal[] = [];
   const productName = new Map(snapshot.products.map((p) => [p.id, p.name]));
   for (const o of offerings) {
@@ -634,9 +556,9 @@ export function backfill(snapshot: Snapshot, today: string, now: string, newId: 
       ),
     });
   }
-  // Offerings already in the catalog since 2024 with no schedule, but those a merge gives one.
+  // Offerings already in the catalog since 2024 with no schedule.
   for (const o of snapshot.offerings) {
-    if (o.archived_at !== null || scheduled.has(o.id) || merged.has(o.id) || (o.starts_on ?? "") < SINCE) continue;
+    if (o.archived_at !== null || scheduled.has(o.id) || planned.has(o.id) || (o.starts_on ?? "") < SINCE) continue;
     const cls = o.clubspot_class_id === null ? undefined : classes.get(o.clubspot_class_id);
     const session = o.clubspot_session_id === null ? undefined : sessions.get(o.clubspot_session_id);
     const names = [cls?.name, session?.name, o.name, productName.get(o.product_id)].filter((n) => n != null);
@@ -660,51 +582,6 @@ export function backfill(snapshot: Snapshot, today: string, now: string, newId: 
     });
   }
   for (const o of offerings) operations.push({ op: "create", collection: "offerings", row: { ...o.row } });
-  for (const m of merges) {
-    if (m.kind !== "merge") continue;
-    const [kept, gone] = m.direction === "plan_link" ? [m.clubspot, m.planMade] : [m.planMade, m.clubspot];
-    // Whatever the kept one lacks comes from the other.
-    const fill = Object.fromEntries(
-      (["price_cents", "capacity", "registration_form_id"] as const)
-        .filter((f) => kept[f] === null && gone[f] !== null)
-        .map((f) => [f, gone[f]]),
-    );
-    if (m.direction === "plan_link") {
-      for (const po of snapshot.planOfferings.filter((po) => po.offering_id === m.planMade.id))
-        operations.push({
-          op: "update",
-          collection: "plan_offerings",
-          id: po.id,
-          patch: { offering_id: m.clubspot.id },
-        });
-      operations.push({ op: "update", collection: "offerings", id: gone.id, patch: { archived_at: now } });
-      if (Object.keys(fill).length > 0)
-        operations.push({ op: "update", collection: "offerings", id: kept.id, patch: fill });
-    } else {
-      // The unique class and session index lets one offering hold the link at a time.
-      operations.push({
-        op: "update",
-        collection: "offerings",
-        id: gone.id,
-        patch: { clubspot_class_id: null, clubspot_session_id: null, archived_at: now },
-      });
-      operations.push({
-        op: "update",
-        collection: "offerings",
-        id: kept.id,
-        patch: {
-          clubspot_class_id: m.clubspot.clubspot_class_id,
-          clubspot_session_id: m.clubspot.clubspot_session_id,
-          ...fill,
-        },
-      });
-    }
-    if (!scheduled.has(kept.id))
-      for (const s of snapshot.schedule.filter((s) => s.offering_id === gone.id))
-        operations.push({ op: "update", collection: "offering_schedule", id: s.id, patch: { offering_id: kept.id } });
-    for (const a of snapshot.activities.filter((a) => a.offering_id === gone.id))
-      operations.push({ op: "update", collection: "activities", id: a.id, patch: { offering_id: kept.id } });
-  }
   for (const s of schedules)
     for (const d of s.days)
       operations.push({
@@ -713,7 +590,7 @@ export function backfill(snapshot: Snapshot, today: string, now: string, newId: 
         row: { id: newId(), offering_id: s.offeringId, ...d },
       });
 
-  return { mappings, newPrograms: [...newPrograms.values()], offerings, merges, schedules, excluded, operations };
+  return { mappings, newPrograms: [...newPrograms.values()], offerings, schedules, excluded, operations };
 }
 
 const cell = (s: string | number | null | undefined) => String(s ?? "").replace(/\|/g, "\\|");
@@ -724,15 +601,12 @@ const days = (d: ScheduleProposal["days"]) =>
 
 /** The review the maintainer approves before anything is written. */
 export function review(b: Backfill, snapshot: Snapshot, today: string): string {
-  const productName = new Map(snapshot.products.map((p) => [p.id, p.name]));
   const teamPrograms = new Set(
     snapshot.programs
       .filter((p) => p.program_group_id !== null && snapshot.raceTeamGroups.includes(p.program_group_id))
       .map((p) => p.id),
   );
   const programName = (t: Target) => (t.kind === "existing" ? t.program.name : `**NEW** ${t.name}`);
-  const describe = (o: Offering) =>
-    `${productName.get(o.product_id) ?? o.product_id}${o.name ? `, ${o.name}` : ""}; ${o.starts_on ?? "?"} to ${o.ends_on ?? "?"} (\`${o.id}\`)`;
   const yearAgo = `${Number(today.slice(0, 4)) - 1}${today.slice(4)}`;
   const lines = [
     "# Catalog backfill from 2024",
@@ -740,8 +614,8 @@ export function review(b: Backfill, snapshot: Snapshot, today: string): string {
     `Proposed by \`scripts/backfill-catalog.ts\` from prod on ${today}, read-only, for cyc-seattle/platform#413. Nothing`,
     "is written until the maintainer approves it. Correct any line, and the plan is made again from the corrections.",
     "",
-    `In all: ${b.mappings.length} classes, ${b.newPrograms.length} new programs, ${b.offerings.length} new offerings,`,
-    `${b.merges.filter((m) => m.kind === "merge").length} merges (${b.merges.filter((m) => m.kind === "alone").length} left alone), and ${b.schedules.filter((s) => s.days.length > 0).length} of ${b.schedules.length} schedules filled in.`,
+    `In all: ${b.mappings.length} classes, ${b.newPrograms.length} new programs, ${b.offerings.length} new offerings, and`,
+    `${b.schedules.filter((s) => s.days.length > 0).length} of ${b.schedules.length} schedules filled in. The ${PLAN_YEAR} plans' own offerings are left alone.`,
     "",
     "## (a) Each class's program",
     "",
@@ -802,37 +676,9 @@ export function review(b: Backfill, snapshot: Snapshot, today: string): string {
       "",
     );
   lines.push(
-    `## (c) ${PLAN_YEAR} plan-made offerings`,
+    "## (c) Schedules",
     "",
-    "A plan-made offering is one a plan made, with no Clubspot class. It merges into the Clubspot offering with the",
-    "same product and dates. **Plan link moves**: each plan's link moves to the Clubspot offering, and the plan-made",
-    "one is archived. **Clubspot link moves**: a frozen plan can't change, so the plan-made one takes the Clubspot",
-    "class and session, the Clubspot one is archived, and clubspot-sync moves its registrations within the hour.",
-    "Either way, the one kept gets the schedule, the days it meets, and any price, capacity or form it lacks.",
-    "",
-  );
-  const merges = b.merges.filter((m) => m.kind === "merge");
-  lines.push(`### Merged (${merges.length})`, "");
-  for (const m of merges) {
-    if (m.kind !== "merge") continue;
-    lines.push(
-      `- ${describe(m.planMade)}`,
-      `  - → ${describe(m.clubspot)}. ${m.why}`,
-      `  - ${m.direction === "plan_link" ? "Plan link moves." : `Clubspot link moves, since ${m.frozenPlans.map((f) => `"${f}"`).join(", ")} ${m.frozenPlans.length === 1 ? "is" : "are"} frozen.`}`,
-    );
-  }
-  const alone = b.merges.filter((m) => m.kind === "alone");
-  lines.push(
-    "",
-    `### Left alone (${alone.length})`,
-    "",
-    ...alone.map((m) => `- ${describe(m.planMade)}. ${m.why}`),
-    "",
-  );
-  lines.push(
-    "## (d) Schedules",
-    "",
-    "For each offering since 2024 with no schedule. Days and times come from a name, such as a class's",
+    "For each offering since 2024 with no schedule and in no plan. Days and times come from a name, such as a class's",
     `"Tue/Thu 4:15-7:30pm". A camp week, Monday to Friday, gets its program's times from the frozen ${PLAN_YEAR} plan`,
     "where it has them. The rest are left blank for the maintainer.",
     "",
@@ -908,13 +754,12 @@ async function read(): Promise<Snapshot> {
     financial_plan_id: { _in: yearIds },
   });
   const planIds = plans.map((p) => p.id);
-  const [planOfferings, planActivities, schedule, activities, forms] = await Promise.all([
+  const [planOfferings, planActivities, schedule, forms] = await Promise.all([
     get<PlanOffering>("plan_offerings", ["id", "plan_id", "offering_id"], { plan_id: { _in: planIds } }),
     get<PlanActivity>("plan_activities", ["id", "offering_id", "date", "start_time", "end_time", "kind"], {
       plan_id: { _in: planIds },
     }),
     get<ScheduleRow>("offering_schedule", ["id", "offering_id", "weekday", "start_time", "end_time"]),
-    get<Activity>("activities", ["id", "offering_id"]),
     get<RegistrationForm>("registration_forms", ["id", "name", "clubspot_camp_id", "archived_at"]),
   ]);
   return {
@@ -932,27 +777,21 @@ async function read(): Promise<Snapshot> {
     planOfferings,
     planActivities,
     schedule,
-    activities,
     forms,
   };
 }
 
-/** Applies a reviewed plan in order. A create whose row exists, from an earlier run, is skipped. */
+/** Applies a reviewed plan in order. A row that exists, from an earlier run, is skipped. */
 async function apply(file: string): Promise<void> {
   const { operations } = JSON.parse(fs.readFileSync(file, "utf8")) as { operations: Operation[] };
   const { send } = await directus();
   let done = 0;
   for (const o of operations) {
-    if (o.op === "create") {
-      const exists = await send("GET", `/items/${o.collection}/${o.row.id}?fields=id`);
-      if (exists.ok) continue;
-      const response = await send("POST", `/items/${o.collection}`, o.row);
-      if (!response.ok)
-        throw new Error(`create ${o.collection} ${o.row.id}: ${response.status} ${await response.text()}`);
-    } else {
-      const response = await send("PATCH", `/items/${o.collection}/${o.id}`, o.patch);
-      if (!response.ok) throw new Error(`update ${o.collection} ${o.id}: ${response.status} ${await response.text()}`);
-    }
+    const exists = await send("GET", `/items/${o.collection}/${o.row.id}?fields=id`);
+    if (exists.ok) continue;
+    const response = await send("POST", `/items/${o.collection}`, o.row);
+    if (!response.ok)
+      throw new Error(`create ${o.collection} ${o.row.id}: ${response.status} ${await response.text()}`);
     done++;
   }
   process.stdout.write(`Applied ${done} of ${operations.length} operations.\n`);

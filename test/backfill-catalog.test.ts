@@ -137,7 +137,6 @@ function snapshot(): Snapshot {
       kind: "practice" as const,
     })),
     schedule: [],
-    activities: [{ id: "act", offering_id: "o-plan-frozen" }],
     forms: [],
   };
 }
@@ -199,25 +198,9 @@ describe("the backfill", () => {
     ]);
   });
 
-  it("merges a frozen plan's offering by moving the Clubspot link to it", () => {
-    const merge = b.merges.find((m) => m.planMade.id === "o-plan-frozen");
-    expect(merge).toMatchObject({ kind: "merge", direction: "clubspot_link", frozenPlans: ["2026 Budget"] });
-    expect(b.merges.find((m) => m.planMade.id === "o-plan-alone")?.kind).toBe("alone");
-    const updates = b.operations.filter((o) => o.op === "update");
-    expect(updates).toEqual([
-      {
-        op: "update",
-        collection: "offerings",
-        id: "o-guppies26",
-        patch: { clubspot_class_id: null, clubspot_session_id: null, archived_at: "2026-11-29T12:00:00.000Z" },
-      },
-      {
-        op: "update",
-        collection: "offerings",
-        id: "o-plan-frozen",
-        patch: { clubspot_class_id: "guppies26", clubspot_session_id: "s26w1", price_cents: 50_000 },
-      },
-    ]);
+  it("leaves the plans' own offerings alone", () => {
+    expect(b.operations.map((o) => o.row.id)).not.toContain("o-plan-frozen");
+    expect(b.schedules.map((x) => x.offeringId)).not.toContain("o-plan-frozen");
   });
 
   it("schedules from names, and camp weeks from the plan's times", () => {
@@ -235,6 +218,6 @@ describe("the backfill", () => {
 
   it("reviews every section", () => {
     const text = review(b, s, "2026-11-29");
-    for (const heading of ["## (a)", "## (b)", "## (c)", "## (d)", "## Left out"]) expect(text).toContain(heading);
+    for (const heading of ["## (a)", "## (b)", "## (c)", "## Left out"]) expect(text).toContain(heading);
   });
 });
