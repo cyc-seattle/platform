@@ -76,6 +76,8 @@ export function programName(className: string, campName: string, sessions: strin
 /** Programs the maintainer merged into one, by name: the first that exists is kept, unless the merged one does. */
 export const MERGES: { into: string; from: string[] }[] = [
   { into: "Regatta Support", from: ["Opti Regatta Support", "ILCA Regatta Support"] },
+  // The Labor Day clinics, whose program named no boat.
+  { into: "Opti Performance Clinics", from: ["HP Clinics"] },
 ];
 
 /** Summer camps the maintainer named, by their class's name without its boat. */

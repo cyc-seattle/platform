@@ -574,6 +574,7 @@ export function backfill(snapshot: Snapshot, today: string, now: string, newId: 
   // Existing programs and products that break the clinic rule take its name, so the classes below find them by it.
   const renames: Rename[] = [];
   const merges: Merge[] = [];
+  const of = (name: string) => (name.endsWith("s") ? `${name}'` : `${name}'s`);
   const offeringsOf = (productId: string) => snapshot.offerings.filter((o) => o.product_id === productId);
   for (const { into, from } of MERGES) {
     const named = (p: Program) => [into, ...from].some((n) => normalize(n) === normalize(p.name));
@@ -593,9 +594,17 @@ export function backfill(snapshot: Snapshot, today: string, now: string, newId: 
           return `\`${r.collection}\` row in "${f?.name ?? r.financial_plan_id}"${f?.status === "frozen" ? " (frozen)" : ""}`;
         });
       const site = (snapshot.websiteProgramRows ?? []).filter((r) => r.program_id === g.id);
+      const planned = offeringsOf(g.product_id).filter((o) =>
+        snapshot.planOfferings.some((po) => po.offering_id === o.id),
+      );
       return [
-        `${g.name}'s product, ${product}, stays with no offerings: a product has no archive, and plans may name it.`,
-        ...plans.map((row) => `${g.name}'s product is named in a ${row}.`),
+        `${of(g.name)} product, ${product}, stays with no offerings: a product has no archive, and plans may name it.`,
+        ...plans.map((row) => `${of(g.name)} product is named in a ${row}.`),
+        ...(planned.length > 0
+          ? [
+              `${planned.length} of ${of(g.name)} offerings are in ${PLAN_YEAR} plans, which count them under ${into} once they're worked out again.`,
+            ]
+          : []),
         ...(g.program_group_id !== null && g.program_group_id !== kept.program_group_id
           ? [`${g.name} is in its own program group, which ${into} isn't.`]
           : []),
@@ -617,7 +626,8 @@ export function backfill(snapshot: Snapshot, today: string, now: string, newId: 
   ] as const) {
     for (const row of rows) {
       const name = clinicRename(row.name);
-      if (name !== undefined) renames.push({ collection, id: row.id, from: row.name, name });
+      if (name !== undefined && !renames.some((r) => r.id === row.id))
+        renames.push({ collection, id: row.id, from: row.name, name });
     }
   }
   const renamed = new Map(renames.filter((r) => r.collection === "programs").map((r) => [r.id, r.name]));
@@ -630,6 +640,7 @@ export function backfill(snapshot: Snapshot, today: string, now: string, newId: 
       .map((ps) => ({ name: ps[0]!.name, programs: ps })),
     noBoat: [...snapshot.programs, ...snapshot.products]
       .filter((row) => clinicWithoutBoat(row.name))
+      .filter((row) => !MERGES.some((m) => m.from.some((n) => normalize(n) === normalize(row.name))))
       .filter((row, i, all) => all.findIndex((r) => r.name === row.name) === i)
       .map((row) => {
         const productIds = new Set([

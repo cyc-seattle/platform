@@ -211,7 +211,7 @@ describe("the backfill", () => {
     expect(by["HS Varsity, Week 2 (new)"]).toEqual(["blank", 0]);
   });
 
-  it("renames clinic programs and products to the rule, and lists clinics with no boat and names now shared", () => {
+  it("renames clinic programs and products to the rule, merges HP Clinics, and lists names now shared", () => {
     const withClinics = snapshot();
     withClinics.camps.push({
       id: "hp",
@@ -248,19 +248,20 @@ describe("the backfill", () => {
     );
     const renamed = backfill(withClinics, "2026-11-29", "2026-11-29T12:00:00.000Z", ids);
     expect(renamed.operations.filter((o) => o.op === "update")).toEqual([
-      { op: "update", collection: "programs", id: "ic", patch: { name: "ILCA Performance Clinics" } },
       { op: "update", collection: "products", id: "p-opc", patch: { name: "Opti Performance Clinics" } },
+      { op: "update", collection: "programs", id: "ic", patch: { name: "ILCA Performance Clinics" } },
       { op: "update", collection: "products", id: "p-ic", patch: { name: "ILCA Performance Clinics" } },
+      // HP Clinics, the Labor Day clinics, merge into Opti Performance Clinics.
+      { op: "update", collection: "offerings", id: "o-hp", patch: { product_id: "p-opc" } },
+      { op: "update", collection: "programs", id: "hp", patch: { archived_at: "2026-11-29T12:00:00.000Z" } },
     ]);
     const clinic = renamed.mappings.find((m) => m.cls.id === "ohp")!.target;
     expect(clinic.kind === "existing" && clinic.program.id).toBe("opc");
     expect(renamed.newPrograms.map((p) => p.name)).not.toContain("Opti Performance Clinics");
     expect(renamed.toDecide.sameName.map((d) => d.programs.map((p) => p.id))).toEqual([["ic", "ipc"]]);
-    expect(renamed.toDecide.noBoat).toEqual([
-      { name: "HP Clinics", offerings: [expect.objectContaining({ id: "o-hp" })] },
-    ]);
+    expect(renamed.toDecide.noBoat).toEqual([]);
     const text = review(renamed, withClinics, "2026-11-29");
-    expect(text).toContain('- "HP Clinics": a clinic with no boat');
+    expect(text).toContain("HP Clinics' product, HP Clinics, stays with no offerings");
     expect(text).toContain('2 programs are named "ILCA Performance Clinics"');
   });
 
