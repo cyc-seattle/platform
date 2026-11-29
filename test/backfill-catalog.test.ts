@@ -199,7 +199,7 @@ describe("the backfill", () => {
   });
 
   it("leaves the plans' own offerings alone", () => {
-    expect(b.operations.map((o) => o.row.id)).not.toContain("o-plan-frozen");
+    expect(b.operations.map((o) => (o.op === "create" ? o.row.id : o.id))).not.toContain("o-plan-frozen");
     expect(b.schedules.map((x) => x.offeringId)).not.toContain("o-plan-frozen");
   });
 
@@ -210,6 +210,27 @@ describe("the backfill", () => {
     expect(by["HS Varsity, Week 2 (new)"]).toEqual(["blank", 0]);
   });
 
+  it("renames a clinic program to the rule, with its product, unless another has the name", () => {
+    const withClinics = snapshot();
+    withClinics.products.push(
+      { id: "p-oc", name: "Opti Clinics", kind: "program" },
+      { id: "p-ic", name: "ILCA Clinics", kind: "program" },
+      { id: "p-ipc", name: "ILCA Performance Clinics", kind: "program" },
+    );
+    withClinics.programs.push(
+      { id: "oc", name: "Opti Clinics", product_id: "p-oc", program_group_id: null },
+      { id: "ic", name: "ILCA Clinics", product_id: "p-ic", program_group_id: null },
+      { id: "ipc", name: "ILCA Performance Clinics", product_id: "p-ipc", program_group_id: null },
+    );
+    const renamed = backfill(withClinics, "2026-11-29", "2026-11-29T12:00:00.000Z", ids);
+    expect(renamed.operations.filter((o) => o.op === "update")).toEqual([
+      { op: "update", collection: "programs", id: "oc", patch: { name: "Opti Performance Clinics" } },
+      { op: "update", collection: "products", id: "p-oc", patch: { name: "Opti Performance Clinics" } },
+    ]);
+    expect(renamed.renames.find((r) => r.program.id === "ic")?.clash?.id).toBe("ipc");
+    expect(review(renamed, withClinics, "2026-11-29")).toContain('"ILCA Clinics" and "ILCA Performance Clinics"');
+  });
+
   it("writes products and programs before the offerings that use them", () => {
     const order = b.operations.filter((o) => o.op === "create").map((o) => o.collection);
     expect(order.indexOf("offerings")).toBeGreaterThan(order.lastIndexOf("programs"));
@@ -218,6 +239,7 @@ describe("the backfill", () => {
 
   it("reviews every section", () => {
     const text = review(b, s, "2026-11-29");
-    for (const heading of ["## (a)", "## (b)", "## (c)", "## Left out"]) expect(text).toContain(heading);
+    for (const heading of ["## What's left", "## (a)", "## (b)", "## (c)", "## Left out"])
+      expect(text).toContain(heading);
   });
 });

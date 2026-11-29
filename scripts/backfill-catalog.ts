@@ -1,5 +1,6 @@
 // Backfills the catalog from 2024 (cyc-seattle/platform#413): a program for each Clubspot class, an offering for each
-// class and session with sailors, and the schedules that can be known. The 2026 plans' own offerings are left alone. Run once, by hand.
+// class and session with sailors, and the schedules that can be known. Programs and offerings are named by the
+// maintainer's rules in ./catalog-names.ts. The 2026 plans' own offerings are left alone. Run once, by hand.
 //
 // The dry run only reads (every request is a GET). It writes a review for the maintainer and a plan of the writes:
 //
@@ -13,6 +14,15 @@
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import { scheduleOf } from "../src/planning/index.ts";
+import {
+  acronymsIn,
+  cleanName,
+  clinicRename,
+  coachNames,
+  isSummerCamp,
+  offeringName,
+  programName,
+} from "./catalog-names.ts";
 
 export const SINCE = "2024-01-01";
 /** The year whose frozen plans give a program's camp-week times. */
@@ -128,8 +138,10 @@ export interface Snapshot {
   forms: RegistrationForm[];
 }
 
-/** A class's program: one that exists, or a new one named for the class. */
-export type Target = { kind: "existing"; program: Program; why: string } | { kind: "new"; key: string; name: string };
+/** A class's program: one that exists, or a new one named by the rules. `undecided` says what the maintainer decides. */
+export type Target =
+  | { kind: "existing"; program: Program; why: string; undecided?: string | undefined }
+  | { kind: "new"; key: string; name: string; why: string; undecided?: string | undefined };
 
 export interface ClassMapping {
   cls: Class;
@@ -174,14 +186,21 @@ export interface ScheduleProposal {
   why: string;
 }
 
-export interface Operation {
-  op: "create";
-  collection: string;
-  row: Record<string, unknown> & { id: string };
+export type Operation =
+  | { op: "create"; collection: string; row: Record<string, unknown> & { id: string } }
+  | { op: "update"; collection: string; id: string; patch: Record<string, unknown> };
+
+/** An existing program renamed to the rules, with its product. */
+export interface Rename {
+  program: Program;
+  name: string;
+  /** Another program already has the name, so the two need merging by hand. */
+  clash?: Program;
 }
 
 export interface Backfill {
   mappings: ClassMapping[];
+  renames: Rename[];
   newPrograms: NewProgram[];
   offerings: NewOffering[];
   schedules: ScheduleProposal[];
@@ -222,8 +241,9 @@ export function exclusion(camp: Camp, cls: Class, session: Session): string | un
 
 /** Each class's program: the one its offerings have, one of the same name, or a new one with the class's name. */
 export function mapClasses(
-  classes: { cls: Class; camp: Camp; sailors: number; year: string }[],
+  classes: { cls: Class; camp: Camp; sailors: number; year: string; sessions?: string[] }[],
   snapshot: Pick<Snapshot, "offerings" | "programs" | "products">,
+  coaches: Set<string> = new Set(),
 ): ClassMapping[] {
   const programByProduct = new Map(snapshot.programs.map((p) => [p.product_id, p]));
   const linkedProgram = new Map<string, Program>();
@@ -246,23 +266,55 @@ export function mapClasses(
     const program = linkedProgram.get(cls.id);
     if (program !== undefined) linkedName.set(normalize(cls.name), { program, camp: camp.name });
   }
-  return classes.map(({ cls, camp, sailors, year }): ClassMapping => {
+  return classes.map(({ cls, camp, sailors, year, sessions = [] }): ClassMapping => {
     const name = normalize(cls.name);
     const linked = linkedProgram.get(cls.id);
+    const ruled = programName(cls.name, camp.name, sessions);
+    const cleaned = cleanName(cls.name, coaches);
     const target: Target =
       linked !== undefined
         ? { kind: "existing", program: linked, why: "Its other offerings are in it." }
-        : byName.has(name)
-          ? { kind: "existing", program: byName.get(name)!, why: "Same name." }
-          : linkedName.has(name)
+        : ruled !== undefined
+          ? byName.has(normalize(ruled.name))
             ? {
                 kind: "existing",
-                program: linkedName.get(name)!.program,
-                why: `Same name as the class in ${linkedName.get(name)!.camp}, which is in it.`,
+                program: byName.get(normalize(ruled.name))!,
+                why: ruled.rule,
+                undecided: ruled.undecided,
               }
-            : byNameNoYear.has(withoutYear(cls.name))
-              ? { kind: "existing", program: byNameNoYear.get(withoutYear(cls.name))!, why: "Same name but the year." }
-              : { kind: "new", key: name, name: cls.name.trim() };
+            : {
+                kind: "new",
+                key: normalize(ruled.name),
+                name: ruled.name,
+                why: ruled.rule,
+                undecided:
+                  ruled.undecided ??
+                  (isSummerCamp(camp.name)
+                    ? "No program has this summer camp's name; it may be one that does."
+                    : undefined),
+              }
+          : byName.has(name)
+            ? { kind: "existing", program: byName.get(name)!, why: "Same name." }
+            : linkedName.has(name)
+              ? {
+                  kind: "existing",
+                  program: linkedName.get(name)!.program,
+                  why: `Same name as the class in ${linkedName.get(name)!.camp}, which is in it.`,
+                }
+              : byNameNoYear.has(withoutYear(cls.name))
+                ? {
+                    kind: "existing",
+                    program: byNameNoYear.get(withoutYear(cls.name))!,
+                    why: "Same name but the year.",
+                  }
+                : {
+                    kind: "new",
+                    key: normalize(cleaned),
+                    name: cleaned,
+                    why: "No rule or program has its name, so it's a program of its own.",
+                    undecided:
+                      acronymsIn(cleaned).length > 0 ? `${acronymsIn(cleaned).join(", ")} spelled out?` : undefined,
+                  };
     return { cls, camp, year, sailors, target };
   });
 }
@@ -456,13 +508,30 @@ export function backfill(snapshot: Snapshot, today: string, now: string, newId: 
     pairs.push({ cls, camp, session, sailors: n });
   }
 
-  const perClass = new Map<string, { cls: Class; camp: Camp; sailors: number; year: string }>();
+  const coaches = coachNames([...snapshot.classes.map((c) => c.name), ...snapshot.sessions.map((s) => s.name ?? "")]);
+  const perClass = new Map<string, { cls: Class; camp: Camp; sailors: number; year: string; sessions: string[] }>();
   for (const p of pairs) {
     const was = perClass.get(p.cls.id);
     const year = (p.session.start_date ?? p.camp.start_date ?? "").slice(0, 4);
-    perClass.set(p.cls.id, { cls: p.cls, camp: p.camp, year, sailors: (was?.sailors ?? 0) + p.sailors });
+    perClass.set(p.cls.id, {
+      cls: p.cls,
+      camp: p.camp,
+      year,
+      sailors: (was?.sailors ?? 0) + p.sailors,
+      sessions: [...(was?.sessions ?? []), p.session.name ?? ""],
+    });
   }
-  const mappings = mapClasses([...perClass.values()], snapshot).sort(
+  // Existing programs that break the clinic rule take its name, so the classes below find them by it.
+  const renames: Rename[] = [];
+  for (const program of snapshot.programs) {
+    const name = clinicRename(program.name);
+    if (name === undefined) continue;
+    const clash = snapshot.programs.find((p) => p.id !== program.id && normalize(p.name) === normalize(name));
+    renames.push({ program, name, ...(clash && { clash }) });
+  }
+  const renamed = new Map(renames.filter((r) => r.clash === undefined).map((r) => [r.program.id, r.name]));
+  const programs = snapshot.programs.map((p) => (renamed.has(p.id) ? { ...p, name: renamed.get(p.id)! } : p));
+  const mappings = mapClasses([...perClass.values()], { ...snapshot, programs }, coaches).sort(
     (a, b) =>
       a.year.localeCompare(b.year) || a.camp.name.localeCompare(b.camp.name) || a.cls.name.localeCompare(b.cls.name),
   );
@@ -497,6 +566,26 @@ export function backfill(snapshot: Snapshot, today: string, now: string, newId: 
   const formOfCamp = new Map(
     snapshot.forms.filter((f) => f.clubspot_camp_id !== null).map((f) => [f.clubspot_camp_id!, f.id]),
   );
+  // Each summer's camp weeks count from its first.
+  const firstWeek = new Map<string, string>();
+  for (const session of snapshot.sessions) {
+    const camp = camps.get(session.camp_id);
+    if (camp === undefined || session.archived || !isSummerCamp(camp.name)) continue;
+    if (!isCampWeek(session.start_date, session.end_date)) continue;
+    const year = session.start_date!.slice(0, 4);
+    if (session.start_date! < (firstWeek.get(year) ?? "9")) firstWeek.set(year, session.start_date!);
+  }
+  const campWeek = (camp: Camp, session: Session) => {
+    if (!isSummerCamp(camp.name) || !isCampWeek(session.start_date, session.end_date)) return undefined;
+    const first = firstWeek.get(session.start_date!.slice(0, 4))!;
+    return Math.round((Date.parse(session.start_date!) - Date.parse(first)) / (7 * DAY)) + 1;
+  };
+  const raceTeams = new Set(
+    snapshot.programs
+      .filter((p) => p.program_group_id !== null && snapshot.raceTeamGroups.includes(p.program_group_id))
+      .map((p) => p.id),
+  );
+  const nameOfTarget = (t: Target) => (t.kind === "existing" ? (renamed.get(t.program.id) ?? t.program.name) : t.name);
   const offerings: NewOffering[] = [];
   for (const p of pairs.sort(
     (a, b) =>
@@ -520,7 +609,17 @@ export function backfill(snapshot: Snapshot, today: string, now: string, newId: 
       row: {
         id: "",
         product_id: productOf(target),
-        name: p.session.name,
+        name: offeringName({
+          sessionName: p.session.name ?? "",
+          startsOn: p.session.start_date ?? p.camp.start_date ?? "",
+          programName: nameOfTarget(target),
+          ...(campWeek(p.camp, p.session) !== undefined && { campWeek: campWeek(p.camp, p.session)! }),
+          raceTeam:
+            (target.kind === "existing" && raceTeams.has(target.program.id)) ||
+            /race team|varsity/i.test(nameOfTarget(target)),
+          clinic: /performance clinics$/i.test(nameOfTarget(target)),
+          coaches,
+        }),
         starts_on: p.session.start_date,
         ends_on: p.session.end_date,
         capacity: caps.length === 0 ? null : Math.max(...caps),
@@ -544,7 +643,7 @@ export function backfill(snapshot: Snapshot, today: string, now: string, newId: 
     const programId = o.program.kind === "existing" ? o.program.program.id : undefined;
     schedules.push({
       offeringId: o.id,
-      label: `${o.cls.name}, ${o.session.name ?? ""} (new)`,
+      label: `${o.program.kind === "existing" ? o.program.program.name : o.program.name}, ${o.row.name ?? ""} (new)`,
       starts_on: o.row.starts_on,
       ends_on: o.row.ends_on,
       ...proposeSchedule(
@@ -573,6 +672,13 @@ export function backfill(snapshot: Snapshot, today: string, now: string, newId: 
   schedules.sort((a, b) => (a.starts_on ?? "").localeCompare(b.starts_on ?? "") || a.label.localeCompare(b.label));
 
   const operations: Operation[] = [];
+  const products = new Map(snapshot.products.map((p) => [p.id, p]));
+  for (const r of renames) {
+    if (r.clash !== undefined) continue;
+    operations.push({ op: "update", collection: "programs", id: r.program.id, patch: { name: r.name } });
+    if (products.get(r.program.product_id)?.name === r.program.name)
+      operations.push({ op: "update", collection: "products", id: r.program.product_id, patch: { name: r.name } });
+  }
   for (const p of newPrograms.values()) {
     operations.push({ op: "create", collection: "products", row: { id: p.productId, name: p.name, kind: "program" } });
     operations.push({
@@ -590,7 +696,7 @@ export function backfill(snapshot: Snapshot, today: string, now: string, newId: 
         row: { id: newId(), offering_id: s.offeringId, ...d },
       });
 
-  return { mappings, newPrograms: [...newPrograms.values()], offerings, schedules, excluded, operations };
+  return { mappings, renames, newPrograms: [...newPrograms.values()], offerings, schedules, excluded, operations };
 }
 
 const cell = (s: string | number | null | undefined) => String(s ?? "").replace(/\|/g, "\\|");
@@ -598,6 +704,42 @@ const days = (d: ScheduleProposal["days"]) =>
   d.length === 0
     ? "—"
     : d.map((x) => `${DAY_LABEL[x.weekday]} ${x.start_time.slice(0, 5)}–${x.end_time.slice(0, 5)}`).join(", ");
+
+const targetName = (t: Target) => (t.kind === "existing" ? t.program.name : t.name);
+
+/** What the maintainer still decides or fills in, at the top of the review. */
+function whatsLeft(b: Backfill): string[] {
+  const undecided = new Map<string, string>();
+  for (const m of b.mappings) if (m.target.undecided) undecided.set(targetName(m.target), m.target.undecided);
+  const acronyms = [
+    ...new Set(b.offerings.filter((o) => acronymsIn(o.row.name ?? "").length > 0).map((o) => o.row.name!)),
+  ];
+  const clashes = b.renames.filter((r) => r.clash !== undefined);
+  const blank = new Map<string, number>();
+  for (const s of b.schedules) {
+    if (s.days.length > 0) continue;
+    const program = s.label.split(", ")[0]!;
+    blank.set(program, (blank.get(program) ?? 0) + 1);
+  }
+  return [
+    "## What's left",
+    "",
+    "**Names to decide:**",
+    "",
+    ...[...undecided].map(([name, why]) => `- Program "${name}": ${why}`),
+    ...acronyms.map((name) => `- Offering "${name}": spell out ${acronymsIn(name).join(", ")}, or keep it.`),
+    ...clashes.map((r) => `- "${r.program.name}" and "${r.clash!.name}" are both ${r.name}: merge them by hand.`),
+    ...(undecided.size + acronyms.length + clashes.length === 0 ? ["- None."] : []),
+    "",
+    "**New programs needing a program area and group:** " +
+      (b.newPrograms.length === 0 ? "none." : b.newPrograms.map((p) => p.name).join(", ") + "."),
+    "",
+    `**Offerings with no schedule** (${[...blank.values()].reduce((n, c) => n + c, 0)}), by program:`,
+    "",
+    ...[...blank].sort(([a], [b]) => a.localeCompare(b)).map(([program, n]) => `- ${program}: ${n}`),
+    "",
+  ];
+}
 
 /** The review the maintainer approves before anything is written. */
 export function review(b: Backfill, snapshot: Snapshot, today: string): string {
@@ -617,19 +759,33 @@ export function review(b: Backfill, snapshot: Snapshot, today: string): string {
     `In all: ${b.mappings.length} classes, ${b.newPrograms.length} new programs, ${b.offerings.length} new offerings, and`,
     `${b.schedules.filter((s) => s.days.length > 0).length} of ${b.schedules.length} schedules filled in. The ${PLAN_YEAR} plans' own offerings are left alone.`,
     "",
+    ...whatsLeft(b),
     "## (a) Each class's program",
     "",
-    "A class with sailors since 2024, by year and camp. It goes in the program its other offerings are in, or one",
-    "with the same name. Any other becomes a **NEW** program with the class's own name, one for each name. A new",
-    "program is archived when its last session is over, and gets no program area or group: fill those in after.",
+    "A class with sailors since 2024, by year and camp. It goes in the program its other offerings are in, or the one",
+    "the naming rules give it: {BOAT} Performance Clinics, {BOAT} Regatta Support, Open Boating, and summer camps",
+    "with no boat. Any other becomes a **NEW** program of its own name, without coaches' names. A new program is",
+    "archived when its last session is over, and gets no program area or group. **?** marks one to decide.",
     "",
     "| Year | Camp | Class | Program | Why | Sailors |",
     "| --- | --- | --- | --- | --- | ---: |",
     ...b.mappings.map(
       (m) =>
-        `| ${m.year} | ${cell(m.camp.name)} | ${cell(m.cls.name)} | ${cell(programName(m.target))} | ${m.target.kind === "existing" ? m.target.why : "No program has its name."} | ${m.sailors} |`,
+        `| ${m.year} | ${cell(m.camp.name)} | ${cell(m.cls.name)} | ${cell(programName(m.target))}${m.target.undecided ? " **?**" : ""} | ${cell(m.target.why)}${m.target.undecided ? ` ${cell(m.target.undecided)}` : ""} | ${m.sailors} |`,
     ),
     "",
+    ...(b.renames.length === 0
+      ? []
+      : [
+          "### Programs renamed to the rules",
+          "",
+          ...b.renames.map((r) =>
+            r.clash === undefined
+              ? `- ${r.program.name} → ${r.name}`
+              : `- ${r.program.name} → ${r.name}: **not renamed**, since ${r.clash.name} has that name. Merge them by hand.`,
+          ),
+          "",
+        ]),
     "### New programs",
     "",
     "| Program | Archived | Classes | Sailors |",
@@ -641,15 +797,17 @@ export function review(b: Backfill, snapshot: Snapshot, today: string): string {
     "",
     "## (b) Offerings to create",
     "",
-    "One for each class and session with sailors and no offering: the session's name and dates, and its entry cap as",
-    "its capacity. Its form and price come from another offering of the class, if it has one, and otherwise its",
-    "form is its camp's. clubspot-sync then fills in its registrations and confirmed count within the hour.",
+    "One for each class and session with sailors and no offering: the session's dates, and its entry cap as its",
+    'capacity. Its name is "Week N" for a camp week, counted from that summer\'s first, the season for a race team,',
+    "and otherwise the session's name, each without coaches, emoji, the year, or the program's name. Its form and",
+    "price come from another offering of the class, if it has one, and otherwise its form is its camp's.",
+    "clubspot-sync then fills in its registrations and confirmed count within the hour.",
     "",
-    "| Starts | Ends | Camp | Class | Session | Program | Capacity | Form | Sailors |",
-    "| --- | --- | --- | --- | --- | --- | ---: | --- | ---: |",
+    "| Starts | Ends | Program | Name | Clubspot class and session | Capacity | Form | Sailors |",
+    "| --- | --- | --- | --- | --- | ---: | --- | ---: |",
     ...b.offerings.map(
       (o) =>
-        `| ${o.row.starts_on ?? ""} | ${o.row.ends_on ?? ""} | ${cell(o.camp.name)} | ${cell(o.cls.name)} | ${cell(o.session.name)}${o.session.archived ? " (archived)" : ""} | ${cell(programName(o.program))} | ${o.row.capacity ?? "none"} | ${cell(snapshot.forms.find((f) => f.id === o.row.registration_form_id)?.name ?? "none")} | ${o.sailors} |`,
+        `| ${o.row.starts_on ?? ""} | ${o.row.ends_on ?? ""} | ${cell(programName(o.program))} | ${cell(o.row.name)} | ${cell(o.camp.name)}: ${cell(o.cls.name)}, ${cell(o.session.name)}${o.session.archived ? " (archived)" : ""} | ${o.row.capacity ?? "none"} | ${cell(snapshot.forms.find((f) => f.id === o.row.registration_form_id)?.name ?? "none")} | ${o.sailors} |`,
     ),
     "",
   ];
@@ -781,17 +939,22 @@ async function read(): Promise<Snapshot> {
   };
 }
 
-/** Applies a reviewed plan in order. A row that exists, from an earlier run, is skipped. */
+/** Applies a reviewed plan in order. A row that exists, from an earlier run, is skipped; a rename runs again. */
 async function apply(file: string): Promise<void> {
   const { operations } = JSON.parse(fs.readFileSync(file, "utf8")) as { operations: Operation[] };
   const { send } = await directus();
   let done = 0;
   for (const o of operations) {
-    const exists = await send("GET", `/items/${o.collection}/${o.row.id}?fields=id`);
-    if (exists.ok) continue;
-    const response = await send("POST", `/items/${o.collection}`, o.row);
-    if (!response.ok)
-      throw new Error(`create ${o.collection} ${o.row.id}: ${response.status} ${await response.text()}`);
+    if (o.op === "update") {
+      const response = await send("PATCH", `/items/${o.collection}/${o.id}`, o.patch);
+      if (!response.ok) throw new Error(`update ${o.collection} ${o.id}: ${response.status} ${await response.text()}`);
+    } else {
+      const exists = await send("GET", `/items/${o.collection}/${o.row.id}?fields=id`);
+      if (exists.ok) continue;
+      const response = await send("POST", `/items/${o.collection}`, o.row);
+      if (!response.ok)
+        throw new Error(`create ${o.collection} ${o.row.id}: ${response.status} ${await response.text()}`);
+    }
     done++;
   }
   process.stdout.write(`Applied ${done} of ${operations.length} operations.\n`);
