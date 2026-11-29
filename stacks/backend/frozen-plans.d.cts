@@ -81,10 +81,13 @@ export function fingerprint(config: FrozenPlansConfig): string;
 /** The statements that install the triggers. */
 export function triggerStatements(config: FrozenPlansConfig): string[];
 
-/** The engine's `computePlan`, as the hook loads it. */
+/** The engine's `computePlan`, as the hook loads it, or on a worker thread. */
 export interface Engine {
   computePlan(data: unknown): unknown;
 }
+
+/** The engine module at `engineUrl`, whose `computePlan` runs on a worker thread. */
+export function engineWorker(engineUrl: string): { computePlan(data: unknown): Promise<unknown> };
 
 export const REFUSED: string;
 export const RESULTS_BY_HOOK: string;
@@ -160,10 +163,11 @@ export function draftsChangedBy(
 
 /**
  * Runs `run` once for each Financial Plan marked, after writes to it stop for `delayMs`, or
- * `maxWaitMs` after the first, one at a time.
+ * `maxWaitMs` after the first, one at a time. A mark may pass its own `timing`; a draft waits by the
+ * shortest delay its marks asked for.
  */
 export function draftQueue(
   run: (id: string) => Promise<unknown>,
   delayMs: number,
   maxWaitMs: number,
-): { mark(ids: string[]): void };
+): { mark(ids: string[], timing?: { delayMs: number; maxWaitMs: number }): void };

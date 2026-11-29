@@ -1,4 +1,8 @@
 import { randomUUID } from "node:crypto";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import url from "node:url";
 import { PGlite, type Transaction } from "@electric-sql/pglite";
 import { beforeAll, describe, expect, it } from "vitest";
 import { frozenPlansConfig } from "../stacks/backend/policies.ts";
@@ -26,11 +30,13 @@ import {
   triggerStatements,
   triggerStatus,
   writeDraftResults,
+  engineWorker,
   workOutAgain,
   writeSetResults,
   holdsPolicy,
 } from "../stacks/backend/frozen-plans.cjs";
 import { computePlan } from "../src/planning/index.ts";
+import { engineFiles } from "../stacks/backend/engine-files.ts";
 import { connect, database, schemas, tables } from "./planning-database.ts";
 
 // The frozen-plans hook's triggers, in a real Postgres (PGlite), on tables made from the schemas:
@@ -1051,6 +1057,33 @@ describe("working out a Financial Plan's results", { timeout: 30_000 }, () => {
     const again = await totals(db, draftSet);
     expect(again).toHaveLength(1);
     expect(again[0]!["id"]).not.toBe(first!["id"]);
+  });
+
+  it("works out the same results on the engine's worker, as Directus runs it", async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "frozen-plans-"));
+    for (const [name, source] of Object.entries(engineFiles())) fs.writeFileSync(path.join(dir, name), source);
+    const worker = engineWorker(url.pathToFileURL(path.join(dir, "planning-index.mjs")).href);
+    const db = await database(config(false));
+    const { draftSet, draftOffering, w } = await draft(db, 2810);
+    expect(await w.update("plan_offerings", draftOffering, { target_enrollment: 4, price_cents: 100 })).toBeUndefined();
+    // Every result row, without the ids and timestamps each run makes anew.
+    const results = async () => {
+      const rows = [];
+      for (const table of config(false).results) {
+        const found = await db.query<Values>(`SELECT * FROM "${table}" WHERE financial_plan_id = $1`, [draftSet]);
+        for (const row of found.rows) {
+          delete row["id"];
+          delete row["calculated_at"];
+          rows.push(JSON.stringify({ table, ...row }));
+        }
+      }
+      return rows.sort();
+    };
+    expect(await writeDraftResults(config(false), knexOver(db), draftSet, engine)).toBe(true);
+    const direct = await results();
+    expect(await writeDraftResults(config(false), knexOver(db), draftSet, worker)).toBe(true);
+    expect(direct.length).toBeGreaterThan(0);
+    expect(await results()).toEqual(direct);
   });
 
   it("records the engine that worked out each set of results", async () => {
