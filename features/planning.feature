@@ -10,7 +10,8 @@ Feature: Plans
   A Financial Plan is worked on as a whole. It starts as a draft, and planners can change any of
   its plans while it's a draft. When it's ready, a Plan Admin freezes it, and all of its plans are frozen
   together, with their P&L. A frozen Financial Plan never changes, apart from its name, its note, and its date, so
-  the organization can always look back at what it agreed to. To change the plan after that, a planner starts a new Financial
+  the organization can always look back at what it agreed to. To correct a mistake in one, a Plan Admin turns it
+  back into a draft, and freezes it again once it's fixed, with its P&L worked out again. To change the plan after that, a planner starts a new Financial
   Plan from an earlier one, its parent, and the new one begins as a copy of it. A year can have
   several drafts at once, so planners can weigh options side by side, such as two drafts started
   from the same Financial Plan, one with two coaches and one with three. Each Financial Plan has a
@@ -356,8 +357,22 @@ Feature: Plans
       Given a user with the Admin role
       And a frozen Financial Plan
       Then they can't change the Financial Plan or any of its plans
-      And they can't turn the Financial Plan back into a draft
       And they can't delete the Financial Plan
+
+  Rule: A Plan Admin can turn a frozen Financial Plan back into a draft, to correct it
+
+    Example: A Plan Admin corrects a frozen Financial Plan
+      Given a user with the Plan Admin policy
+      And a frozen Financial Plan
+      When they turn the Financial Plan back into a draft
+      Then its plans can change again
+      And its P&L is worked out again
+      And they can freeze it again
+
+    Example: Turning a frozen Financial Plan back into a draft changes nothing else
+      Given a user with the Plan Admin policy
+      And a frozen Financial Plan
+      Then they can't turn it back into a draft and rename it at once
 
   Rule: A Plan Writer can change a frozen Financial Plan's name and note
 

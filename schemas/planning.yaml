@@ -1018,7 +1018,16 @@ fields:
       hidden: false
       interface: select-dropdown-m2o
       note: The catalog offering it plans. A Catalog Writer makes it first.
-      options: null
+      options:
+        filter:
+          _or:
+            - product_id:
+                kind:
+                  _neq: program
+            - product_id:
+                programs:
+                  archived_at:
+                    _null: true
       readonly: false
       required: true
       searchable: true
@@ -4956,7 +4965,12 @@ fields:
       hidden: false
       interface: select-dropdown-m2o
       note: The product the hours are for. Set this or the program area, not both.
-      options: null
+      options:
+        filter:
+          programs:
+            _none:
+              archived_at:
+                _nnull: true
       readonly: false
       required: false
       searchable: true
@@ -5946,7 +5960,12 @@ fields:
       hidden: false
       interface: select-dropdown-m2o
       note: null
-      options: null
+      options:
+        filter:
+          programs:
+            _none:
+              archived_at:
+                _nnull: true
       readonly: false
       required: true
       searchable: true
@@ -10666,6 +10685,9 @@ fields:
         filter:
           kind:
             _eq: program
+          programs:
+            archived_at:
+              _null: true
       readonly: false
       required: true
       searchable: true

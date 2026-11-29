@@ -45,12 +45,12 @@ stored: the site works them out from its programs. Directus can't stop a group b
 site's build refuses a cycle.
 
 A program's page shows what's on sale of it, from the catalog (cyc-seattle/platform#332). An offering is on sale when it
-isn't archived and is on a registration form that isn't archived. The build reads each one's dates, price,
+isn't archived, its program isn't either, and it's on a registration form that isn't archived. The build reads each one's dates, price,
 capacity and confirmed count, its registration form, and, once the form's Clubspot camp is public, whether
 that camp takes registrations. It reads each offering's schedule, the days and times it meets each week
 (`offering_schedule`), and each day it meets that isn't archived (`activities`)
 (cyc-seattle/platform#395). An offering belongs to a product, and the build finds its program by the
-program's `product_id`. It reads each program's name, ages, sort, group and page too, each group
+program's `product_id`. It reads each program that isn't archived, its name, ages, sort, group and page, each group
 that isn't archived, with its page, and which groups are race teams, and nothing else of the catalog: no
 registration, no offering's link to Clubspot, no race team's Google Group, and no program's money
 ([crm-schema.md](crm-schema.md#collections)).

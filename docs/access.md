@@ -121,8 +121,8 @@ Writer (cyc-seattle/platform#395). A Plan Writer plans offerings the catalog has
 only the name, note, and parent, and on a Program Plan only its notes. A Plan Admin changes a row only in an Operations Plan, and a
 Financial Plan's status, the date it's active from, and whether it's archived. Every Plan Writer reads
 and writes every program area: there's no per-area access. A
-frozen Financial Plan never changes, even for an admin, so the `frozen-plans` hook enforces that
-rather than a policy (`docs/planning-schema.md`). A Medical policy is given with a CRM policy.
+frozen Financial Plan never changes, even for an admin, until a Plan Admin turns it back into a draft
+to correct it, so the `frozen-plans` hook enforces that rather than a policy (`docs/planning-schema.md`). A Medical policy is given with a CRM policy.
 Programs and offerings belong to the catalog, so only a Catalog Writer changes them, the links from
 offerings to Clubspot's classes included. A CRM policy reads them, and so do Crew and the Google sync,
 but none of them changes them. The Clubspot sync reads offerings, and writes only each one's count of
@@ -194,12 +194,12 @@ position's name: never their pay or qualifications. Of People it reads only `fir
 `last_name`, and only of a person whose crew member is on the website, through the `crew_members`
 list on people. The site shows the first name alone unless `show_full_name` is set. It can't read
 anyone else in the CRM, or any other field of theirs. Of the catalog it reads what's on sale: each
-program's name, ages and product, each offering that isn't archived and is on a registration form that
-isn't (its product, dates, price, capacity, confirmed count and form, never its registrations or its
+program that isn't archived, its name, ages and product, each offering that isn't archived, of no archived
+program, and on a registration form that isn't (its product, dates, price, capacity, confirmed count and form, never its registrations or its
 link to Clubspot), those offerings' schedules and the days they meet that aren't archived, each
 registration form that isn't archived, and, of a Clubspot camp that's public, whether it takes
 registrations and hides spots left. It also reads each upcoming day that isn't archived of an
-offering of a program with a page, on sale or not, and that offering, for the website's calendar.
+offering of a program with a page that isn't archived, on sale or not, and that offering, for the website's calendar.
 Of the calendars it reads each one marked on the website that isn't archived, all its events, cancelled
 ones included, but not an event's feed ID, which groups follow it, and the names of the organizations,
 venues and boat classes they name (`WEBSITE_CALENDAR_READS`). A calendar's feed URL stays private.
