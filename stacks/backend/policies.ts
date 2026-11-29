@@ -181,7 +181,13 @@ export const WEBSITE_FILE_FIELDS = [
 const SHOWN_OFFERING = {
   _and: [
     { archived_at: { _null: true } },
-    { product_id: { programs: { _none: { archived_at: { _nnull: true } } } } },
+    // Directus takes `_none` only on a top-level alias, so: not a program, or a program that isn't archived.
+    {
+      _or: [
+        { product_id: { kind: { _neq: "program" } } },
+        { product_id: { programs: { archived_at: { _null: true } } } },
+      ],
+    },
     { registration_form_id: { _nnull: true } },
     { registration_form_id: { archived_at: { _null: true } } },
   ],

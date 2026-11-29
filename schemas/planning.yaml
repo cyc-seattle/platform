@@ -1020,11 +1020,14 @@ fields:
       note: The catalog offering it plans. A Catalog Writer makes it first.
       options:
         filter:
-          product_id:
-            programs:
-              _none:
-                archived_at:
-                  _nnull: true
+          _or:
+            - product_id:
+                kind:
+                  _neq: program
+            - product_id:
+                programs:
+                  archived_at:
+                    _null: true
       readonly: false
       required: true
       searchable: true
