@@ -88,8 +88,9 @@ Run `mise tasks` to list every task. `mise run ci` runs the checks and the tests
 - Local deploys are the break-glass path. `mise.toml` leaves `GOOGLE_APPLICATION_CREDENTIALS` alone
   when it's set, because Actions' auth step sets it.
 - Preview before every apply. Every preview of an unchanged stack must show no changes.
-- A new field in `platform/outputs.json` is missing from prod's previews until `infra` writes it.
-  Merge the `infra` change first, and the stacks that read it after it deploys.
+- A new field in `platform/outputs.json` is missing from prod's previews until `infra` writes it,
+  because `prod-preview` previews every stack before `infra` applies. Give it a default in
+  `src/outputs.ts`, so the readers accept the old file, and add a reader that needs it only after it deploys.
 - The Kubernetes provider execs `gke-gcloud-auth-plugin` with Application Default Credentials, in place
   of an access token that would change its kubeconfig on every run. `mise run install` installs the
   plugin into mise's gcloud, so run `pulumi` under mise.

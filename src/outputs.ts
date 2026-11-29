@@ -3,7 +3,8 @@ import * as pulumi from "@pulumi/pulumi";
 import { z } from "zod";
 
 // The infra stack writes this object to each environment's state bucket, where an app's stack reads it
-// without a StackReference to infra (cyc-seattle/isthmia#215).
+// without a StackReference to infra (cyc-seattle/isthmia#215). A preview reads the file infra last
+// applied, so a field added after the first gets a default.
 export const platformOutputsSchema = z.object({
   project: z.string().min(1),
   projectNumber: z.string().regex(/^\d+$/),
@@ -20,7 +21,7 @@ export const platformOutputsSchema = z.object({
   gatewayAddress: z.string().min(1),
   registry: z.string().min(1),
   /** The notification channels that email prod's alerts, for an app's own alert policies. */
-  alertChannels: z.array(z.string().min(1)),
+  alertChannels: z.array(z.string().min(1)).default([]),
 });
 
 /** One environment's platform values: where its cluster, Gateway, database, and registry are. */

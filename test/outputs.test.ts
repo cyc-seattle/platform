@@ -20,10 +20,15 @@ const good = {
   alertChannels: ["projects/example-project/notificationChannels/1"],
 };
 
+// The file infra wrote before alertChannels. Prod's previews still read it until infra applies a newer one.
+const beforeAlertChannels: Partial<typeof good> = { ...good };
+delete beforeAlertChannels.alertChannels;
+
 // The mocked bucket contents, by bucket name. A bucket missing here fails like a missing object.
 const objects: Record<string, string> = {
   "example-project-pulumi-dev": JSON.stringify(good),
   "example-project-pulumi-empty": "",
+  "example-project-pulumi-old": JSON.stringify(beforeAlertChannels),
 };
 
 beforeAll(async () => {
@@ -52,6 +57,10 @@ describe("parsePlatformOutputs", () => {
 
   it("returns a good file's values", () => {
     expect(parse(good)).toEqual(good);
+  });
+
+  it("reads a file infra wrote before a field was added", () => {
+    expect(parse(beforeAlertChannels)).toEqual({ ...beforeAlertChannels, alertChannels: [] });
   });
 
   it("names a missing field", () => {
@@ -84,6 +93,13 @@ describe("parsePlatformOutputs", () => {
 describe("readPlatformOutputs", () => {
   it("reads the stack's environment from its state bucket", async () => {
     expect(await valueOf(outputs.getPlatformOutputs())).toEqual(good);
+  });
+
+  it("reads the file infra wrote before alertChannels", async () => {
+    expect(await outputs.readPlatformOutputs({ environment: "old" })).toEqual({
+      ...beforeAlertChannels,
+      alertChannels: [],
+    });
   });
 
   it("says which object is missing", async () => {
