@@ -368,7 +368,7 @@ describe("ScheduledJob", () => {
 
 describe("pods", () => {
   it("create no IAM", () => {
-    expect(created.filter((r) => r.type.startsWith("gcp:"))).toEqual([]);
+    expect(created.filter((r) => r.type.startsWith("gcp:") && !r.type.startsWith("gcp:monitoring/"))).toEqual([]);
   });
 });
 

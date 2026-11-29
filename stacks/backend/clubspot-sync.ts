@@ -38,6 +38,8 @@ export async function deployClubspotSync(cluster: Cluster, directusToken: pulumi
     // Hourly matches BASE_INTERVAL_MS in backoff.ts, so a camp that just wrote something is due again
     // on the very next run.
     schedule: "0 * * * *",
+    // Hourly: one failed run is fine, since the next one retries it. Three missed in a row alert (#418).
+    alerts: { noSuccessFor: "3h30m", onFailure: false },
     requests: { cpu: "250m", memory: "512Mi" },
     env: [
       { name: "CLUBSPOT_CLUB_ID", value: config.require("clubId") },

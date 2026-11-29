@@ -155,6 +155,48 @@ describe("The syncs on prod's cluster", () => {
   });
 });
 
+describe("The syncs' alerts", () => {
+  const policy = (name: string) => find("gcp:monitoring/alertPolicy:AlertPolicy", name).inputs;
+  const hasPolicy = (name: string) =>
+    resources.some((r) => r.type === "gcp:monitoring/alertPolicy:AlertPolicy" && r.name === name);
+
+  it("email prod's alert channels", () => {
+    for (const name of ["clubspot-sync-no-success", "gsuite-sync-no-success", "calendar-import-no-success"]) {
+      expect(policy(name)).toMatchObject({ project: "test-project", notificationChannels: platform.alertChannels });
+    }
+  });
+
+  it("alert on an hourly sync after three runs with no success, and not on one failed run", () => {
+    for (const sync of ["clubspot-sync", "gsuite-sync"]) {
+      const [condition] = policy(`${sync}-no-success`)["conditions"];
+      const series = `{"logging.googleapis.com/user/prod-cronjob-succeeded", monitored_resource="k8s_cluster", cluster_name="cluster", cronjob="${sync}"}`;
+      expect(condition.conditionPrometheusQueryLanguage.query).toBe(
+        `max_over_time(${series}[30d]) unless max_over_time(${series}[3h30m])`,
+      );
+      expect(hasPolicy(`${sync}-failed`)).toBe(false);
+      expect(cronJob(sync).jobTemplate.spec.backoffLimit).toBe(0);
+    }
+  });
+
+  it("try calendar-import three times a night, and alert once all three fail", () => {
+    expect(cronJob("calendar-import").jobTemplate.spec.backoffLimit).toBe(2);
+    const filter: string = policy("calendar-import-failed")["conditions"][0].conditionMatchedLog.filter;
+    expect(filter).toContain('logName="projects/test-project/logs/events"');
+    expect(filter).toContain('resource.labels.cluster_name="cluster"');
+    expect(filter).toContain('jsonPayload.involvedObject.namespace="prod"');
+    expect(filter).toContain('jsonPayload.involvedObject.kind="Job"');
+    expect(filter).toContain('jsonPayload.involvedObject.name=~"^calendar-import-"');
+    expect(filter).toContain('jsonPayload.reason=("BackoffLimitExceeded" OR "DeadlineExceeded")');
+    expect(policy("calendar-import-failed")["alertStrategy"].notificationRateLimit).toEqual({ period: "300s" });
+  });
+
+  it("alert on calendar-import after three nights with no success", () => {
+    const query: string = policy("calendar-import-no-success")["conditions"][0].conditionPrometheusQueryLanguage.query;
+    expect(query).toContain('cronjob="calendar-import"');
+    expect(query).toMatch(/\[30d\]\) unless max_over_time\(.*\[3d6h\]\)$/);
+  });
+});
+
 describe("calendar-import on prod's cluster", () => {
   it("runs nightly in Seattle's small hours, never overlapping", () => {
     expect(cronJob("calendar-import")).toMatchObject({
