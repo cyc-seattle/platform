@@ -121,8 +121,8 @@ Writer (cyc-seattle/platform#395). A Plan Writer plans offerings the catalog has
 only the name, note, and parent, and on a Program Plan only its notes. A Plan Admin changes a row only in an Operations Plan, and a
 Financial Plan's status, the date it's active from, and whether it's archived. Every Plan Writer reads
 and writes every program area: there's no per-area access. A
-frozen Financial Plan never changes, even for an admin, so the `frozen-plans` hook enforces that
-rather than a policy (`docs/planning-schema.md`). A Medical policy is given with a CRM policy.
+frozen Financial Plan never changes, even for an admin, until a Plan Admin turns it back into a draft
+to correct it, so the `frozen-plans` hook enforces that rather than a policy (`docs/planning-schema.md`). A Medical policy is given with a CRM policy.
 Programs and offerings belong to the catalog, so only a Catalog Writer changes them, the links from
 offerings to Clubspot's classes included. A CRM policy reads them, and so do Crew and the Google sync,
 but none of them changes them. The Clubspot sync reads offerings, and writes only each one's count of

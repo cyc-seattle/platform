@@ -1462,7 +1462,7 @@ Step("a draft Financial Plan", async () => {
   await p.area();
   financialPlan = await p.draftSet();
 });
-// A frozen Financial Plan never changes, apart from its name and note.
+// A frozen Financial Plan never changes, apart from its name and note, until a Plan Admin turns it back into a draft.
 Step("a frozen Financial Plan", async () => {
   ({ offering } = await programWithOffering());
   financialPlan = await p.frozenSet();
@@ -1474,6 +1474,29 @@ Step("they can't change the Financial Plan or any of its plans", async () => {
 });
 Step("they can't turn the Financial Plan back into a draft", async () => {
   expectRefused(await theyWrite("PATCH", itemPath("financial_plans", financialPlan), { status: "draft" }));
+  expect(await one("financial_plans", financialPlan, "status")).toEqual({ status: "frozen" });
+});
+Step("they turn the Financial Plan back into a draft", async () => {
+  expectOk(await theyWrite("PATCH", itemPath("financial_plans", financialPlan), { status: "draft" }));
+  expect(await one("financial_plans", financialPlan, "status,frozen_by,frozen_at")).toEqual({
+    status: "draft",
+    frozen_by: null,
+    frozen_at: null,
+  });
+});
+Step("its plans can change again", async () => {
+  await (await admin()).ok("PATCH", itemPath("plan_offerings", offering!["id"]), { price_cents: 1 });
+});
+// Its frozen results went with the unfreeze, so any there now are a draft's.
+Step("its P&L is worked out again", () => financialPlanResults(financialPlan!));
+Step("they can freeze it again", async () => {
+  expectOk(await theyWrite("PATCH", itemPath("financial_plans", financialPlan), { status: "frozen" }));
+  expect(await one("financial_plans", financialPlan, "status")).toEqual({ status: "frozen" });
+});
+Step("they can't turn it back into a draft and rename it at once", async () => {
+  expectRefused(
+    await theyWrite("PATCH", itemPath("financial_plans", financialPlan), { status: "draft", name: "Fixed" }),
+  );
   expect(await one("financial_plans", financialPlan, "status")).toEqual({ status: "frozen" });
 });
 Step("they can't delete the Financial Plan", async () => {

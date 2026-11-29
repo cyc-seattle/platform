@@ -240,6 +240,22 @@ describe("the frozen-plans triggers", { timeout: 30_000 }, () => {
       expect((await db.query(`SELECT 1 FROM plan_results WHERE financial_plan_id = $1`, [draftSet])).rows).toEqual([]);
     });
 
+    it("clear a frozen one's results when it's unfrozen, and nothing else of it changes", async () => {
+      const { set } = await plans(db, 2206);
+      expect(await hookWrites(set)).toBeUndefined();
+      expect(await w.update("financial_plans", set, { status: "draft" })).toBeUndefined();
+      for (const table of ["plan_results", "plan_result_warnings"]) {
+        const { rows } = await db.query(`SELECT 1 FROM "${table}" WHERE financial_plan_id = $1`, [set]);
+        expect(rows, table).toEqual([]);
+      }
+      expect(await w.read("financial_plans", set)).toMatchObject({ status: "draft", frozen_by: null, frozen_at: null });
+      expect(await hookWrites(set)).toBeUndefined();
+      const [{ id }] = (
+        await db.query<{ id: string }>(`SELECT id FROM plan_results WHERE financial_plan_id = $1`, [set])
+      ).rows as [{ id: string }];
+      expect(await w.remove("plan_results", id)).toEqual(refusal(RESULTS_BY_HOOK));
+    });
+
     it("refuse to change or delete them", async () => {
       const { set } = await plans(db, 2203);
       await hookWrites(set);
@@ -511,7 +527,7 @@ describe("the frozen-plans triggers", { timeout: 30_000 }, () => {
       expect(await w.update("financial_plans", set, { name: "Board budget" })).toBeUndefined();
       for (const change of [
         { frozen_at: "2000-01-01T00:00:00Z" },
-        { status: "draft" },
+        { status: "draft", note: "Corrected" },
         { note: "Adopted", frozen_at: "2000-01-01T00:00:00Z" },
       ]) {
         expect(await w.update("financial_plans", set, change), JSON.stringify(change)).toEqual(refusal(SET_STAYS));
@@ -648,7 +664,9 @@ describe("the frozen-plans triggers", { timeout: 30_000 }, () => {
     it("keep a frozen one frozen, whatever its date", async () => {
       const { set } = await plans(db, 2508);
       expect(await w.update("financial_plans", set, { effective_from: "2507-07-01" })).toBeUndefined();
-      expect(await w.update("financial_plans", set, { status: "draft" })).toEqual(refusal(SET_STAYS));
+      expect(await w.update("financial_plans", set, { status: "draft", effective_from: "2507-08-01" })).toEqual(
+        refusal(SET_STAYS),
+      );
       expect(await w.update("financial_plans", set, { frozen_at: "2000-01-01T00:00:00Z" })).toEqual(refusal(SET_STAYS));
       expect(await w.update("financial_plans", set, { name: "Adopted" })).toBeUndefined();
       expect(await w.remove("financial_plans", set)).toEqual(refusal(SET_STAYS));
