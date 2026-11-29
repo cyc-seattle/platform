@@ -11,7 +11,8 @@ Feature: The public website
   build. Anything it can see could end up on the public website. So it can see the website, its
   pictures, and the public profiles of crew on the website, with the first and last name of each.
   It can see each program's and group's page, which groups hold which, and what's on sale, so a
-  program page shows its dates and prices: each program's name and ages, and each offering on sale. An offering is on sale when it isn't archived, and is on a
+  program page shows its dates and prices: each program's name and ages, and each offering on sale. A program
+  that stops running is archived, and the website build can't see it. An offering is on sale when it isn't archived, its program isn't either, and it's on a
   registration form that isn't archived. It sees each one's price, capacity and how many are
   confirmed, its registration form, whether that form's Clubspot camp, once public, takes
   registrations, its schedule (the days and times it meets each week), and each day it meets
@@ -96,6 +97,12 @@ Feature: The public website
       Given the website build's service account
       And an archived offering
       Then it can't see the offering
+
+    Example: The website build can't see a program that stopped running, or its offerings
+      Given the website build's service account
+      And an offering on a public Clubspot camp's form, of a program that stopped running
+      Then it can't see the program
+      And it can't see the offering, its schedule, or the days it meets
 
     Example: The website build can't see an offering on no registration form
       Given the website build's service account
