@@ -41,13 +41,7 @@ export function programName(className: string, campName: string, sessions: strin
   if (/\b1[- ]?(on|-)[- ]?1\b|\bprivate\b/i.test(className))
     return { name: "Singlehanded Private Lessons", rule: "One-on-one sessions." };
   if (/regatta/i.test(className))
-    return boat === undefined
-      ? {
-          name: "Regatta Coaching",
-          rule: "Regatta coaching.",
-          undecided: "Its names carry no boat, for Opti or ILCA Regatta Support.",
-        }
-      : { name: `${boat} Regatta Support`, rule: `Regatta coaching, named as the 2026 programs are${fromSession}.` };
+    return { name: "Regatta Support", rule: "The maintainer's: one Regatta Support, for every boat." };
   if (isClinic(className) || isClinic(campName))
     return boat === undefined
       ? {
@@ -78,6 +72,11 @@ export function programName(className: string, campName: string, sessions: strin
     };
   return undefined;
 }
+
+/** Programs the maintainer merged into one, by name: the first that exists is kept, unless the merged one does. */
+export const MERGES: { into: string; from: string[] }[] = [
+  { into: "Regatta Support", from: ["Opti Regatta Support", "ILCA Regatta Support"] },
+];
 
 /** Summer camps the maintainer named, by their class's name without its boat. */
 const SUMMER_CAMPS: Record<string, string> = { "adventure sailing": "Teen Adventure" };

@@ -34,11 +34,12 @@ describe("a program's name", () => {
       "Opti Performance Clinics",
     );
   });
-  it("is {BOAT} Regatta Support for regatta coaching, and undecided with no boat", () => {
-    expect(name("Opti Regattas Coaching", "Summer 2024 Opti Race Team & Regattas")).toBe("Opti Regatta Support");
-    expect(
-      programName("Regatta Coaching", "Fall 2025 Regatta Coaching", ["Turkey Bowl @ CYC"])?.undecided,
-    ).toBeDefined();
+  it("is one Regatta Support for regatta coaching, whatever the boat", () => {
+    expect(name("Opti Regattas Coaching", "Summer 2024 Opti Race Team & Regattas")).toBe("Regatta Support");
+    expect(programName("Regatta Coaching", "Fall 2025 Regatta Coaching", ["Turkey Bowl @ CYC"])).toEqual({
+      name: "Regatta Support",
+      rule: expect.any(String),
+    });
   });
   it("carries no boat for a summer camp", () => {
     expect(name("Youth Advanced (Opti) Sailing", "2024 Summer Sailing School")).toBe("Youth Advanced");

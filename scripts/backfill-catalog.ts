@@ -19,6 +19,7 @@ import {
   cleanName,
   clinicRename,
   clinicWithoutBoat,
+  MERGES,
   coachNames,
   isSeasonOrMonth,
   isSummerCamp,
@@ -80,6 +81,13 @@ export interface Product {
   kind: string;
   program_area_id?: string | null;
 }
+/** A plan row that names a product: a program's settings, salaried hours, or a bonus's products. */
+export interface PlanProductRow {
+  collection: "plan_programs" | "plan_salaried_bookings" | "plan_bonus_owner_products";
+  id: string;
+  product_id: string;
+  financial_plan_id: string;
+}
 export interface ProgramGroup {
   id: string;
   name: string;
@@ -91,6 +99,8 @@ export interface Program {
   name: string;
   product_id: string;
   program_group_id: string | null;
+  website_slug?: string | null;
+  website_crew_section_id?: string | null;
 }
 export interface FinancialPlan {
   id: string;
@@ -140,6 +150,10 @@ export interface Snapshot {
   /** The program groups that are race teams. */
   raceTeamGroups: string[];
   programGroups: ProgramGroup[];
+  programBoatClasses?: { id: string; program_id: string; boat_class_id: string }[];
+  planProductRows?: PlanProductRow[];
+  /** Each program's photos and questions on the website, by the collection that holds them. */
+  websiteProgramRows?: { collection: string; program_id: string }[];
   financialPlans: FinancialPlan[];
   /** Each plan's Financial Plan. */
   plans: { id: string; financial_plan_id: string }[];
@@ -218,6 +232,15 @@ export interface Rename {
   name: string;
 }
 
+/** Programs merged into one: the kept one takes the name and the others' offerings, and they're archived. */
+export interface Merge {
+  into: string;
+  kept: Program;
+  gone: Program[];
+  /** What the merge can't move, for the maintainer. */
+  unmoved: string[];
+}
+
 /** What the rules can't settle alone. */
 export interface ToDecide {
   /** Programs that share a name once renamed, to merge by hand. */
@@ -229,6 +252,7 @@ export interface ToDecide {
 export interface Backfill {
   mappings: ClassMapping[];
   renames: Rename[];
+  merges: Merge[];
   toDecide: ToDecide;
   newPrograms: NewProgram[];
   offerings: NewOffering[];
@@ -549,6 +573,44 @@ export function backfill(snapshot: Snapshot, today: string, now: string, newId: 
   }
   // Existing programs and products that break the clinic rule take its name, so the classes below find them by it.
   const renames: Rename[] = [];
+  const merges: Merge[] = [];
+  const offeringsOf = (productId: string) => snapshot.offerings.filter((o) => o.product_id === productId);
+  for (const { into, from } of MERGES) {
+    const named = (p: Program) => [into, ...from].some((n) => normalize(n) === normalize(p.name));
+    const candidates = snapshot.programs.filter(named);
+    if (candidates.length === 0) continue;
+    const kept =
+      candidates.find((p) => normalize(p.name) === normalize(into)) ??
+      [...candidates].sort((a, b) => offeringsOf(b.product_id).length - offeringsOf(a.product_id).length)[0]!;
+    const gone = candidates.filter((p) => p.id !== kept.id);
+    const financial = new Map(snapshot.financialPlans.map((f) => [f.id, f]));
+    const unmoved = gone.flatMap((g) => {
+      const product = snapshot.products.find((p) => p.id === g.product_id)?.name ?? g.product_id;
+      const plans = (snapshot.planProductRows ?? [])
+        .filter((r) => r.product_id === g.product_id)
+        .map((r) => {
+          const f = financial.get(r.financial_plan_id);
+          return `\`${r.collection}\` row in "${f?.name ?? r.financial_plan_id}"${f?.status === "frozen" ? " (frozen)" : ""}`;
+        });
+      const site = (snapshot.websiteProgramRows ?? []).filter((r) => r.program_id === g.id);
+      return [
+        `${g.name}'s product, ${product}, stays with no offerings: a product has no archive, and plans may name it.`,
+        ...plans.map((row) => `${g.name}'s product is named in a ${row}.`),
+        ...(g.program_group_id !== null && g.program_group_id !== kept.program_group_id
+          ? [`${g.name} is in its own program group, which ${into} isn't.`]
+          : []),
+        ...(g.website_slug ? [`${g.name} has a page at /program/${g.website_slug}.`] : []),
+        ...(site.length > 0 ? [`${g.name} has ${site.length} photos or questions on the website.`] : []),
+        ...(g.website_crew_section_id ? [`${g.name} has a crew list on the website.`] : []),
+      ];
+    });
+    merges.push({ into, kept, gone, unmoved });
+    if (kept.name !== into) renames.push({ collection: "programs", id: kept.id, from: kept.name, name: into });
+    const keptProduct = snapshot.products.find((p) => p.id === kept.product_id);
+    if (keptProduct !== undefined && keptProduct.name !== into)
+      renames.push({ collection: "products", id: keptProduct.id, from: keptProduct.name, name: into });
+  }
+  const mergedInto = new Map(merges.flatMap((m) => m.gone.map((g) => [g.id, m.kept.id] as const)));
   for (const [collection, rows] of [
     ["programs", snapshot.programs],
     ["products", snapshot.products],
@@ -577,10 +639,18 @@ export function backfill(snapshot: Snapshot, today: string, now: string, newId: 
         return { name: row.name, offerings: snapshot.offerings.filter((o) => productIds.has(o.product_id)) };
       }),
   };
-  const mappings = mapClasses([...perClass.values()], { ...snapshot, programs }, coaches).sort(
-    (a, b) =>
-      a.year.localeCompare(b.year) || a.camp.name.localeCompare(b.camp.name) || a.cls.name.localeCompare(b.cls.name),
-  );
+  const programById = new Map(programs.map((p) => [p.id, p]));
+  const mappings = mapClasses([...perClass.values()], { ...snapshot, programs }, coaches)
+    .map((m): ClassMapping => {
+      const into = m.target.kind === "existing" ? mergedInto.get(m.target.program.id) : undefined;
+      if (into === undefined || m.target.kind !== "existing") return m;
+      const kept = programById.get(into)!;
+      return { ...m, target: { ...m.target, program: kept, why: `${m.target.why} Merged into ${kept.name}.` } };
+    })
+    .sort(
+      (a, b) =>
+        a.year.localeCompare(b.year) || a.camp.name.localeCompare(b.camp.name) || a.cls.name.localeCompare(b.cls.name),
+    );
   const mappingOf = new Map(mappings.map((m) => [m.cls.id, m]));
 
   const lastDay = new Map<string, string>();
@@ -748,6 +818,25 @@ export function backfill(snapshot: Snapshot, today: string, now: string, newId: 
   const operations: Operation[] = [];
   for (const r of renames)
     operations.push({ op: "update", collection: r.collection, id: r.id, patch: { name: r.name } });
+  for (const m of merges) {
+    const keptClasses = new Set(
+      (snapshot.programBoatClasses ?? []).filter((c) => c.program_id === m.kept.id).map((c) => c.boat_class_id),
+    );
+    for (const g of m.gone) {
+      for (const o of offeringsOf(g.product_id))
+        operations.push({ op: "update", collection: "offerings", id: o.id, patch: { product_id: m.kept.product_id } });
+      for (const c of (snapshot.programBoatClasses ?? []).filter((c) => c.program_id === g.id)) {
+        if (keptClasses.has(c.boat_class_id)) continue;
+        keptClasses.add(c.boat_class_id);
+        operations.push({
+          op: "create",
+          collection: "program_boat_classes",
+          row: { id: newId(), program_id: m.kept.id, boat_class_id: c.boat_class_id },
+        });
+      }
+      operations.push({ op: "update", collection: "programs", id: g.id, patch: { archived_at: now } });
+    }
+  }
   const productById = new Map(snapshot.products.map((p) => [p.id, p]));
   for (const p of newPrograms.values()) {
     const area = p.mirror && productById.get(p.mirror.program.product_id)?.program_area_id;
@@ -793,6 +882,7 @@ export function backfill(snapshot: Snapshot, today: string, now: string, newId: 
   return {
     mappings,
     renames,
+    merges,
     toDecide,
     newPrograms: [...newPrograms.values()],
     offerings,
@@ -814,10 +904,6 @@ const targetName = (t: Target) => (t.kind === "existing" ? t.program.name : t.na
 function whatsLeft(b: Backfill): string[] {
   const undecided = new Map<string, string>();
   for (const m of b.mappings) if (m.target.undecided) undecided.set(targetName(m.target), m.target.undecided);
-  const acronyms = [
-    ...new Set(b.offerings.filter((o) => acronymsIn(o.row.name ?? "").length > 0).map((o) => o.row.name!)),
-  ];
-  const packs = [...new Set(b.offerings.map((o) => o.row.name ?? "").filter((n) => /\d+-Pack:/.test(n)))];
   const { sameName, noBoat } = b.toDecide;
   const blank = new Map<string, number>();
   for (const s of b.schedules) {
@@ -831,8 +917,6 @@ function whatsLeft(b: Backfill): string[] {
     "**Names to decide:**",
     "",
     ...[...undecided].map(([name, why]) => `- Program "${name}": ${why}`),
-    ...acronyms.map((name) => `- Offering "${name}": spell out ${acronymsIn(name).join(", ")}, or keep it.`),
-    ...packs.map((name) => `- Offering "${name}": a pack of regattas; check its name says what's in it.`),
     ...noBoat.flatMap((c) => [
       `- "${c.name}": a clinic with no boat, for Opti or ILCA Performance Clinics. Its offerings:`,
       ...c.offerings.map(
@@ -843,7 +927,10 @@ function whatsLeft(b: Backfill): string[] {
       (d) =>
         `- ${d.programs.length} programs are named "${d.name}" (${d.programs.map((p) => `\`${p.id}\``).join(", ")}): merge them by hand.`,
     ),
-    ...(undecided.size + acronyms.length + packs.length + noBoat.length + sameName.length === 0 ? ["- None."] : []),
+    ...(undecided.size + noBoat.length + sameName.length === 0 ? ["- None."] : []),
+    ...b.merges
+      .filter((m) => m.unmoved.length > 0)
+      .flatMap((m) => ["", `**What merging into ${m.into} can't move:**`, "", ...m.unmoved.map((u) => `- ${u}`)]),
     "",
     "**New programs needing a program area and group:** " +
       (b.newPrograms.some((p) => !p.mirror)
@@ -856,7 +943,7 @@ function whatsLeft(b: Backfill): string[] {
       .filter((p) => p.mirror)
       .flatMap((p) => [
         "",
-        `**${p.name}** is new and kept running, set up like ${p.mirror!.program.name}: its program area, and ${p.mirror!.newGroup ? "a new race team group of its own beside" : "its race team group, as"} ${p.mirror!.program.name}'s.${p.mirror!.newGroup ? " Its team has no Google Group yet, so gsuite-sync's audit reports it until one is set." : ""}`,
+        `**${p.name}** is new and kept running, set up like ${p.mirror!.program.name}: its program area, and ${p.mirror!.newGroup ? `a new race team group of its own beside ${p.mirror!.program.name}'s` : `the existing ${p.name} race team group`}.${p.mirror!.newGroup ? " Its team has no Google Group yet, so gsuite-sync's audit reports it until one is set." : ""}`,
       ]),
     "",
     `**Offerings with no schedule** (${[...blank.values()].reduce((n, c) => n + c, 0)}), by program:`,
@@ -899,6 +986,17 @@ export function review(b: Backfill, snapshot: Snapshot, today: string): string {
         `| ${m.year} | ${cell(m.camp.name)} | ${cell(m.cls.name)} | ${cell(programName(m.target))}${m.target.undecided ? " **?**" : ""} | ${cell(m.target.why)}${m.target.undecided ? ` ${cell(m.target.undecided)}` : ""} | ${m.sailors} |`,
     ),
     "",
+    ...(b.merges.length === 0
+      ? []
+      : [
+          "### Programs merged",
+          "",
+          ...b.merges.map(
+            (m) =>
+              `- ${[m.kept, ...m.gone].map((p) => p.name).join(" and ")} → ${m.into}: ${m.kept.name} is kept, as it ${m.kept.name === m.into ? "has the name" : "has the most offerings"}. ${m.gone.map((g) => g.name).join(" and ")}'s offerings move to it, with any boat class it lacks, and ${m.gone.length === 1 ? "it's" : "they're"} archived.`,
+          ),
+          "",
+        ]),
     ...(b.renames.length === 0
       ? []
       : [
@@ -1018,7 +1116,14 @@ async function read(): Promise<Snapshot> {
         "clubspot_session_id",
       ]),
       get<Product>("products", ["id", "name", "kind", "program_area_id"]),
-      get<Program>("programs", ["id", "name", "product_id", "program_group_id"]),
+      get<Program>("programs", [
+        "id",
+        "name",
+        "product_id",
+        "program_group_id",
+        "website_slug",
+        "website_crew_section_id",
+      ]),
       get<{ program_group_id: string }>("race_teams", ["program_group_id"]),
       get<ProgramGroup>("program_groups", ["id", "name", "kind", "parent_id"]),
     ]);
@@ -1043,6 +1148,26 @@ async function read(): Promise<Snapshot> {
     get<ScheduleRow>("offering_schedule", ["id", "offering_id", "weekday", "start_time", "end_time"]),
     get<RegistrationForm>("registration_forms", ["id", "name", "clubspot_camp_id", "archived_at"]),
   ]);
+  const planRows = async (collection: PlanProductRow["collection"]) =>
+    (
+      await get<{ id: string; product_id: string; plan_id: { financial_plan_id: string } }>(collection, [
+        "id",
+        "product_id",
+        "plan_id.financial_plan_id",
+      ])
+    ).map((r) => ({ collection, id: r.id, product_id: r.product_id, financial_plan_id: r.plan_id.financial_plan_id }));
+  const [programBoatClasses, planPrograms, salaried, bonuses, gallery, faqs] = await Promise.all([
+    get<{ id: string; program_id: string; boat_class_id: string }>("program_boat_classes", [
+      "id",
+      "program_id",
+      "boat_class_id",
+    ]),
+    planRows("plan_programs"),
+    planRows("plan_salaried_bookings"),
+    planRows("plan_bonus_owner_products"),
+    get<{ program_id: string }>("website_program_gallery", ["program_id"]),
+    get<{ program_id: string }>("website_program_faq_topics", ["program_id"]),
+  ]);
   return {
     camps,
     sessions,
@@ -1060,6 +1185,12 @@ async function read(): Promise<Snapshot> {
     planActivities,
     schedule,
     forms,
+    programBoatClasses,
+    planProductRows: [...planPrograms, ...salaried, ...bonuses],
+    websiteProgramRows: [
+      ...gallery.map((r) => ({ collection: "website_program_gallery", ...r })),
+      ...faqs.map((r) => ({ collection: "website_program_faq_topics", ...r })),
+    ],
   };
 }
 
