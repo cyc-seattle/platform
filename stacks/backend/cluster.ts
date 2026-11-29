@@ -112,7 +112,10 @@ export async function deployDirectus(
     requests: { cpu: config.get("directusCpu") ?? "500m", memory: config.get("directusMemory") ?? "768Mi" },
     limits: { cpu: "1" },
     // Directus 12 answers /server/health only to a signed-in caller, so probes would never pass.
-    readinessProbe: { httpGet: { path: "/server/ping", port: 8055 } },
+    // Its pressure limiter answers /server/ping with a 503 too, so both checks wait out a minute of
+    // failures before they take the one pod out of service (cyc-seattle/platform#426).
+    readinessProbe: { httpGet: { path: "/server/ping", port: 8055 }, timeoutSeconds: 5, failureThreshold: 6 },
+    healthCheck: { checkIntervalSec: 10, timeoutSec: 5, unhealthyThreshold: 6 },
     env: [
       // 10 is Directus's default. A smaller pool queued requests past the load balancer's 30 s timeout.
       ...directusEnv({

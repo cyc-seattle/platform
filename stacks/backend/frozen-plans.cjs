@@ -1168,7 +1168,12 @@ function register({ filter, action, init }, { services, env, database, getSchema
   const drafts = draftQueue(
     async (id) => {
       try {
-        await writeDraftResults(config, database, id, await loadEngine());
+        const started = performance.now();
+        // The engine runs on Directus's one event loop, so a slow run stalls every request (cyc-seattle/platform#426).
+        if (await writeDraftResults(config, database, id, await loadEngine()))
+          logger.info(
+            `frozen-plans: worked out the draft results of ${id} in ${Math.round(performance.now() - started)} ms`,
+          );
       } catch (error) {
         logger.error(error, `frozen-plans: couldn't work out the draft results of ${id}`);
       }

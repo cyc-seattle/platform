@@ -400,6 +400,28 @@ describe("backup alerts", () => {
   });
 });
 
+describe("Directus 503 alert", () => {
+  it("counts the load balancer's 503s for prod's Directus, by why it sent them", () => {
+    const metric = byName("gcp:logging/metric:Metric", "directus-503");
+    expect(metric.name).toBe("prod-directus-503");
+    expect(metric.filter).toBe(
+      'resource.type="http_load_balancer"\nresource.labels.backend_service_name=~"-prod-directus-80-"\nhttpRequest.status=503',
+    );
+    expect(metric.labelExtractors).toEqual({ status_details: "EXTRACT(jsonPayload.statusDetails)" });
+  });
+
+  it("emails the alert addresses after more than 5 in 5 minutes", () => {
+    const policy = byName("gcp:monitoring/alertPolicy:AlertPolicy", "directus-unavailable");
+    expect(policy.notificationChannels).toEqual(["alerts-0_name"]);
+    expect(policy.conditions[0].conditionThreshold).toMatchObject({
+      filter: 'metric.type="logging.googleapis.com/user/prod-directus-503"',
+      comparison: "COMPARISON_GT",
+      thresholdValue: 5,
+      aggregations: [{ alignmentPeriod: "300s", perSeriesAligner: "ALIGN_DELTA", crossSeriesReducer: "REDUCE_SUM" }],
+    });
+  });
+});
+
 describe("uptime checks", () => {
   const checks = () => created.filter((r) => r.type === "gcp:monitoring/uptimeCheckConfig:UptimeCheckConfig");
   const policy = (name: string) => byName("gcp:monitoring/alertPolicy:AlertPolicy", name);

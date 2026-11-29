@@ -55,7 +55,10 @@ beforeAll(async () => {
   provider = new k8s.Provider("cluster", {});
   new WebService("dev-web", args("dev"));
   new WebService("prod-web", args("prod"));
-  new WebService("slow-web", { ...args("dev"), healthCheck: { checkIntervalSec: 30, timeoutSec: 10 } });
+  new WebService("slow-web", {
+    ...args("dev"),
+    healthCheck: { checkIntervalSec: 30, timeoutSec: 10, unhealthyThreshold: 4 },
+  });
   new WebService("cheap-check-web", { ...args("dev"), healthCheck: { path: "/static/icon.png", timeoutSec: 10 } });
   new WebService("host-web", { ...args("dev"), checksHost: true });
   await new Promise((r) => setImmediate(r));
@@ -190,6 +193,7 @@ describe("WebService routing", () => {
     expect(find("kubernetes:networking.gke.io/v1:HealthCheckPolicy", "slow-web").spec.default).toMatchObject({
       checkIntervalSec: 30,
       timeoutSec: 10,
+      unhealthyThreshold: 4,
     });
   });
 
