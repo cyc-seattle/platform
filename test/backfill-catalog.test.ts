@@ -113,6 +113,7 @@ function snapshot(): Snapshot {
     products: [{ id: "p-guppies", name: "Guppies", kind: "program" }],
     programs: [{ id: "guppies", name: "Guppies", product_id: "p-guppies", program_group_id: null }],
     raceTeamGroups: [],
+    programGroups: [],
     financialPlans: [
       {
         id: "fp",
@@ -199,7 +200,7 @@ describe("the backfill", () => {
   });
 
   it("leaves the plans' own offerings alone", () => {
-    expect(b.operations.map((o) => o.row.id)).not.toContain("o-plan-frozen");
+    expect(b.operations.map((o) => (o.op === "create" ? o.row.id : o.id))).not.toContain("o-plan-frozen");
     expect(b.schedules.map((x) => x.offeringId)).not.toContain("o-plan-frozen");
   });
 
@@ -210,6 +211,206 @@ describe("the backfill", () => {
     expect(by["HS Varsity, Week 2 (new)"]).toEqual(["blank", 0]);
   });
 
+  it("renames clinic programs and products to the rule, merges HP Clinics, and lists names now shared", () => {
+    const withClinics = snapshot();
+    withClinics.camps.push({
+      id: "hp",
+      name: "2024 High Performance Clinics",
+      start_date: "2024-07-01",
+      end_date: "2024-08-31",
+      archived: true,
+    });
+    withClinics.sessions.push({
+      id: "shp",
+      camp_id: "hp",
+      name: "Opti HP Jul 29 - Aug 2",
+      start_date: "2024-07-29",
+      end_date: "2024-08-02",
+      archived: false,
+    });
+    withClinics.classes.push({ id: "ohp", camp_id: "hp", name: "Optimist HP Clinics with Mateo" });
+    withClinics.entries.push({ class_id: "ohp", session_id: "shp", status: "confirmed" });
+    withClinics.products.push(
+      { id: "p-opc", name: "Opti Clinics", kind: "program" },
+      { id: "p-ic", name: "ILCA Clinics", kind: "program" },
+      { id: "p-ipc", name: "ILCA Performance Clinics", kind: "program" },
+      { id: "p-hp", name: "HP Clinics", kind: "program" },
+    );
+    withClinics.programs.push(
+      // Renamed already, but its product wasn't.
+      { id: "opc", name: "Opti Performance Clinics", product_id: "p-opc", program_group_id: null },
+      { id: "ic", name: "ILCA Clinics", product_id: "p-ic", program_group_id: null },
+      { id: "ipc", name: "ILCA Performance Clinics", product_id: "p-ipc", program_group_id: null },
+      { id: "hp", name: "HP Clinics", product_id: "p-hp", program_group_id: null },
+    );
+    withClinics.offerings.push(
+      offering({ id: "o-hp", product_id: "p-hp", name: "Weekend 1", starts_on: "2026-06-13", ends_on: "2026-06-14" }),
+    );
+    const renamed = backfill(withClinics, "2026-11-29", "2026-11-29T12:00:00.000Z", ids);
+    expect(renamed.operations.filter((o) => o.op === "update")).toEqual([
+      { op: "update", collection: "products", id: "p-opc", patch: { name: "Opti Performance Clinics" } },
+      { op: "update", collection: "programs", id: "ic", patch: { name: "ILCA Performance Clinics" } },
+      { op: "update", collection: "products", id: "p-ic", patch: { name: "ILCA Performance Clinics" } },
+      // HP Clinics, the Labor Day clinics, merge into Opti Performance Clinics.
+      { op: "update", collection: "offerings", id: "o-hp", patch: { product_id: "p-opc" } },
+      { op: "update", collection: "programs", id: "hp", patch: { archived_at: "2026-11-29T12:00:00.000Z" } },
+    ]);
+    const clinic = renamed.mappings.find((m) => m.cls.id === "ohp")!.target;
+    expect(clinic.kind === "existing" && clinic.program.id).toBe("opc");
+    expect(renamed.newPrograms.map((p) => p.name)).not.toContain("Opti Performance Clinics");
+    expect(renamed.toDecide.sameName.map((d) => d.programs.map((p) => p.id))).toEqual([["ic", "ipc"]]);
+    expect(renamed.toDecide.noBoat).toEqual([]);
+    const text = review(renamed, withClinics, "2026-11-29");
+    expect(text).toContain("HP Clinics' product, HP Clinics, stays with no offerings");
+    expect(text).toContain('2 programs are named "ILCA Performance Clinics"');
+  });
+
+  it("sets up ILCA Race Team like Opti Race Team, running, in a race team group of its own", () => {
+    const teams = snapshot();
+    teams.camps.push({
+      id: "fj",
+      name: "Fall 2024 FJ Race Program",
+      start_date: "2024-09-23",
+      end_date: "2024-11-01",
+      archived: true,
+    });
+    teams.sessions.push({
+      id: "sfj",
+      camp_id: "fj",
+      name: "Mon and Wed",
+      start_date: "2024-09-23",
+      end_date: "2024-11-01",
+      archived: false,
+    });
+    teams.classes.push({ id: "laser", camp_id: "fj", name: "Laser Race Team" });
+    teams.entries.push({ class_id: "laser", session_id: "sfj", status: "confirmed" });
+    teams.products.push({ id: "p-ort", name: "Opti Race Team", kind: "program", program_area_id: "singlehanded" });
+    teams.programs.push({ id: "ort", name: "Opti Race Team", product_id: "p-ort", program_group_id: "g-ort" });
+    teams.programGroups.push({ id: "g-ort", name: "Opti Race Team", kind: "race_team", parent_id: "g-junior" });
+    teams.raceTeamGroups.push("g-ort");
+    const made = backfill(teams, "2026-11-29", "2026-11-29T12:00:00.000Z", ids);
+    const ilca = made.newPrograms.find((p) => p.name === "ILCA Race Team")!;
+    expect(ilca.archived).toBe(false);
+    const rows = made.operations.flatMap((o) => (o.op === "create" ? [{ collection: o.collection, row: o.row }] : []));
+    expect(rows).toEqual(
+      expect.arrayContaining([
+        {
+          collection: "products",
+          row: { id: ilca.productId, name: "ILCA Race Team", kind: "program", program_area_id: "singlehanded" },
+        },
+        {
+          collection: "program_groups",
+          row: { id: ilca.mirror!.groupId, name: "ILCA Race Team", kind: "race_team", parent_id: "g-junior" },
+        },
+        { collection: "race_teams", row: { id: expect.any(String), program_group_id: ilca.mirror!.groupId } },
+        {
+          collection: "programs",
+          row: {
+            id: ilca.programId,
+            name: "ILCA Race Team",
+            product_id: ilca.productId,
+            program_group_id: ilca.mirror!.groupId,
+          },
+        },
+      ]),
+    );
+    expect(made.offerings.find((o) => o.cls.id === "laser")?.row.name).toBe("Fall");
+    expect(review(made, teams, "2026-11-29")).toContain("has no Google Group yet");
+  });
+
+  it("puts ILCA Race Team in its race team group when there is one", () => {
+    const teams = snapshot();
+    teams.camps.push({
+      id: "fj",
+      name: "Fall 2024 FJ Race Program",
+      start_date: "2024-09-23",
+      end_date: "2024-11-01",
+      archived: true,
+    });
+    teams.sessions.push({
+      id: "sfj",
+      camp_id: "fj",
+      name: "Mon and Wed",
+      start_date: "2024-09-23",
+      end_date: "2024-11-01",
+      archived: false,
+    });
+    teams.classes.push({ id: "laser", camp_id: "fj", name: "Laser Race Team" });
+    teams.entries.push({ class_id: "laser", session_id: "sfj", status: "confirmed" });
+    teams.products.push({ id: "p-ort", name: "Opti Race Team", kind: "program" });
+    teams.programs.push({ id: "ort", name: "Opti Race Team", product_id: "p-ort", program_group_id: "g-ort" });
+    teams.programGroups.push(
+      { id: "g-ort", name: "Opti Race Team", kind: "race_team", parent_id: "g-junior" },
+      { id: "g-irt", name: "ILCA Race Team", kind: "race_team", parent_id: "g-junior" },
+    );
+    const made = backfill(teams, "2026-11-29", "2026-11-29T12:00:00.000Z", ids);
+    const collections = made.operations.flatMap((o) => (o.op === "create" ? [o.collection] : []));
+    expect(collections).not.toContain("program_groups");
+    expect(collections).not.toContain("race_teams");
+    expect(made.newPrograms.find((p) => p.name === "ILCA Race Team")!.mirror!.groupId).toBe("g-irt");
+  });
+
+  it("merges Opti and ILCA Regatta Support into one, and lists what it can't move", () => {
+    const regattas = snapshot();
+    regattas.camps.push({
+      id: "rc",
+      name: "Fall 2025 Regatta Coaching",
+      start_date: "2025-09-01",
+      end_date: "2025-11-30",
+      archived: false,
+    });
+    regattas.sessions.push({
+      id: "tb",
+      camp_id: "rc",
+      name: "Turkey Bowl @ CYC",
+      start_date: "2025-11-22",
+      end_date: "2025-11-23",
+      archived: false,
+    });
+    regattas.classes.push({ id: "rcc", camp_id: "rc", name: "Regatta Coaching" });
+    regattas.entries.push({ class_id: "rcc", session_id: "tb", status: "confirmed" });
+    regattas.products.push(
+      { id: "p-ors", name: "Opti Regatta Support", kind: "program" },
+      { id: "p-irs", name: "ILCA Regatta Support", kind: "program" },
+    );
+    regattas.programs.push(
+      { id: "ors", name: "Opti Regatta Support", product_id: "p-ors", program_group_id: null },
+      { id: "irs", name: "ILCA Regatta Support", product_id: "p-irs", program_group_id: null },
+    );
+    regattas.offerings.push(
+      offering({ id: "o-ors1", product_id: "p-ors" }),
+      offering({ id: "o-ors2", product_id: "p-ors" }),
+      offering({ id: "o-irs", product_id: "p-irs" }),
+    );
+    regattas.programBoatClasses = [
+      { id: "b1", program_id: "ors", boat_class_id: "opti" },
+      { id: "b2", program_id: "irs", boat_class_id: "ilca" },
+    ];
+    regattas.planProductRows = [
+      { collection: "plan_programs", id: "pp", product_id: "p-irs", financial_plan_id: "fp" },
+    ];
+    const merged = backfill(regattas, "2026-11-29", "2026-11-29T12:00:00.000Z", ids);
+    expect(merged.operations.filter((o) => o.op === "update")).toEqual([
+      { op: "update", collection: "programs", id: "ors", patch: { name: "Regatta Support" } },
+      { op: "update", collection: "products", id: "p-ors", patch: { name: "Regatta Support" } },
+      { op: "update", collection: "offerings", id: "o-irs", patch: { product_id: "p-ors" } },
+      { op: "update", collection: "programs", id: "irs", patch: { archived_at: "2026-11-29T12:00:00.000Z" } },
+    ]);
+    expect(merged.operations).toContainEqual({
+      op: "create",
+      collection: "program_boat_classes",
+      row: { id: expect.any(String), program_id: "ors", boat_class_id: "ilca" },
+    });
+    const coaching = merged.mappings.find((m) => m.cls.id === "rcc")!.target;
+    expect(coaching.kind === "existing" && coaching.program.id).toBe("ors");
+    expect(merged.offerings.find((o) => o.cls.id === "rcc")).toMatchObject({
+      row: { product_id: "p-ors", name: "Turkey Bowl" },
+    });
+    expect(merged.merges[0]!.unmoved).toContain(
+      'ILCA Regatta Support\'s product is named in a `plan_programs` row in "2026 Budget" (frozen).',
+    );
+  });
+
   it("writes products and programs before the offerings that use them", () => {
     const order = b.operations.filter((o) => o.op === "create").map((o) => o.collection);
     expect(order.indexOf("offerings")).toBeGreaterThan(order.lastIndexOf("programs"));
@@ -218,6 +419,7 @@ describe("the backfill", () => {
 
   it("reviews every section", () => {
     const text = review(b, s, "2026-11-29");
-    for (const heading of ["## (a)", "## (b)", "## (c)", "## Left out"]) expect(text).toContain(heading);
+    for (const heading of ["## What's left", "## (a)", "## (b)", "## (c)", "## Left out"])
+      expect(text).toContain(heading);
   });
 });
