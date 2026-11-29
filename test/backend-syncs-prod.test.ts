@@ -161,7 +161,7 @@ describe("The syncs' alerts", () => {
     resources.some((r) => r.type === "gcp:monitoring/alertPolicy:AlertPolicy" && r.name === name);
 
   it("email prod's alert channels", () => {
-    for (const name of ["clubspot-sync-no-success", "gsuite-sync-no-success", "calendar-import-no-success"]) {
+    for (const name of ["clubspot-sync-no-success", "gsuite-sync-no-success", "calendar-import-failed"]) {
       expect(policy(name)).toMatchObject({ project: "test-project", notificationChannels: platform.alertChannels });
     }
   });
@@ -169,10 +169,10 @@ describe("The syncs' alerts", () => {
   it("alert on an hourly sync after three runs with no success, and not on one failed run", () => {
     for (const sync of ["clubspot-sync", "gsuite-sync"]) {
       const [condition] = policy(`${sync}-no-success`)["conditions"];
-      const series = `{"logging.googleapis.com/user/prod-cronjob-succeeded", monitored_resource="k8s_cluster", cluster_name="cluster", cronjob="${sync}"}`;
-      expect(condition.conditionPrometheusQueryLanguage.query).toBe(
-        `max_over_time(${series}[30d]) unless max_over_time(${series}[3h30m])`,
-      );
+      expect(condition.conditionAbsent).toMatchObject({
+        filter: `metric.type="logging.googleapis.com/user/prod-cronjob-succeeded" AND resource.type="k8s_cluster" AND resource.labels.cluster_name="cluster" AND metric.labels.cronjob="${sync}"`,
+        duration: "12600s",
+      });
       expect(hasPolicy(`${sync}-failed`)).toBe(false);
       expect(cronJob(sync).jobTemplate.spec.backoffLimit).toBe(0);
     }
@@ -190,10 +190,8 @@ describe("The syncs' alerts", () => {
     expect(policy("calendar-import-failed")["alertStrategy"].notificationRateLimit).toEqual({ period: "300s" });
   });
 
-  it("alert on calendar-import after three nights with no success", () => {
-    const query: string = policy("calendar-import-no-success")["conditions"][0].conditionPrometheusQueryLanguage.query;
-    expect(query).toContain('cronjob="calendar-import"');
-    expect(query).toMatch(/\[30d\]\) unless max_over_time\(.*\[3d6h\]\)$/);
+  it("don't yet alert on nights with no calendar-import success", () => {
+    expect(hasPolicy("calendar-import-no-success")).toBe(false);
   });
 });
 

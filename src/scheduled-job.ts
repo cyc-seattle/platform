@@ -16,7 +16,7 @@ export interface ScheduledJobArgs extends PodArgs {
    * `activeDeadlineSeconds` covers all the tries together.
    */
   backoffLimit?: number;
-  /** The job's alerts. Defaults to `{ noSuccessFor: "3h", onFailure: true }`. */
+  /** The job's alerts. Defaults to `{ noSuccessForSeconds: 10800, onFailure: true }`. */
   alerts?: ScheduledJobAlerts;
   /**
    * Stops the scheduled runs, while a Job made from the CronJob still runs. Defaults to false. Unset,
@@ -28,11 +28,11 @@ export interface ScheduledJobArgs extends PodArgs {
 /** When a ScheduledJob emails the platform's alert channels (cyc-seattle/platform#418). */
 export interface ScheduledJobAlerts {
   /**
-   * Alerts when no run has succeeded for this long, a PromQL duration such as `3h30m`. It covers a
-   * CronJob that stops starting runs. A job that hasn't succeeded in the last 30 days, such as a new
-   * one, doesn't alert.
+   * Alerts when no run has succeeded for this many seconds, at most 84600 (23.5 hours). It covers a
+   * CronJob that stops starting runs. A job that has never succeeded, such as a new one, doesn't
+   * alert. Unset, there's no such alert.
    */
-  noSuccessFor: string;
+  noSuccessForSeconds?: number;
   /** Alerts when a run fails once its retries are used up, or runs out of time. */
   onFailure: boolean;
 }
@@ -92,7 +92,7 @@ export class ScheduledJob extends pulumi.ComponentResource {
       child,
     );
 
-    jobAlerts(name, platform, args.alerts ?? { noSuccessFor: "3h", onFailure: true }, { parent: this });
+    jobAlerts(name, platform, args.alerts ?? { noSuccessForSeconds: 10800, onFailure: true }, { parent: this });
 
     this.serviceAccountName = account.metadata.name;
     this.member = workloadMember(platform, this.serviceAccountName);
@@ -109,33 +109,47 @@ function jobAlerts(
   const notificationChannels = platform.alertChannels;
   const project = platform.project;
 
-  new gcp.monitoring.AlertPolicy(
-    `${name}-no-success`,
-    {
-      project,
-      displayName: `${name} hasn't succeeded in ${alerts.noSuccessFor}`,
-      combiner: "OR",
-      conditions: [
-        {
-          displayName: `No successful run in ${alerts.noSuccessFor}`,
-          conditionPrometheusQueryLanguage: {
-            // An absence condition waits at most 23.5 hours, too short for a nightly job's.
-            query: platform.apply(({ namespace, cluster }) => {
-              const series = `{"logging.googleapis.com/user/${cronJobSuccessMetric(namespace)}", monitored_resource="k8s_cluster", cluster_name="${cluster}", cronjob="${name}"}`;
-              return `max_over_time(${series}[30d]) unless max_over_time(${series}[${alerts.noSuccessFor}])`;
-            }),
-            evaluationInterval: "300s",
+  const seconds = alerts.noSuccessForSeconds;
+  if (seconds !== undefined) {
+    // An absence condition waits at most 23.5 hours. A PromQL one on a log-based metric looks back at
+    // most 25 hours, which is no longer (#418).
+    if (seconds > 84600) {
+      throw new Error(
+        `ScheduledJob ${name}: alerts.noSuccessForSeconds is at most 84600 (23.5 hours), not ${seconds}.`,
+      );
+    }
+    const hours = `${seconds / 3600} hours`;
+    new gcp.monitoring.AlertPolicy(
+      `${name}-no-success`,
+      {
+        project,
+        displayName: `${name} hasn't succeeded in ${hours}`,
+        combiner: "OR",
+        conditions: [
+          {
+            displayName: `No successful run in ${hours}`,
+            conditionAbsent: {
+              filter: platform.apply(
+                ({ cluster, namespace }) =>
+                  `metric.type="logging.googleapis.com/user/${cronJobSuccessMetric(namespace)}" AND resource.type="k8s_cluster" AND resource.labels.cluster_name="${cluster}" AND metric.labels.cronjob="${name}"`,
+              ),
+              duration: `${seconds}s`,
+              aggregations: [{ alignmentPeriod: "600s", perSeriesAligner: "ALIGN_SUM" }],
+              trigger: { count: 1 },
+            },
           },
+        ],
+        // A deleted CronJob's series stops for good, so its incident closes itself after a day.
+        alertStrategy: { autoClose: "86400s" },
+        documentation: {
+          mimeType: "text/markdown",
+          content: pulumi.interpolate`The CronJob \`${name}\` hasn't had a successful run in ${hours}. \`kubectl -n ${platform.namespace} get jobs\` lists its runs.`,
         },
-      ],
-      documentation: {
-        mimeType: "text/markdown",
-        content: pulumi.interpolate`The CronJob \`${name}\` hasn't had a successful run in ${alerts.noSuccessFor}. \`kubectl -n ${platform.namespace} get jobs\` lists its runs.`,
+        notificationChannels,
       },
-      notificationChannels,
-    },
-    opts,
-  );
+      opts,
+    );
+  }
 
   if (!alerts.onFailure) return;
 

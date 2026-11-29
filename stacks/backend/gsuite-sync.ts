@@ -34,7 +34,7 @@ export async function deployGsuiteSync(cluster: Cluster, directusToken: pulumi.I
     // half an hour.
     schedule: "30 * * * *",
     // Hourly: one failed run is fine, since the next one retries it. Three missed in a row alert (#418).
-    alerts: { noSuccessFor: "3h30m", onFailure: false },
+    alerts: { noSuccessForSeconds: 12600, onFailure: false },
     requests: { cpu: "250m", memory: "512Mi" },
     env: [
       { name: "DIRECTUS_URL", value: "http://directus" },
