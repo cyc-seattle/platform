@@ -364,6 +364,12 @@ describe("ScheduledJob", () => {
       /ScheduledJob "no-requests" needs CPU and memory requests/,
     );
   });
+  it("alerts after at most 23.5 hours with no success, the longest an absence condition waits", () => {
+    expect(
+      () =>
+        new ScheduledJob("slow-alert", { ...jobArgs("dev"), alerts: { noSuccessForSeconds: 86400, onFailure: true } }),
+    ).toThrow(/ScheduledJob slow-alert: alerts.noSuccessForSeconds is at most 84600/);
+  });
 });
 
 describe("pods", () => {

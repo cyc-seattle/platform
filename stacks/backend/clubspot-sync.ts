@@ -39,7 +39,7 @@ export async function deployClubspotSync(cluster: Cluster, directusToken: pulumi
     // on the very next run.
     schedule: "0 * * * *",
     // Hourly: one failed run is fine, since the next one retries it. Three missed in a row alert (#418).
-    alerts: { noSuccessFor: "3h30m", onFailure: false },
+    alerts: { noSuccessForSeconds: 12600, onFailure: false },
     requests: { cpu: "250m", memory: "512Mi" },
     env: [
       { name: "CLUBSPOT_CLUB_ID", value: config.require("clubId") },

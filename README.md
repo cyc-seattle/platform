@@ -45,8 +45,8 @@ platform is built, its data model, and the planning engine.
   balancer stops sending to it, then has 30 seconds to exit.
 - `ScheduledJob` runs a CronJob on `schedule`, in `America/Los_Angeles` unless `timeZone` says
   otherwise. A run never overlaps the one before it, gets an hour, and doesn't retry, by default.
-  It creates its own alerts, which email `alertChannels`: `alerts.noSuccessFor` alerts when no run
-  has succeeded for that long, and `alerts.onFailure` when a run fails once its retries are used up.
+  It creates its own alerts, which email `alertChannels`: `alerts.noSuccessForSeconds` alerts when no
+  run has succeeded for that long, at most 23.5 hours, and `alerts.onFailure` when a run fails once its retries are used up.
   By default it alerts on each failure, and after 3 hours with no success.
 - All three run non-root with a read-only root filesystem, no capabilities, and no service account
   token. Their limits equal their requests, unless `limits` raises one,
