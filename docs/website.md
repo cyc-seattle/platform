@@ -76,7 +76,7 @@ comes or goes, or when a field the site reads changes, or the field that decides
 the row: `archived_at` or the camp's `public`. A camp's sync bookkeeping, such as `synced_through`, publishes
 nothing (`WEBSITE_CATALOG_READS` in `stacks/backend/policies.ts`). The calendars publish the same way
 (`WEBSITE_CALENDAR_READS`): a calendar, event, followed group or event's boat class that comes or goes,
-a field the site reads, or a calendar's `on_website` or `archived_at`. So the nightly feed import
+a field the site reads, or a calendar's `on_website` or `archived_at`. So the feed import, twice a day,
 publishes when it changes an event. It waits until edits have stopped for 30
 seconds, and no more than 5 minutes, so a burst of edits is one build. The workflow's nightly run
 publishes anything a failed start missed, and a term that starts or ends that day.

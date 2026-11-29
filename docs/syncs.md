@@ -1,6 +1,6 @@
 # The syncs
 
-clubspot-sync and gsuite-sync are hourly CronJobs in the `backend` stack, and calendar-import a nightly
+clubspot-sync and gsuite-sync are hourly CronJobs in the `backend` stack, and calendar-import a twice-daily
 one. [backend.md](backend.md#the-syncs) says how they're built and deployed. calendar-sync isn't deployed: someone runs it by hand.
 
 The code lives in `src/`, outside the published package:
@@ -501,7 +501,7 @@ and re-enqueues it by hand.
 
 ## calendar-import
 
-A nightly CronJob, at 2:15 in Seattle, that imports each calendar's iCal feed into its events
+A CronJob, at 3:15 and 15:15 in Seattle, that imports each calendar's iCal feed into its events
 ([calendar-schema.md](calendar-schema.md)). It reads each calendar that has a feed URL and isn't
 archived, and for each:
 
