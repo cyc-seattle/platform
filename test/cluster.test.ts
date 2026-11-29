@@ -400,6 +400,19 @@ describe("backup alerts", () => {
   });
 });
 
+describe("alert policies", () => {
+  it("restrict each metric condition to a resource type, which Monitoring requires", () => {
+    const conditions = created
+      .filter((r) => r.type === "gcp:monitoring/alertPolicy:AlertPolicy")
+      .flatMap((r) => r.inputs.conditions.map((c: Record<string, any>) => [r.name, c] as const));
+    const filters = conditions.flatMap(([name, c]) =>
+      [c.conditionThreshold, c.conditionAbsent].filter(Boolean).map((m) => [name, m.filter as string] as const),
+    );
+    expect(filters.length).toBeGreaterThan(0);
+    for (const [name, filter] of filters) expect(filter, name).toMatch(/resource\.type\s*=/);
+  });
+});
+
 describe("Directus 503 alert", () => {
   it("counts the load balancer's 503s for prod's Directus, by why it sent them", () => {
     const metric = byName("gcp:logging/metric:Metric", "directus-503");
@@ -414,7 +427,7 @@ describe("Directus 503 alert", () => {
     const policy = byName("gcp:monitoring/alertPolicy:AlertPolicy", "directus-unavailable");
     expect(policy.notificationChannels).toEqual(["alerts-0_name"]);
     expect(policy.conditions[0].conditionThreshold).toMatchObject({
-      filter: 'metric.type="logging.googleapis.com/user/prod-directus-503"',
+      filter: 'metric.type="logging.googleapis.com/user/prod-directus-503" AND resource.type="l7_lb_rule"',
       comparison: "COMPARISON_GT",
       thresholdValue: 5,
       aggregations: [{ alignmentPeriod: "300s", perSeriesAligner: "ALIGN_DELTA", crossSeriesReducer: "REDUCE_SUM" }],
