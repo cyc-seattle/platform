@@ -19,8 +19,11 @@ export const platformOutputsSchema = z.object({
   /** The shared Gateway's IPv4 address, for an app's own DNS records. */
   gatewayAddress: z.string().min(1),
   registry: z.string().min(1),
-  /** The notification channels that email prod's alerts, for an app's own alert policies. */
-  alertChannels: z.array(z.string().min(1)),
+  /**
+   * The notification channels that email prod's alerts, for an app's own alert policies. Optional
+   * only until `infra` has written it, since every stack's prod preview reads the file it last wrote.
+   */
+  alertChannels: z.array(z.string().min(1)).optional(),
 });
 
 /** One environment's platform values: where its cluster, Gateway, database, and registry are. */

@@ -60,6 +60,12 @@ describe("parsePlatformOutputs", () => {
     expect(() => parse(missing)).toThrow(/outputs\.json doesn't hold the platform outputs:[\s\S]*clusterEndpoint/);
   });
 
+  it("reads a file written before alertChannels", () => {
+    const older: Partial<typeof good> = { ...good };
+    delete older.alertChannels;
+    expect(parse(older)).toEqual(older);
+  });
+
   it.each(["sqlHost", "gatewayAddress"] as const)("requires %s", (field) => {
     const missing: Partial<typeof good> = { ...good };
     delete missing[field];
