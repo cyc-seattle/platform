@@ -175,12 +175,13 @@ export const WEBSITE_FILE_FIELDS = [
 ];
 
 /**
- * An offering the website shows: not archived, and on a registration form that isn't. The form's filter
- * alone would pass an offering with no form, since Directus left-joins it.
+ * An offering the website shows: not archived, of no archived program, and on a registration form that
+ * isn't. The form's filter alone would pass an offering with no form, since Directus left-joins it.
  */
 const SHOWN_OFFERING = {
   _and: [
     { archived_at: { _null: true } },
+    { product_id: { programs: { _none: { archived_at: { _nnull: true } } } } },
     { registration_form_id: { _nnull: true } },
     { registration_form_id: { archived_at: { _null: true } } },
   ],
@@ -191,7 +192,10 @@ const SHOWN_OFFERING = {
  * or not it's on sale. Only `SHOWN_OFFERING` is on sale.
  */
 const PAGE_OFFERING = {
-  _and: [{ archived_at: { _null: true } }, { product_id: { programs: { website_slug: { _nnull: true } } } }],
+  _and: [
+    { archived_at: { _null: true } },
+    { product_id: { programs: { _and: [{ website_slug: { _nnull: true } }, { archived_at: { _null: true } }] } } },
+  ],
 };
 
 /** A program's or group's page, declared on each in `schemas/website.yaml`. */
@@ -224,7 +228,8 @@ export const WEBSITE_CATALOG_READS: {
   {
     collection: "programs",
     fields: ["id", "product_id", "name", "min_age", "max_age", "sort", "program_group_id", ...WEBSITE_PAGE_FIELDS],
-    watch: [],
+    permissions: { archived_at: { _null: true } },
+    watch: ["archived_at"],
   },
   {
     collection: "program_groups",

@@ -1409,6 +1409,8 @@ export interface Programs {
   max_age: number | null;
   /** Where it comes in lists of programs, lowest first. Programs with none come after, by name. */
   sort: number | null;
+  /** Set when the program stops running. Pickers, Sail Team, the plan and the website stop showing it. */
+  archived_at: string | null;
   /** The group it's in, such as Youth Sailing or Opti Race Team. A program is in one group at most. */
   program_group_id: string | ProgramGroups | null;
   /** The program's address: /program/youth-sailing for youth-sailing. Its page exists only when this is set. */

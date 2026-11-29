@@ -632,6 +632,7 @@ describe("the csc-website build's rules", () => {
       "website_faq_topics",
       "website_crew_section_id",
     ]);
+    expect(read["programs"]!.permissions).toEqual({ archived_at: { _null: true } });
     expect(read["program_groups"]!.permissions).toEqual({ archived_at: { _null: true } });
     expect(read["race_teams"]!.fields).toEqual(["id", "program_group_id"]);
     expect(read["offerings"]!.fields).not.toEqual(
@@ -640,12 +641,16 @@ describe("the csc-website build's rules", () => {
     const shown = {
       _and: [
         { archived_at: { _null: true } },
+        { product_id: { programs: { _none: { archived_at: { _nnull: true } } } } },
         { registration_form_id: { _nnull: true } },
         { registration_form_id: { archived_at: { _null: true } } },
       ],
     };
     const withPage = {
-      _and: [{ archived_at: { _null: true } }, { product_id: { programs: { website_slug: { _nnull: true } } } }],
+      _and: [
+        { archived_at: { _null: true } },
+        { product_id: { programs: { _and: [{ website_slug: { _nnull: true } }, { archived_at: { _null: true } }] } } },
+      ],
     };
     expect(read["offerings"]!.permissions).toEqual({ _or: [shown, withPage] });
     expect(read["offering_schedule"]!.permissions).toEqual({ offering_id: shown });

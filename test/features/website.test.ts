@@ -151,7 +151,9 @@ Step("it sees only the program's name, ages, group and page", () => {
 const adminPatch = async (collection: string, id: string, changes: Record<string, unknown>) =>
   (await admin()).ok("PATCH", `/items/${collection}/${id}`, changes);
 
-let sale: { offeringId: string; formId: string; campId: string; scheduleId: string; dayId: string } | undefined;
+let sale:
+  | { programId: string; offeringId: string; formId: string; campId: string; scheduleId: string; dayId: string }
+  | undefined;
 onEachScenario(() => {
   sale = undefined;
 });
@@ -159,13 +161,14 @@ onEachScenario(() => {
 /**
  * An offering of a new program, on its camp's registration form, with a sailor confirmed in it. It meets
  * on Tuesdays, and on one day next week. The form can be left off, or archived, and the offering or the
- * day archived.
+ * day archived, or the program.
  */
 async function onSale(
   campIsPublic: boolean,
-  { archived = false, form: formState = "open", dayCancelled = false }: OnSale = {},
+  { archived = false, form: formState = "open", dayCancelled = false, programArchived = false }: OnSale = {},
 ): Promise<void> {
   const program = await newProgram(await newCamp("running"));
+  if (programArchived) await adminPatch("programs", program.programId, { archived_at: new Date().toISOString() });
   await adminPatch("clubspot_camps", program.camp.id, { public: campIsPublic, registration_closed: false });
   const form = await adminCreate("registration_forms", {
     name: `Form ${runId}`,
@@ -198,6 +201,7 @@ async function onSale(
     ...(dayCancelled && { archived_at: new Date().toISOString() }),
   });
   sale = {
+    programId: program.programId,
     offeringId: program.offeringId,
     formId: form.id,
     campId: program.camp.id,
@@ -209,6 +213,7 @@ interface OnSale {
   archived?: boolean;
   form?: "open" | "none" | "archived";
   dayCancelled?: boolean;
+  programArchived?: boolean;
 }
 Step("an offering on a public Clubspot camp's form, with a sailor confirmed in it", () => onSale(true));
 Step("an offering on a public Clubspot camp's form, which meets on Tuesdays from 4:15 to 7:30 pm", () => onSale(true));
@@ -216,6 +221,9 @@ Step("an offering on a public Clubspot camp's form, with one of its days cancell
   onSale(true, { dayCancelled: true }),
 );
 Step("an archived offering", () => onSale(true, { archived: true }));
+Step("an offering on a public Clubspot camp's form, of a program that stopped running", () =>
+  onSale(true, { programArchived: true }),
+);
 Step("an offering on the form of a Clubspot camp that isn't public", () => onSale(false));
 Step("an offering on no registration form, which meets on Tuesdays from 4:15 to 7:30 pm", () =>
   onSale(true, { form: "none" }),
@@ -247,6 +255,7 @@ Step("it can see the days the offering meets", async () => {
   ]);
 });
 Step("it can't see the cancelled day", () => seesNothing(byId("activities", sale!.dayId)));
+Step("it can't see the program", () => seesNothing(byId("programs", sale!.programId)));
 Step("it can't see the offering, its schedule, or the days it meets", async () => {
   await seesNothing(byId("offerings", sale!.offeringId));
   await seesNothing(byId("offering_schedule", sale!.scheduleId));

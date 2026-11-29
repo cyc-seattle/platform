@@ -194,12 +194,12 @@ position's name: never their pay or qualifications. Of People it reads only `fir
 `last_name`, and only of a person whose crew member is on the website, through the `crew_members`
 list on people. The site shows the first name alone unless `show_full_name` is set. It can't read
 anyone else in the CRM, or any other field of theirs. Of the catalog it reads what's on sale: each
-program's name, ages and product, each offering that isn't archived and is on a registration form that
-isn't (its product, dates, price, capacity, confirmed count and form, never its registrations or its
+program that isn't archived, its name, ages and product, each offering that isn't archived, of no archived
+program, and on a registration form that isn't (its product, dates, price, capacity, confirmed count and form, never its registrations or its
 link to Clubspot), those offerings' schedules and the days they meet that aren't archived, each
 registration form that isn't archived, and, of a Clubspot camp that's public, whether it takes
 registrations and hides spots left. It also reads each upcoming day that isn't archived of an
-offering of a program with a page, on sale or not, and that offering, for the website's calendar.
+offering of a program with a page that isn't archived, on sale or not, and that offering, for the website's calendar.
 Of the calendars it reads each one marked on the website that isn't archived, all its events, cancelled
 ones included, but not an event's feed ID, which groups follow it, and the names of the organizations,
 venues and boat classes they name (`WEBSITE_CALENDAR_READS`). A calendar's feed URL stays private.

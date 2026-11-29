@@ -92,7 +92,13 @@ export const defaultViews: DefaultView[] = [
   },
   { collection: "products", sort: ["name"], fields: ["name", "kind", "program_area_id", "revenue_account_id"] },
   { collection: "program_areas", sort: ["name"], fields: ["name", "revenue_account_id"] },
-  { collection: "programs", sort: ["name"], fields: ["name", "product_id", "program_group_id", "color"] },
+  // Programs that still run, until someone clears the filter.
+  {
+    collection: "programs",
+    sort: ["name"],
+    fields: ["name", "product_id", "program_group_id", "color", "archived_at"],
+    filter: { archived_at: { _null: true } },
+  },
   {
     collection: "program_groups",
     sort: ["sort", "name"],
