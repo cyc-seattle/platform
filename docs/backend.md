@@ -134,7 +134,17 @@ and its prod deploy is skipped (cyc-seattle/platform#72). Each CronJob reads its
 from its own Secret, which `backend` writes from the token it generates.
 
 In prod clubspot-sync and gsuite-sync run hourly, on the hour and at half past, and calendar-import
-nightly at 2:15 Seattle time.
+nightly at 2:15 Seattle time. How often a job runs sets its retries and alerts (#418):
+
+| Job                        | Runs          | Retries           | Emails the maintainer                                                         |
+| -------------------------- | ------------- | ----------------- | ----------------------------------------------------------------------------- |
+| clubspot-sync, gsuite-sync | hourly        | none              | after 3½ hours with no success: 3 runs in a row                               |
+| calendar-import            | nightly, 2:15 | 2, 3 tries in all | when all 3 tries fail, and after 3 days and 6 hours with no success: 3 nights |
+
+An hourly job's failed run sends nothing, since the next run tries again. The "no success" alert
+also catches a CronJob that stops starting runs. A job that hasn't succeeded in the last 30 days,
+such as a new one, doesn't raise it. The `infra` stack counts each CronJob's successful runs in the
+`prod-cronjob-succeeded` log metric, and each `ScheduledJob` alerts on its own count.
 `kubectl create job --from=cronjob/<name>` runs one by hand. The features run each sync in the test's
 own process, against the fakes, on just their own camp, program or calendar ([testing.md](testing.md)).
 

@@ -33,6 +33,8 @@ export async function deployGsuiteSync(cluster: Cluster, directusToken: pulumi.I
     // Half past, so it doesn't run alongside clubspot-sync, and passes on the hour's changes within
     // half an hour.
     schedule: "30 * * * *",
+    // Hourly: one failed run is fine, since the next one retries it. Three missed in a row alert (#418).
+    alerts: { noSuccessFor: "3h30m", onFailure: false },
     requests: { cpu: "250m", memory: "512Mi" },
     env: [
       { name: "DIRECTUS_URL", value: "http://directus" },

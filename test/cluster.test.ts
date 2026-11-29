@@ -341,8 +341,6 @@ describe("prod platform outputs", () => {
 });
 
 describe("Job alerts", () => {
-  const policy = (name: string) => byName("gcp:monitoring/alertPolicy:AlertPolicy", name);
-
   it("email each address in alertEmails, kept secret and out of the names", () => {
     const channel = byName("gcp:monitoring/notificationChannel:NotificationChannel", "alerts-0");
     expect(channel).toMatchObject({ type: "email", displayName: "Prod alerts 1" });
@@ -351,41 +349,21 @@ describe("Job alerts", () => {
       [pulumi.runtime.specialSigKey]: pulumi.runtime.specialSecretSig,
       value: { email_address: "alerts@example.org" },
     });
-    for (const name of ["job-failed", "cronjob-absent"]) {
-      expect(policy(name).notificationChannels).toEqual(["alerts-0_name"]);
-    }
-  });
-
-  it("alert on a prod Job that runs out of retries or time", () => {
-    const [condition] = policy("job-failed").conditions;
-    const filter: string = condition.conditionMatchedLog.filter;
-    expect(filter).toContain('logName="projects/example-project/logs/events"');
-    expect(filter).toContain('resource.labels.cluster_name="cyc"');
-    expect(filter).toContain('jsonPayload.involvedObject.namespace="prod"');
-    expect(filter).toContain('jsonPayload.involvedObject.kind="Job"');
-    expect(filter).toContain('jsonPayload.reason=("BackoffLimitExceeded" OR "DeadlineExceeded")');
-    expect(condition.conditionMatchedLog.labelExtractors).toMatchObject({
-      job: "EXTRACT(jsonPayload.involvedObject.name)",
-    });
-    expect(policy("job-failed").alertStrategy.notificationRateLimit).toEqual({ period: "300s" });
   });
 
   it("count each prod CronJob's successful Jobs", () => {
     const metric = byName("gcp:logging/metric:Metric", "cronjob-succeeded");
+    expect(metric.name).toBe("prod-cronjob-succeeded");
     expect(metric.filter).toContain('jsonPayload.involvedObject.namespace="prod"');
     expect(metric.filter).toContain('jsonPayload.reason="SawCompletedJob"');
     expect(metric.filter).toContain('jsonPayload.message=~": Complete$"');
     expect(metric.labelExtractors).toEqual({ cronjob: "EXTRACT(jsonPayload.involvedObject.name)" });
   });
 
-  it("alert on each CronJob with no successful Job in 3 hours", () => {
-    const [condition] = policy("cronjob-absent").conditions;
-    expect(condition.conditionAbsent).toMatchObject({
-      filter: 'metric.type="logging.googleapis.com/user/prod-cronjob-succeeded" AND resource.type="k8s_cluster"',
-      duration: "10800s",
-    });
-    // A cross-series reducer would merge the CronJobs into one series.
-    expect(condition.conditionAbsent.aggregations[0].crossSeriesReducer).toBeUndefined();
+  it("leave each CronJob's alerts to its ScheduledJob", () => {
+    const policies = created.filter((r) => r.type === "gcp:monitoring/alertPolicy:AlertPolicy").map((r) => r.name);
+    expect(policies).not.toContain("job-failed");
+    expect(policies).not.toContain("cronjob-absent");
   });
 });
 

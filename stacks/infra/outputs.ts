@@ -5,9 +5,9 @@ import { outputsObject, platformOutputsSchema, stateBucket, type PlatformOutputs
 
 /** The same shape as the values the reader returns, with each one an Input. */
 type PlatformOutputsInput<T = PlatformOutputs> = {
-  [K in keyof T]-?: T[K] extends string
+  [K in keyof T]: T[K] extends string
     ? pulumi.Input<string>
-    : NonNullable<T[K]> extends string[]
+    : T[K] extends string[]
       ? pulumi.Input<pulumi.Input<string>[]>
       : PlatformOutputsInput<T[K]>;
 };
