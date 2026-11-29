@@ -44,7 +44,10 @@ export const directusUnavailableAlert = new gcp.monitoring.AlertPolicy(
       {
         displayName: "More than 5 503s in 5 minutes",
         conditionThreshold: {
-          filter: directusUnavailable.name.apply((name) => `metric.type="logging.googleapis.com/user/${name}"`),
+          // Monitoring requires a resource type; Cloud Logging writes a load balancer's log metric against this one.
+          filter: directusUnavailable.name.apply(
+            (name) => `metric.type="logging.googleapis.com/user/${name}" AND resource.type="l7_lb_rule"`,
+          ),
           aggregations: [
             { alignmentPeriod: "300s", perSeriesAligner: "ALIGN_DELTA", crossSeriesReducer: "REDUCE_SUM" },
           ],
