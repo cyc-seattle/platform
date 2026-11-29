@@ -1,8 +1,13 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import url from "node:url";
 import { describe, expect, it, vi } from "vitest";
 import {
   CATALOG_WRITER_TO_COPY,
   databaseError,
   draftQueue,
+  engineWorker,
   guard,
   ONE_PER_AREA,
   PLAN_STAYS,
@@ -397,6 +402,42 @@ describe("the queue of drafts to work out", () => {
     }
   });
 
+  it("waits by a mark's own timing, such as a catalog write's", async () => {
+    vi.useFakeTimers();
+    try {
+      const { runs, drafts } = queue();
+      const catalog = { delayMs: 30_000, maxWaitMs: 120_000 };
+      drafts.mark(["a"], catalog);
+      await vi.advanceTimersByTimeAsync(29_000);
+      expect(runs).toEqual([]);
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(runs).toEqual(["a"]);
+      for (let i = 0; i < 5; i++) {
+        drafts.mark(["b"], catalog);
+        await vi.advanceTimersByTimeAsync(20_000);
+      }
+      expect(runs).toEqual(["a"]);
+      drafts.mark(["b"], catalog);
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(runs).toEqual(["a", "b"]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps a draft's shorter wait when a slower mark comes after it", async () => {
+    vi.useFakeTimers();
+    try {
+      const { runs, drafts } = queue();
+      drafts.mark(["a"]);
+      drafts.mark(["a"], { delayMs: 30_000, maxWaitMs: 120_000 });
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(runs).toEqual(["a"]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("works one out once more if it changes while it's being worked out, and one at a time", async () => {
     vi.useFakeTimers();
     try {
@@ -415,5 +456,40 @@ describe("the queue of drafts to work out", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe("the engine's worker", () => {
+  const engineAt = (source: string) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "engine-"));
+    const file = path.join(dir, "planning-index.mjs");
+    fs.writeFileSync(file, source);
+    return url.pathToFileURL(file).href;
+  };
+
+  it("answers with what the engine works out", async () => {
+    const engine = engineWorker(engineAt("export const computePlan = (data) => ({ doubled: data.n * 2 });"));
+    expect(await Promise.all([engine.computePlan({ n: 2 }), engine.computePlan({ n: 5 })])).toEqual([
+      { doubled: 4 },
+      { doubled: 10 },
+    ]);
+  });
+
+  it("fails with the engine's error, and keeps working", async () => {
+    const engine = engineWorker(
+      engineAt(
+        'export const computePlan = (data) => { if (data.bad) throw new RangeError("no plans"); return "ok"; };',
+      ),
+    );
+    await expect(engine.computePlan({ bad: true })).rejects.toMatchObject({ name: "RangeError", message: "no plans" });
+    expect(await engine.computePlan({})).toBe("ok");
+  });
+
+  it("starts again after its worker stops", async () => {
+    const engine = engineWorker(
+      engineAt("export const computePlan = (data) => { if (data.exit) process.exit(3); return 'back'; };"),
+    );
+    await expect(engine.computePlan({ exit: true })).rejects.toThrow(/stopped with code 3/);
+    expect(await engine.computePlan({})).toBe("back");
   });
 });

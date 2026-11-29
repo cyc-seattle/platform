@@ -15,6 +15,8 @@ const crypto = require("node:crypto");
 const path = require("node:path");
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- Directus loads this file as CommonJS.
 const url = require("node:url");
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- Directus loads this file as CommonJS.
+const workerThreads = require("node:worker_threads");
 
 const PLANS = "plans";
 // Written last when a Financial Plan's results go in, so one that has it has them all.
@@ -821,7 +823,7 @@ async function calculate(config, db, set, engine) {
   const plans = await db(PLANS).where("financial_plan_id", set.id).select("id", "kind", "program_area_id");
   const operations = plans.find((plan) => plan.kind === "operations")?.id;
   const data = await loadPlan(config, db, set, plans);
-  const { totals, ...all } = resultRows(data, engine.computePlan(data), operations);
+  const { totals, ...all } = resultRows(data, await engine.computePlan(data), operations);
   const row = (fields) => ({ id: crypto.randomUUID(), financial_plan_id: set.id, ...withoutOwner(fields) });
   const owned = (fields) => ({ ...row(fields), plan_id: fields.owner ?? null });
   const rows = {
@@ -833,6 +835,59 @@ async function calculate(config, db, set, engine) {
     plan_result_warnings: all.plan_result_warnings.map(owned),
   };
   return { rows, totals: row({ ...totals, platform_version: config.platformVersion }) };
+}
+
+// Runs in the worker: loads the engine, and answers each message with its results or its error.
+const WORKER_SOURCE = `
+const { parentPort, workerData } = require("node:worker_threads");
+const engine = import(workerData.engineUrl);
+parentPort.on("message", async ({ id, data }) => {
+  try {
+    parentPort.postMessage({ id, out: (await engine).computePlan(data) });
+  } catch (error) {
+    parentPort.postMessage({ id, error: { name: error?.name, message: String(error?.message ?? error) } });
+  }
+});
+`;
+
+/**
+ * The engine at `engineUrl`, run on a worker thread, so a long calculation doesn't hold up Directus's
+ * event loop and every request with it (cyc-seattle/platform#426). Starts the worker on first use, and
+ * again after it dies.
+ */
+function engineWorker(engineUrl) {
+  let worker;
+  let next = 0;
+  const pending = new Map();
+  const start = () => {
+    const started = new workerThreads.Worker(WORKER_SOURCE, { eval: true, workerData: { engineUrl } });
+    // So it never keeps Directus from exiting.
+    started.unref();
+    started.on("message", ({ id, out, error }) => {
+      const call = pending.get(id);
+      pending.delete(id);
+      if (error) call?.reject(Object.assign(new Error(error.message), { name: error.name }));
+      else call?.resolve(out);
+    });
+    const fail = (error) => {
+      if (worker === started) worker = undefined;
+      for (const call of pending.values()) call.reject(error);
+      pending.clear();
+    };
+    started.on("error", fail);
+    started.on("exit", (code) => fail(new Error(`The planning engine's worker stopped with code ${code}.`)));
+    return started;
+  };
+  return {
+    computePlan(data) {
+      worker ??= start();
+      const id = next++;
+      return new Promise((resolve, reject) => {
+        pending.set(id, { resolve, reject });
+        worker.postMessage({ id, data });
+      });
+    },
+  };
 }
 
 /** Works out a frozen Financial Plan's results and writes them, once. */
@@ -889,6 +944,9 @@ async function workOutAgain(config, db, setId, engine, mayEdit) {
 /** What a draft's results are worked out from apart from its plans' rows, so a change to it changes every draft's. */
 const INPUTS = [...CATALOG, "organizations", "organization_cost_accounts"];
 
+/** How long the drafts a write to `collection` changes wait: the queue's own timing, or the catalog's. */
+const timingFor = (collection) => (INPUTS.includes(collection) ? CATALOG_TIMING : undefined);
+
 /** The draft Financial Plans whose results a write to these rows of `collection` changes. */
 async function draftsChangedBy(config, db, collection, keys) {
   const drafts = () => db(SETS).where("status", "draft");
@@ -909,10 +967,12 @@ async function draftsChangedBy(config, db, collection, keys) {
 
 /**
  * Runs `run` for each Financial Plan marked, once writes to it have stopped for `delayMs`, or
- * `maxWaitMs` after the first, so many rows changed at once cost one run. Runs one at a time, and
+ * `maxWaitMs` after the first, so many rows changed at once cost one run. A mark may wait by its own
+ * `timing`; a draft waits by the shortest delay any of its marks asked for. Runs one at a time, and
  * one marked again while it runs runs once more.
  */
 function draftQueue(run, delayMs, maxWaitMs) {
+  const standard = { delayMs, maxWaitMs };
   const waiting = new Map();
   const ready = new Set();
   let draining;
@@ -930,12 +990,14 @@ function draftQueue(run, delayMs, maxWaitMs) {
     draining ??= drain();
   };
   return {
-    mark(ids) {
+    mark(ids, timing = standard) {
       for (const id of ids) {
-        const since = waiting.get(id)?.since ?? Date.now();
-        clearTimeout(waiting.get(id)?.timer);
-        const wait = Math.max(0, Math.min(delayMs, since + maxWaitMs - Date.now()));
-        waiting.set(id, { since, timer: setTimeout(() => due(id), wait) });
+        const before = waiting.get(id);
+        const since = before?.since ?? Date.now();
+        const kept = before && before.timing.delayMs < timing.delayMs ? before.timing : timing;
+        clearTimeout(before?.timer);
+        const wait = Math.max(0, Math.min(kept.delayMs, since + kept.maxWaitMs - Date.now()));
+        waiting.set(id, { since, timing: kept, timer: setTimeout(() => due(id), wait) });
       }
     },
   };
@@ -1099,6 +1161,8 @@ const DEBOUNCE_MS = 1000;
 const DRAFT_DELAY_MS = 1000;
 // So a steady stream of writes to a draft still updates its results.
 const DRAFT_MAX_WAIT_MS = 10_000;
+// A catalog write changes every draft, and comes in bulk from a backfill or a sync, so it waits longer.
+const CATALOG_TIMING = { delayMs: 30_000, maxWaitMs: 120_000 };
 // How long a write's drafts wait for its action, which never comes if the write fails.
 const BEFORE_TTL_MS = 60_000;
 
@@ -1154,12 +1218,10 @@ function register({ filter, action, init }, { services, env, database, getSchema
   filter("database.error", (error) => databaseError(error));
 
   // The engine, bundled beside this file by `backend` (./engine-files.ts).
-  let engine;
-  const loadEngine = async () =>
-    (engine ??= await import(url.pathToFileURL(path.join(__dirname, "planning-index.mjs")).href));
+  const engine = engineWorker(url.pathToFileURL(path.join(__dirname, "planning-index.mjs")).href);
   const results = async (id) => {
     try {
-      return await writeSetResults(config, database, id, await loadEngine());
+      return await writeSetResults(config, database, id, engine);
     } catch (error) {
       logger.error(error, `frozen-plans: couldn't write the results of ${id}`);
       throw error;
@@ -1168,7 +1230,7 @@ function register({ filter, action, init }, { services, env, database, getSchema
   const drafts = draftQueue(
     async (id) => {
       try {
-        await writeDraftResults(config, database, id, await loadEngine());
+        await writeDraftResults(config, database, id, engine);
       } catch (error) {
         logger.error(error, `frozen-plans: couldn't work out the draft results of ${id}`);
       }
@@ -1191,7 +1253,7 @@ function register({ filter, action, init }, { services, env, database, getSchema
   });
   const changed = async (collection, keys) => {
     try {
-      drafts.mark(await draftsChangedBy(config, database, collection, keys));
+      drafts.mark(await draftsChangedBy(config, database, collection, keys), timingFor(collection));
     } catch (error) {
       logger.error(error, `frozen-plans: couldn't tell which drafts a change to ${collection} changes`);
     }
@@ -1231,7 +1293,7 @@ function register({ filter, action, init }, { services, env, database, getSchema
   });
   action("items.delete", ({ collection, keys }) => {
     const id = `${collection}|${JSON.stringify(keys)}`;
-    drafts.mark(before.get(id) ?? []);
+    drafts.mark(before.get(id) ?? [], timingFor(collection));
     before.delete(id);
   });
 
@@ -1264,7 +1326,7 @@ function register({ filter, action, init }, { services, env, database, getSchema
         });
         const mayEdit = async (setId) =>
           (await permissions.getItemPermissions(SETS, setId).catch(() => undefined))?.update.access === true;
-        const status = await workOutAgain(config, database, id, await loadEngine(), mayEdit);
+        const status = await workOutAgain(config, database, id, engine, mayEdit);
         if (status === 200) res.json({ written: true });
         else res.status(status).json({ errors: [{ message: status === 403 ? NOT_EDITOR : NOT_DRAFT }] });
       } catch (error) {
@@ -1364,6 +1426,7 @@ module.exports.writeDraftResults = writeDraftResults;
 module.exports.workOutAgain = workOutAgain;
 module.exports.draftsChangedBy = draftsChangedBy;
 module.exports.draftQueue = draftQueue;
+module.exports.engineWorker = engineWorker;
 module.exports.copyParent = copyParent;
 module.exports.copyOrder = copyOrder;
 module.exports.REFUSED = REFUSED;
