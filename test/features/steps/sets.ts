@@ -110,6 +110,8 @@ const sets: Record<string, Target[]> = {
     "offerings",
     "offering_schedule",
     "activities",
+    "activity_blocks",
+    "sessions",
     "registration_forms",
     "staff_roles",
     "staff_levels",

@@ -422,6 +422,58 @@ collections:
       versioning: false
     schema:
       name: activities
+  - collection: sessions
+    meta:
+      accountability: all
+      archive_app_filter: true
+      archive_field: archived_at
+      archive_value: null
+      autosave_revision_interval: null
+      collapse: open
+      collection: sessions
+      color: null
+      display_template: "{{name}}, {{starts_on}}"
+      group: Catalog
+      hidden: false
+      icon: date_range
+      item_duplication_fields: null
+      note: "What a family signs up for, such as Week 8, Fall or Weekends only, with its dates. Each of its offerings is one program in it."
+      preview_url: null
+      singleton: false
+      sort: null
+      sort_field: "sort"
+      status: active
+      translations: null
+      unarchive_value: null
+      versioning: false
+    schema:
+      name: sessions
+  - collection: activity_blocks
+    meta:
+      accountability: all
+      archive_app_filter: true
+      archive_field: archived_at
+      archive_value: null
+      autosave_revision_interval: null
+      collapse: open
+      collection: activity_blocks
+      color: null
+      display_template: "{{date}} {{name}}"
+      group: Catalog
+      hidden: false
+      icon: workspaces
+      item_duplication_fields: null
+      note: "Activities on one day that share their coaches and boats, such as the doublehanded teams' Tuesday practice."
+      preview_url: null
+      singleton: false
+      sort: null
+      sort_field: null
+      status: active
+      translations: null
+      unarchive_value: null
+      versioning: false
+    schema:
+      name: activity_blocks
   - collection: registration_forms
     meta:
       accountability: all
@@ -5076,6 +5128,634 @@ fields:
       has_auto_increment: false
       foreign_key_table: null
       foreign_key_column: null
+  - collection: sessions
+    field: id
+    type: uuid
+    meta:
+      collection: sessions
+      conditions: null
+      display: null
+      display_options: null
+      field: id
+      group: null
+      hidden: true
+      interface: input
+      note: null
+      options: null
+      readonly: true
+      required: false
+      searchable: true
+      sort: 1
+      special:
+        - uuid
+      translations: null
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: "id"
+      table: "sessions"
+      data_type: "uuid"
+      default_value: null
+      max_length: null
+      numeric_precision: null
+      numeric_scale: null
+      is_nullable: false
+      is_unique: true
+      is_indexed: false
+      is_primary_key: true
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: null
+      foreign_key_column: null
+  - collection: sessions
+    field: name
+    type: string
+    meta:
+      collection: sessions
+      conditions: null
+      display: null
+      display_options: null
+      field: name
+      group: null
+      hidden: false
+      interface: input
+      note: "What families see, such as Week 8, Fall or Weekends only. No dates or program: those come from its dates and offerings."
+      options: null
+      readonly: false
+      required: true
+      searchable: true
+      sort: 2
+      special: null
+      translations: null
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: "name"
+      table: "sessions"
+      data_type: "character varying"
+      default_value: null
+      max_length: 255
+      numeric_precision: null
+      numeric_scale: null
+      is_nullable: false
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: null
+      foreign_key_column: null
+  - collection: sessions
+    field: starts_on
+    type: date
+    meta:
+      collection: sessions
+      conditions: null
+      display: null
+      display_options: null
+      field: starts_on
+      group: null
+      hidden: false
+      interface: datetime
+      note: "Its first day."
+      options: null
+      readonly: false
+      required: true
+      searchable: true
+      sort: 3
+      special: null
+      translations:
+        - language: en-US
+          translation: Starts on
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: "starts_on"
+      table: "sessions"
+      data_type: "date"
+      default_value: null
+      max_length: null
+      numeric_precision: null
+      numeric_scale: null
+      is_nullable: false
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: null
+      foreign_key_column: null
+  - collection: sessions
+    field: ends_on
+    type: date
+    meta:
+      collection: sessions
+      conditions: null
+      display: null
+      display_options: null
+      field: ends_on
+      group: null
+      hidden: false
+      interface: datetime
+      note: "Its last day."
+      options: null
+      readonly: false
+      required: true
+      searchable: true
+      sort: 4
+      special: null
+      translations:
+        - language: en-US
+          translation: Ends on
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: "ends_on"
+      table: "sessions"
+      data_type: "date"
+      default_value: null
+      max_length: null
+      numeric_precision: null
+      numeric_scale: null
+      is_nullable: false
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: null
+      foreign_key_column: null
+  - collection: sessions
+    field: registration_form_id
+    type: uuid
+    meta:
+      collection: sessions
+      conditions: null
+      display: "related-values"
+      display_options:
+        template: "{{name}}"
+      field: registration_form_id
+      group: null
+      hidden: false
+      interface: select-dropdown-m2o
+      note: "The form it's sold on. Empty until it's on one."
+      options:
+        template: "{{name}}"
+      readonly: false
+      required: false
+      searchable: true
+      sort: 5
+      special:
+        - m2o
+      translations:
+        - language: en-US
+          translation: Registration form
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: "registration_form_id"
+      table: "sessions"
+      data_type: "uuid"
+      default_value: null
+      max_length: null
+      numeric_precision: null
+      numeric_scale: null
+      is_nullable: true
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: "registration_forms"
+      foreign_key_column: "id"
+  - collection: sessions
+    field: offerings
+    type: alias
+    meta:
+      collection: sessions
+      conditions: null
+      display: "related-values"
+      display_options:
+        template: "{{product_id.name}}"
+      field: offerings
+      group: null
+      hidden: false
+      interface: list-o2m
+      note: "The programs that run in it."
+      options:
+        template: "{{product_id.name}}"
+      readonly: false
+      required: false
+      searchable: true
+      sort: 7
+      special:
+        - o2m
+      translations:
+        - language: en-US
+          translation: Offerings
+      validation: null
+      validation_message: null
+      width: full
+    schema: null
+  - collection: sessions
+    field: sort
+    type: integer
+    meta:
+      collection: sessions
+      conditions: null
+      display: null
+      display_options: null
+      field: sort
+      group: null
+      hidden: true
+      interface: input
+      note: null
+      options: null
+      readonly: false
+      required: false
+      searchable: true
+      sort: 8
+      special: null
+      translations: null
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: "sort"
+      table: "sessions"
+      data_type: "integer"
+      default_value: null
+      max_length: null
+      numeric_precision: null
+      numeric_scale: null
+      is_nullable: true
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: null
+      foreign_key_column: null
+  - collection: sessions
+    field: archived_at
+    type: timestamp
+    meta:
+      collection: sessions
+      conditions: null
+      display: null
+      display_options: null
+      field: archived_at
+      group: null
+      hidden: false
+      interface: datetime
+      note: "Set when it's no longer offered."
+      options: null
+      readonly: false
+      required: false
+      searchable: true
+      sort: 9
+      special: null
+      translations: null
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: "archived_at"
+      table: "sessions"
+      data_type: "timestamp with time zone"
+      default_value: null
+      max_length: null
+      numeric_precision: null
+      numeric_scale: null
+      is_nullable: true
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: null
+      foreign_key_column: null
+  - collection: offerings
+    field: session_id
+    type: uuid
+    meta:
+      collection: offerings
+      conditions: null
+      display: "related-values"
+      display_options:
+        template: "{{name}}, {{starts_on}}"
+      field: session_id
+      group: null
+      hidden: false
+      interface: select-dropdown-m2o
+      note: "The session it's sold in, which gives it its name and dates."
+      options:
+        template: "{{name}}, {{starts_on}}"
+      readonly: false
+      required: false
+      searchable: true
+      sort: 14
+      special:
+        - m2o
+      translations:
+        - language: en-US
+          translation: Session
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: "session_id"
+      table: "offerings"
+      data_type: "uuid"
+      default_value: null
+      max_length: null
+      numeric_precision: null
+      numeric_scale: null
+      is_nullable: true
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: "sessions"
+      foreign_key_column: "id"
+  - collection: registration_forms
+    field: sessions
+    type: alias
+    meta:
+      collection: registration_forms
+      conditions: null
+      display: "related-values"
+      display_options:
+        template: "{{name}}, {{starts_on}}"
+      field: sessions
+      group: null
+      hidden: false
+      interface: list-o2m
+      note: "What families can sign up for on it."
+      options:
+        template: "{{name}}, {{starts_on}}"
+      readonly: false
+      required: false
+      searchable: true
+      sort: 7
+      special:
+        - o2m
+      translations:
+        - language: en-US
+          translation: Sessions
+      validation: null
+      validation_message: null
+      width: full
+    schema: null
+  - collection: activity_blocks
+    field: id
+    type: uuid
+    meta:
+      collection: activity_blocks
+      conditions: null
+      display: null
+      display_options: null
+      field: id
+      group: null
+      hidden: true
+      interface: input
+      note: null
+      options: null
+      readonly: true
+      required: false
+      searchable: true
+      sort: 1
+      special:
+        - uuid
+      translations: null
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: "id"
+      table: "activity_blocks"
+      data_type: "uuid"
+      default_value: null
+      max_length: null
+      numeric_precision: null
+      numeric_scale: null
+      is_nullable: false
+      is_unique: true
+      is_indexed: false
+      is_primary_key: true
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: null
+      foreign_key_column: null
+  - collection: activity_blocks
+    field: date
+    type: date
+    meta:
+      collection: activity_blocks
+      conditions: null
+      display: null
+      display_options: null
+      field: date
+      group: null
+      hidden: false
+      interface: datetime
+      note: "The day it happens."
+      options: null
+      readonly: false
+      required: true
+      searchable: true
+      sort: 2
+      special: null
+      translations: null
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: "date"
+      table: "activity_blocks"
+      data_type: "date"
+      default_value: null
+      max_length: null
+      numeric_precision: null
+      numeric_scale: null
+      is_nullable: false
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: null
+      foreign_key_column: null
+  - collection: activity_blocks
+    field: name
+    type: string
+    meta:
+      collection: activity_blocks
+      conditions: null
+      display: null
+      display_options: null
+      field: name
+      group: null
+      hidden: false
+      interface: input
+      note: "Such as Doublehanded Tuesday."
+      options: null
+      readonly: false
+      required: false
+      searchable: true
+      sort: 3
+      special: null
+      translations: null
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: "name"
+      table: "activity_blocks"
+      data_type: "character varying"
+      default_value: null
+      max_length: 255
+      numeric_precision: null
+      numeric_scale: null
+      is_nullable: true
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: null
+      foreign_key_column: null
+  - collection: activity_blocks
+    field: activities
+    type: alias
+    meta:
+      collection: activity_blocks
+      conditions: null
+      display: "related-values"
+      display_options:
+        template: "{{offering_id.product_id.name}} {{start_time}}"
+      field: activities
+      group: null
+      hidden: false
+      interface: list-o2m
+      note: "The activities that share its coaches and boats, all on its day."
+      options:
+        template: "{{offering_id.product_id.name}} {{start_time}}"
+      readonly: false
+      required: false
+      searchable: true
+      sort: 4
+      special:
+        - o2m
+      translations:
+        - language: en-US
+          translation: Activities
+      validation: null
+      validation_message: null
+      width: full
+    schema: null
+  - collection: activity_blocks
+    field: archived_at
+    type: timestamp
+    meta:
+      collection: activity_blocks
+      conditions: null
+      display: null
+      display_options: null
+      field: archived_at
+      group: null
+      hidden: false
+      interface: datetime
+      note: "Set when it's cancelled."
+      options: null
+      readonly: false
+      required: false
+      searchable: true
+      sort: 5
+      special: null
+      translations: null
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: "archived_at"
+      table: "activity_blocks"
+      data_type: "timestamp with time zone"
+      default_value: null
+      max_length: null
+      numeric_precision: null
+      numeric_scale: null
+      is_nullable: true
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: null
+      foreign_key_column: null
+  - collection: activities
+    field: block_id
+    type: uuid
+    meta:
+      collection: activities
+      conditions: null
+      display: "related-values"
+      display_options:
+        template: "{{date}} {{name}}"
+      field: block_id
+      group: null
+      hidden: false
+      interface: select-dropdown-m2o
+      note: "The block it shares coaches and boats with, if any."
+      options:
+        template: "{{date}} {{name}}"
+      readonly: false
+      required: false
+      searchable: true
+      sort: 7
+      special:
+        - m2o
+      translations:
+        - language: en-US
+          translation: Block
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: "block_id"
+      table: "activities"
+      data_type: "uuid"
+      default_value: null
+      max_length: null
+      numeric_precision: null
+      numeric_scale: null
+      is_nullable: true
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: "activity_blocks"
+      foreign_key_column: "id"
 relations:
   - collection: boats
     field: asset_id
@@ -5561,3 +6241,66 @@ relations:
       constraint_name: offerings_registration_form_id_foreign
       on_update: NO ACTION
       on_delete: RESTRICT
+  - collection: sessions
+    field: registration_form_id
+    related_collection: registration_forms
+    meta:
+      junction_field: null
+      many_collection: sessions
+      many_field: registration_form_id
+      one_allowed_collections: null
+      one_collection: registration_forms
+      one_collection_field: null
+      one_deselect_action: nullify
+      one_field: "sessions"
+      sort_field: null
+    schema:
+      table: sessions
+      column: registration_form_id
+      foreign_key_table: registration_forms
+      foreign_key_column: id
+      constraint_name: sessions_registration_form_id_foreign
+      on_update: NO ACTION
+      on_delete: RESTRICT
+  - collection: offerings
+    field: session_id
+    related_collection: sessions
+    meta:
+      junction_field: null
+      many_collection: offerings
+      many_field: session_id
+      one_allowed_collections: null
+      one_collection: sessions
+      one_collection_field: null
+      one_deselect_action: nullify
+      one_field: "offerings"
+      sort_field: null
+    schema:
+      table: offerings
+      column: session_id
+      foreign_key_table: sessions
+      foreign_key_column: id
+      constraint_name: offerings_session_id_foreign
+      on_update: NO ACTION
+      on_delete: RESTRICT
+  - collection: activities
+    field: block_id
+    related_collection: activity_blocks
+    meta:
+      junction_field: null
+      many_collection: activities
+      many_field: block_id
+      one_allowed_collections: null
+      one_collection: activity_blocks
+      one_collection_field: null
+      one_deselect_action: nullify
+      one_field: "activities"
+      sort_field: null
+    schema:
+      table: activities
+      column: block_id
+      foreign_key_table: activity_blocks
+      foreign_key_column: id
+      constraint_name: activities_block_id_foreign
+      on_update: NO ACTION
+      on_delete: SET NULL

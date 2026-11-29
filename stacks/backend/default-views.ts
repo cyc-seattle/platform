@@ -120,6 +120,18 @@ export const defaultViews: DefaultView[] = [
     fields: ["offering_id", "date", "start_time", "end_time"],
     filter: { archived_at: { _null: true } },
   },
+  {
+    collection: "sessions",
+    sort: ["-starts_on", "sort", "name"],
+    fields: ["name", "starts_on", "ends_on", "registration_form_id", "clubspot_session_id"],
+    filter: { archived_at: { _null: true } },
+  },
+  {
+    collection: "activity_blocks",
+    sort: ["-date", "name"],
+    fields: ["date", "name", "activities"],
+    filter: { archived_at: { _null: true } },
+  },
   { collection: "registration_forms", sort: ["-opens_on", "name"], fields: ["name", "opens_on", "clubspot_camp_id"] },
   { collection: "qualifications", sort: ["name"], fields: ["name", "covers"] },
   {
