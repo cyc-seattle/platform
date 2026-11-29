@@ -56,7 +56,7 @@ describe("a program's name", () => {
     expect(name("Race Team", "Summer 2024 C420/FJ/Laser Race Team")).toBe("Teen Race Team");
     expect(programName("Laser Race Team", "Fall 2024 FJ Race Program", [])).toMatchObject({
       name: "ILCA Race Team",
-      ifNew: expect.any(String),
+      mirror: "Opti Race Team",
     });
   });
   it("comes from no rule for a race team with its own name", () => {

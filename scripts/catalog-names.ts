@@ -25,8 +25,8 @@ export interface ProgramName {
   rule: string;
   /** Why the rule couldn't be sure, for the maintainer. */
   undecided?: string | undefined;
-  /** What the maintainer decides if no program has the name yet. */
-  ifNew?: string;
+  /** A program a new one is set up like, in its own race team group, and kept running. */
+  mirror?: string;
 }
 
 /**
@@ -73,8 +73,8 @@ export function programName(className: string, campName: string, sessions: strin
   if (/\blaser race team\b/i.test(className))
     return {
       name: "ILCA Race Team",
-      rule: "Laser is ILCA.",
-      ifNew: "No program is named ILCA Race Team yet: make it, or name the one it is.",
+      rule: "The maintainer's: Laser is ILCA, a running team like Opti Race Team.",
+      mirror: "Opti Race Team",
     };
   return undefined;
 }

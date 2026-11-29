@@ -78,6 +78,13 @@ export interface Product {
   id: string;
   name: string;
   kind: string;
+  program_area_id?: string | null;
+}
+export interface ProgramGroup {
+  id: string;
+  name: string;
+  kind: "group" | "race_team";
+  parent_id: string | null;
 }
 export interface Program {
   id: string;
@@ -132,6 +139,7 @@ export interface Snapshot {
   programs: Program[];
   /** The program groups that are race teams. */
   raceTeamGroups: string[];
+  programGroups: ProgramGroup[];
   financialPlans: FinancialPlan[];
   /** Each plan's Financial Plan. */
   plans: { id: string; financial_plan_id: string }[];
@@ -144,7 +152,14 @@ export interface Snapshot {
 /** A class's program: one that exists, or a new one named by the rules. `undecided` says what the maintainer decides. */
 export type Target =
   | { kind: "existing"; program: Program; why: string; undecided?: string | undefined }
-  | { kind: "new"; key: string; name: string; why: string; undecided?: string | undefined };
+  | {
+      kind: "new";
+      key: string;
+      name: string;
+      why: string;
+      undecided?: string | undefined;
+      mirror?: string | undefined;
+    };
 
 export interface ClassMapping {
   cls: Class;
@@ -160,8 +175,10 @@ export interface NewProgram {
   name: string;
   productId: string;
   programId: string;
-  /** Its last session ended before today, so it's archived. */
+  /** Its last session ended before today, so it's archived, unless it's set up like a running one. */
   archived: boolean;
+  /** The running program it's set up like: its program area, and a race team group of its own beside the other's. */
+  mirror?: { program: Program; groupId: string; newGroup?: { parentId: string | null; raceTeamId: string } };
   classes: ClassMapping[];
 }
 
@@ -299,12 +316,8 @@ export function mapClasses(
                 key: normalize(ruled.name),
                 name: ruled.name,
                 why: ruled.rule,
-                undecided:
-                  ruled.undecided ??
-                  ruled.ifNew ??
-                  (isSummerCamp(camp.name)
-                    ? "No program has this summer camp's name; it may be one that does."
-                    : undefined),
+                undecided: ruled.undecided,
+                mirror: ruled.mirror,
               }
           : byName.has(name)
             ? { kind: "existing", program: byName.get(name)!, why: "Same name." }
@@ -577,6 +590,20 @@ export function backfill(snapshot: Snapshot, today: string, now: string, newId: 
     const end = p.session.end_date ?? p.camp.end_date ?? "";
     if (end > (lastDay.get(m.target.key) ?? "")) lastDay.set(m.target.key, end);
   }
+  // A new program set up like a running one, such as ILCA Race Team like Opti Race Team, joins its own race team group.
+  const mirrorOf = (t: Target): Pick<NewProgram, "mirror"> => {
+    if (t.kind !== "new" || t.mirror === undefined) return {};
+    const program = snapshot.programs.find((p) => normalize(p.name) === normalize(t.mirror!));
+    const like = snapshot.programGroups.find((g) => g.id === program?.program_group_id);
+    if (program === undefined || like === undefined) return {};
+    const own = snapshot.programGroups.find((g) => normalize(g.name) === normalize(t.name));
+    return {
+      mirror:
+        own !== undefined
+          ? { program, groupId: own.id }
+          : { program, groupId: newId(), newGroup: { parentId: like.parent_id, raceTeamId: newId() } },
+    };
+  };
   const newPrograms = new Map<string, NewProgram>();
   for (const m of mappings) {
     if (m.target.kind !== "new") continue;
@@ -586,8 +613,9 @@ export function backfill(snapshot: Snapshot, today: string, now: string, newId: 
       name: m.target.name,
       productId: newId(),
       programId: newId(),
-      archived: (lastDay.get(m.target.key) ?? "") < today,
+      archived: m.target.mirror === undefined && (lastDay.get(m.target.key) ?? "") < today,
       classes: [],
+      ...mirrorOf(m.target),
     };
     made.classes.push(m);
     made.name = m.target.name;
@@ -720,12 +748,37 @@ export function backfill(snapshot: Snapshot, today: string, now: string, newId: 
   const operations: Operation[] = [];
   for (const r of renames)
     operations.push({ op: "update", collection: r.collection, id: r.id, patch: { name: r.name } });
+  const productById = new Map(snapshot.products.map((p) => [p.id, p]));
   for (const p of newPrograms.values()) {
-    operations.push({ op: "create", collection: "products", row: { id: p.productId, name: p.name, kind: "program" } });
+    const area = p.mirror && productById.get(p.mirror.program.product_id)?.program_area_id;
+    operations.push({
+      op: "create",
+      collection: "products",
+      row: { id: p.productId, name: p.name, kind: "program", ...(area && { program_area_id: area }) },
+    });
+    if (p.mirror?.newGroup) {
+      const { parentId, raceTeamId } = p.mirror.newGroup;
+      operations.push({
+        op: "create",
+        collection: "program_groups",
+        row: { id: p.mirror.groupId, name: p.name, kind: "race_team", parent_id: parentId },
+      });
+      operations.push({
+        op: "create",
+        collection: "race_teams",
+        row: { id: raceTeamId, program_group_id: p.mirror.groupId },
+      });
+    }
     operations.push({
       op: "create",
       collection: "programs",
-      row: { id: p.programId, name: p.name, product_id: p.productId, ...(p.archived && { archived_at: now }) },
+      row: {
+        id: p.programId,
+        name: p.name,
+        product_id: p.productId,
+        ...(p.mirror && { program_group_id: p.mirror.groupId }),
+        ...(p.archived && { archived_at: now }),
+      },
     });
   }
   for (const o of offerings) operations.push({ op: "create", collection: "offerings", row: { ...o.row } });
@@ -793,7 +846,18 @@ function whatsLeft(b: Backfill): string[] {
     ...(undecided.size + acronyms.length + packs.length + noBoat.length + sameName.length === 0 ? ["- None."] : []),
     "",
     "**New programs needing a program area and group:** " +
-      (b.newPrograms.length === 0 ? "none." : b.newPrograms.map((p) => p.name).join(", ") + "."),
+      (b.newPrograms.some((p) => !p.mirror)
+        ? b.newPrograms
+            .filter((p) => !p.mirror)
+            .map((p) => p.name)
+            .join(", ") + "."
+        : "none."),
+    ...b.newPrograms
+      .filter((p) => p.mirror)
+      .flatMap((p) => [
+        "",
+        `**${p.name}** is new and kept running, set up like ${p.mirror!.program.name}: its program area, and ${p.mirror!.newGroup ? "a new race team group of its own beside" : "its race team group, as"} ${p.mirror!.program.name}'s.${p.mirror!.newGroup ? " Its team has no Google Group yet, so gsuite-sync's audit reports it until one is set." : ""}`,
+      ]),
     "",
     `**Offerings with no schedule** (${[...blank.values()].reduce((n, c) => n + c, 0)}), by program:`,
     "",
@@ -933,29 +997,31 @@ async function directus(): Promise<{
 
 async function read(): Promise<Snapshot> {
   const { get } = await directus();
-  const [camps, sessions, classes, entries, caps, offerings, products, programs, raceTeams] = await Promise.all([
-    get<Camp>("clubspot_camps", ["id", "name", "start_date", "end_date", "archived"]),
-    get<Session>("clubspot_sessions", ["id", "camp_id", "name", "start_date", "end_date", "archived"]),
-    get<Class>("clubspot_classes", ["id", "camp_id", "name"]),
-    get<Entry>("clubspot_registration_entries", ["class_id", "session_id", "status"]),
-    get<Cap>("clubspot_entry_caps", ["class_id", "session_id", "cap"]),
-    get<Offering>("offerings", [
-      "id",
-      "product_id",
-      "name",
-      "starts_on",
-      "ends_on",
-      "capacity",
-      "price_cents",
-      "registration_form_id",
-      "archived_at",
-      "clubspot_class_id",
-      "clubspot_session_id",
-    ]),
-    get<Product>("products", ["id", "name", "kind"]),
-    get<Program>("programs", ["id", "name", "product_id", "program_group_id"]),
-    get<{ program_group_id: string }>("race_teams", ["program_group_id"]),
-  ]);
+  const [camps, sessions, classes, entries, caps, offerings, products, programs, raceTeams, programGroups] =
+    await Promise.all([
+      get<Camp>("clubspot_camps", ["id", "name", "start_date", "end_date", "archived"]),
+      get<Session>("clubspot_sessions", ["id", "camp_id", "name", "start_date", "end_date", "archived"]),
+      get<Class>("clubspot_classes", ["id", "camp_id", "name"]),
+      get<Entry>("clubspot_registration_entries", ["class_id", "session_id", "status"]),
+      get<Cap>("clubspot_entry_caps", ["class_id", "session_id", "cap"]),
+      get<Offering>("offerings", [
+        "id",
+        "product_id",
+        "name",
+        "starts_on",
+        "ends_on",
+        "capacity",
+        "price_cents",
+        "registration_form_id",
+        "archived_at",
+        "clubspot_class_id",
+        "clubspot_session_id",
+      ]),
+      get<Product>("products", ["id", "name", "kind", "program_area_id"]),
+      get<Program>("programs", ["id", "name", "product_id", "program_group_id"]),
+      get<{ program_group_id: string }>("race_teams", ["program_group_id"]),
+      get<ProgramGroup>("program_groups", ["id", "name", "kind", "parent_id"]),
+    ]);
   const financialPlans = await get<FinancialPlan>("financial_plans", [
     "id",
     "name",
@@ -987,6 +1053,7 @@ async function read(): Promise<Snapshot> {
     products,
     programs,
     raceTeamGroups: raceTeams.map((r) => r.program_group_id),
+    programGroups,
     financialPlans,
     plans,
     planOfferings,

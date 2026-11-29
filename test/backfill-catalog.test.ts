@@ -113,6 +113,7 @@ function snapshot(): Snapshot {
     products: [{ id: "p-guppies", name: "Guppies", kind: "program" }],
     programs: [{ id: "guppies", name: "Guppies", product_id: "p-guppies", program_group_id: null }],
     raceTeamGroups: [],
+    programGroups: [],
     financialPlans: [
       {
         id: "fp",
@@ -261,6 +262,59 @@ describe("the backfill", () => {
     const text = review(renamed, withClinics, "2026-11-29");
     expect(text).toContain('- "HP Clinics": a clinic with no boat');
     expect(text).toContain('2 programs are named "ILCA Performance Clinics"');
+  });
+
+  it("sets up ILCA Race Team like Opti Race Team, running, in a race team group of its own", () => {
+    const teams = snapshot();
+    teams.camps.push({
+      id: "fj",
+      name: "Fall 2024 FJ Race Program",
+      start_date: "2024-09-23",
+      end_date: "2024-11-01",
+      archived: true,
+    });
+    teams.sessions.push({
+      id: "sfj",
+      camp_id: "fj",
+      name: "Mon and Wed",
+      start_date: "2024-09-23",
+      end_date: "2024-11-01",
+      archived: false,
+    });
+    teams.classes.push({ id: "laser", camp_id: "fj", name: "Laser Race Team" });
+    teams.entries.push({ class_id: "laser", session_id: "sfj", status: "confirmed" });
+    teams.products.push({ id: "p-ort", name: "Opti Race Team", kind: "program", program_area_id: "singlehanded" });
+    teams.programs.push({ id: "ort", name: "Opti Race Team", product_id: "p-ort", program_group_id: "g-ort" });
+    teams.programGroups.push({ id: "g-ort", name: "Opti Race Team", kind: "race_team", parent_id: "g-junior" });
+    teams.raceTeamGroups.push("g-ort");
+    const made = backfill(teams, "2026-11-29", "2026-11-29T12:00:00.000Z", ids);
+    const ilca = made.newPrograms.find((p) => p.name === "ILCA Race Team")!;
+    expect(ilca.archived).toBe(false);
+    const rows = made.operations.flatMap((o) => (o.op === "create" ? [{ collection: o.collection, row: o.row }] : []));
+    expect(rows).toEqual(
+      expect.arrayContaining([
+        {
+          collection: "products",
+          row: { id: ilca.productId, name: "ILCA Race Team", kind: "program", program_area_id: "singlehanded" },
+        },
+        {
+          collection: "program_groups",
+          row: { id: ilca.mirror!.groupId, name: "ILCA Race Team", kind: "race_team", parent_id: "g-junior" },
+        },
+        { collection: "race_teams", row: { id: expect.any(String), program_group_id: ilca.mirror!.groupId } },
+        {
+          collection: "programs",
+          row: {
+            id: ilca.programId,
+            name: "ILCA Race Team",
+            product_id: ilca.productId,
+            program_group_id: ilca.mirror!.groupId,
+          },
+        },
+      ]),
+    );
+    expect(made.offerings.find((o) => o.cls.id === "laser")?.row.name).toBe("Fall");
+    expect(review(made, teams, "2026-11-29")).toContain("has no Google Group yet");
   });
 
   it("writes products and programs before the offerings that use them", () => {
