@@ -99,7 +99,7 @@ can give, attached to no role:
 | Plan Writer         | Starts and deletes a draft Financial Plan, and changes any Program Plan in a draft. Reads what Plan Reader does                                                   |
 | Plan Admin          | Changes the Operations Plan in a draft, and a Financial Plan's plans; freezes, dates, and archives one. Reads the same. Given with Catalog Writer                 |
 | Crew Reader         | Reads Crew, but a term's pay ([crew-schema.md](crew-schema.md))                                                                                                   |
-| Crew Writer         | Changes Crew, pay included, and adds a crew member's photo to the Website folder                                                                                  |
+| Crew Writer         | Changes Crew, pay included, picks the crew each program group's page shows, and adds a crew member's photo to the Website folder                                  |
 | Link Writer         | Changes Sail Team's links, but not their previews                                                                                                                 |
 | Announcement Writer | Changes Sail Team's announcements                                                                                                                                 |
 | FreeScout Agent     | Signs in to FreeScout, the shared inbox. Nothing in Directus                                                                                                      |
@@ -187,10 +187,11 @@ narrower, since it lets its holder impersonate a superuser.
 
 cyc-seattle/csc-website builds the public website from Directus ([website.md](website.md)). Its build
 signs in as the Website Build machine user, with a static token `backend` generates. Its policy reads
-every `website_*` collection whole, Crew's public profiles, and the files in the Website folder, and
+every `website_*` collection whole but one, Crew's public profiles, and the files in the Website folder, and
 nothing else: anything it can read could end up on the public site. Of Crew it reads a crew member's
 person, bio, photo, and `show_full_name` while they're on the website, their current terms, and each
-position's name: never their pay or qualifications. Of People it reads only `first_name` and
+position's name: never their pay or qualifications. Of `website_program_group_crew`, the crew picked for each
+program group's page, it reads only the rows of crew members on the website. Of People it reads only `first_name` and
 `last_name`, and only of a person whose crew member is on the website, through the `crew_members`
 list on people. The site shows the first name alone unless `show_full_name` is set. It can't read
 anyone else in the CRM, or any other field of theirs. Of the catalog it reads what's on sale: each

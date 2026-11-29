@@ -10,7 +10,7 @@ erDiagram
     people ||--o| crew_members : "on Crew"
     crew_members ||--o{ crew_terms : serves
     crew_positions ||--o{ crew_terms : "filled by"
-    programs |o--o{ crew_terms : "in"
+    race_teams |o--o{ crew_terms : "in"
     program_areas |o--o{ crew_terms : "in"
     staff_levels |o--o{ crew_terms : "paid at"
     crew_positions ||--o{ crew_position_qualifications : needs
@@ -19,6 +19,8 @@ erDiagram
     qualifications ||--o{ crew_qualifications : "held as"
     website_crew_sections ||--o{ website_crew_sections_positions : lists
     crew_positions ||--o{ website_crew_sections_positions : "listed in"
+    program_groups ||--o{ website_program_group_crew : "shows"
+    crew_members ||--o{ website_program_group_crew : "picked for"
 
     crew_members {
         uuid id PK
@@ -37,7 +39,7 @@ erDiagram
         uuid id PK
         uuid crew_member_id FK
         uuid position_id FK
-        uuid program_id FK "where the job is, if in one"
+        uuid race_team_id FK "where the job is, if in one"
         uuid program_area_id FK
         date starts_on "blank: no bound"
         date ends_on "blank: no bound"
@@ -77,9 +79,9 @@ erDiagram
   or one that covers it (`qualification_covers`). Each position lists the qualifications it needs,
   so sail-team shows who is missing one, or holds one that expires in the next 90 days.
 - **The public profile** is the crew member's name in the CRM, `website_bio`, `website_photo`, and
-  `on_website`. The website build reads those, `show_full_name`, and the current terms of crew
-  members on the website, and each position's name: never pay or qualifications
-  ([website.md](website.md)).
+  `on_website`. The website build reads those, `show_full_name`, the current terms of crew
+  members on the website, each position's name, and the program groups each is picked for, in
+  `website_program_group_crew`: never pay or qualifications ([website.md](website.md)).
 - **The name on the website** is the person's first name, or first and last name when
   `show_full_name` is set. It's off by default. Nothing copies the name: the build reads the
   person's `first_name` and `last_name` itself, through a rule that shows only those two fields, and
@@ -91,13 +93,13 @@ one position. Sail-team shows both.
 
 ## Who can do what
 
-| Policy                               | Reads                                                                                                               | Changes                                                 |
-| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
-| Crew Writer                          | Every Crew collection; people's names and emails; programs, program areas, qualifications, and staff levels by name | Every Crew collection, and photos in the Website folder |
-| Crew Reader                          | The same, but a term's pay                                                                                          | Nothing                                                 |
-| CRM Reader, CRM Writer               | Crew members' people, positions, and terms, but pay                                                                 | Nothing in Crew                                         |
-| Plan Reader, Plan Writer, Plan Admin | Terms with their pay, crew members' people, positions' names, and people's names                                    | Nothing in Crew                                         |
-| Website Build                        | Public profiles on the website, their people's first and last names, their current terms, and positions' names      | Nothing                                                 |
+| Policy                               | Reads                                                                                                                                         | Changes                                                                                                |
+| ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| Crew Writer                          | Every Crew collection; people's names and emails; programs, program areas, qualifications, and staff levels by name                           | Every Crew collection, the crew picked for each program group's page, and photos in the Website folder |
+| Crew Reader                          | The same, but a term's pay                                                                                                                    | Nothing                                                                                                |
+| CRM Reader, CRM Writer               | Crew members' people, positions, and terms, but pay                                                                                           | Nothing in Crew                                                                                        |
+| Plan Reader, Plan Writer, Plan Admin | Terms with their pay, crew members' people, positions' names, and people's names                                                              | Nothing in Crew                                                                                        |
+| Website Build                        | Public profiles on the website, their people's first and last names, their current terms, positions' names, and the groups they're picked for | Nothing                                                                                                |
 
 Groups give each of them, and an admin fills each group by hand. No role gets a Crew policy, and
 the Crew role reads nothing in Crew. [access.md](access.md) has the rest.

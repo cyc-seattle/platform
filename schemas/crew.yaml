@@ -343,7 +343,7 @@ fields:
       group: null
       hidden: false
       interface: boolean
-      note: Shows them on the website's crew lists while they hold a position listed there.
+      note: Shows them on the program pages they're picked for, and on Our Crew's lists while they hold a position listed there.
       options: null
       readonly: false
       required: false

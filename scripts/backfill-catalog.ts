@@ -100,7 +100,6 @@ export interface Program {
   product_id: string;
   program_group_id: string | null;
   website_slug?: string | null;
-  website_crew_section_id?: string | null;
 }
 export interface FinancialPlan {
   id: string;
@@ -610,7 +609,6 @@ export function backfill(snapshot: Snapshot, today: string, now: string, newId: 
           : []),
         ...(g.website_slug ? [`${g.name} has a page at /program/${g.website_slug}.`] : []),
         ...(site.length > 0 ? [`${g.name} has ${site.length} photos or questions on the website.`] : []),
-        ...(g.website_crew_section_id ? [`${g.name} has a crew list on the website.`] : []),
       ];
     });
     merges.push({ into, kept, gone, unmoved });
@@ -1127,14 +1125,7 @@ async function read(): Promise<Snapshot> {
         "clubspot_session_id",
       ]),
       get<Product>("products", ["id", "name", "kind", "program_area_id"]),
-      get<Program>("programs", [
-        "id",
-        "name",
-        "product_id",
-        "program_group_id",
-        "website_slug",
-        "website_crew_section_id",
-      ]),
+      get<Program>("programs", ["id", "name", "product_id", "program_group_id", "website_slug"]),
       get<{ program_group_id: string }>("race_teams", ["program_group_id"]),
       get<ProgramGroup>("program_groups", ["id", "name", "kind", "parent_id"]),
     ]);

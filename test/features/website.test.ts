@@ -393,6 +393,29 @@ Step("it can't see them or their terms", async () => {
   await seesNothing(byId("crew_terms", crew!.termId));
 });
 Step("it can't see that term", () => seesNothing(byId("crew_terms", crew!.termId)));
+
+let picks: { shown: string; hidden: string } | undefined;
+onEachScenario(() => {
+  picks = undefined;
+});
+Step("a program group with two crew members picked for its page, one on the website and one not", async () => {
+  await runRows();
+  const group = await adminCreate("program_groups", await newRow("program_groups"));
+  const pick = async (onWebsite: boolean) => {
+    const member = await adminCreate("crew_members", await newRow("crew_members", { on_website: onWebsite }));
+    const fixed = { program_group_id: group.id, crew_member_id: member.id };
+    return (await adminCreate("website_program_group_crew", await newRow("website_program_group_crew", fixed))).id;
+  };
+  picks = { shown: await pick(true), hidden: await pick(false) };
+});
+Step("it can see that the one on the website is picked for the group", async () => {
+  const { status, body } = await read(
+    byId("website_program_group_crew", picks!.shown, "id,program_group_id,crew_member_id"),
+  );
+  expect(status, JSON.stringify(body)).toBe(200);
+  expect(body.data.map((item: { id: string }) => item.id)).toEqual([picks!.shown]);
+});
+Step("it can't see that the other is", () => seesNothing(byId("website_program_group_crew", picks!.hidden)));
 Step("it searches crew members by their person's email", async () => {
   const filter = encodeURIComponent(JSON.stringify({ person_id: { email: { _nnull: true } } }));
   refused = await read(`/items/crew_members?filter=${filter}`);

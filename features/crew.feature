@@ -8,7 +8,8 @@ Feature: Crew
 
   To change something means to add, edit, or delete it.
 
-  - Crew Writer: can change everything in Crew, pay included.
+  - Crew Writer: can change everything in Crew, pay included, and pick the crew each program
+    group's page on the website shows.
   - Crew Reader: can see Crew, but not pay, and can't change it.
   - CRM Reader and CRM Writer: can see who holds which position, but not pay or qualifications.
   - Plan Reader, Plan Writer, and Plan Admin, the planners: can see who holds which position, and
@@ -52,6 +53,10 @@ Feature: Crew
       Given a user with the Crew Writer policy
       Then they can add, see, edit, and delete Crew
       And they can see a term's pay
+
+    Example: A Crew Writer picks the crew a program group's page shows
+      Given a user with the Crew Writer policy
+      Then they can change the crew picked for program groups' pages
 
     Example: A Crew Writer sees people's names and emails, but nothing else about them
       Given a user with the Crew Writer policy

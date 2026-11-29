@@ -13,7 +13,7 @@ Directus's API and MCP, as an admin, so every text field is Markdown.
 | `website_settings`                            | One row: the menu, the footer's contact details and social links, the logo, and an announcement banner |
 | `website_pages`, `website_page_sections`      | The fixed pages, by slug, and the blocks below a page's body                                           |
 | `website_faq_topics`, `website_faqs`          | Sets of questions, one question per row                                                                |
-| `website_crew_sections`                       | The lists on Our Crew, each a sorted list of Crew's positions                                          |
+| `website_crew_sections`                       | The lists on Our Crew, each of Crew's positions                                                        |
 | `website_policies`, `website_policy_versions` | Policies and their dated versions. The site shows the latest version that has taken effect             |
 | `website_sponsor_levels`, `website_sponsors`  | Sponsorship levels, in cents, and sponsors                                                             |
 
@@ -22,9 +22,11 @@ on the catalog's row, declared in `schemas/website.yaml` ([Program and group pag
 the `cyc0007` migration makes with a fixed ID. Directus keeps files in the environment's Cloud
 Storage bucket ([backend.md](backend.md)).
 
-The site's crew come from Crew ([crew-schema.md](crew-schema.md)). A list on Our Crew shows, for each
-of its positions in order, the crew members in it today who are on the website, by name. A program's or
-group's Meet Our Crew shows the list it names. The build reads a crew member's bio, photo, and first and last
+The site's crew come from Crew ([crew-schema.md](crew-schema.md)). A list on Our Crew shows the crew members
+who hold one of its positions today and are on the website, by name. Staff pick a program group's crew on the
+group, in `website_program_group_crew`, since a camp's instructors aren't a race team's coaches. A group's Meet
+Our Crew shows the crew picked on it who are on the website, by name, or, when it has none, those of the nearest
+group above it that has some. A program's page shows its group's. The build reads a crew member's bio, photo, and first and last
 name, and shows the first name alone unless staff chose to show their full name
 ([crew-schema.md](crew-schema.md)). It reads nothing else about them in the CRM.
 
@@ -32,7 +34,7 @@ name, and shows the first name alone unless staff chose to show their full name
 
 A program's page and a program group's are fields on the catalog's `programs` and `program_groups`, in
 their Website section (cyc-seattle/platform#404): an address, a summary for the card, a card picture, a
-banner, text above and below what's in it, a testimonial, a gallery, FAQ topics, and a crew list. A page
+banner, text above and below what's in it, a testimonial, a gallery, FAQ topics, and, for a group, its crew. A page
 exists only when its address, `website_slug`, is set. Its title is the row's name. A group's page is at
 `/<slug>`, beside the fixed pages, and a program's at `/program/<slug>`. Directus can't check a group's
 address against a fixed page's, so the site's build fails when two collide.

@@ -156,6 +156,16 @@ describe("the Crew policies", () => {
     );
   });
 
+  it("let a Crew Writer pick each program group's crew for the website, and change nothing else of a group", () => {
+    for (const action of ["create", "read", "update", "delete"]) {
+      expect(collections("Crew Writer", action).has("website_program_group_crew")).toBe(true);
+    }
+    expect(named("Crew Writer").rules.filter((rule) => rule.collection === "program_groups")).toEqual([
+      { collection: "program_groups", action: "read", fields: ["id", "name", "website_crew"] },
+      { collection: "program_groups", action: "update", fields: ["website_crew"] },
+    ]);
+  });
+
   it("let a Crew Reader see Crew but not pay, and change nothing", () => {
     expect(named("Crew Reader").rules.every((rule) => rule.action === "read")).toBe(true);
     const [terms] = named("Crew Reader").rules.filter((rule) => rule.collection === "crew_terms");
@@ -577,15 +587,26 @@ describe("the csc-website build's rules", () => {
   });
 
   it("read a crew member's website fields only while they're on it, and only their current terms", () => {
-    expect(rules.filter((rule) => rule.collection.startsWith("crew_") || rule.collection === "people")).toEqual(
-      WEBSITE_CREW_RULES,
-    );
-    const [members, terms, positions, people] = WEBSITE_CREW_RULES;
+    expect(
+      rules.filter(
+        (rule) =>
+          rule.collection.startsWith("crew_") ||
+          rule.collection === "people" ||
+          rule.collection === "website_program_group_crew",
+      ),
+    ).toEqual(WEBSITE_CREW_RULES);
+    const [members, terms, positions, groupCrew, people] = WEBSITE_CREW_RULES;
     expect(members!.fields).toEqual(["id", "person_id", "show_full_name", "website_bio", "website_photo"]);
     expect(members!.permissions).toEqual({ on_website: { _eq: true } });
     expect(terms!.fields).not.toEqual(expect.arrayContaining(CREW_PAY_FIELDS));
     expect(JSON.stringify(terms!.permissions)).toContain("on_website");
     expect(positions!.fields).toEqual(["id", "name"]);
+    expect(groupCrew).toEqual({
+      collection: "website_program_group_crew",
+      action: "read",
+      permissions: { crew_member_id: { on_website: { _eq: true } } },
+      fields: ["id", "program_group_id", "crew_member_id"],
+    });
     expect(people).toEqual({
       collection: "people",
       action: "read",
@@ -630,8 +651,8 @@ describe("the csc-website build's rules", () => {
       "website_testimonial",
       "website_gallery",
       "website_faq_topics",
-      "website_crew_section_id",
     ]);
+    expect(read["program_groups"]!.fields).toContain("website_crew");
     expect(read["programs"]!.permissions).toEqual({ archived_at: { _null: true } });
     expect(read["program_groups"]!.permissions).toEqual({ archived_at: { _null: true } });
     expect(read["race_teams"]!.fields).toEqual(["id", "program_group_id"]);
