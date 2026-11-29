@@ -18,6 +18,7 @@ import {
   acronymsIn,
   cleanName,
   clinicRename,
+  clinicWithoutBoat,
   coachNames,
   isSummerCamp,
   offeringName,
@@ -190,17 +191,26 @@ export type Operation =
   | { op: "create"; collection: string; row: Record<string, unknown> & { id: string } }
   | { op: "update"; collection: string; id: string; patch: Record<string, unknown> };
 
-/** An existing program renamed to the rules, with its product. */
+/** An existing program or product renamed to the rules. */
 export interface Rename {
-  program: Program;
+  collection: "programs" | "products";
+  id: string;
+  from: string;
   name: string;
-  /** Another program already has the name, so the two need merging by hand. */
-  clash?: Program;
+}
+
+/** What the rules can't settle alone. */
+export interface ToDecide {
+  /** Programs that share a name once renamed, to merge by hand. */
+  sameName: { name: string; programs: Program[] }[];
+  /** Clinics whose names carry no boat, such as HP Clinics, with their offerings. */
+  noBoat: { name: string; offerings: Offering[] }[];
 }
 
 export interface Backfill {
   mappings: ClassMapping[];
   renames: Rename[];
+  toDecide: ToDecide;
   newPrograms: NewProgram[];
   offerings: NewOffering[];
   schedules: ScheduleProposal[];
@@ -521,16 +531,36 @@ export function backfill(snapshot: Snapshot, today: string, now: string, newId: 
       sessions: [...(was?.sessions ?? []), p.session.name ?? ""],
     });
   }
-  // Existing programs that break the clinic rule take its name, so the classes below find them by it.
+  // Existing programs and products that break the clinic rule take its name, so the classes below find them by it.
   const renames: Rename[] = [];
-  for (const program of snapshot.programs) {
-    const name = clinicRename(program.name);
-    if (name === undefined) continue;
-    const clash = snapshot.programs.find((p) => p.id !== program.id && normalize(p.name) === normalize(name));
-    renames.push({ program, name, ...(clash && { clash }) });
+  for (const [collection, rows] of [
+    ["programs", snapshot.programs],
+    ["products", snapshot.products],
+  ] as const) {
+    for (const row of rows) {
+      const name = clinicRename(row.name);
+      if (name !== undefined) renames.push({ collection, id: row.id, from: row.name, name });
+    }
   }
-  const renamed = new Map(renames.filter((r) => r.clash === undefined).map((r) => [r.program.id, r.name]));
+  const renamed = new Map(renames.filter((r) => r.collection === "programs").map((r) => [r.id, r.name]));
   const programs = snapshot.programs.map((p) => (renamed.has(p.id) ? { ...p, name: renamed.get(p.id)! } : p));
+  const byFinalName = new Map<string, Program[]>();
+  for (const p of programs) byFinalName.set(normalize(p.name), [...(byFinalName.get(normalize(p.name)) ?? []), p]);
+  const toDecide: ToDecide = {
+    sameName: [...byFinalName.values()]
+      .filter((ps) => ps.length > 1)
+      .map((ps) => ({ name: ps[0]!.name, programs: ps })),
+    noBoat: [...snapshot.programs, ...snapshot.products]
+      .filter((row) => clinicWithoutBoat(row.name))
+      .filter((row, i, all) => all.findIndex((r) => r.name === row.name) === i)
+      .map((row) => {
+        const productIds = new Set([
+          row.id,
+          ...snapshot.programs.filter((p) => p.id === row.id).map((p) => p.product_id),
+        ]);
+        return { name: row.name, offerings: snapshot.offerings.filter((o) => productIds.has(o.product_id)) };
+      }),
+  };
   const mappings = mapClasses([...perClass.values()], { ...snapshot, programs }, coaches).sort(
     (a, b) =>
       a.year.localeCompare(b.year) || a.camp.name.localeCompare(b.camp.name) || a.cls.name.localeCompare(b.cls.name),
@@ -639,6 +669,7 @@ export function backfill(snapshot: Snapshot, today: string, now: string, newId: 
   const planned = new Set(snapshot.planOfferings.map((po) => po.offering_id));
   const schedules: ScheduleProposal[] = [];
   const productName = new Map(snapshot.products.map((p) => [p.id, p.name]));
+  const programNameOf = new Map(programs.map((p) => [p.product_id, p.name]));
   for (const o of offerings) {
     const programId = o.program.kind === "existing" ? o.program.program.id : undefined;
     schedules.push({
@@ -663,7 +694,8 @@ export function backfill(snapshot: Snapshot, today: string, now: string, newId: 
     const names = [cls?.name, session?.name, o.name, productName.get(o.product_id)].filter((n) => n != null);
     schedules.push({
       offeringId: o.id,
-      label: `${productName.get(o.product_id) ?? o.product_id}, ${o.name ?? ""}`,
+      // By its program's name, as renamed, so a product's old name doesn't read as another program.
+      label: `${programNameOf.get(o.product_id) ?? productName.get(o.product_id) ?? o.product_id}, ${o.name ?? ""}`,
       starts_on: o.starts_on,
       ends_on: o.ends_on,
       ...proposeSchedule(names, o.starts_on, o.ends_on, programOfProduct.get(o.product_id)?.id, fromPlan),
@@ -672,13 +704,8 @@ export function backfill(snapshot: Snapshot, today: string, now: string, newId: 
   schedules.sort((a, b) => (a.starts_on ?? "").localeCompare(b.starts_on ?? "") || a.label.localeCompare(b.label));
 
   const operations: Operation[] = [];
-  const products = new Map(snapshot.products.map((p) => [p.id, p]));
-  for (const r of renames) {
-    if (r.clash !== undefined) continue;
-    operations.push({ op: "update", collection: "programs", id: r.program.id, patch: { name: r.name } });
-    if (products.get(r.program.product_id)?.name === r.program.name)
-      operations.push({ op: "update", collection: "products", id: r.program.product_id, patch: { name: r.name } });
-  }
+  for (const r of renames)
+    operations.push({ op: "update", collection: r.collection, id: r.id, patch: { name: r.name } });
   for (const p of newPrograms.values()) {
     operations.push({ op: "create", collection: "products", row: { id: p.productId, name: p.name, kind: "program" } });
     operations.push({
@@ -696,7 +723,16 @@ export function backfill(snapshot: Snapshot, today: string, now: string, newId: 
         row: { id: newId(), offering_id: s.offeringId, ...d },
       });
 
-  return { mappings, renames, newPrograms: [...newPrograms.values()], offerings, schedules, excluded, operations };
+  return {
+    mappings,
+    renames,
+    toDecide,
+    newPrograms: [...newPrograms.values()],
+    offerings,
+    schedules,
+    excluded,
+    operations,
+  };
 }
 
 const cell = (s: string | number | null | undefined) => String(s ?? "").replace(/\|/g, "\\|");
@@ -714,7 +750,7 @@ function whatsLeft(b: Backfill): string[] {
   const acronyms = [
     ...new Set(b.offerings.filter((o) => acronymsIn(o.row.name ?? "").length > 0).map((o) => o.row.name!)),
   ];
-  const clashes = b.renames.filter((r) => r.clash !== undefined);
+  const { sameName, noBoat } = b.toDecide;
   const blank = new Map<string, number>();
   for (const s of b.schedules) {
     if (s.days.length > 0) continue;
@@ -728,8 +764,17 @@ function whatsLeft(b: Backfill): string[] {
     "",
     ...[...undecided].map(([name, why]) => `- Program "${name}": ${why}`),
     ...acronyms.map((name) => `- Offering "${name}": spell out ${acronymsIn(name).join(", ")}, or keep it.`),
-    ...clashes.map((r) => `- "${r.program.name}" and "${r.clash!.name}" are both ${r.name}: merge them by hand.`),
-    ...(undecided.size + acronyms.length + clashes.length === 0 ? ["- None."] : []),
+    ...noBoat.flatMap((c) => [
+      `- "${c.name}": a clinic with no boat, for Opti or ILCA Performance Clinics. Its offerings:`,
+      ...c.offerings.map(
+        (o) => `  - ${o.name ?? "(no name)"}, ${o.starts_on ?? "?"} to ${o.ends_on ?? "?"} (\`${o.id}\`)`,
+      ),
+    ]),
+    ...sameName.map(
+      (d) =>
+        `- ${d.programs.length} programs are named "${d.name}" (${d.programs.map((p) => `\`${p.id}\``).join(", ")}): merge them by hand.`,
+    ),
+    ...(undecided.size + acronyms.length + noBoat.length + sameName.length === 0 ? ["- None."] : []),
     "",
     "**New programs needing a program area and group:** " +
       (b.newPrograms.length === 0 ? "none." : b.newPrograms.map((p) => p.name).join(", ") + "."),
@@ -777,13 +822,9 @@ export function review(b: Backfill, snapshot: Snapshot, today: string): string {
     ...(b.renames.length === 0
       ? []
       : [
-          "### Programs renamed to the rules",
+          "### Programs and products renamed to the rules",
           "",
-          ...b.renames.map((r) =>
-            r.clash === undefined
-              ? `- ${r.program.name} → ${r.name}`
-              : `- ${r.program.name} → ${r.name}: **not renamed**, since ${r.clash.name} has that name. Merge them by hand.`,
-          ),
+          ...b.renames.map((r) => `- ${r.collection === "programs" ? "Program" : "Product"} ${r.from} → ${r.name}`),
           "",
         ]),
     "### New programs",

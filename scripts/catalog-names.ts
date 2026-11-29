@@ -74,6 +74,10 @@ export function programName(className: string, campName: string, sessions: strin
   return undefined;
 }
 
+/** A clinic's name that carries no boat, such as HP Clinics, so the maintainer picks it. */
+export const clinicWithoutBoat = (name: string) =>
+  isClinic(name) && boatIn(name) === undefined && !/^\w+ Performance Clinics$/.test(name);
+
 /** A program name that breaks the clinic rule, renamed to it, such as Opti Clinics to Opti Performance Clinics. */
 export function clinicRename(name: string): string | undefined {
   if (!isClinic(name)) return undefined;

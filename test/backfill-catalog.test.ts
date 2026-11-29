@@ -210,25 +210,57 @@ describe("the backfill", () => {
     expect(by["HS Varsity, Week 2 (new)"]).toEqual(["blank", 0]);
   });
 
-  it("renames a clinic program to the rule, with its product, unless another has the name", () => {
+  it("renames clinic programs and products to the rule, and lists clinics with no boat and names now shared", () => {
     const withClinics = snapshot();
+    withClinics.camps.push({
+      id: "hp",
+      name: "2024 High Performance Clinics",
+      start_date: "2024-07-01",
+      end_date: "2024-08-31",
+      archived: true,
+    });
+    withClinics.sessions.push({
+      id: "shp",
+      camp_id: "hp",
+      name: "Opti HP Jul 29 - Aug 2",
+      start_date: "2024-07-29",
+      end_date: "2024-08-02",
+      archived: false,
+    });
+    withClinics.classes.push({ id: "ohp", camp_id: "hp", name: "Optimist HP Clinics with Mateo" });
+    withClinics.entries.push({ class_id: "ohp", session_id: "shp", status: "confirmed" });
     withClinics.products.push(
-      { id: "p-oc", name: "Opti Clinics", kind: "program" },
+      { id: "p-opc", name: "Opti Clinics", kind: "program" },
       { id: "p-ic", name: "ILCA Clinics", kind: "program" },
       { id: "p-ipc", name: "ILCA Performance Clinics", kind: "program" },
+      { id: "p-hp", name: "HP Clinics", kind: "program" },
     );
     withClinics.programs.push(
-      { id: "oc", name: "Opti Clinics", product_id: "p-oc", program_group_id: null },
+      // Renamed already, but its product wasn't.
+      { id: "opc", name: "Opti Performance Clinics", product_id: "p-opc", program_group_id: null },
       { id: "ic", name: "ILCA Clinics", product_id: "p-ic", program_group_id: null },
       { id: "ipc", name: "ILCA Performance Clinics", product_id: "p-ipc", program_group_id: null },
+      { id: "hp", name: "HP Clinics", product_id: "p-hp", program_group_id: null },
+    );
+    withClinics.offerings.push(
+      offering({ id: "o-hp", product_id: "p-hp", name: "Weekend 1", starts_on: "2026-06-13", ends_on: "2026-06-14" }),
     );
     const renamed = backfill(withClinics, "2026-11-29", "2026-11-29T12:00:00.000Z", ids);
     expect(renamed.operations.filter((o) => o.op === "update")).toEqual([
-      { op: "update", collection: "programs", id: "oc", patch: { name: "Opti Performance Clinics" } },
-      { op: "update", collection: "products", id: "p-oc", patch: { name: "Opti Performance Clinics" } },
+      { op: "update", collection: "programs", id: "ic", patch: { name: "ILCA Performance Clinics" } },
+      { op: "update", collection: "products", id: "p-opc", patch: { name: "Opti Performance Clinics" } },
+      { op: "update", collection: "products", id: "p-ic", patch: { name: "ILCA Performance Clinics" } },
     ]);
-    expect(renamed.renames.find((r) => r.program.id === "ic")?.clash?.id).toBe("ipc");
-    expect(review(renamed, withClinics, "2026-11-29")).toContain('"ILCA Clinics" and "ILCA Performance Clinics"');
+    const clinic = renamed.mappings.find((m) => m.cls.id === "ohp")!.target;
+    expect(clinic.kind === "existing" && clinic.program.id).toBe("opc");
+    expect(renamed.newPrograms.map((p) => p.name)).not.toContain("Opti Performance Clinics");
+    expect(renamed.toDecide.sameName.map((d) => d.programs.map((p) => p.id))).toEqual([["ic", "ipc"]]);
+    expect(renamed.toDecide.noBoat).toEqual([
+      { name: "HP Clinics", offerings: [expect.objectContaining({ id: "o-hp" })] },
+    ]);
+    const text = review(renamed, withClinics, "2026-11-29");
+    expect(text).toContain('- "HP Clinics": a clinic with no boat');
+    expect(text).toContain('2 programs are named "ILCA Performance Clinics"');
   });
 
   it("writes products and programs before the offerings that use them", () => {
