@@ -190,15 +190,18 @@ describe("The syncs' alerts", () => {
     expect(policy("calendar-import-failed")["alertStrategy"].notificationRateLimit).toEqual({ period: "300s" });
   });
 
-  it("don't yet alert on nights with no calendar-import success", () => {
-    expect(hasPolicy("calendar-import-no-success")).toBe(false);
+  it("alert on calendar-import after 23.5 hours with no success, one missed run", () => {
+    expect(policy("calendar-import-no-success")["conditions"][0].conditionAbsent).toMatchObject({
+      filter: expect.stringContaining('metric.labels.cronjob="calendar-import"'),
+      duration: "84600s",
+    });
   });
 });
 
 describe("calendar-import on prod's cluster", () => {
-  it("runs nightly in Seattle's small hours, never overlapping", () => {
+  it("runs twice a day, at an hour that exists when the clocks spring forward, never overlapping", () => {
     expect(cronJob("calendar-import")).toMatchObject({
-      schedule: "15 2 * * *",
+      schedule: "15 3,15 * * *",
       timeZone: "America/Los_Angeles",
       concurrencyPolicy: "Forbid",
     });
