@@ -21,9 +21,10 @@ export interface WebServiceArgs extends WorkloadArgs {
    * The load balancer's check. GKE's default timing is every 5s from each of several probers, which
    * an app whose readiness check reaches its database may not afford. `path` lets the load balancer
    * check a cheaper path than the readiness probe. The kubelet still runs the readiness probe, and a
-   * pod that fails it leaves the load balancer's endpoints either way.
+   * pod that fails it leaves the load balancer's endpoints either way. `unhealthyThreshold` is how
+   * many failed checks in a row take a pod out; GKE's default is 2.
    */
-  healthCheck?: { path?: string; checkIntervalSec?: number; timeoutSec?: number };
+  healthCheck?: { path?: string; checkIntervalSec?: number; timeoutSec?: number; unhealthyThreshold?: number };
   /**
    * The app rejects a request whose Host isn't its hostname, as FreeScout does. The readiness probe
    * and the load balancer's check then send it, since each otherwise sends the pod's address.

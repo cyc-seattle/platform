@@ -9,6 +9,7 @@ import { prodOutputs } from "./prod.ts";
 import { websiteSite } from "./website.ts";
 import "./alerts.ts";
 import "./backups.ts";
+import "./directus-alerts.ts";
 import "./uptime.ts";
 import "./logs.ts";
 import { sesSetup } from "./ses.ts";
