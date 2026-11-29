@@ -1,7 +1,7 @@
 import * as pulumi from "@pulumi/pulumi";
 import * as gcp from "@pulumi/gcp";
 import { enableService } from "../../src/services.ts";
-import { alertChannels } from "./alerts.ts";
+import { alertChannels } from "./alert-channels.ts";
 
 // Alerts on the backup Workflow that bootstrap's backups.ts runs twice a day (#170). It logs a line with
 // `backup` set to `finished` for each database and bucket it copies, and to `failed` when a run fails.

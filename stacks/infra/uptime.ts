@@ -1,7 +1,7 @@
 import * as gcp from "@pulumi/gcp";
 import { projectId } from "../../src/config.ts";
 import { enableService } from "../../src/services.ts";
-import { alertChannels } from "./alerts.ts";
+import { alertChannels } from "./alert-channels.ts";
 import { externalDomain, internalDomain } from "./dns.ts";
 
 // Uptime and certificate checks on each public address (#170, #150 requirement 30). A new app adds

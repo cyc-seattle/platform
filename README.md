@@ -25,7 +25,8 @@ platform is built, its data model, and the planning engine.
 - `getPlatformOutputs()` reads an environment's `platform/outputs.json` from its state bucket. The
   `infra` stack writes it. It holds the environment's namespace and domain, the Gateway and its
   address (`gatewayAddress`, for an app's own DNS records), and the Cloud SQL instance's connection
-  name and private IP (`sqlHost`). It lets an app's stack read the platform's values without a
+  name and private IP (`sqlHost`), and the notification channels that email prod's alerts
+  (`alertChannels`, for an app's own alert policies). It lets an app's stack read the platform's values without a
   StackReference to `infra` (cyc-seattle/isthmia#215).
 - `clusterProvider(platform)` builds a Kubernetes provider for the cluster. Its kubeconfig runs
   `gke-gcloud-auth-plugin` with Application Default Credentials, so Pulumi must run under mise,

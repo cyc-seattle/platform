@@ -335,6 +335,7 @@ describe("prod platform outputs", () => {
       sqlHost: "10.159.0.5",
       gatewayAddress: "203.0.113.10",
       registry: "us-west1-docker.pkg.dev/example-project/artifact-docker-repository",
+      alertChannels: ["alerts-0_name"],
     });
   });
 });
