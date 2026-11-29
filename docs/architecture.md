@@ -137,8 +137,8 @@ Pulumi + config, restore data).
 Light; you're already in GCP.
 
 - **Logs** from every pod go to Cloud Logging. isthmia's `mise run logs` tails a workload's.
-- **Job alerts**: an hourly CronJob emails the maintainer when it goes 3½ hours with no successful run,
-  and a nightly one when a run fails 3 times. [backend.md](backend.md#the-syncs) lists them.
+- **Job alerts**: an hourly CronJob emails the maintainer when it goes 3½ hours with no successful run.
+  calendar-import, twice a day, emails when a run fails 3 times, or after 23.5 hours with no success. [backend.md](backend.md#the-syncs) lists them.
 - **Uptime checks**, from the `infra` stack: each public address, every 5 minutes from 3 regions. An address that
   fails from 2 of them for 5 minutes, or a certificate with under 14 days left, emails the maintainer.
 

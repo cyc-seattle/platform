@@ -40,6 +40,10 @@ export function directusEnv({
     DB_USER: "directus",
     DB_POOL__MIN: "0",
     DB_POOL__MAX: String(poolMax),
+    // The default, 500 ms, turned every request away during a burst of syncs and writes, the health
+    // checks included (cyc-seattle/platform#426). Retry-After tells a client when to try again.
+    PRESSURE_LIMITER_MAX_EVENT_LOOP_DELAY: "2000",
+    PRESSURE_LIMITER_RETRY_AFTER: "5",
     // Files outlive the pod. Directus signs in to Cloud Storage as its pod, through Workload Identity.
     STORAGE_LOCATIONS: "gcs",
     STORAGE_GCS_DRIVER: "gcs",

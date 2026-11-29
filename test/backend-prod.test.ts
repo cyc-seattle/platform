@@ -203,6 +203,29 @@ describe("prod's Directus on the cluster", () => {
     });
   });
 
+  it("lets the event loop lag 2 s before the pressure limiter turns requests away, and says when to retry", () => {
+    const env = Object.fromEntries(
+      container().containers[0].env.map((e: { name: string; value?: unknown }) => [e.name, e.value]),
+    );
+    expect(env).toMatchObject({
+      PRESSURE_LIMITER_MAX_EVENT_LOOP_DELAY: "2000",
+      PRESSURE_LIMITER_RETRY_AFTER: "5",
+    });
+  });
+
+  it("takes the pod out of service only after a minute of failed checks", () => {
+    expect(container().containers[0].readinessProbe).toEqual({
+      httpGet: { path: "/server/ping", port: 8055 },
+      timeoutSeconds: 5,
+      failureThreshold: 6,
+    });
+    expect(find("kubernetes:networking.gke.io/v1:HealthCheckPolicy", "directus").inputs["spec"].default).toMatchObject({
+      checkIntervalSec: 10,
+      timeoutSec: 5,
+      unhealthyThreshold: 6,
+    });
+  });
+
   it("runs on regular capacity, bursting to 1 vCPU", () => {
     expect(container()).not.toHaveProperty("nodeSelector");
     expect(container().containers[0].resources).toEqual({
