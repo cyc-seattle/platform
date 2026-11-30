@@ -153,6 +153,8 @@ const sets: Record<string, Target[]> = {
   "crew members": plain("crew_members"),
   "who holds which position": plain("crew_members", "crew_positions", "crew_terms"),
   "qualifications held": plain("crew_qualifications"),
+  // As website.feature defines them: the crew picked for a group's page.
+  "the crew picked for program groups' pages": plain("website_program_group_crew"),
   // Everything website.feature calls the website, with the lists that link its parts.
   "the website": plain(
     "website_settings",

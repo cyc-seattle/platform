@@ -105,6 +105,7 @@ export interface Schema {
   website_policy_versions: WebsitePolicyVersions[];
   website_program_faq_topics: WebsiteProgramFaqTopics[];
   website_program_gallery: WebsiteProgramGallery[];
+  website_program_group_crew: WebsiteProgramGroupCrew[];
   website_program_group_faq_topics: WebsiteProgramGroupFaqTopics[];
   website_program_group_gallery: WebsiteProgramGroupGallery[];
   website_settings: WebsiteSettings;
@@ -479,7 +480,7 @@ export interface CrewMembers {
   website_bio: string | null;
   /** Kept in the Website folder, so anyone can see it. */
   website_photo: string | null;
-  /** Shows them on the website's crew lists while they hold a position listed there. */
+  /** Shows them on the program pages they're picked for, and on Our Crew's lists while they hold a position listed there. */
   on_website: boolean;
   /** Shows their first and last name on the website. Off shows their first name only. */
   show_full_name: boolean;
@@ -1387,8 +1388,8 @@ export interface ProgramGroups {
   /** Photos shown on the group's page, in order. */
   website_gallery: (string | WebsiteProgramGroupGallery)[];
   website_faq_topics: (string | WebsiteProgramGroupFaqTopics)[];
-  /** The crew list its page shows under Meet Our Crew. */
-  website_crew_section_id: string | WebsiteCrewSections | null;
+  /** Who its page shows under Meet Our Crew, by name. A group with none shows the crew of the group it's part of. */
+  website_crew: (string | WebsiteProgramGroupCrew)[];
 }
 
 /** A lasting program, such as Youth Camp, that staff link each Clubspot class to. Not the same as a Clubspot camp. */
@@ -1428,8 +1429,6 @@ export interface Programs {
   /** Photos shown on the program's page, in order. */
   website_gallery: (string | WebsiteProgramGallery)[];
   website_faq_topics: (string | WebsiteProgramFaqTopics)[];
-  /** The crew list its page shows under Meet Our Crew. */
-  website_crew_section_id: string | WebsiteCrewSections | null;
 }
 
 /** Holding one qualification also meets a requirement for another. */
@@ -1579,13 +1578,13 @@ export interface Venues {
   aliases: string[] | null;
 }
 
-/** A list on Our Crew, such as the board. It shows whoever holds its positions today and is on the website. */
+/** A list on Our Crew, such as the board. It shows, by name, whoever holds its positions today and is on the website. */
 export interface WebsiteCrewSections {
   id: string;
   /** Such as Our Board of Directors. */
   title: string;
   sort: number | null;
-  /** Drag to order. People in the first position come first, then by name. */
+  /** The positions whose holders it lists. */
   positions: (string | WebsiteCrewSectionsPositions)[];
 }
 
@@ -1689,6 +1688,12 @@ export interface WebsiteProgramGallery {
   program_id: string | Programs | null;
   file_id: string | null;
   sort: number | null;
+}
+
+export interface WebsiteProgramGroupCrew {
+  id: string;
+  program_group_id: string | ProgramGroups | null;
+  crew_member_id: string | CrewMembers | null;
 }
 
 export interface WebsiteProgramGroupFaqTopics {

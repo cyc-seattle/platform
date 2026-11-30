@@ -142,6 +142,12 @@ export const WEBSITE_CREW_RULES: PermissionRuleInput[] = [
     fields: ["id", "crew_member_id", "position_id", "starts_on", "ends_on"],
   },
   { collection: "crew_positions", action: "read", fields: ["id", "name"] },
+  {
+    collection: "website_program_group_crew",
+    action: "read",
+    permissions: { crew_member_id: { on_website: { _eq: true } } },
+    fields: ["id", "program_group_id", "crew_member_id"],
+  },
   // The site applies show_full_name itself. A person's other fields stay out of reach.
   {
     collection: "people",
@@ -215,7 +221,6 @@ const WEBSITE_PAGE_FIELDS = [
   "website_testimonial",
   "website_gallery",
   "website_faq_topics",
-  "website_crew_section_id",
 ];
 
 /**
@@ -239,7 +244,7 @@ export const WEBSITE_CATALOG_READS: {
   },
   {
     collection: "program_groups",
-    fields: ["id", "name", "kind", "parent_id", "children", "programs", "sort", ...WEBSITE_PAGE_FIELDS],
+    fields: ["id", "name", "kind", "parent_id", "children", "programs", "sort", ...WEBSITE_PAGE_FIELDS, "website_crew"],
     permissions: { archived_at: { _null: true } },
     watch: ["archived_at"],
   },
@@ -338,7 +343,9 @@ export const WEBSITE_CALENDAR_READS: typeof WEBSITE_CATALOG_READS = [
  */
 export function websiteBuildRules(schemas: LoadedSchema[]): PermissionRuleInput[] {
   return [
-    ...websiteCollections(schemas).map((collection) => ({ collection, action: "read" as const })),
+    ...websiteCollections(schemas)
+      .filter((collection) => !WEBSITE_CREW_RULES.some((rule) => rule.collection === collection))
+      .map((collection) => ({ collection, action: "read" as const })),
     ...WEBSITE_CREW_RULES,
     ...[...WEBSITE_CATALOG_READS, ...WEBSITE_CALENDAR_READS].map(({ collection, fields, permissions }) => ({
       collection,
@@ -713,10 +720,14 @@ export function groupPolicies(schemas: LoadedSchema[]): PolicyData[] {
       description:
         "Changes Crew: crew members, positions, terms and pay, qualifications held, and what the website shows of each.",
       rules: [
-        ...crew.flatMap((collection) =>
+        ...[...crew, "website_program_group_crew"].flatMap((collection) =>
           (["create", "read", "update", "delete"] as const).map((action) => ({ collection, action })),
         ),
-        ...crewReads,
+        // A group's crew are picked on the group, so its Crew list is the one field of it they change.
+        ...crewReads.map((rule) =>
+          rule.collection === "program_groups" ? { ...rule, fields: ["id", "name", "website_crew"] } : rule,
+        ),
+        { collection: "program_groups", action: "update", fields: ["website_crew"] },
         { collection: "directus_files", action: "create", permissions: websiteFolder },
         { collection: "directus_files", action: "read", permissions: websiteFolder, fields: WEBSITE_FILE_FIELDS },
         { collection: "directus_files", action: "update", permissions: websiteFolder },
