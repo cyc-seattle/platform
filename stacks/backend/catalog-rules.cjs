@@ -1,25 +1,31 @@
 // A Directus hook. Installs the catalog's rules a schema can't declare: an offering has a Clubspot class only in a
 // catalog session linked to a Clubspot session, one class in one catalog session has one offering, which a Clubspot
-// registration entry finds by them, and deleting or changing a Clubspot link unlinks the offerings that hung on it
-// (cyc-seattle/platform#395, #430). The migrations that first made them return early on a new database, before the
+// registration entry finds by them, a catalog session linked to a Clubspot session is in that session's camp, and
+// deleting or changing a Clubspot link unlinks the offerings that hung on it (cyc-seattle/platform#395, #430). The migrations that first made them return early on a new database, before the
 // schema apply makes the tables, so this installs them at start, and again after each schema change, once the
 // tables are there. CommonJS, with no imports.
 
 // Long enough for a write in flight to commit, short enough not to hold up Directus's start.
 const LOCK_TIMEOUT = "5s";
 
-// The trigger's refusal, which databaseError turns into an error staff read.
+// The triggers' refusals, which databaseError turns into errors staff read.
 const SQLSTATE = "CY002";
 const NO_CLUBSPOT_SESSION =
   "This session isn't linked to Clubspot, so the offering can't have a Clubspot class. Link the session to its " +
   "Clubspot session first, or leave the class empty.";
+const CAMP_SQLSTATE = "CY003";
+const OTHER_CAMP =
+  "This session's Clubspot session is in a different Clubspot camp. Pick that camp, or unlink the Clubspot " +
+  "session first.";
+const REFUSALS = { [SQLSTATE]: NO_CLUBSPOT_SESSION, [CAMP_SQLSTATE]: OTHER_CAMP };
+const quoted = (text) => `'${text.replaceAll("'", "''")}'`;
 
 /** The columns the rules read, by table. */
 const NEEDED = {
   offerings: ["id", "clubspot_class_id", "session_id"],
-  clubspot_sessions: ["id"],
+  clubspot_sessions: ["id", "camp_id"],
   clubspot_classes: ["id"],
-  sessions: ["id", "clubspot_session_id"],
+  sessions: ["id", "clubspot_session_id", "clubspot_camp_id"],
 };
 
 /** Unlinks from their class the offerings `offerings` picks out of the row `row` (OLD or NEW). */
@@ -65,11 +71,41 @@ BEGIN
   IF NEW.clubspot_class_id IS NOT NULL AND NOT EXISTS (
     SELECT 1 FROM sessions WHERE id = NEW.session_id AND clubspot_session_id IS NOT NULL
   ) THEN
-    RAISE EXCEPTION USING ERRCODE = '${SQLSTATE}', MESSAGE = '${NO_CLUBSPOT_SESSION.replaceAll("'", "''")}';
+    RAISE EXCEPTION USING ERRCODE = '${SQLSTATE}', MESSAGE = ${quoted(NO_CLUBSPOT_SESSION)};
   END IF;
   RETURN NEW;
 END
 $class$`;
+
+/**
+ * Gives a catalog session linked to a Clubspot session that session's camp when it has none, and refuses another.
+ */
+const SESSION_CAMP = `
+CREATE OR REPLACE FUNCTION cyc_session_camp() RETURNS trigger LANGUAGE plpgsql AS $camp$
+DECLARE
+  camp varchar;
+BEGIN
+  IF NEW.clubspot_session_id IS NULL THEN
+    RETURN NEW;
+  END IF;
+  SELECT camp_id INTO camp FROM clubspot_sessions WHERE id = NEW.clubspot_session_id;
+  IF NEW.clubspot_camp_id IS NULL THEN
+    NEW.clubspot_camp_id := camp;
+  ELSIF NEW.clubspot_camp_id IS DISTINCT FROM camp THEN
+    RAISE EXCEPTION USING ERRCODE = '${CAMP_SQLSTATE}', MESSAGE = ${quoted(OTHER_CAMP)};
+  END IF;
+  RETURN NEW;
+END
+$camp$`;
+
+/** Moves the catalog sessions linked to a Clubspot session that moves to another camp along with it. */
+const FOLLOW_CAMP = `
+CREATE OR REPLACE FUNCTION cyc_follow_clubspot_camp() RETURNS trigger LANGUAGE plpgsql AS $follow$
+BEGIN
+  UPDATE sessions SET clubspot_camp_id = NEW.camp_id WHERE clubspot_session_id = NEW.id;
+  RETURN NEW;
+END
+$follow$`;
 
 /**
  * Installs the rules, inside one transaction the caller opens. `db.query(sql)` returns rows;
@@ -92,6 +128,8 @@ async function installCatalogRules(db) {
   const installed = [];
   for (const { name, offerings, row } of TRIGGERS) await db.exec(unlink(name, offerings, row));
   await db.exec(OFFERING_CLASS);
+  await db.exec(SESSION_CAMP);
+  await db.exec(FOLLOW_CAMP);
   const triggers = new Set(
     (await db.query("SELECT tgname FROM pg_trigger WHERE NOT tgisinternal")).map((row) => row.tgname),
   );
@@ -105,6 +143,16 @@ async function installCatalogRules(db) {
     await db.exec(`CREATE TRIGGER cyc_offering_class BEFORE INSERT OR UPDATE OF clubspot_class_id, session_id
       ON offerings FOR EACH ROW EXECUTE FUNCTION cyc_offering_class()`);
     installed.push("cyc_offering_class");
+  }
+  if (!triggers.has("cyc_session_camp")) {
+    await db.exec(`CREATE TRIGGER cyc_session_camp BEFORE INSERT OR UPDATE OF clubspot_session_id, clubspot_camp_id
+      ON sessions FOR EACH ROW EXECUTE FUNCTION cyc_session_camp()`);
+    installed.push("cyc_session_camp");
+  }
+  if (!triggers.has("cyc_follow_clubspot_camp")) {
+    await db.exec(`CREATE TRIGGER cyc_follow_clubspot_camp AFTER UPDATE OF camp_id ON clubspot_sessions FOR EACH ROW
+      WHEN (OLD.camp_id IS DISTINCT FROM NEW.camp_id) EXECUTE FUNCTION cyc_follow_clubspot_camp()`);
+    installed.push("cyc_follow_clubspot_camp");
   }
   const indexes = new Set(
     (await db.query("SELECT indexname FROM pg_indexes WHERE tablename = 'offerings'")).map((row) => row.indexname),
@@ -125,14 +173,15 @@ const SCHEMA_EVENTS = ["collections", "fields", "relations"].flatMap((scope) =>
 // Coalesces the burst of events one schema apply emits into one install.
 const DEBOUNCE_MS = 1000;
 
-/** Directus's error for a write the trigger refused, with its message. */
+/** Directus's error for a write a trigger refused, with its message. */
 function databaseError(error) {
-  if (error?.code !== SQLSTATE) return error;
-  const refused = new Error(NO_CLUBSPOT_SESSION);
+  const message = REFUSALS[error?.code];
+  if (message === undefined) return error;
+  const refused = new Error(message);
   refused.name = "DirectusError";
   refused.code = "INVALID_PAYLOAD";
   refused.status = 400;
-  refused.extensions = { reason: NO_CLUBSPOT_SESSION };
+  refused.extensions = { reason: message };
   return refused;
 }
 

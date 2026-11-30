@@ -47,8 +47,8 @@ stored: the site works them out from its programs. Directus can't stop a group b
 site's build refuses a cycle.
 
 A program's page shows what's on sale of it, from the catalog (cyc-seattle/platform#332). An offering is on sale when it
-isn't archived, its program isn't either, and its session is on a registration form that isn't archived. The build reads each one's
-session (its name and dates, such as Week 8, Aug 10 – 14), price, capacity and confirmed count, the session's registration form, and, once the form's Clubspot camp is public, whether
+isn't archived, its program isn't either, and its session is in a Clubspot camp that isn't archived. The build reads each one's
+session (its name and dates, such as Week 8, Aug 10 – 14), price, capacity and confirmed count, the session's Clubspot camp, and, once that camp is public, whether
 that camp takes registrations. It reads each offering's schedule, the days and times it meets each week
 (`offering_schedule`), and each day it meets that isn't archived (`activities`)
 (cyc-seattle/platform#395). An offering belongs to a product, and the build finds its program by the
@@ -61,7 +61,7 @@ The website's calendar shows our own sessions and the calendars marked on the we
 (cyc-seattle/platform#124, [calendar-schema.md](calendar-schema.md)). For our own, the build reads each
 upcoming day that isn't archived of every offering of a program with a page, on sale or not, so a race
 team's practices show too. An offering it reads isn't necessarily on sale: one is on sale only when its
-registration form is set and isn't archived. For the rest, it reads each calendar on the website that
+session's Clubspot camp is set and isn't archived. For the rest, it reads each calendar on the website that
 isn't archived, its events, cancelled ones included, which program groups follow it, so the calendar
 can filter by group, and the names of its organization and its events' venues and boat classes.
 
@@ -73,9 +73,9 @@ The site is built ahead of time, so a content change shows only after a build. P
 one itself: the `website-publish` hook (`stacks/backend/website-publish.cjs`) runs
 cyc-seattle/csc-website's `publish` workflow after a row in a `website_*` collection, a crew member,
 term, or position, or a file in the Website folder, is created, changed, sorted, or deleted. Of what's
-on sale, it starts one when a program, offering, schedule row, day, registration form, or Clubspot camp
+on sale, it starts one when a program, offering, schedule row, day, session, or Clubspot camp
 comes or goes, or when a field the site reads changes, or the field that decides whether the site sees
-the row: `archived_at` or the camp's `public`. A camp's sync bookkeeping, such as `synced_through`, publishes
+the row: `archived_at`, or the camp's `public` or `archived`. A camp's sync bookkeeping, such as `synced_through`, publishes
 nothing (`WEBSITE_CATALOG_READS` in `stacks/backend/policies.ts`). The calendars publish the same way
 (`WEBSITE_CALENDAR_READS`): a calendar, event, followed group or event's boat class that comes or goes,
 a field the site reads, or a calendar's `on_website` or `archived_at`. So the feed import, twice a day,

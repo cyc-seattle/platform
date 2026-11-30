@@ -9,17 +9,23 @@ export interface SyncSession {
   name: string;
   starts_on: DateString | null;
   ends_on: DateString | null;
-  registration_form_id: Id | null;
+  /** Its Clubspot camp, which the sync passes through. Required once `registration_form_id` is dropped. */
+  clubspot_camp_id?: Id | null;
+  /** @deprecated Replaced by `clubspot_camp_id` (cyc-seattle/platform#430). */
+  registration_form_id?: Id | null;
   archived_at: string | null;
 }
 
-/** A catalog offering, as the sync reads it, with its session's name, form and dates as its own. */
+/** A catalog offering, as the sync reads it, with its session's name, Clubspot camp and dates as its own. */
 export interface SyncOffering {
   id: Id;
   product_id: Id;
   session_id: Id | null;
   name: string | null;
-  registration_form_id: Id | null;
+  /** Its session's Clubspot camp. Required once `registration_form_id` is dropped. */
+  clubspot_camp_id?: Id | null;
+  /** @deprecated Replaced by `clubspot_camp_id` (cyc-seattle/platform#430). */
+  registration_form_id?: Id | null;
   starts_on: DateString | null;
   ends_on: DateString | null;
   capacity: number | null;
@@ -103,9 +109,9 @@ export interface PlannedSession {
 }
 
 /**
- * What the catalog lacks of the plan's sessions: a catalog session to make, on the form the person applying picks;
- * one to link, which already has the planned name and dates; one whose name or dates the plan changes; or one whose
- * planned sessions disagree, which can't be applied until the plans agree.
+ * What the catalog lacks of the plan's sessions: a catalog session to make, in the Clubspot camp the person applying
+ * picks, or none; one to link, which already has the planned name and dates; one whose name or dates the plan
+ * changes; or one whose planned sessions disagree, which can't be applied until the plans agree.
  */
 export type SessionDifference =
   | { kind: "make"; planned: PlannedSession }

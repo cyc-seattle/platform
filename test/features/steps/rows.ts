@@ -35,18 +35,17 @@ export const fixture: Record<string, Row> = {};
 export let guardianPersonId: string;
 
 /**
- * An offering in a session, made from the name, dates and form a step gives the offering, which are its session's
+ * An offering in a session, made from the name and dates a step gives the offering, which are its session's
  * (cyc-seattle/platform#430), so the steps that predate sessions still describe one offering.
  */
 async function withSession(collection: string, data: Row): Promise<Row> {
   if (collection !== "offerings") return data;
-  const { name, starts_on, ends_on, registration_form_id, clubspot_session_id, ...offering } = data;
+  const { name, starts_on, ends_on, clubspot_session_id, ...offering } = data;
   if (offering["session_id"] !== undefined) return offering;
   const session = await catalogSession({
     name: (name as string | undefined) ?? "Session",
     starts_on: starts_on as string | null | undefined,
     ends_on: ends_on as string | null | undefined,
-    registration_form_id: (registration_form_id as string | null | undefined) ?? null,
     clubspot: (clubspot_session_id as string | null | undefined) ?? null,
   });
   return { ...offering, session_id: session };
@@ -57,7 +56,6 @@ async function catalogSession(s: {
   name: string;
   starts_on?: string | null | undefined;
   ends_on?: string | null | undefined;
-  registration_form_id?: string | null;
   clubspot: string | null;
 }): Promise<string> {
   if (s.clubspot !== null) {
@@ -70,7 +68,6 @@ async function catalogSession(s: {
     name: s.name,
     starts_on: starts,
     ends_on: s.ends_on ?? starts,
-    registration_form_id: s.registration_form_id ?? null,
     clubspot_session_id: s.clubspot,
   });
   return session.id;

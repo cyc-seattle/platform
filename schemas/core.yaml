@@ -5108,12 +5108,12 @@ fields:
         template: "{{name}}"
       field: registration_form_id
       group: null
-      hidden: false
+      hidden: true
       interface: select-dropdown-m2o
-      note: "The form it's sold on. Empty until it's on one."
+      note: "Replaced by its Clubspot camp, and dropped once nothing reads it."
       options:
         template: "{{name}}"
-      readonly: false
+      readonly: true
       required: false
       searchable: true
       sort: 5

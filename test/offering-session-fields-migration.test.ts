@@ -87,9 +87,11 @@ describe("the offering session fields migration", { timeout: 30_000 }, () => {
       CREATE TABLE directus_relations (id serial PRIMARY KEY, many_collection varchar(64), many_field varchar(64));
       CREATE TABLE registration_forms (id uuid PRIMARY KEY);
       CREATE TABLE clubspot_classes (id varchar PRIMARY KEY);
-      CREATE TABLE clubspot_sessions (id varchar PRIMARY KEY);
+      -- With the camps a later migration links sessions to, which the hook now reads too.
+      CREATE TABLE clubspot_sessions (id varchar PRIMARY KEY, camp_id varchar);
       CREATE TABLE sessions (id uuid PRIMARY KEY,
-        clubspot_session_id varchar UNIQUE REFERENCES clubspot_sessions (id) ON DELETE SET NULL);
+        clubspot_session_id varchar UNIQUE REFERENCES clubspot_sessions (id) ON DELETE SET NULL,
+        clubspot_camp_id varchar);
       CREATE TABLE offerings (id integer PRIMARY KEY, name varchar, starts_on date, ends_on date,
         registration_form_id uuid REFERENCES registration_forms (id),
         clubspot_class_id varchar REFERENCES clubspot_classes (id) ON DELETE SET NULL,
@@ -133,7 +135,13 @@ describe("the offering session fields migration", { timeout: 30_000 }, () => {
     );
     expect(installed).toEqual({
       missing: [],
-      installed: ["cyc_unlink_relinked_session", "cyc_offering_class", "offerings_clubspot_class_in_session_unique"],
+      installed: [
+        "cyc_unlink_relinked_session",
+        "cyc_offering_class",
+        "cyc_session_camp",
+        "cyc_follow_clubspot_camp",
+        "offerings_clubspot_class_in_session_unique",
+      ],
     });
     await db.exec("DELETE FROM clubspot_classes WHERE id = 'guppies'");
     expect(await rows(db, "SELECT clubspot_class_id FROM offerings WHERE id = 3")).toEqual([

@@ -182,8 +182,8 @@ export const WEBSITE_FILE_FIELDS = [
 ];
 
 /**
- * An offering the website shows: not archived, of no archived program, and on a registration form that
- * isn't. The form's filter alone would pass an offering with no form, since Directus left-joins it.
+ * An offering the website shows: not archived, of no archived program, and in a Clubspot camp that
+ * isn't. The camp's filter alone would pass an offering with no camp, since Directus left-joins it.
  */
 const SHOWN_OFFERING = {
   _and: [
@@ -195,10 +195,10 @@ const SHOWN_OFFERING = {
         { product_id: { programs: { archived_at: { _null: true } } } },
       ],
     },
-    // On sale while its session is on a form that isn't archived (cyc-seattle/platform#430).
+    // On sale while its session is in a Clubspot camp that isn't archived (cyc-seattle/platform#430).
     { session_id: { archived_at: { _null: true } } },
-    { session_id: { registration_form_id: { _nnull: true } } },
-    { session_id: { registration_form_id: { archived_at: { _null: true } } } },
+    { session_id: { clubspot_camp_id: { _nnull: true } } },
+    { session_id: { clubspot_camp_id: { archived: { _eq: false } } } },
   ],
 };
 
@@ -284,7 +284,7 @@ export const WEBSITE_CATALOG_READS: {
   },
   {
     collection: "sessions",
-    fields: ["id", "name", "starts_on", "ends_on", "registration_form_id", "sort"],
+    fields: ["id", "name", "starts_on", "ends_on", "registration_form_id", "clubspot_camp_id", "sort"],
     permissions: { archived_at: { _null: true } },
     watch: ["archived_at"],
   },
@@ -298,7 +298,8 @@ export const WEBSITE_CATALOG_READS: {
     collection: "clubspot_camps",
     fields: ["id", "registration_closed", "hide_spots_left"],
     permissions: { public: { _eq: true } },
-    watch: ["public"],
+    // Whether it's archived decides whether its sessions' offerings are on sale.
+    watch: ["public", "archived"],
   },
 ];
 

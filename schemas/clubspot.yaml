@@ -5089,6 +5089,51 @@ fields:
       foreign_key_table: clubspot_camps
       foreign_key_column: id
   - collection: sessions
+    field: clubspot_camp_id
+    type: string
+    meta:
+      collection: sessions
+      conditions: null
+      display: related-values
+      display_options:
+        template: "{{name}}"
+      field: clubspot_camp_id
+      group: null
+      hidden: false
+      interface: select-dropdown-m2o
+      note: "The Clubspot camp families sign up for it in. Empty until it's in one. A session linked to a Clubspot session is in that session's camp."
+      options:
+        template: "{{name}}"
+      readonly: false
+      required: false
+      searchable: true
+      sort: 5
+      special:
+        - m2o
+      translations:
+        - language: en-US
+          translation: Clubspot camp
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: clubspot_camp_id
+      table: sessions
+      data_type: character varying
+      default_value: null
+      max_length: 255
+      numeric_precision: null
+      numeric_scale: null
+      is_nullable: true
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: clubspot_camps
+      foreign_key_column: id
+  - collection: sessions
     field: clubspot_session_id
     type: string
     meta:
@@ -5595,6 +5640,27 @@ relations:
       foreign_key_table: clubspot_camps
       foreign_key_column: id
       constraint_name: registration_forms_clubspot_camp_id_foreign
+      on_update: NO ACTION
+      on_delete: SET NULL
+  - collection: sessions
+    field: clubspot_camp_id
+    related_collection: clubspot_camps
+    meta:
+      junction_field: null
+      many_collection: sessions
+      many_field: clubspot_camp_id
+      one_allowed_collections: null
+      one_collection: clubspot_camps
+      one_collection_field: null
+      one_deselect_action: nullify
+      one_field: null
+      sort_field: null
+    schema:
+      table: sessions
+      column: clubspot_camp_id
+      foreign_key_table: clubspot_camps
+      foreign_key_column: id
+      constraint_name: sessions_clubspot_camp_id_foreign
       on_update: NO ACTION
       on_delete: SET NULL
   - collection: sessions

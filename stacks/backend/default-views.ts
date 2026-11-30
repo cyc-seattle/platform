@@ -123,7 +123,7 @@ export const defaultViews: DefaultView[] = [
   {
     collection: "sessions",
     sort: ["-starts_on", "sort", "name"],
-    fields: ["name", "starts_on", "ends_on", "registration_form_id", "clubspot_session_id"],
+    fields: ["name", "starts_on", "ends_on", "clubspot_camp_id", "clubspot_session_id"],
     filter: { archived_at: { _null: true } },
   },
   {

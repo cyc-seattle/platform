@@ -16,7 +16,7 @@ const offering = (id: string, fields: Partial<SyncOffering> = {}): SyncOffering 
   product_id: "guppies",
   session_id: "catalog-week-1",
   name: "Week 1",
-  registration_form_id: "summer-form",
+  clubspot_camp_id: "summer-camp",
   starts_on: "2027-06-21",
   ends_on: "2027-06-25",
   capacity: 12,
@@ -31,7 +31,7 @@ const session = (id: string, fields: Partial<SyncSession> = {}): SyncSession => 
   name: "Week 1",
   starts_on: "2027-06-21",
   ends_on: "2027-06-25",
-  registration_form_id: "summer-form",
+  clubspot_camp_id: "summer-camp",
   archived_at: null,
   ...fields,
 });

@@ -12,13 +12,13 @@ const twin = { ...lesson, id: "b" };
 const camps = [{ id: "privates", name: "Private lessons" }];
 const products = [{ id: "privates", name: "Singlehanded Private Lessons" }];
 
-/** A catalog session linked to `clubspot`, on the private lessons' form. */
+/** A catalog session linked to `clubspot`, in the private lessons camp. */
 const session = (id: string, clubspot: string, name: string): CatalogSession => ({
   id,
   name,
   starts_on: "2026-06-12",
   ends_on: "2026-06-12",
-  registration_form_id: "form-privates",
+  clubspot_camp_id: "privates",
   clubspot_session_id: clubspot,
 });
 
@@ -42,7 +42,7 @@ describe("findSessionsToName", () => {
   ];
 
   it("reports a session the rules can't name cleanly, still under the name they give it, until staff rename it", () => {
-    // Two lessons on one form and day, which the rules can't tell apart: staff named one, and the other waits.
+    // Two lessons in one camp on one day, which the rules can't tell apart: staff named one, and the other waits.
     const named = session("s-a", "a", "Private lesson, Jun 12th, Morning");
     const waiting = session("s-b", "b", "Private lesson, Jun 12th");
     const findings = findSessionsToName(input({ sessions: [named, waiting], offerings }));

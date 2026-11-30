@@ -21,15 +21,19 @@ async function before() {
   const db = await PGlite.create();
   await db.exec(`
     CREATE TABLE clubspot_classes (id varchar PRIMARY KEY);
-    CREATE TABLE clubspot_sessions (id varchar PRIMARY KEY);
+    CREATE TABLE clubspot_camps (id varchar PRIMARY KEY);
+    CREATE TABLE clubspot_sessions (id varchar PRIMARY KEY, camp_id varchar NOT NULL REFERENCES clubspot_camps (id));
     CREATE TABLE sessions (id uuid PRIMARY KEY, name varchar NOT NULL,
-      clubspot_session_id varchar UNIQUE REFERENCES clubspot_sessions (id) ON DELETE SET NULL);
+      clubspot_session_id varchar UNIQUE REFERENCES clubspot_sessions (id) ON DELETE SET NULL,
+      clubspot_camp_id varchar REFERENCES clubspot_camps (id) ON DELETE SET NULL);
     CREATE TABLE offerings (id integer PRIMARY KEY,
       clubspot_class_id varchar REFERENCES clubspot_classes (id) ON DELETE SET NULL,
       session_id uuid NOT NULL REFERENCES sessions (id));
     INSERT INTO clubspot_classes VALUES ('guppies'), ('opti');
-    INSERT INTO clubspot_sessions VALUES ('w1'), ('w2');
-    INSERT INTO sessions VALUES ('${WEEK1}', 'Week 1', 'w1'), ('${WEEK2}', 'Week 2', 'w2'), ('${PLANNED}', 'Week 3', NULL);
+    INSERT INTO clubspot_camps VALUES ('summer'), ('winter');
+    INSERT INTO clubspot_sessions VALUES ('w1', 'summer'), ('w2', 'summer');
+    INSERT INTO sessions VALUES ('${WEEK1}', 'Week 1', 'w1', 'summer'), ('${WEEK2}', 'Week 2', 'w2', 'summer'),
+      ('${PLANNED}', 'Week 3', NULL, NULL);
     INSERT INTO offerings VALUES (1, 'guppies', '${WEEK1}'), (2, 'opti', '${WEEK1}'), (3, 'guppies', '${WEEK2}');
   `);
   return db;
@@ -81,16 +85,49 @@ describe("the catalog's rules", { timeout: 30_000 }, () => {
     await db.exec(`UPDATE offerings SET clubspot_class_id = NULL, session_id = '${PLANNED}' WHERE id = 1`);
   });
 
+  it("keep a session linked to a Clubspot session in that session's camp", async () => {
+    const db = await before();
+    await db.exec("INSERT INTO clubspot_sessions VALUES ('x1', 'winter')");
+    await install(db);
+    // Linking a session with no camp gives it the Clubspot session's.
+    await db.exec(`UPDATE sessions SET clubspot_session_id = 'x1' WHERE id = '${PLANNED}'`);
+    expect(await rows(db, `SELECT clubspot_camp_id FROM sessions WHERE id = '${PLANNED}'`)).toEqual([
+      { clubspot_camp_id: "winter" },
+    ]);
+    await expect(
+      db.exec(`UPDATE sessions SET clubspot_camp_id = 'summer' WHERE id = '${PLANNED}'`),
+    ).rejects.toMatchObject({ code: "CY003" });
+    await expect(
+      db.exec(`UPDATE sessions SET clubspot_session_id = 'w1', clubspot_camp_id = 'winter' WHERE id = '${WEEK1}'`),
+    ).rejects.toMatchObject({ code: "CY003" });
+    // Unlinked, a session can be in any camp, or none.
+    await db.exec(
+      `UPDATE sessions SET clubspot_session_id = NULL, clubspot_camp_id = 'summer' WHERE id = '${PLANNED}'`,
+    );
+    await db.exec(`UPDATE sessions SET clubspot_camp_id = NULL WHERE id = '${PLANNED}'`);
+    // A Clubspot session moved to another camp takes its catalog session along.
+    await db.exec("UPDATE clubspot_sessions SET camp_id = 'winter' WHERE id = 'w1'");
+    expect(await rows(db, "SELECT name, clubspot_camp_id FROM sessions ORDER BY name")).toEqual([
+      { name: "Week 1", clubspot_camp_id: "winter" },
+      { name: "Week 2", clubspot_camp_id: "summer" },
+      { name: "Week 3", clubspot_camp_id: null },
+    ]);
+  });
+
   it("say why it refused, in words staff read", async () => {
     const error = databaseError(Object.assign(new Error("raw"), { code: "CY002" }));
     expect(error).toMatchObject({ code: "INVALID_PAYLOAD", status: 400, message: expect.stringContaining("Clubspot") });
+    expect(databaseError(Object.assign(new Error("raw"), { code: "CY003" }))).toMatchObject({
+      status: 400,
+      message: expect.stringContaining("different Clubspot camp"),
+    });
     const other = new Error("other");
     expect(databaseError(other)).toBe(other);
   });
 
   it("unlink a session's offerings from their classes when its Clubspot session changes or is cleared", async () => {
     const db = await before();
-    await db.exec("INSERT INTO clubspot_sessions VALUES ('w3')");
+    await db.exec("INSERT INTO clubspot_sessions VALUES ('w3', 'summer')");
     await install(db);
     await db.exec(`UPDATE sessions SET clubspot_session_id = 'w3' WHERE id = '${WEEK1}'`);
     await db.exec(`UPDATE sessions SET clubspot_session_id = NULL WHERE id = '${WEEK2}'`);
