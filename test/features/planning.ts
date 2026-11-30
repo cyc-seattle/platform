@@ -1248,7 +1248,7 @@ const plansOf = async (set: string) => (await copied(set)).map((plan) => plan["i
 async function copyOf(offering: Item, set: string): Promise<Row> {
   const [copy] = await read("plan_offerings", {
     plan_id: { _in: await plansOf(set) },
-    offering_id: { _eq: offering["offering_id"] },
+    copied_from_id: { _eq: offering["id"] },
   });
   expect(copy, "the offering's copy").toBeDefined();
   return copy!;
@@ -1438,6 +1438,47 @@ Step("its practice on June 6 is the same practice as the one in {string}", async
   const [activity] = await read("plan_activities", { offering_id: { _eq: copy["id"] } });
   expect(activity).toMatchObject({ date: `${PLAN_YEAR}-06-06`, start_time: "09:00:00", plan_id: copy["plan_id"] });
   expect(activity!["id"]).not.toBe(practice!["id"]);
+});
+
+Step(
+  "a frozen Financial Plan named {string} with an offering in the week of Monday, June {int}, and a practice on Tuesday, June {int}",
+  async (_, name: string, monday: number, tuesday: number) => {
+    ({ offering } = await programWithOffering());
+    const june = (date: number) => `${PLAN_YEAR}-06-${String(date).padStart(2, "0")}`;
+    const week = await adminCreate("plan_sessions", {
+      id: randomUUID(),
+      plan_id: offering["plan_id"],
+      name: "Week 1",
+      starts_on: june(monday),
+      ends_on: june(monday + 4),
+    });
+    await (await admin()).ok("PATCH", itemPath("plan_offerings", offering["id"]), { plan_session_id: week.id });
+    practice = await adminCreate("plan_activities", {
+      id: randomUUID(),
+      plan_id: offering["plan_id"],
+      offering_id: offering["id"],
+      date: june(tuesday),
+      start_time: "09:00",
+      end_time: "12:00",
+      kind: "practice",
+      uses_boats: true,
+    });
+    named[name] = await p.frozenSet(name);
+  },
+);
+Step(
+  "the new Financial Plan's week runs from Monday, June {int} to Friday, June {int}",
+  async (_, monday: number, friday: number) => {
+    const copy = await copyOf(offering!, started!);
+    const [week] = await read("plan_sessions", { id: { _eq: copy["plan_session_id"] } });
+    const june = (date: number) => `${PLAN_YEAR + 1}-06-${String(date).padStart(2, "0")}`;
+    expect(week).toMatchObject({ name: "Week 1", starts_on: june(monday), ends_on: june(friday) });
+  },
+);
+Step("its practice is on Tuesday, June {int}", async (_, tuesday: number) => {
+  const copy = await copyOf(offering!, started!);
+  const [activity] = await read("plan_activities", { offering_id: { _eq: copy["id"] } });
+  expect(activity).toMatchObject({ date: `${PLAN_YEAR + 1}-06-${String(tuesday).padStart(2, "0")}` });
 });
 
 Step("a draft Financial Plan", async () => {
