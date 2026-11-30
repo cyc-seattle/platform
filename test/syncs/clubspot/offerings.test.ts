@@ -10,6 +10,7 @@ import {
   planClassPrograms,
   planConfirmedCounts,
   planRegistrations,
+  throughSession,
 } from "../../../src/syncs/clubspot/offerings.ts";
 import { type DirectusClient } from "../../../src/syncs/runtime/index.ts";
 
@@ -553,5 +554,44 @@ describe("apply", () => {
     await expect(
       apply(directus, "registrations", { toCreate: [registration("1")], toUpdate: [], toDelete: [] }),
     ).rejects.toThrow("500");
+  });
+});
+
+describe("throughSession", () => {
+  it("takes the offering's dates and Clubspot session from its session", () => {
+    expect(
+      throughSession({
+        id: "o",
+        product_id: "p",
+        capacity: 12,
+        clubspot_class_id: "class",
+        confirmed_count: 3,
+        archived_at: null,
+        session_id: { starts_on: "2026-08-10", ends_on: "2026-08-14", clubspot_session_id: "week-8" },
+      }),
+    ).toEqual({
+      id: "o",
+      product_id: "p",
+      capacity: 12,
+      clubspot_class_id: "class",
+      confirmed_count: 3,
+      archived_at: null,
+      starts_on: "2026-08-10",
+      ends_on: "2026-08-14",
+      clubspot_session_id: "week-8",
+    });
+  });
+
+  it("leaves them empty for an offering with no session yet", () => {
+    const row = throughSession({
+      id: "o",
+      product_id: "p",
+      capacity: null,
+      clubspot_class_id: null,
+      confirmed_count: 0,
+      archived_at: null,
+      session_id: null,
+    });
+    expect([row.starts_on, row.ends_on, row.clubspot_session_id]).toEqual([null, null, null]);
   });
 });

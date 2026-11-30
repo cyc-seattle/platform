@@ -49,7 +49,7 @@ describe("effectiveAccess", () => {
   it("restricts nothing for Community, whose one rule per collection gives the same fields on every row", () => {
     expect(accessOf(COMMUNITY)).toEqual({
       restricted: {},
-      open: ["boat_classes", "organizations", "products", "program_areas", "programs", "schools", "venues"],
+      open: ["boat_classes", "organizations", "products", "program_areas", "programs", "schools", "sessions", "venues"],
     });
   });
 
@@ -75,6 +75,7 @@ describe("effectiveAccess", () => {
       "program_areas",
       "race_teams",
       "schools",
+      "sessions",
       "venues",
     ]);
   });

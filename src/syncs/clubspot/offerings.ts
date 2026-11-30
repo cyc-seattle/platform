@@ -113,6 +113,21 @@ export function clubspotOfferings(mirrors: Mirrors): Map<string, ClubspotOfferin
   return found;
 }
 
+/** An offering as read with its session, which holds its dates and its Clubspot session. */
+export type SessionOfferingRow = Omit<OfferingRow, "starts_on" | "ends_on" | "clubspot_session_id"> & {
+  session_id: { starts_on: string; ends_on: string; clubspot_session_id: string | null } | null;
+};
+
+/** An offering with its session's dates and Clubspot session as its own (cyc-seattle/platform#430). */
+export function throughSession({ session_id: session, ...offering }: SessionOfferingRow): OfferingRow {
+  return {
+    ...offering,
+    starts_on: session?.starts_on ?? null,
+    ends_on: session?.ends_on ?? null,
+    clubspot_session_id: session?.clubspot_session_id ?? null,
+  };
+}
+
 /** Each linked offering's ID, by the Clubspot class and session it's linked to. */
 export function offeringIdsByKey(offerings: readonly OfferingRow[]): Map<string, string> {
   return new Map(
@@ -416,20 +431,22 @@ export async function syncOfferings(directus: DirectusClient, today: string): Pr
     participants,
   };
 
-  const offerings = await directus.readItems<OfferingRow>("offerings", {
-    ...all,
-    fields: [
-      "id",
-      "product_id",
-      "starts_on",
-      "ends_on",
-      "capacity",
-      "clubspot_class_id",
-      "clubspot_session_id",
-      "confirmed_count",
-      "archived_at",
-    ],
-  });
+  const offerings = (
+    await directus.readItems<SessionOfferingRow>("offerings", {
+      ...all,
+      fields: [
+        "id",
+        "product_id",
+        "capacity",
+        "clubspot_class_id",
+        "confirmed_count",
+        "archived_at",
+        "session_id.starts_on",
+        "session_id.ends_on",
+        "session_id.clubspot_session_id",
+      ],
+    })
+  ).map(throughSession);
   const linked = offeringIdsByKey(offerings);
   const plan = planRegistrations(mirrors, linked, await directus.readItems<CrmRegistrationRow>("registrations", all));
   const registrationsWritten = await apply(directus, "registrations", plan);

@@ -425,6 +425,12 @@ permissionRule(
   { ...auth, policyId: clubspotSyncPolicyId, collection: "offerings", action: "read" },
   { dependsOn: crmSchema },
 );
+// Their sessions give their dates and their link to a Clubspot session (cyc-seattle/platform#430).
+permissionRule(
+  "crm-clubspot-sync-sessions-read",
+  { ...auth, policyId: clubspotSyncPolicyId, collection: "sessions", action: "read" },
+  { dependsOn: crmSchema },
+);
 permissionRule(
   "crm-clubspot-sync-offerings-update",
   { ...auth, policyId: clubspotSyncPolicyId, collection: "offerings", action: "update", fields: ["confirmed_count"] },

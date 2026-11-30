@@ -352,7 +352,7 @@ collections:
       collapse: open
       collection: offerings
       color: null
-      display_template: "{{product_id.name}} · {{name}}"
+      display_template: "{{product_id.name}} · {{session_id.name}}"
       group: Catalog
       hidden: false
       icon: event_available
@@ -380,7 +380,7 @@ collections:
       collapse: open
       collection: offering_schedule
       color: null
-      display_template: "{{offering_id.product_id.name}} · {{offering_id.name}}, {{weekday}} {{start_time}}–{{end_time}}"
+      display_template: "{{offering_id.product_id.name}} · {{offering_id.session_id.name}}, {{weekday}} {{start_time}}–{{end_time}}"
       group: Catalog
       hidden: true
       icon: schedule
@@ -406,7 +406,7 @@ collections:
       collapse: open
       collection: activities
       color: null
-      display_template: "{{offering_id.product_id.name}} · {{offering_id.name}}, {{date}} {{start_time}}"
+      display_template: "{{offering_id.product_id.name}} · {{offering_id.session_id.name}}, {{date}} {{start_time}}"
       group: Catalog
       hidden: false
       icon: event
@@ -4493,14 +4493,14 @@ fields:
       conditions: null
       display: related-values
       display_options:
-        template: "{{product_id.name}} · {{name}}"
+        template: "{{product_id.name}} · {{session_id.name}}"
       field: offering_id
       group: null
       hidden: false
       interface: select-dropdown-m2o
       note: null
       options:
-        template: "{{product_id.name}} · {{name}}"
+        template: "{{product_id.name}} · {{session_id.name}}"
       readonly: false
       required: true
       searchable: true
@@ -4737,14 +4737,14 @@ fields:
       conditions: null
       display: related-values
       display_options:
-        template: "{{product_id.name}} · {{name}}"
+        template: "{{product_id.name}} · {{session_id.name}}"
       field: offering_id
       group: null
       hidden: false
       interface: select-dropdown-m2o
       note: null
       options:
-        template: "{{product_id.name}} · {{name}}"
+        template: "{{product_id.name}} · {{session_id.name}}"
       readonly: false
       required: true
       searchable: true
@@ -5069,14 +5069,14 @@ fields:
       conditions: null
       display: related-values
       display_options:
-        template: "{{product_id.name}} · {{name}}"
+        template: "{{product_id.name}} · {{session_id.name}}"
       field: offerings
       group: null
       hidden: false
       interface: list-o2m
       note: null
       options:
-        template: "{{product_id.name}} · {{name}}"
+        template: "{{product_id.name}} · {{session_id.name}}"
       readonly: false
       required: false
       searchable: true
