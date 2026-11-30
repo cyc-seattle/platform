@@ -132,7 +132,6 @@ export const defaultViews: DefaultView[] = [
     fields: ["date", "name", "activities"],
     filter: { archived_at: { _null: true } },
   },
-  { collection: "registration_forms", sort: ["-opens_on", "name"], fields: ["name", "opens_on", "clubspot_camp_id"] },
   { collection: "qualifications", sort: ["name"], fields: ["name", "covers"] },
   {
     collection: "organization_cost_accounts",

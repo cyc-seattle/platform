@@ -284,13 +284,7 @@ export const WEBSITE_CATALOG_READS: {
   },
   {
     collection: "sessions",
-    fields: ["id", "name", "starts_on", "ends_on", "registration_form_id", "clubspot_camp_id", "sort"],
-    permissions: { archived_at: { _null: true } },
-    watch: ["archived_at"],
-  },
-  {
-    collection: "registration_forms",
-    fields: ["id", "name", "opens_on", "clubspot_camp_id"],
+    fields: ["id", "name", "starts_on", "ends_on", "clubspot_camp_id", "sort"],
     permissions: { archived_at: { _null: true } },
     watch: ["archived_at"],
   },

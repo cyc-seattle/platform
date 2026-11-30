@@ -86,7 +86,6 @@ export interface Schema {
   qualification_covers: QualificationCovers[];
   qualifications: Qualifications[];
   race_teams: RaceTeams[];
-  registration_forms: RegistrationForms[];
   registrations: Registrations[];
   schools: Schools[];
   sessions: Sessions[];
@@ -1489,21 +1488,6 @@ export interface RaceTeams {
   google_group_id: string | GoogleGroups | null;
 }
 
-/** What families sign up on at once, such as 2027 Summer Sailing Camps. Each is one Clubspot camp. */
-export interface RegistrationForms {
-  /** Its camp in Clubspot. Set once the camp is made in Clubspot. */
-  clubspot_camp_id: string | ClubspotCamps | null;
-  id: string;
-  /** Such as 2027 Summer Sailing Camps. The camp's name in Clubspot. */
-  name: string;
-  /** When families can sign up. The website shows it until registration opens. */
-  opens_on: string | null;
-  /** Set when it's no longer used. */
-  archived_at: string | null;
-  /** What families can sign up for on it. */
-  sessions: (string | Sessions)[];
-}
-
 /** One person registered in one offering. The Clubspot sync makes one for each sailor in a class and session, so edit it in Clubspot. */
 export interface Registrations {
   id: string;
@@ -1535,8 +1519,6 @@ export interface Sessions {
   starts_on: string;
   /** Its last day. */
   ends_on: string;
-  /** Replaced by its Clubspot camp, and dropped once nothing reads it. */
-  registration_form_id: string | RegistrationForms | null;
   /** The programs that run in it. */
   offerings: (string | Offerings)[];
   sort: number | null;
