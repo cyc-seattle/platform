@@ -112,8 +112,8 @@ export function computePlan(data: PlanData): EngineOutput {
   const offerings = [
     ...data.offerings,
     ...planned
-      .filter((o) => !listed.has(o.offering_id))
-      .map((o) => ({ id: o.offering_id, product_id: o.product_id ?? "", name: o.name ?? null })),
+      .filter((o) => o.offering_id !== null && !listed.has(o.offering_id))
+      .map((o) => ({ id: o.offering_id!, product_id: o.product_id ?? "", name: o.name ?? null })),
   ];
   return engine({ ...data, offerings: [...new Map(offerings.map((o) => [o.id, o])).values()] });
 }
