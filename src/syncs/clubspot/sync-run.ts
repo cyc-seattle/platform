@@ -1263,6 +1263,14 @@ interface AuditDetectionResult {
   resolved: number;
 }
 
+/** The registrations pass's findings, left as they are when it fails. */
+const OFFERING_PASS_KINDS = new Set<string>([
+  "offering_differs",
+  "class_without_offering",
+  "session_to_name",
+  "offering_without_session",
+]);
+
 /**
  * Raises `duplicate_person` and `unlinked_participant` findings, once per run after the camp
  * loop, with the registrations pass's `offering_differs` and `class_without_offering`, and reconciles `audit_findings` against
@@ -1302,7 +1310,7 @@ async function detectAuditFindings(
   const existingRows = await directus.readItems<AuditFindingRow>("audit_findings", { limit: -1 });
   const kinds =
     offeringFindings === undefined
-      ? AUDIT_FINDING_KINDS.filter((kind) => kind !== "offering_differs" && kind !== "session_to_name")
+      ? AUDIT_FINDING_KINDS.filter((kind) => !OFFERING_PASS_KINDS.has(kind))
       : AUDIT_FINDING_KINDS;
   const { toCreate, toResolve, toReopen } = planAuditFindingWrites(findings, existingRows, kinds);
 

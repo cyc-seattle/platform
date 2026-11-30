@@ -52,8 +52,9 @@ collection in one namespace and Clubspot's terms are ours only at the sync bound
   installs the check, the triggers, and the index that keeps one offering to a class and session.
   clubspot-sync matches sign-ups through the offering's catalog session (cyc-seattle/platform#430), so a
   trigger keeps the two in step: an offering linked to a Clubspot session goes in that session's catalog
-  session if there is one, and one given a catalog session takes its Clubspot session. clubspot-sync makes
-  a catalog session that's missing, named by the naming rules, and puts the offering in it.
+  session if there is one, and one given a catalog session takes its Clubspot session. A new offering with a
+  Clubspot class in a session with no Clubspot session is refused. clubspot-sync makes a catalog session that's
+  missing, named by the naming rules, and puts the offering in it.
 - A **registration** is one person in one offering, from one `clubspot_registration_entries` row,
   with its status. An entry waits until its participant is matched to a person, and until an offering
   is linked to its class and session. A cleared or changed link never deletes a registration.

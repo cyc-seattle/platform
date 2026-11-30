@@ -119,12 +119,22 @@ describe("planSessionLinks", () => {
     expect(byCamp.toCreate[0]).toMatchObject({ starts_on: "2026-06-15", ends_on: "2026-08-28" });
   });
 
-  it("leaves an offering with no class, or already in a session, alone", () => {
+  it("leaves an offering with no class, or already in its Clubspot session's catalog session, alone", () => {
     const plan = planSessionLinks(
       input({
         offerings: [
           offering({ id: "o1", clubspot_class_id: null, clubspot_session_id: "week-1" }),
-          offering({ id: "o2", clubspot_session_id: "week-1", session_id: "elsewhere" }),
+          offering({ id: "o2", clubspot_session_id: "week-1", session_id: "s1" }),
+        ],
+        sessions: [
+          {
+            id: "s1",
+            name: "Week 1",
+            starts_on: "2026-06-15",
+            ends_on: "2026-06-19",
+            registration_form_id: "form-summer",
+            clubspot_session_id: "week-1",
+          },
         ],
       }),
       ids,
@@ -188,6 +198,84 @@ describe("planSessionLinks", () => {
       ids,
     );
     expect(later.findings.map((f) => f.subject)).toEqual([made[1]!.id]);
+  });
+});
+
+describe("planSessionLinks, as runs go on", () => {
+  it("moves an offering whose Clubspot session changed into that session's catalog session, made if need be", () => {
+    const week1: CatalogSession = {
+      id: "s1",
+      name: "Week 1",
+      starts_on: "2026-06-15",
+      ends_on: "2026-06-19",
+      registration_form_id: "form-summer",
+      clubspot_session_id: "week-1",
+    };
+    const plan = planSessionLinks(
+      input({
+        sessions: [week1],
+        offerings: [offering({ id: "o1", clubspot_session_id: "week-3", session_id: "s1" })],
+      }),
+      () => "made",
+    );
+    expect(plan.toCreate.map((s) => s.clubspot_session_id)).toEqual(["week-3"]);
+    expect(plan.links).toEqual([{ offeringId: "o1", sessionId: "made" }]);
+  });
+
+  it("reports an offering with no dates anywhere, which gets no session", () => {
+    const camp = { id: "undated-camp", name: "Someday", start_date: null, end_date: null };
+    const session = { id: "never", camp_id: "undated-camp", name: "Later", start_date: null, end_date: null };
+    const plan = planSessionLinks(
+      input({
+        camps: [camp],
+        clubspotSessions: [session],
+        offerings: [offering({ id: "o1", clubspot_session_id: "never" })],
+      }),
+      ids,
+    );
+    expect(plan.toCreate).toEqual([]);
+    expect(plan.links).toEqual([]);
+    expect(plan.findings).toEqual([expect.objectContaining({ kind: "offering_without_session", subject: "o1" })]);
+  });
+
+  it("keeps asking to rename a session it named with its dates, run after run", () => {
+    const lesson = { id: "a", camp_id: "privates", name: "1 on 1", start_date: "2026-06-12", end_date: "2026-06-12" };
+    const twin = { ...lesson, id: "b" };
+    const products = [{ id: "privates", name: "Singlehanded Private Lessons" }];
+    const forms = [{ id: "form-privates", clubspot_camp_id: "privates" }];
+    const privates = [{ id: "privates", name: "Private lessons", start_date: null, end_date: null }];
+    const first: CatalogSession = {
+      id: "s-a",
+      name: "Private lesson, Jun 12th",
+      starts_on: "2026-06-12",
+      ends_on: "2026-06-12",
+      registration_form_id: "form-privates",
+      clubspot_session_id: "a",
+    };
+    const offerings = [
+      offering({ id: "o1", product_id: "privates", clubspot_session_id: "a", session_id: "s-a" }),
+      offering({ id: "o2", product_id: "privates", clubspot_session_id: "b" }),
+    ];
+    const run1 = planSessionLinks(
+      input({ clubspotSessions: [lesson, twin], camps: privates, products, forms, sessions: [first], offerings }),
+      () => "s-b",
+    );
+    const made = run1.toCreate[0]!;
+    expect(made.name).not.toBe(first.name);
+    const run2 = planSessionLinks(
+      input({
+        clubspotSessions: [lesson, twin],
+        camps: privates,
+        products,
+        forms,
+        sessions: [first, made],
+        offerings: offerings.map((o) => (o.id === "o2" ? { ...o, session_id: "s-b" } : o)),
+      }),
+      ids,
+    );
+    const about = (plan: typeof run1) => plan.findings.find((f) => f.subject === "s-b");
+    expect(about(run1)).toBeDefined();
+    expect(about(run2)).toEqual(about(run1));
   });
 });
 

@@ -8,6 +8,12 @@
 // Long enough for a write in flight to commit, short enough not to hold up Directus's start.
 const LOCK_TIMEOUT = "5s";
 
+// The trigger's refusal, which databaseError turns into an error staff read.
+const SQLSTATE = "CY002";
+const NO_CLUBSPOT_SESSION =
+  "This session isn't linked to Clubspot, so the offering can't have a Clubspot class. Link the session to its " +
+  "Clubspot session first, or leave the class empty.";
+
 /** The columns the rules read, by table. */
 const NEEDED = {
   offerings: ["id", "clubspot_class_id", "clubspot_session_id", "session_id"],
@@ -43,6 +49,8 @@ BEGIN
       AND NEW.clubspot_session_id IS NOT DISTINCT FROM OLD.clubspot_session_id) THEN
     IF NEW.clubspot_class_id IS NULL THEN
       NEW.clubspot_session_id := NULL;
+    ELSIF linked IS NULL AND TG_OP = 'INSERT' AND NEW.session_id IS NOT NULL THEN
+      RAISE EXCEPTION USING ERRCODE = '${SQLSTATE}', MESSAGE = '${NO_CLUBSPOT_SESSION.replaceAll("'", "''")}';
     ELSIF linked IS NULL THEN
       NEW.clubspot_class_id := NULL;
       NEW.clubspot_session_id := NULL;
@@ -131,7 +139,18 @@ const SCHEMA_EVENTS = ["collections", "fields", "relations"].flatMap((scope) =>
 // Coalesces the burst of events one schema apply emits into one install.
 const DEBOUNCE_MS = 1000;
 
-function register({ action, init }, { database, logger }) {
+/** Directus's error for a write the trigger refused, with its message. */
+function databaseError(error) {
+  if (error?.code !== SQLSTATE) return error;
+  const refused = new Error(NO_CLUBSPOT_SESSION);
+  refused.name = "DirectusError";
+  refused.code = "INVALID_PAYLOAD";
+  refused.status = 400;
+  refused.extensions = { reason: NO_CLUBSPOT_SESSION };
+  return refused;
+}
+
+function register({ action, filter, init }, { database, logger }) {
   const connect = (trx) => ({
     query: async (sql) => (await trx.raw(sql)).rows,
     exec: (sql) => trx.raw(sql),
@@ -155,7 +174,9 @@ function register({ action, init }, { database, logger }) {
   };
   for (const event of SCHEMA_EVENTS) action(event, reinstall);
   init("app.after", install);
+  filter("database.error", (error) => databaseError(error));
 }
 
 module.exports = register;
 module.exports.installCatalogRules = installCatalogRules;
+module.exports.databaseError = databaseError;

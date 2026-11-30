@@ -444,10 +444,14 @@ permissionRule(
   },
   { dependsOn: crmSchema },
 );
-for (const collection of ["registration_forms", "products", "race_teams"]) {
+for (const [collection, fields] of [
+  ["registration_forms", ["id", "clubspot_camp_id"]],
+  ["products", ["id", "name"]],
+  ["race_teams", ["id", "program_group_id"]],
+] as const) {
   permissionRule(
     `crm-clubspot-sync-${collection}-read`,
-    { ...auth, policyId: clubspotSyncPolicyId, collection, action: "read" },
+    { ...auth, policyId: clubspotSyncPolicyId, collection, action: "read", fields: [...fields] },
     { dependsOn: crmSchema },
   );
 }

@@ -1,6 +1,6 @@
 import { PGlite } from "@electric-sql/pglite";
 import { describe, expect, it } from "vitest";
-import { installCatalogRules } from "../stacks/backend/catalog-rules.cjs";
+import { databaseError, installCatalogRules } from "../stacks/backend/catalog-rules.cjs";
 
 // The catalog's rules, which the catalog-rules hook installs once the schema apply has made the tables
 // (cyc-seattle/platform#395), in a real Postgres (PGlite).
@@ -115,9 +115,24 @@ describe("the catalog's rules", { timeout: 30_000 }, () => {
     );
     await db.exec(`UPDATE offerings SET session_id = '${PLANNED}' WHERE id = 5`);
     expect(await linksOf(5)).toEqual({ session_id: PLANNED, clubspot_class_id: null, clubspot_session_id: null });
+    // Made with a class in a session with no Clubspot session, it's refused, so staff don't lose the class unseen.
+    await expect(
+      db.exec(`INSERT INTO offerings (id, clubspot_class_id, session_id) VALUES (8, 'teen', '${PLANNED}')`),
+    ).rejects.toThrow("isn't linked to Clubspot");
     await db.exec(`INSERT INTO offerings (id, clubspot_class_id, session_id) VALUES (7, 'opti', '${WEEK1}')`);
     // Unlinked from Clubspot, it stays in its catalog session.
     await db.exec("UPDATE offerings SET clubspot_class_id = NULL, clubspot_session_id = NULL WHERE id = 7");
     expect(await linksOf(7)).toEqual({ session_id: WEEK1, clubspot_class_id: null, clubspot_session_id: null });
+  });
+});
+
+describe("databaseError", () => {
+  it("answers the trigger's refusal with its message, and leaves other errors alone", () => {
+    expect(databaseError({ code: "CY002" })).toMatchObject({
+      status: 400,
+      message: expect.stringContaining("isn't linked to Clubspot"),
+    });
+    const other = { code: "23505" };
+    expect(databaseError(other)).toBe(other);
   });
 });

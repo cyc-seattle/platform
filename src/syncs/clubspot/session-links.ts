@@ -54,9 +54,10 @@ const day = (date: string | null | undefined) => (date && DATE_PATTERN.test(date
 
 /**
  * The sessions to make and the offerings to link. A new session is dated by its offerings, else Clubspot's session,
- * else its camp, and goes on its camp's form. It never renames a session that exists: a new one whose name another
- * on its form already has, for a program they share, takes its choice, else its dates. Every Clubspot-linked
- * session the rules can't name cleanly, still under the rules' name, gets a `session_to_name` finding until staff
+ * else its camp, and goes on its camp's form; one with no dates anywhere gets an `offering_without_session` finding.
+ * An offering moved to another Clubspot session moves with it. It never renames a session that exists: a new one
+ * whose name another on its form already has, for a program they share, takes its choice, else its dates. Every Clubspot-linked
+ * session the rules can't name cleanly, still under the name the sync gives it, gets a `session_to_name` finding until staff
  * rename it.
  */
 export function planSessionLinks(input: SessionLinkInput, newId: () => string = randomUUID): SessionLinkPlan {
@@ -69,16 +70,22 @@ export function planSessionLinks(input: SessionLinkInput, newId: () => string = 
     input.sessions.filter((s) => s.clubspot_session_id !== null).map((s) => [s.clubspot_session_id!, s]),
   );
 
+  const sessionById = new Map(input.sessions.map((s) => [s.id, s]));
+
   const toCreate: CatalogSession[] = [];
   const links: SessionLinkPlan["links"] = [];
+  const undated: ClubspotSyncAuditFinding[] = [];
   const made = new Map<string, CatalogSession>();
   const sessionOf = new Map<string, string>();
   for (const offering of input.offerings) {
-    if (offering.session_id !== null || offering.clubspot_class_id === null || offering.clubspot_session_id === null)
-      continue;
+    if (offering.clubspot_class_id === null || offering.clubspot_session_id === null) continue;
     const clubspotId = offering.clubspot_session_id;
+    // One moved to another Clubspot session follows it into that session's catalog session.
+    const current = offering.session_id === null ? undefined : sessionById.get(offering.session_id);
+    if (current?.clubspot_session_id === clubspotId) continue;
     const existing = sessionByClubspot.get(clubspotId);
     if (existing !== undefined) {
+      sessionOf.set(offering.id, existing.id);
       links.push({ offeringId: offering.id, sessionId: existing.id });
       continue;
     }
@@ -87,7 +94,15 @@ export function planSessionLinks(input: SessionLinkInput, newId: () => string = 
       const clubspot = clubspotById.get(clubspotId);
       const camp = clubspot === undefined ? undefined : campById.get(clubspot.camp_id);
       const startsOn = day(offering.starts_on) ?? day(clubspot?.start_date) ?? day(camp?.start_date);
-      if (startsOn === null) continue;
+      if (startsOn === null) {
+        undated.push({
+          source: "clubspot-sync",
+          kind: "offering_without_session",
+          subject: offering.id,
+          detail: `Offering ${offering.id}: neither it, its Clubspot session nor its camp has dates, so it has no catalog session and its sign-ups wait. Give it dates.`,
+        });
+        continue;
+      }
       const endsOn = day(offering.ends_on) ?? day(clubspot?.end_date) ?? day(camp?.end_date) ?? startsOn;
       session = {
         id: newId(),
@@ -108,7 +123,7 @@ export function planSessionLinks(input: SessionLinkInput, newId: () => string = 
   const linked = input.sessions.filter((s) => s.clubspot_session_id !== null);
   const linkedIds = new Set(linked.map((s) => s.id));
   for (const offering of input.offerings)
-    if (offering.session_id !== null && linkedIds.has(offering.session_id))
+    if (!sessionOf.has(offering.id) && offering.session_id !== null && linkedIds.has(offering.session_id))
       sessionOf.set(offering.id, offering.session_id);
   const named = [...linked.map((s) => ({ ...s })), ...toCreate];
   const { sourceOf, toDecide } = nameSessions(
@@ -134,12 +149,14 @@ export function planSessionLinks(input: SessionLinkInput, newId: () => string = 
   const clashes = (a: CatalogSession, name: string) =>
     input.sessions.some(
       (b) =>
+        b.id !== a.id &&
         b.registration_form_id !== null &&
         b.registration_form_id === a.registration_form_id &&
         b.name.toLowerCase() === name.toLowerCase() &&
         [...(productsIn.get(a.id) ?? [])].some((p) => productsIn.get(b.id)?.has(p)),
     );
-  for (const session of toCreate) {
+  // The name the sync gives each, existing ones too, so a finding compares a session with the name it was given.
+  for (const session of named) {
     if (!clashes(session, session.name)) continue;
     const option = optionName(sourceOf.get(session.id) ?? "");
     session.name =
@@ -149,14 +166,17 @@ export function planSessionLinks(input: SessionLinkInput, newId: () => string = 
   }
 
   const stored = new Map(input.sessions.map((s) => [s.id, s.name]));
-  const findings: ClubspotSyncAuditFinding[] = toDecide
-    .filter(({ session }) => (stored.get(session.id) ?? session.name) === session.name)
-    .map(({ session, tried }) => ({
-      source: "clubspot-sync",
-      kind: "session_to_name" as const,
-      subject: session.id,
-      detail: `Session "${session.name}" (${session.id}): the naming rules can't name it cleanly, so rename it. They tried: ${tried.join("; ")}`,
-    }));
+  const findings: ClubspotSyncAuditFinding[] = [
+    ...undated,
+    ...toDecide
+      .filter(({ session }) => (stored.get(session.id) ?? session.name) === session.name)
+      .map(({ session, tried }) => ({
+        source: "clubspot-sync",
+        kind: "session_to_name" as const,
+        subject: session.id,
+        detail: `Session "${session.name}" (${session.id}): the naming rules can't name it cleanly, so rename it. They tried: ${tried.join("; ")}`,
+      })),
+  ];
   return { toCreate, links, findings };
 }
 
