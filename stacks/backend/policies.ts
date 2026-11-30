@@ -268,7 +268,8 @@ export const WEBSITE_CATALOG_READS: {
       "session_id",
     ],
     permissions: { _or: [SHOWN_OFFERING, PAGE_OFFERING] },
-    watch: ["archived_at"],
+    // A new Clubspot session moves the offering to its catalog session in the database, which no hook sees.
+    watch: ["archived_at", "clubspot_session_id"],
   },
   {
     collection: "offering_schedule",

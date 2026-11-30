@@ -17,8 +17,22 @@ import { type DirectusClient } from "../../../src/syncs/runtime/index.ts";
 const empty: Mirrors = {
   camps: [{ id: "camp-1", name: "Summer", start_date: "2026-06-01", end_date: "2026-08-31", archived: false }],
   sessions: [
-    { id: "week-1", camp_id: "camp-1", start_date: "2026-06-15", end_date: "2026-06-19", archived: false },
-    { id: "week-2", camp_id: "camp-1", start_date: "2026-06-22", end_date: "2026-06-26", archived: false },
+    {
+      id: "week-1",
+      camp_id: "camp-1",
+      name: "Week 1",
+      start_date: "2026-06-15",
+      end_date: "2026-06-19",
+      archived: false,
+    },
+    {
+      id: "week-2",
+      camp_id: "camp-1",
+      name: "Week 2",
+      start_date: "2026-06-22",
+      end_date: "2026-06-26",
+      archived: false,
+    },
   ],
   classes: [],
   sessionClasses: [],

@@ -194,7 +194,15 @@ sailors' registrations gave. It never replaces a value (`src/syncs/clubspot/shar
 
 **The sync registers sailors in the catalog's offerings, and never makes one.** Staff link each
 catalog offering to its Clubspot class and session (cyc-seattle/platform#332). After the camp loop and the
-merges, the sync makes each registration in the offering its entry's class and session are linked to.
+merges, the sync first puts each offering linked that way in the catalog session for its Clubspot session,
+moving one whose Clubspot session changed. It makes a session that's missing, dated by the offering, else
+Clubspot's session, else its camp, on its camp's form, and named by the maintainer's rules
+(`src/syncs/clubspot/session-names.ts`). With no dates anywhere, it makes none, and
+`offering_without_session` asks staff to date the offering. It never renames
+a session: a new one whose name another on its form has takes its choice, else its dates. While a
+Clubspot-linked session keeps a name the rules can't settle, `session_to_name` asks staff to rename it
+(`src/syncs/clubspot/session-links.ts`). Then it makes each registration in the offering its entry's class
+and session are linked to.
 An offering is one class in one session, at the session's cap; a cap that covers every session limits the
 class across the camp, which no one offering has. An entry with no linked offering waits, and
 `class_without_offering` reports its class, in a camp that isn't archived or over, so the rosters miss

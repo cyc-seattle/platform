@@ -1,6 +1,6 @@
 // Backfills the catalog from 2024 (cyc-seattle/platform#413): a program for each Clubspot class, an offering for each
 // class and session with sailors, and the schedules that can be known. Programs and offerings are named by the
-// maintainer's rules in ./catalog-names.ts. The 2026 plans' own offerings are left alone. Run once, by hand.
+// maintainer's rules in src/syncs/clubspot/catalog-names.ts. The 2026 plans' own offerings are left alone. Run once, by hand.
 //
 // The dry run only reads (every request is a GET). It writes a review for the maintainer and a plan of the writes:
 //
@@ -26,7 +26,7 @@ import {
   offeringName,
   programName,
   shortDates,
-} from "./catalog-names.ts";
+} from "../src/syncs/clubspot/catalog-names.ts";
 
 export const SINCE = "2024-01-01";
 /** The year whose frozen plans give a program's camp-week times. */

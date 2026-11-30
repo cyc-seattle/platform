@@ -8,7 +8,7 @@ import {
   offeringName,
   programName,
   regattaName,
-} from "../scripts/catalog-names.ts";
+} from "../src/syncs/clubspot/catalog-names.ts";
 
 const coaches = coachNames([
   "Optimist HP Clinics with Claire",
