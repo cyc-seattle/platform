@@ -14,6 +14,7 @@ export interface OfferingRow {
   starts_on: string | null;
   ends_on: string | null;
   capacity: number | null;
+  price_cents: number | null;
   /** Null until staff link it to its Clubspot class. */
   clubspot_class_id: string | null;
   /** Null until staff link its session to a Clubspot session. */

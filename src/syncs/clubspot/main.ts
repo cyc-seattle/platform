@@ -17,7 +17,7 @@ import { LoggingOption, VerboseOption } from "@cyc-seattle/commodore";
 import { DirectusClient, SyncQueue } from "../runtime/index.ts";
 import { applySchools } from "./apply-schools.ts";
 import { approveMatchingDuplicates } from "./approve-matching-duplicates.ts";
-import { discoverCamps } from "./camps.ts";
+import { discoverCamps, discoverRegistrationWindows } from "./camps.ts";
 import { normalizePhones } from "./normalize-phones.ts";
 import { findAll } from "./parse-paging.ts";
 import { PersonSync } from "./person-sync.ts";
@@ -72,7 +72,9 @@ async function fetchCampData(camp: Camp, watermark: Date, until: Date): Promise<
   const sessionQuery = new LoggedQuery(CampSession).equalTo("campObject", camp).include("campClassesArray");
   const sessions = await findAll(sessionQuery);
 
-  const classes = await findAll(new LoggedQuery(CampClass).equalTo("campObject", camp).include("entryCapsArray"));
+  const classes = await findAll(
+    new LoggedQuery(CampClass).equalTo("campObject", camp).include("entryCapsArray").include("entryFeesArray"),
+  );
   const entryCaps = classes.flatMap((campClass) => campClass.get("entryCapsArray") ?? []);
 
   const registrations = await findAll(
@@ -85,6 +87,7 @@ async function fetchCampData(camp: Camp, watermark: Date, until: Date): Promise<
 /** Clubspot as the sync reads it, through the Parse SDK `clubspot.initialize` points at. */
 export const gateway: SyncGateway = {
   discoverCamps,
+  discoverRegistrationWindows,
   getCamp: (campId) => new LoggedQuery(Camp).get(campId),
   fetchCampData: fetchCampDataGateway(fetchCampData),
 };

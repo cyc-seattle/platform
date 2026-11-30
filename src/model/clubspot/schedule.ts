@@ -45,6 +45,8 @@ export interface SessionClassRow {
   id: string;
   session_id: string;
   class_id: string;
+  /** What the class costs in the session, in cents, from Clubspot's entry fees, or null when it has none. */
+  fee_cents: number | null;
 }
 
 export interface EntryCapRow {

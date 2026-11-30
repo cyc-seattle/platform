@@ -1,6 +1,6 @@
 import { expect } from "vitest";
 import { asAdmin } from "./cluster.ts";
-import { type ClubspotRun, clubspotRun, seedClass, seedSailor } from "./steps/clubspot.ts";
+import { type ClubspotRun, clubspotRun, scheduleRegistration, seedClass, seedSailor } from "./steps/clubspot.ts";
 import { canSet, describeAccessFeature, Step } from "./steps/index.ts";
 import { admin, adminCreate, itemPath, key, newRow, type Row } from "./steps/rows.ts";
 import { runClubspotSync } from "./syncs.ts";
@@ -161,6 +161,33 @@ describeAccessFeature("clubspot.feature", {
         `/items/audit_findings?filter[kind][_eq]=offering_differs&filter[subject][_eq]=${offeringId}&fields=status,detail`,
       );
       expect(findings).toEqual([{ status: "open", detail: expect.stringContaining("ends_on") }]);
+    });
+  },
+
+  "A class with its own window takes registrations before its scheduled camp opens": ({ Given, And, When, Then }) => {
+    const run = clubspotRun();
+    const { id } = run;
+
+    Given("a class running today in Clubspot", () => seedClass(run));
+
+    And("its camp's registration is scheduled to open next week, and the class's opened yesterday", () =>
+      scheduleRegistration(run),
+    );
+
+    When("the Clubspot sync runs", () => runClubspotSync(id("cmp")));
+
+    Then("the class takes registrations", async () => {
+      const fields = "registration_open,registration_opens_at";
+      const row = await asAdmin("GET", `/items/clubspot_classes/${id("cls")}?fields=${fields}`);
+      expect(row.registration_open).toBe(true);
+      expect(new Date(row.registration_opens_at).getTime()).toBeLessThan(Date.now());
+    });
+
+    And("the camp takes registrations, and says it opens next week", async () => {
+      const fields = "registration_status,registration_open,registration_opens_at";
+      const row = await asAdmin("GET", `/items/clubspot_camps/${id("cmp")}?fields=${fields}`);
+      expect(row).toMatchObject({ registration_status: "scheduled", registration_open: true });
+      expect(new Date(row.registration_opens_at).getTime()).toBeGreaterThan(Date.now() + 6 * 86_400_000);
     });
   },
 

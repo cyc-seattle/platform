@@ -49,12 +49,15 @@ site's build refuses a cycle.
 A program's page shows what's on sale of it, from the catalog (cyc-seattle/platform#332). An offering is on sale when it
 isn't archived, its program isn't either, and its session is in a Clubspot camp that isn't archived. The build reads each one's
 session (its name and dates, such as Week 8, Aug 10 – 14), price, capacity and confirmed count, and the session's Clubspot camp: its name, which heads
-the dates, and whether it's public and takes registrations. The site offers to register only in a public camp. It reads each offering's schedule, the days and times it meets each week
+the dates, whether it's public, and its registration window and whether it takes registrations now. It reads each
+offering's Clubspot class too, with the class's window and whether it takes registrations now, which clubspot-sync
+works out every hour ([syncs.md](syncs.md)). The site offers to register only in a public camp, for a class that takes
+registrations now, and says when a scheduled camp opens. It reads each offering's schedule, the days and times it meets each week
 (`offering_schedule`), and each day it meets that isn't archived (`activities`)
 (cyc-seattle/platform#395). An offering belongs to a product, and the build finds its program by the
 program's `product_id`. It reads each program that isn't archived, its name, ages, sort, group and page, each group
 that isn't archived, with its page, and which groups are race teams, and nothing else of the catalog: no
-registration, no offering's link to Clubspot, no race team's Google Group, and no program's money
+registration, no session's link to Clubspot, no race team's Google Group, and no program's money
 ([crm-schema.md](crm-schema.md#collections)).
 
 The website's calendar shows our own sessions and the calendars marked on the website
@@ -73,7 +76,7 @@ The site is built ahead of time, so a content change shows only after a build. P
 one itself: the `website-publish` hook (`stacks/backend/website-publish.cjs`) runs
 cyc-seattle/csc-website's `publish` workflow after a row in a `website_*` collection, a crew member,
 term, or position, or a file in the Website folder, is created, changed, sorted, or deleted. Of what's
-on sale, it starts one when a program, offering, schedule row, day, session, or Clubspot camp
+on sale, it starts one when a program, offering, schedule row, day, session, Clubspot camp or class
 comes or goes, or when a field the site reads changes, or the field that decides whether the site sees
 the row: `archived_at`, or the camp's `archived`. A camp's sync bookkeeping, such as `synced_through`, publishes
 nothing (`WEBSITE_CATALOG_READS` in `stacks/backend/policies.ts`). The calendars publish the same way

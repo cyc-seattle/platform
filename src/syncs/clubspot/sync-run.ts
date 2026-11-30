@@ -50,6 +50,7 @@ import { campBackoff, nextSyncState } from "./backoff.ts";
 import { contactPointKeySet, planStaffContactPoints } from "./contact-points.ts";
 import { ID_BATCH_SIZE, readByIds } from "./directus-batch.ts";
 import { syncOfferings } from "./offerings.ts";
+import { type ClubspotWindows, syncRegistrationWindows } from "./registration-windows.ts";
 import { type HouseholdPerson, type HouseholdPlan, planHouseholds } from "./households.ts";
 import { type NewAnswers, planNewAnswers, planSharingBackfill, recordAnswer } from "./sharing.ts";
 import { findDuplicatePeople, MERGE_PERSON_FIELDS, type MergePerson } from "./merge.ts";
@@ -74,6 +75,7 @@ import {
   planClasses,
   planEntryCaps,
   planSessionClasses,
+  classFees,
   planSessions,
   type SessionClassPlan,
 } from "./schedule.ts";
@@ -187,6 +189,8 @@ export interface CampData {
  */
 export interface SyncGateway {
   discoverCamps(clubId: string): Promise<Camp[]>;
+  /** The club's camps and their registration windows, for the windows pass, which runs on every camp every run. */
+  discoverRegistrationWindows(clubId: string): Promise<ClubspotWindows>;
   getCamp(campId: string): Promise<Camp>;
   fetchCampData(camp: Camp, watermark: Date, until: Date): Promise<CampData>;
 }
@@ -352,6 +356,7 @@ async function applyPlan<Row extends { id: string }>(
 interface ApplySessionClassResult {
   rows: SessionClassRow[];
   created: number;
+  updated: number;
   removed: number;
 }
 
@@ -366,14 +371,23 @@ async function applySessionClassPlan(
       ? await directus.createItems<SessionClassRow>("clubspot_session_classes", plan.toCreate)
       : [];
 
+  for (const update of plan.toUpdate) {
+    await directus.updateItem<SessionClassRow>("clubspot_session_classes", update.id, update.patch);
+  }
   for (const row of plan.toRemove) {
     await directus.deleteItem("clubspot_session_classes", row.id);
   }
 
   const removedIds = new Set(plan.toRemove.map((row) => row.id));
-  const rows = existing.filter((row) => !removedIds.has(row.id));
+  const patchById = new Map(plan.toUpdate.map((update) => [update.id, update.patch]));
+  const rows = existing.filter((row) => !removedIds.has(row.id)).map((row) => ({ ...row, ...patchById.get(row.id) }));
 
-  return { rows: [...rows, ...createdRows], created: createdRows.length, removed: plan.toRemove.length };
+  return {
+    rows: [...rows, ...createdRows],
+    created: createdRows.length,
+    updated: plan.toUpdate.length,
+    removed: plan.toRemove.length,
+  };
 }
 
 interface ApplyRegistrationBillingResult {
@@ -466,11 +480,17 @@ async function syncSchedule(
   updated += classResult.updated;
 
   const campClassIds = data.classes.map((campClass) => campClass.id);
-  const sessionClassPlan = planSessionClasses(data.sessions, campClassIds, tables.sessionClasses);
+  const sessionClassPlan = planSessionClasses(
+    data.sessions,
+    campClassIds,
+    tables.sessionClasses,
+    classFees(data.classes),
+  );
   const sessionClassResult = await applySessionClassPlan(directus, sessionClassPlan, tables.sessionClasses);
   tables.sessionClasses = sessionClassResult.rows;
   created += sessionClassResult.created;
-  updated += sessionClassResult.removed; // A removal is a modification to the schedule, same bucket as an update.
+  // A removal is a modification to the schedule, same bucket as an update.
+  updated += sessionClassResult.updated + sessionClassResult.removed;
 
   const knownSessionIds = new Set(tables.sessions.map((row) => row.id));
   const entryCapPlan = planEntryCaps(data.entryCaps, knownSessionIds, tables.entryCaps);
@@ -1418,6 +1438,8 @@ export interface RunSyncResult {
   contactPointsCreated: number;
   contactPointsTouched: number;
   peoplePromoted: number;
+  /** `clubspot_camps` and `clubspot_classes` rows whose registration window or state this run changed. */
+  registrationWindowsWritten: number;
   /** `offerings` and `registrations` rows this run created, changed, or deleted. */
   offeringsWritten: number;
   registrationsWritten: number;
@@ -1715,6 +1737,21 @@ export async function runSync(options: RunSyncOptions): Promise<RunSyncResult> {
     runError = error instanceof Error ? error.message : String(error);
   }
 
+  // After the camp loop, so a camp or class it made this run gets its window too.
+  let registrationWindowsWritten = 0;
+  try {
+    registrationWindowsWritten = await syncRegistrationWindows(
+      directus,
+      await gateway.discoverRegistrationWindows(clubId),
+      now,
+    );
+  } catch (error) {
+    winston.error("Working out the camps' and classes' registration windows failed", {
+      error: error instanceof Error ? { message: error.message, stack: error.stack } : error,
+    });
+    runError = runError ?? (error instanceof Error ? error.message : String(error));
+  }
+
   let peoplePromoted = 0;
   try {
     peoplePromoted = await promotePeopleFields(directus);
@@ -1781,6 +1818,7 @@ export async function runSync(options: RunSyncOptions): Promise<RunSyncResult> {
     contactPointsCreated,
     contactPointsTouched,
     peoplePromoted,
+    registrationWindowsWritten,
     offeringsWritten,
     registrationsWritten,
     householdsWritten,

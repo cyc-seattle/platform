@@ -117,3 +117,37 @@ export async function seedSailor(
     sessionJoinObjects: [pointer("registration_campSession", id(`jn${suffix}`))],
   });
 }
+
+/**
+ * Schedules the run's camp's registration (cyc-seattle/platform#430): its own window opens next week, and its class's
+ * opened yesterday.
+ */
+export async function scheduleRegistration({ id }: ClubspotRun): Promise<void> {
+  const club = pointer("clubs", CLUB_ID);
+  const camp = pointer("camps", id("cmp"));
+  await proxyOk(
+    "clubspot-fake",
+    1337,
+    "PUT",
+    `/parse/classes/camps/${id("cmp")}`,
+    { registration_status: "scheduled", public: true },
+    parseHeaders,
+  );
+  await create("rule_engine", id("rul"), {
+    clubObject: club,
+    campObject: camp,
+    type: "camp_registration_scheduled",
+    default: true,
+    name: "Default rule",
+    startDate: date(7),
+    endDate: date(30),
+  });
+  await create("rule_engine", id("rcl"), {
+    clubObject: club,
+    campObject: camp,
+    type: "camp_registration_scheduled",
+    campClassObjects: [pointer("campClasses", id("cls"))],
+    startDate: date(-1),
+    endDate: date(30),
+  });
+}

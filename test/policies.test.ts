@@ -633,6 +633,7 @@ describe("the csc-website build's rules", () => {
     expect(Object.keys(read).sort()).toEqual([
       "activities",
       "clubspot_camps",
+      "clubspot_classes",
       "offering_schedule",
       "offerings",
       "program_groups",
@@ -663,9 +664,20 @@ describe("the csc-website build's rules", () => {
     expect(read["programs"]!.permissions).toEqual({ archived_at: { _null: true } });
     expect(read["program_groups"]!.permissions).toEqual({ archived_at: { _null: true } });
     expect(read["race_teams"]!.fields).toEqual(["id", "program_group_id"]);
-    expect(read["offerings"]!.fields).not.toEqual(
-      expect.arrayContaining(["clubspot_class_id", "clubspot_session_id", "registrations", "archived_at"]),
-    );
+    expect(read["offerings"]!.fields).toEqual([
+      "id",
+      "product_id",
+      "price_cents",
+      "capacity",
+      "confirmed_count",
+      "session_id",
+      "clubspot_class_id",
+    ]);
+    // A class's window, but not its camp's link, its program, or its registrations.
+    expect(read["clubspot_classes"]).toMatchObject({
+      fields: ["id", "registration_opens_at", "registration_closes_at", "registration_open"],
+      permissions: { camp_id: { archived: { _eq: false } } },
+    });
     const shown = {
       _and: [
         { archived_at: { _null: true } },
@@ -738,7 +750,17 @@ describe("the csc-website build's rules", () => {
       "public",
       "registration_closed",
       "hide_spots_left",
+      "registration_status",
+      "registration_opens_at",
+      "registration_closes_at",
+      "registration_open",
       "archived",
+    ]);
+    expect(watched["clubspot_classes"]).toEqual([
+      "id",
+      "registration_opens_at",
+      "registration_closes_at",
+      "registration_open",
     ]);
     expect(watched["offerings"]).toContain("archived_at");
     expect(watched["offerings"]).toEqual(expect.arrayContaining(["session_id"]));

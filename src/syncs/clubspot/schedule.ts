@@ -223,6 +223,7 @@ export function planEntryCaps(
 
 export interface SessionClassPlan {
   toCreate: SessionClassRow[];
+  toUpdate: { id: string; patch: Partial<SessionClassRow> }[];
   /** Existing rows to unlink: the class is no longer offered by that session. */
   toRemove: SessionClassRow[];
 }
@@ -237,8 +238,10 @@ export function planSessionClasses(
   campSessions: CampSession[],
   campClassIds: readonly string[],
   existing: SessionClassRow[],
+  feeOf: (classId: string, sessionId: string) => number | null = () => null,
 ): SessionClassPlan {
   const toCreate: SessionClassRow[] = [];
+  const toUpdate: { id: string; patch: Partial<SessionClassRow> }[] = [];
   const toRemove: SessionClassRow[] = [];
 
   for (const session of campSessions) {
@@ -250,9 +253,15 @@ export function planSessionClasses(
     const existingClassIds = new Set(existingForSession.map((row) => row.class_id));
 
     for (const classId of desiredClassIds) {
+      const fee = feeOf(classId, sessionId);
       if (!existingClassIds.has(classId)) {
-        toCreate.push({ id: joinedId(sessionId, classId), session_id: sessionId, class_id: classId });
+        toCreate.push({ id: joinedId(sessionId, classId), session_id: sessionId, class_id: classId, fee_cents: fee });
       }
+    }
+    for (const row of existingForSession) {
+      if (!desiredClassIds.has(row.class_id)) continue;
+      const fee = feeOf(row.class_id, sessionId);
+      if ((row.fee_cents ?? null) !== fee) toUpdate.push({ id: row.id, patch: { fee_cents: fee } });
     }
     for (const row of existingForSession) {
       if (!desiredClassIds.has(row.class_id)) {
@@ -261,5 +270,43 @@ export function planSessionClasses(
     }
   }
 
-  return { toCreate, toRemove };
+  return { toCreate, toUpdate, toRemove };
+}
+
+/** One of Clubspot's entry fees, which the SDK leaves untyped. */
+interface EntryFeeFields {
+  fee?: number;
+  campSessionObject?: { id: string };
+  archived?: boolean;
+}
+
+/**
+ * What each class costs in each session (cyc-seattle/platform#430): its live entry fee for that session, else its live
+ * entry fee with no session, the class's default. Edited prices leave the old fee archived, so a class with two live
+ * fees for one session takes the newer, with a warning.
+ */
+export function classFees(campClasses: CampClass[]): (classId: string, sessionId: string) => number | null {
+  const fees = new Map<string, number | null>();
+  const createdOf = new Map<string, number>();
+  for (const campClass of campClasses) {
+    for (const entryFee of campClass.get("entryFeesArray") ?? []) {
+      const fields = entryFee.attributes as EntryFeeFields;
+      if (fields.archived) continue;
+      const key = joinedId(campClass.id, fields.campSessionObject?.id ?? "");
+      const created = entryFee.createdAt?.getTime() ?? 0;
+      if (fees.has(key)) {
+        winston.warn(
+          `Clubspot class ${campClass.id} has more than one live entry fee for one session; using the newest`,
+          {
+            clubspotClassId: campClass.id,
+            clubspotSessionId: fields.campSessionObject?.id ?? null,
+          },
+        );
+        if (created < (createdOf.get(key) ?? 0)) continue;
+      }
+      fees.set(key, fields.fee ?? null);
+      createdOf.set(key, created);
+    }
+  }
+  return (classId, sessionId) => fees.get(joinedId(classId, sessionId)) ?? fees.get(joinedId(classId, "")) ?? null;
 }
