@@ -1057,10 +1057,9 @@ async function holdsPolicy(query, user, name) {
 
 /**
  * Copies a new Financial Plan's parent into it: a draft copy of each of the parent's plans, with
- * every row, each link pointing at the copy of the row it linked to. A copy from another year's links
- * its offerings to that year's catalog offerings, one for each the parent's offerings link to, with the
- * same product and name: 2028's Guppies week 3 isn't 2027's (cyc-seattle/platform#395). It plans one
- * another of the year's Financial Plans plans, and makes the rest, on no form.
+ * every row, each link pointing at the copy of the row it linked to. A copy from another year's
+ * makes no catalog rows: its planned sessions and offerings have no actuals until Sync from plan makes
+ * them (cyc-seattle/platform#430).
  * Does nothing if the Financial Plan has no parent, or already has plans.
  */
 async function copyParent(config, db, setId) {
