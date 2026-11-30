@@ -48,8 +48,8 @@ site's build refuses a cycle.
 
 A program's page shows what's on sale of it, from the catalog (cyc-seattle/platform#332). An offering is on sale when it
 isn't archived, its program isn't either, and its session is in a Clubspot camp that isn't archived. The build reads each one's
-session (its name and dates, such as Week 8, Aug 10 – 14), price, capacity and confirmed count, the session's Clubspot camp, and, once that camp is public, whether
-that camp takes registrations. It reads each offering's schedule, the days and times it meets each week
+session (its name and dates, such as Week 8, Aug 10 – 14), price, capacity and confirmed count, and the session's Clubspot camp: its name, which heads
+the dates, and whether it's public and takes registrations. The site offers to register only in a public camp. It reads each offering's schedule, the days and times it meets each week
 (`offering_schedule`), and each day it meets that isn't archived (`activities`)
 (cyc-seattle/platform#395). An offering belongs to a product, and the build finds its program by the
 program's `product_id`. It reads each program that isn't archived, its name, ages, sort, group and page, each group
@@ -75,7 +75,7 @@ cyc-seattle/csc-website's `publish` workflow after a row in a `website_*` collec
 term, or position, or a file in the Website folder, is created, changed, sorted, or deleted. Of what's
 on sale, it starts one when a program, offering, schedule row, day, session, or Clubspot camp
 comes or goes, or when a field the site reads changes, or the field that decides whether the site sees
-the row: `archived_at`, or the camp's `public` or `archived`. A camp's sync bookkeeping, such as `synced_through`, publishes
+the row: `archived_at`, or the camp's `archived`. A camp's sync bookkeeping, such as `synced_through`, publishes
 nothing (`WEBSITE_CATALOG_READS` in `stacks/backend/policies.ts`). The calendars publish the same way
 (`WEBSITE_CALENDAR_READS`): a calendar, event, followed group or event's boat class that comes or goes,
 a field the site reads, or a calendar's `on_website` or `archived_at`. So the feed import, twice a day,

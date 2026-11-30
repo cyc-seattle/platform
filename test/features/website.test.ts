@@ -271,11 +271,23 @@ Step("it can see the offering's dates, price and capacity, and that one is confi
   expect(body.data).toMatchObject({ price_cents: 67_500, capacity: 12, confirmed_count: 1 });
   expect(body.data.session_id).toMatchObject({ starts_on: expect.any(String), ends_on: expect.any(String) });
 });
-Step("it can see the offering's camp, and whether it takes registrations", async () => {
-  const fields = "session_id.clubspot_camp_id.id,session_id.clubspot_camp_id.registration_closed";
+const campOf = async () => {
+  const camp = "session_id.clubspot_camp_id";
+  const fields = ["id", "name", "public", "registration_closed"].map((f) => `${camp}.${f}`).join(",");
   const { status, body } = await read(`/items/offerings/${sale!.offeringId}?fields=${fields}`);
   expect(status, JSON.stringify(body)).toBe(200);
-  expect(body.data.session_id.clubspot_camp_id).toEqual({ id: sale!.campId, registration_closed: false });
+  return body.data.session_id.clubspot_camp_id;
+};
+Step("it can see the offering's camp, and whether it takes registrations", async () => {
+  expect(await campOf()).toEqual({
+    id: sale!.campId,
+    name: expect.any(String),
+    public: true,
+    registration_closed: false,
+  });
+});
+Step("it can see the offering's camp, and that it isn't public", async () => {
+  expect(await campOf()).toMatchObject({ id: sale!.campId, name: expect.any(String), public: false });
 });
 Step("it can't see who registered, or the offering's link to Clubspot", async () => {
   for (const fields of ["clubspot_class_id", "session_id.clubspot_session_id"]) {

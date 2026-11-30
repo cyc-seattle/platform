@@ -296,10 +296,10 @@ export const WEBSITE_CATALOG_READS: {
   },
   {
     collection: "clubspot_camps",
-    fields: ["id", "registration_closed", "hide_spots_left"],
-    permissions: { public: { _eq: true } },
-    // Whether it's archived decides whether its sessions' offerings are on sale.
-    watch: ["public", "archived"],
+    // Every camp a session on sale can be in. Its name heads its dates; the site offers to register only in a public one.
+    fields: ["id", "name", "public", "registration_closed", "hide_spots_left"],
+    permissions: { archived: { _eq: false } },
+    watch: ["archived"],
   },
 ];
 

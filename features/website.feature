@@ -15,8 +15,8 @@ Feature: The public website
   program page shows its dates and prices: each program's name and ages, and each offering on sale. A program
   that stops running is archived, and the website build can't see it. An offering is on sale when it isn't archived, its program isn't either, and its session is in a
   Clubspot camp that isn't archived. A session planned before its camp exists is in none, so it isn't on
-  sale yet. It sees each one's price, capacity and how many are confirmed, its session's camp, whether
-  that camp, once public, takes registrations, its schedule (the days and times it meets each week), and each day it meets
+  sale yet. It sees each one's price, capacity and how many are confirmed, its session's camp, with the
+  camp's name, whether it's public in Clubspot, and whether it takes registrations, its schedule (the days and times it meets each week), and each day it meets
   that isn't cancelled. It also sees each upcoming day, not cancelled, of an offering of a program
   with a page, on sale or not, so the website's calendar shows our own sessions. And it sees the
   calendars marked on the website that aren't archived, such as regional regattas, with their
@@ -120,11 +120,12 @@ Feature: The public website
       Given the website build's service account
       And an offering in an archived Clubspot camp, which meets on Tuesdays from 4:15 to 7:30 pm
       Then it can't see the offering, its schedule, or the days it meets
+      And it can't see the camp
 
-    Example: The website build can't see a Clubspot camp that isn't public
+    Example: The website build sees a Clubspot camp that isn't public, and that it isn't
       Given the website build's service account
       And an offering in a Clubspot camp that isn't public
-      Then it can't see the camp
+      Then it can see the offering's camp, and that it isn't public
 
   Rule: The website build sees the calendars on the website, and the days our programs with a page meet
 
