@@ -10,11 +10,10 @@ const LOCK_TIMEOUT = "5s";
 
 /** The columns the rules read, by table. */
 const NEEDED = {
-  offerings: ["id", "name", "starts_on", "ends_on", "clubspot_class_id", "clubspot_session_id", "session_id"],
-  clubspot_sessions: ["id", "camp_id", "name", "start_date", "end_date"],
+  offerings: ["id", "clubspot_class_id", "clubspot_session_id", "session_id"],
+  clubspot_sessions: ["id"],
   clubspot_classes: ["id"],
-  sessions: ["id", "name", "starts_on", "ends_on", "registration_form_id", "clubspot_session_id"],
-  registration_forms: ["id", "clubspot_camp_id"],
+  sessions: ["id", "clubspot_session_id"],
 };
 
 /** Deleting a Clubspot class or session unlinks its offerings from both, so none keeps half a link. */
@@ -27,45 +26,39 @@ END
 $unlink$`;
 
 /**
- * An offering linked to a Clubspot session the old way is in that session's catalog session, made from Clubspot's
- * if there's none. One given a catalog session takes the session's Clubspot session.
+ * An offering linked to a Clubspot session the old way goes in that session's catalog session, once there is one:
+ * clubspot-sync makes a missing one, named by the catalog's rules. One given a catalog session takes the session's
+ * Clubspot session if it's linked to a class, and is unlinked from Clubspot if the session has none. Step 7 of
+ * cyc-seattle/platform#430 drops this before it drops the offering's own Clubspot session.
  */
 const SESSION = `
 CREATE OR REPLACE FUNCTION cyc_offering_session() RETURNS trigger LANGUAGE plpgsql AS $session$
 DECLARE
   linked varchar;
-  session uuid;
+  target uuid;
 BEGIN
   SELECT clubspot_session_id INTO linked FROM sessions WHERE id = NEW.session_id;
-  IF TG_OP = 'UPDATE' AND NEW.session_id IS DISTINCT FROM OLD.session_id
-      AND NEW.clubspot_session_id IS NOT DISTINCT FROM OLD.clubspot_session_id THEN
-    NEW.clubspot_session_id := coalesce(linked, NEW.clubspot_session_id);
-    RETURN NEW;
-  END IF;
-  -- Unlinking from Clubspot leaves the offering in its catalog session.
-  IF NEW.clubspot_session_id IS NULL THEN
-    IF TG_OP = 'INSERT' THEN
+  IF (TG_OP = 'INSERT' AND NEW.clubspot_session_id IS NULL) OR (TG_OP = 'UPDATE'
+      AND NEW.session_id IS DISTINCT FROM OLD.session_id
+      AND NEW.clubspot_session_id IS NOT DISTINCT FROM OLD.clubspot_session_id) THEN
+    IF NEW.clubspot_class_id IS NULL THEN
+      NEW.clubspot_session_id := NULL;
+    ELSIF linked IS NULL THEN
+      NEW.clubspot_class_id := NULL;
+      NEW.clubspot_session_id := NULL;
+    ELSE
       NEW.clubspot_session_id := linked;
     END IF;
     RETURN NEW;
   END IF;
-  IF linked IS NOT DISTINCT FROM NEW.clubspot_session_id THEN
+  -- Unlinking from Clubspot leaves the offering in its catalog session.
+  IF NEW.clubspot_session_id IS NULL OR linked IS NOT DISTINCT FROM NEW.clubspot_session_id THEN
     RETURN NEW;
   END IF;
-  SELECT id INTO session FROM sessions WHERE clubspot_session_id = NEW.clubspot_session_id;
-  IF session IS NULL THEN
-    session := gen_random_uuid();
-    INSERT INTO sessions (id, name, starts_on, ends_on, registration_form_id, clubspot_session_id)
-      SELECT session, coalesce(nullif(c.name, ''), NEW.name, 'Session'), coalesce(c.start_date, NEW.starts_on),
-          coalesce(c.end_date, NEW.ends_on, c.start_date, NEW.starts_on),
-          (SELECT f.id FROM registration_forms f WHERE f.clubspot_camp_id = c.camp_id LIMIT 1), c.id
-        FROM clubspot_sessions c
-        WHERE c.id = NEW.clubspot_session_id AND coalesce(c.start_date, NEW.starts_on) IS NOT NULL;
-    IF NOT FOUND THEN
-      RETURN NEW;
-    END IF;
+  SELECT id INTO target FROM sessions WHERE clubspot_session_id = NEW.clubspot_session_id;
+  IF target IS NOT NULL THEN
+    NEW.session_id := target;
   END IF;
-  NEW.session_id := session;
   RETURN NEW;
 END
 $session$`;

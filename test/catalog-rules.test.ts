@@ -15,6 +15,7 @@ const install = (db: PGlite) =>
 
 const FORM = "00000000-0000-0000-0000-00000000000f";
 const WEEK1 = "00000000-0000-0000-0000-000000000001";
+const PLANNED = "00000000-0000-0000-0000-000000000002";
 
 async function before() {
   const db = await PGlite.create();
@@ -30,7 +31,7 @@ async function before() {
       clubspot_class_id varchar REFERENCES clubspot_classes (id) ON DELETE SET NULL,
       clubspot_session_id varchar REFERENCES clubspot_sessions (id) ON DELETE SET NULL,
       session_id uuid REFERENCES sessions (id));
-    INSERT INTO clubspot_classes VALUES ('guppies'), ('k-pod'), ('teen');
+    INSERT INTO clubspot_classes VALUES ('guppies'), ('k-pod'), ('teen'), ('opti');
     INSERT INTO clubspot_sessions VALUES ('w1', 'camp', 'June 22 - June 26', '2026-06-22', '2026-06-26'),
       ('w2', 'camp', 'June 29 - July 3', '2026-06-29', '2026-07-03'), ('w3', 'camp', NULL, NULL, NULL);
     INSERT INTO registration_forms VALUES ('${FORM}', 'camp');
@@ -48,7 +49,7 @@ describe("the catalog's rules", { timeout: 30_000 }, () => {
   it("wait for the tables, then install once", async () => {
     const empty = await PGlite.create();
     expect(await install(empty)).toEqual({
-      missing: ["offerings", "clubspot_sessions", "clubspot_classes", "sessions", "registration_forms"],
+      missing: ["offerings", "clubspot_sessions", "clubspot_classes", "sessions"],
       installed: [],
     });
     const db = await before();
@@ -88,35 +89,35 @@ describe("the catalog's rules", { timeout: 30_000 }, () => {
   it("keep an offering's Clubspot session and its catalog session in step", async () => {
     const db = await before();
     await install(db);
-    const sessionOf = async (id: number) =>
-      (
-        await db.query<{ session_id: string | null; clubspot_session_id: string | null }>(
-          `SELECT session_id, clubspot_session_id FROM offerings WHERE id = ${id}`,
-        )
-      ).rows[0];
+    const linksOf = async (id: number) =>
+      (await db.query(`SELECT session_id, clubspot_class_id, clubspot_session_id FROM offerings WHERE id = ${id}`))
+        .rows[0];
     // Linked the old way, to a Clubspot session that has a catalog session.
     await db.exec("INSERT INTO offerings (id, clubspot_class_id, clubspot_session_id) VALUES (4, 'teen', 'w1')");
-    expect(await sessionOf(4)).toEqual({ session_id: WEEK1, clubspot_session_id: "w1" });
-    // To one that has none: it's made from Clubspot's, on the camp's form.
+    expect(await linksOf(4)).toEqual({ session_id: WEEK1, clubspot_class_id: "teen", clubspot_session_id: "w1" });
+    // To one that has none yet: it waits for clubspot-sync to make it, and makes nothing itself.
     await db.exec("UPDATE offerings SET clubspot_session_id = 'w2' WHERE id = 4");
-    const made = await sessionOf(4);
-    expect(made!.clubspot_session_id).toBe("w2");
-    expect(
-      (
-        await db.query(
-          `SELECT name, starts_on::text, ends_on::text, registration_form_id FROM sessions WHERE id = '${made!.session_id}'`,
-        )
-      ).rows,
-    ).toEqual([
-      { name: "June 29 - July 3", starts_on: "2026-06-29", ends_on: "2026-07-03", registration_form_id: FORM },
-    ]);
-    // Given a catalog session the new way, it takes the session's Clubspot session.
-    await db.exec(`UPDATE offerings SET session_id = '${WEEK1}' WHERE id = 4`);
-    expect(await sessionOf(4)).toEqual({ session_id: WEEK1, clubspot_session_id: "w1" });
-    await db.exec(`INSERT INTO offerings (id, clubspot_class_id, session_id) VALUES (5, 'k-pod', '${WEEK1}')`);
-    expect(await sessionOf(5)).toEqual({ session_id: WEEK1, clubspot_session_id: "w1" });
-    // A Clubspot session with no dates, and an offering with none, makes no catalog session.
-    await db.exec("UPDATE offerings SET clubspot_session_id = 'w3' WHERE id = 4");
-    expect(await sessionOf(4)).toEqual({ session_id: WEEK1, clubspot_session_id: "w3" });
+    expect(await linksOf(4)).toEqual({ session_id: WEEK1, clubspot_class_id: "teen", clubspot_session_id: "w2" });
+    expect(await db.query("SELECT id FROM sessions")).toMatchObject({ rows: [{ id: WEEK1 }] });
+    // Given a catalog session the new way, one with a class takes the session's Clubspot session.
+    await db.exec(`UPDATE offerings SET session_id = '${WEEK1}' WHERE id = 2`);
+    expect(await linksOf(2)).toEqual({ session_id: WEEK1, clubspot_class_id: "k-pod", clubspot_session_id: "w1" });
+    await db.exec(`INSERT INTO offerings (id, clubspot_class_id, session_id) VALUES (5, 'opti', '${WEEK1}')`);
+    expect(await linksOf(5)).toEqual({ session_id: WEEK1, clubspot_class_id: "opti", clubspot_session_id: "w1" });
+    // One with no class, such as a plan's, stays unlinked from Clubspot.
+    await db.exec(`INSERT INTO offerings (id, session_id) VALUES (6, '${WEEK1}')`);
+    await db.exec(`UPDATE offerings SET session_id = '${WEEK1}' WHERE id = 3`);
+    for (const id of [3, 6])
+      expect(await linksOf(id)).toEqual({ session_id: WEEK1, clubspot_class_id: null, clubspot_session_id: null });
+    // Moved to a session with no Clubspot session, it's unlinked from Clubspot, freeing its class and session.
+    await db.exec(
+      `INSERT INTO sessions VALUES ('${PLANNED}', 'Weekends, May', '2026-05-01', '2026-05-31', NULL, NULL)`,
+    );
+    await db.exec(`UPDATE offerings SET session_id = '${PLANNED}' WHERE id = 5`);
+    expect(await linksOf(5)).toEqual({ session_id: PLANNED, clubspot_class_id: null, clubspot_session_id: null });
+    await db.exec(`INSERT INTO offerings (id, clubspot_class_id, session_id) VALUES (7, 'opti', '${WEEK1}')`);
+    // Unlinked from Clubspot, it stays in its catalog session.
+    await db.exec("UPDATE offerings SET clubspot_class_id = NULL, clubspot_session_id = NULL WHERE id = 7");
+    expect(await linksOf(7)).toEqual({ session_id: WEEK1, clubspot_class_id: null, clubspot_session_id: null });
   });
 });
