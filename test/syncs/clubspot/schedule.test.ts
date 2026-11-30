@@ -8,6 +8,7 @@ import {
   type SessionRow,
 } from "../../../src/model/clubspot/index.ts";
 import {
+  classFees,
   planCamps,
   planClasses,
   planEntryCaps,
@@ -394,12 +395,65 @@ describe("planSessionClasses", () => {
       classes: [campClass("class-1", "camp-1", "Optimist")],
     }) as unknown as CampSession;
     const existing: SessionClassRow[] = [
-      { id: "session-1:class-1", session_id: "session-1", class_id: "class-1" },
-      { id: "session-1:class-2", session_id: "session-1", class_id: "class-2" },
+      { id: "session-1:class-1", session_id: "session-1", class_id: "class-1", fee_cents: null },
+      { id: "session-1:class-2", session_id: "session-1", class_id: "class-2", fee_cents: null },
     ];
     const plan = planSessionClasses([session], campClassIds, existing);
     expect(plan.toCreate).toEqual([]);
-    expect(plan.toRemove).toEqual([{ id: "session-1:class-2", session_id: "session-1", class_id: "class-2" }]);
+    expect(plan.toUpdate).toEqual([]);
+    expect(plan.toRemove).toEqual([
+      { id: "session-1:class-2", session_id: "session-1", class_id: "class-2", fee_cents: null },
+    ]);
+  });
+
+  it("gives each class in a session its price, and updates one that changed", () => {
+    const session = campSession("session-1", "camp-1", "Week 1") as unknown as CampSession;
+    const existing: SessionClassRow[] = [
+      { id: "session-1:class-1", session_id: "session-1", class_id: "class-1", fee_cents: 62500 },
+    ];
+    const fees: Record<string, number> = { "class-1": 65000, "class-2": 55000 };
+    const plan = planSessionClasses([session], campClassIds, existing, (classId) => fees[classId] ?? null);
+    expect(plan.toUpdate).toEqual([{ id: "session-1:class-1", patch: { fee_cents: 65000 } }]);
+    expect(plan.toCreate.map((row) => [row.class_id, row.fee_cents])).toEqual([
+      ["class-2", 55000],
+      ["class-3", null],
+    ]);
+  });
+});
+
+describe("classFees", () => {
+  const fee = (fields: Record<string, unknown>, created = "2026-01-01T00:00:00Z") => ({
+    attributes: fields,
+    createdAt: new Date(created),
+  });
+  const withFees = (id: string, fees: ReturnType<typeof fee>[]) =>
+    parseObject(id, { entryFeesArray: fees }) as unknown as CampClass;
+
+  it("takes a class's live fee for the session, else its fee with no session", () => {
+    const feeOf = classFees([
+      withFees("teen", [
+        fee({ fee: 62500, campSessionObject: { id: "week-1" }, archived: true }),
+        fee({ fee: 65000, campSessionObject: { id: "week-1" } }),
+        fee({ fee: 55000 }),
+      ]),
+      withFees("guppies", []),
+    ]);
+    expect(feeOf("teen", "week-1")).toBe(65000);
+    expect(feeOf("teen", "week-2")).toBe(55000);
+    expect(feeOf("guppies", "week-1")).toBeNull();
+  });
+
+  it("takes the newest of two live fees for one session, with a warning", () => {
+    const warn = vi.spyOn(winston, "warn").mockReturnThis();
+    const feeOf = classFees([
+      withFees("teen", [
+        fee({ fee: 65000, campSessionObject: { id: "week-1" } }, "2026-02-01T00:00:00Z"),
+        fee({ fee: 62500, campSessionObject: { id: "week-1" } }, "2026-01-01T00:00:00Z"),
+      ]),
+    ]);
+    expect(feeOf("teen", "week-1")).toBe(65000);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("teen"), expect.anything());
+    warn.mockRestore();
   });
 });
 

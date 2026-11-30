@@ -207,7 +207,9 @@ those sailors until staff link it. A cleared or changed link never deletes a reg
 its offering until the entry is linked again, and goes only when its Clubspot entry does. The same
 pass writes each offering's `confirmed_count`, sets each class's `program_id` to the program of its
 offerings' product for gsuite-sync, and raises `offering_differs` for an offering, not archived or over, whose
-dates or cap aren't Clubspot's. The catalog is right, so the fix is in Clubspot or the link. If the
+dates, cap or price aren't Clubspot's. A class's price in a session is its live entry fee for the session, else its
+entry fee with no session; the schedule pass writes it as `clubspot_session_classes.fee_cents`, and a class in a session
+with no price isn't compared. The catalog is right, so the fix is in Clubspot or the link. If the
 pass fails, its open findings are left alone (`src/syncs/clubspot/offerings.ts`).
 
 **Every run works out when each camp and class takes registrations**, whatever the camp's backoff

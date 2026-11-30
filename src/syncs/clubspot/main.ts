@@ -72,7 +72,9 @@ async function fetchCampData(camp: Camp, watermark: Date, until: Date): Promise<
   const sessionQuery = new LoggedQuery(CampSession).equalTo("campObject", camp).include("campClassesArray");
   const sessions = await findAll(sessionQuery);
 
-  const classes = await findAll(new LoggedQuery(CampClass).equalTo("campObject", camp).include("entryCapsArray"));
+  const classes = await findAll(
+    new LoggedQuery(CampClass).equalTo("campObject", camp).include("entryCapsArray").include("entryFeesArray"),
+  );
   const entryCaps = classes.flatMap((campClass) => campClass.get("entryCapsArray") ?? []);
 
   const registrations = await findAll(

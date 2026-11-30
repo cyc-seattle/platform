@@ -4173,6 +4173,48 @@ fields:
       validation_message: null
       width: full
   - collection: clubspot_session_classes
+    field: fee_cents
+    type: integer
+    meta:
+      collection: clubspot_session_classes
+      conditions: null
+      display: cents-as-dollars
+      display_options: null
+      field: fee_cents
+      group: null
+      hidden: false
+      interface: input
+      note: "What the class costs in this session in Clubspot: its entry fee for the session, else the class's own. In cents: 12500 is $125.00."
+      options: null
+      readonly: true
+      required: false
+      searchable: true
+      sort: 4
+      special: null
+      translations:
+        - language: en-US
+          translation: Price
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: fee_cents
+      table: clubspot_session_classes
+      data_type: integer
+      default_value: null
+      max_length: null
+      numeric_precision: 32
+      numeric_scale: 0
+      is_nullable: true
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: null
+      foreign_key_column: null
+  - collection: clubspot_session_classes
     field: id
     type: string
     meta:

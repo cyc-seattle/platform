@@ -27,7 +27,7 @@ export interface Mirrors {
   camps: readonly Pick<CampRow, "id" | "name" | "start_date" | "end_date" | "archived">[];
   sessions: readonly Pick<SessionRow, "id" | "camp_id" | "name" | "start_date" | "end_date" | "archived">[];
   classes: readonly Pick<ClassRow, "id" | "camp_id" | "name" | "program_id">[];
-  sessionClasses: readonly Pick<SessionClassRow, "session_id" | "class_id">[];
+  sessionClasses: readonly Pick<SessionClassRow, "session_id" | "class_id" | "fee_cents">[];
   entryCaps: readonly Pick<EntryCapRow, "class_id" | "session_id" | "cap">[];
   entries: readonly Pick<RegistrationEntryRow, "id" | "registration_id" | "session_id" | "class_id" | "status">[];
   registrations: readonly Pick<RegistrationRow, "id" | "participant_id">[];
@@ -86,6 +86,8 @@ export interface ClubspotOffering {
   starts_on: string | null;
   ends_on: string | null;
   capacity: number | null;
+  /** Its entry fee, or null when Clubspot gives the class none in the session. */
+  price_cents: number | null;
 }
 
 /**
@@ -98,16 +100,15 @@ export function clubspotOfferings(mirrors: Mirrors): Map<string, ClubspotOfferin
   const sessionById = new Map(mirrors.sessions.filter((s) => !s.archived).map((session) => [session.id, session]));
   const found = new Map<string, ClubspotOffering>();
   for (const cls of mirrors.classes) {
-    const sessions = mirrors.sessionClasses
-      .filter((join) => join.class_id === cls.id)
-      .map((join) => sessionById.get(join.session_id))
-      .filter((session) => session !== undefined);
     const caps = mirrors.entryCaps.filter((cap) => cap.class_id === cls.id);
-    for (const session of sessions) {
+    for (const join of mirrors.sessionClasses.filter((join) => join.class_id === cls.id)) {
+      const session = sessionById.get(join.session_id);
+      if (session === undefined) continue;
       found.set(offeringKey(cls.id, session.id), {
         starts_on: session.start_date,
         ends_on: session.end_date,
         capacity: largest(caps.filter((cap) => cap.session_id === session.id).map((cap) => cap.cap)),
+        price_cents: join.fee_cents ?? null,
       });
     }
   }
@@ -180,8 +181,8 @@ export function planConfirmedCounts(
 
 /**
  * `offering_differs` findings: an offering, not archived and not over by `today`, whose Clubspot class
- * and session have other dates or another limit, or don't exist as linked. The catalog is right, so the
- * fix is in Clubspot, or in the link.
+ * and session have other dates, another limit or another price, or don't exist as linked. A class in a session Clubspot
+ * gives no price is left out of the price's check. The catalog is right, so the fix is in Clubspot, or in the link.
  */
 export function findOfferingDifferences(
   offerings: readonly OfferingRow[],
@@ -196,8 +197,9 @@ export function findOfferingDifferences(
     const differences =
       clubspot === undefined
         ? ["Clubspot has no such class and session"]
-        : (["starts_on", "ends_on", "capacity"] as const)
+        : (["starts_on", "ends_on", "capacity", "price_cents"] as const)
             .filter((field) => clubspot[field] !== offering[field])
+            .filter((field) => field !== "price_cents" || clubspot.price_cents !== null)
             .map((field) => `${field} is ${String(offering[field])} here and ${String(clubspot[field])} in Clubspot`);
     if (differences.length === 0) continue;
     findings.push({
@@ -401,7 +403,7 @@ export async function syncOfferings(directus: DirectusClient, today: string): Pr
       }),
       directus.readItems<Mirrors["sessionClasses"][number]>("clubspot_session_classes", {
         ...all,
-        fields: ["session_id", "class_id"],
+        fields: ["session_id", "class_id", "fee_cents"],
       }),
       directus.readItems<Mirrors["entryCaps"][number]>("clubspot_entry_caps", {
         ...all,
@@ -439,6 +441,7 @@ export async function syncOfferings(directus: DirectusClient, today: string): Pr
         "id",
         "product_id",
         "capacity",
+        "price_cents",
         "clubspot_class_id",
         "confirmed_count",
         "archived_at",

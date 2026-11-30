@@ -462,6 +462,8 @@ export interface ClubspotRegistrations {
 
 /** Which classes a session offers. Copied from Clubspot. */
 export interface ClubspotSessionClasses {
+  /** What the class costs in this session in Clubspot: its entry fee for the session, else the class's own. In cents: 12500 is $125.00. */
+  fee_cents: number | null;
   /** Made from the session's and the class's Clubspot IDs. */
   id: string;
   session_id: string | ClubspotSessions;
