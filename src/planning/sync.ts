@@ -9,8 +9,6 @@ export interface SyncOffering {
   product_id: Id;
   name: string | null;
   registration_form_id: Id | null;
-  starts_on: DateString | null;
-  ends_on: DateString | null;
   capacity: number | null;
   price_cents: number | null;
   archived_at: string | null;
@@ -43,7 +41,7 @@ export interface SyncActivity {
 export interface SyncInput {
   /** The Financial Plan in force for the year, whose plans hold `planOfferings` and `planActivities`. */
   financialPlan: { id: Id; status: "draft" | "frozen" };
-  planOfferings: Pick<PlanOffering, "id" | "offering_id" | "starts_on" | "ends_on" | "capacity" | "price_cents">[];
+  planOfferings: Pick<PlanOffering, "id" | "offering_id" | "capacity" | "price_cents">[];
   planActivities: Pick<PlanActivity, "id" | "offering_id" | "date" | "start_time" | "end_time" | "kind">[];
   /** Every catalog offering any of the year's Financial Plans plans, archived ones' included. */
   offerings: SyncOffering[];
@@ -55,7 +53,7 @@ export interface SyncInput {
 
 /** A catalog offering's field the plan gives another value. */
 export interface FieldChange {
-  field: "starts_on" | "ends_on" | "capacity" | "price_cents";
+  field: "capacity" | "price_cents";
   plan: string | number | null;
   catalog: string | number | null;
 }
@@ -153,11 +151,11 @@ const scheduleKey = (days: ScheduleDay[]) =>
     .sort()
     .join(",");
 
-const FIELDS = ["starts_on", "ends_on", "capacity", "price_cents"] as const;
+// Not dates: those are the offering's session's, which the catalog keeps (cyc-seattle/platform#430).
+const FIELDS = ["capacity", "price_cents"] as const;
 
 /**
- * What the frozen Financial Plan in force lacks in the catalog: each linked catalog offering's dates, capacity and
- * price, its schedule, and its activities, and the catalog offerings the year's other Financial Plans plan but this
+ * What the frozen Financial Plan in force lacks in the catalog: each linked catalog offering's capacity and price, its schedule, and its activities, and the catalog offerings the year's other Financial Plans plan but this
  * one doesn't. A draft is refused, so the catalog never takes numbers the board didn't approve.
  */
 export function catalogDifference(input: SyncInput): CatalogDifference {

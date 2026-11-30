@@ -14,8 +14,6 @@ const offering = (id: string, fields: Partial<SyncOffering> = {}): SyncOffering 
   product_id: "guppies",
   name: "Week 1",
   registration_form_id: "summer-form",
-  starts_on: "2027-06-21",
-  ends_on: "2027-06-25",
   capacity: 12,
   price_cents: 39_500,
   archived_at: null,
@@ -49,8 +47,6 @@ function input(fields: Partial<SyncInput> = {}): SyncInput {
       {
         id: "plan-week-1",
         offering_id: "week-1",
-        starts_on: "2027-06-21",
-        ends_on: "2027-06-25",
         capacity: 12,
         price_cents: 39_500,
       },
@@ -78,7 +74,7 @@ describe("the plan-to-catalog sync", () => {
     expect(differenceOf({})).toEqual({ offerings: [], archives: [] });
   });
 
-  it("shows each of an offering's dates, capacity and price the plan gives another value", () => {
+  it("shows an offering's capacity and price where the plan gives another value", () => {
     const out = differenceOf({ offerings: [offering("week-1", { price_cents: 35_000, capacity: null })] });
     expect(out.offerings[0]!.fields).toEqual([
       { field: "capacity", plan: 12, catalog: null },

@@ -1,7 +1,8 @@
 Feature: The plan-to-catalog sync
   After the board approves a Financial Plan, a Catalog Writer brings it into the catalog with a sync. The sync
   compares the frozen Financial Plan in force for a year with the catalog offerings its offerings plan, and shows
-  each difference: an offering's dates, capacity and price, its schedule, and its activities. The Catalog Writer
+  each difference: an offering's capacity and price, its schedule, and its activities. Its dates are its session's,
+  which the catalog keeps. The Catalog Writer
   reviews the differences in Sail Team and applies the ones they choose. Nothing is kept between syncs, so a
   difference shows every time until the plan and the catalog agree.
 

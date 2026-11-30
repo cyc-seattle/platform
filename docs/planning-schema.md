@@ -713,8 +713,9 @@ with their own access.
 
 - It reads the Financial Plan in force for a year, the whole of it, and refuses a draft, so the catalog never
   takes numbers the board didn't approve.
-- For each catalog offering a plan offering plans, it shows each of `starts_on`, `ends_on`, `capacity` and
-  `price_cents` the plan gives another value.
+- For each catalog offering a plan offering plans, it shows its `capacity` and `price_cents` where the plan gives
+  another value. Its dates are its session's, which the catalog keeps, so the sync doesn't compare them
+  ([cyc-seattle/platform#430](https://github.com/cyc-seattle/platform/issues/430)).
 - It shows the offering's schedule, compared whole: each weekday with a plan activity in at least half the weeks
   that have any, at the start and end most of them share there, the earlier on a tie. Travel days and activities
   without both times don't count.
