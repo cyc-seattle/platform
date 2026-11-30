@@ -267,6 +267,14 @@ export interface Calendars {
 
 /** A dated event, such as a season's race team. Copied from Clubspot, so edit it there. */
 export interface ClubspotCamps {
+  /** Clubspot's registration setting. Scheduled takes registrations only within its window. Empty on a camp from before Clubspot had it. */
+  registration_status: "open" | "closed" | "scheduled" | null;
+  /** When a scheduled camp starts taking registrations, from its default rule in Clubspot. */
+  registration_opens_at: string | null;
+  /** A scheduled camp's entry deadline, from its default rule in Clubspot. */
+  registration_closes_at: string | null;
+  /** Whether it, or any of its classes, takes registrations now. clubspot-sync works it out every hour. */
+  registration_open: boolean;
   /** Clubspot's own ID for this row. */
   id: string;
   name: string;
@@ -289,6 +297,12 @@ export interface ClubspotCamps {
 
 /** An age or skill group within a camp. Copied from Clubspot, so edit it there. Only its program is set here. */
 export interface ClubspotClasses {
+  /** When it starts taking registrations, if it has a window of its own in Clubspot. Empty means it follows its camp's. */
+  registration_opens_at: string | null;
+  /** When it stops taking registrations, if it has a window of its own in Clubspot. Empty means it follows its camp's. */
+  registration_closes_at: string | null;
+  /** Whether it takes registrations now. clubspot-sync works it out every hour. */
+  registration_open: boolean;
   /** Clubspot's own ID for this row. */
   id: string;
   camp_id: string | ClubspotCamps;
