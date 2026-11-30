@@ -181,7 +181,7 @@ describe("catalog sessions", () => {
     const p = propose(s, NOW, ids);
     const sessionOf = (o: string) => p.sessions.find((x) => x.id === p.sessionOf.get(o))!;
     expect(sessionOf("named-by-clubspot")).toMatchObject({
-      name: "Fall", // a race team's only session is its season
+      name: "Tuesdays & Thursdays", // a choice of days keeps its days
       starts_on: "2026-09-08",
       ends_on: "2026-11-01",
     });
@@ -345,7 +345,194 @@ describe("catalog sessions", () => {
         [],
         [offering("jul", { name: "Weekday Jul", starts_on: "2026-07-01", ends_on: "2026-07-31" })],
       );
-      expect(nameOf("jul")).toBe("Weekday July");
+      expect(nameOf("jul")).toBe("Weekdays, July");
+    });
+
+    const decided = (p: ReturnType<typeof propose>, o: string) =>
+      p.toDecide.some((d) => d.session.id === p.sessionOf.get(o));
+    const hp = { camp_id: "hp", start_date: "2026-06-13", end_date: "2026-09-06" };
+
+    it("adds nothing to a name another form, year or program shares, and an option before dates in one form", () => {
+      const { p, nameOf } = named(
+        [
+          { id: "cs-ilca", name: "ILCA HP Weekend with Mateo (Full Program 5 Weekends)", ...hp },
+          { id: "cs-opti", name: "Optimist HP Weekends with Ramiro & Mateo (Full Program)", ...hp },
+          { id: "cs-tt1", name: "Tuesday and Thursday", ...fall },
+          { id: "cs-half", name: "Tuesday and Thursday (Half)", ...fall, start_date: "2026-10-01" },
+        ],
+        [
+          offering("ilca", { product_id: "ilca", name: null, ...clubspot("cs-ilca") }),
+          offering("opti", { product_id: "opti", name: null, ...clubspot("cs-opti") }),
+          offering("tt1", { product_id: "kpod", name: null, ...clubspot("cs-tt1") }),
+          offering("half", { product_id: "kpod", name: null, ...clubspot("cs-half") }),
+          offering("w9", { name: "Week 9", starts_on: "2027-08-23", ends_on: "2027-08-27" }),
+          offering("w9b", { product_id: "teen", name: "Week 9", starts_on: "2028-08-21", ends_on: "2028-08-25" }),
+          offering("ld26", { product_id: "teen", name: "Labor Day", starts_on: "2026-09-01", ends_on: "2026-09-30" }),
+          offering("ld27", { product_id: "teen", name: "Labor Day", starts_on: "2027-09-01", ends_on: "2027-09-30" }),
+        ],
+        [
+          { id: "ilca", name: "ILCA Performance Clinics", kind: "program" },
+          { id: "opti", name: "Opti Performance Clinics", kind: "program" },
+        ],
+      );
+      expect(["ilca", "opti", "tt1", "half", "w9", "w9b", "ld26", "ld27"].map(nameOf)).toEqual([
+        "Full program",
+        "Full program",
+        "Tuesdays & Thursdays",
+        "Tuesdays & Thursdays, half season",
+        "Week 9",
+        "Week 9",
+        "Labor Day",
+        "Labor Day",
+      ]);
+      expect(p.toDecide).toEqual([]);
+    });
+
+    it("names a race team's fleet by its season, and leaves it, Early Summer and a bare choice to decide", () => {
+      const winter = { camp_id: "fsh", start_date: "2026-12-01", end_date: "2027-02-28" };
+      const r = { product_id: "regional", starts_on: "2026-12-01", ends_on: "2027-02-28" };
+      const { p, nameOf } = named(
+        [
+          { id: "cs-fleet", name: "Opti Green Fleet", ...winter },
+          { id: "cs-early", name: "Early Summer", ...winter, start_date: "2026-06-24", end_date: "2026-08-28" },
+          { id: "cs-we", name: "Weekend", ...winter, start_date: "2026-11-14", end_date: "2026-11-15" },
+        ],
+        [
+          offering("fleet", { ...r, name: null, ...clubspot("cs-fleet") }),
+          offering("early", {
+            ...r,
+            name: null,
+            starts_on: "2026-06-24",
+            ends_on: "2026-08-28",
+            ...clubspot("cs-early"),
+          }),
+          offering("we", {
+            product_id: "teen",
+            name: null,
+            starts_on: "2026-11-14",
+            ends_on: "2026-11-15",
+            ...clubspot("cs-we"),
+          }),
+        ],
+        [{ id: "regional", name: "Opti Regional Race Team", kind: "program" }],
+      );
+      expect(["fleet", "early", "we"].map(nameOf)).toEqual(["Winter", "Early Summer", "Weekend"]);
+      expect(["fleet", "early", "we"].map((o) => decided(p, o))).toEqual([true, true, true]);
+      expect(review(p, snapshot([]))).toContain('from "Opti Green Fleet"');
+    });
+
+    it("names a single day by its date, though Clubspot's session runs on", () => {
+      const { nameOf } = named(
+        [
+          { id: "cs-scrim", name: "July 11", camp_id: "fsh", start_date: "2026-07-11", end_date: "2026-07-11" },
+          {
+            id: "cs-sat",
+            name: "Saturday - Sept 5th",
+            camp_id: "hp",
+            start_date: "2026-09-05",
+            end_date: "2026-09-09",
+          },
+          {
+            id: "cs-1on1",
+            name: "1 on 1 Nov 4th 2:30pm-4:30pm W/ Dalia Coper",
+            camp_id: "fsh",
+            start_date: "2025-11-04",
+            end_date: "2026-11-04",
+          },
+          {
+            id: "cs-fri",
+            name: "Thanksgiving ILCA Clinic (Friday Only)",
+            camp_id: "fsh",
+            start_date: "2026-11-27",
+            end_date: "2026-11-27",
+          },
+        ],
+        [
+          offering("scrim", {
+            product_id: "regional",
+            name: null,
+            starts_on: "2026-07-11",
+            ends_on: "2026-07-11",
+            ...clubspot("cs-scrim"),
+          }),
+          offering("sat", {
+            product_id: "teen",
+            name: null,
+            starts_on: "2026-09-05",
+            ends_on: "2026-09-09",
+            ...clubspot("cs-sat"),
+          }),
+          offering("1on1", {
+            product_id: "lessons",
+            name: null,
+            starts_on: "2025-11-04",
+            ends_on: "2026-11-04",
+            ...clubspot("cs-1on1"),
+          }),
+          offering("fri", {
+            product_id: "teen",
+            name: null,
+            starts_on: "2026-11-27",
+            ends_on: "2026-11-27",
+            ...clubspot("cs-fri"),
+          }),
+        ],
+        [
+          { id: "regional", name: "Opti Regional Race Team", kind: "program" },
+          { id: "lessons", name: "Singlehanded Private Lessons", kind: "program" },
+        ],
+      );
+      expect(["scrim", "sat", "1on1", "fri"].map(nameOf)).toEqual([
+        "Jul 11th",
+        "Sep 5th",
+        "Private lesson, Nov 4th",
+        "Nov 27th",
+      ]);
+    });
+
+    it("drops only, and names all of a program's weekends, a run of months and the D22 regatta plainly", () => {
+      const winter = { camp_id: "fsh", start_date: "2026-12-01", end_date: "2027-02-28" };
+      const { nameOf } = named(
+        [
+          { id: "cs-wed", name: "Optimist Wednesdays Only", ...winter },
+          {
+            id: "cs-aug",
+            name: "August Only Mondays and Wednesdays",
+            ...winter,
+            start_date: "2026-08-03",
+            end_date: "2026-08-31",
+          },
+          { id: "cs-all5", name: "All 5 Weekends (excludes NWYRC weekends)", ...hp },
+          { id: "cs-d22", name: "ILCA D22 REGATTA COACHING", ...hp, start_date: "2026-07-11", end_date: "2026-07-14" },
+        ],
+        [
+          offering("wed", { product_id: "regional", name: null, ...clubspot("cs-wed") }),
+          offering("aug", { product_id: "regional", name: null, ...clubspot("cs-aug") }),
+          offering("all5", { product_id: "teen", name: null, ...clubspot("cs-all5") }),
+          offering("d22", { product_id: "support", name: null, ...clubspot("cs-d22") }),
+          offering("may", { product_id: "teen", name: "Weekend May", starts_on: "2026-05-01", ends_on: "2026-05-31" }),
+          offering("junjul", { product_id: "teen", name: "Jun-Jul", starts_on: "2026-06-01", ends_on: "2026-07-31" }),
+          offering("maysep", {
+            product_id: "guppies",
+            name: "May-Sep",
+            starts_on: "2026-05-01",
+            ends_on: "2026-09-30",
+          }),
+        ],
+        [
+          { id: "regional", name: "Opti Regional Race Team", kind: "program" },
+          { id: "support", name: "ILCA Regatta Support", kind: "program" },
+        ],
+      );
+      expect(["wed", "aug", "all5", "d22", "may", "junjul", "maysep"].map(nameOf)).toEqual([
+        "Wednesdays",
+        "August, Mondays & Wednesdays",
+        "Full program",
+        "WIND Regatta",
+        "Weekends, May",
+        "Summer",
+        "Summer",
+      ]);
     });
   });
 

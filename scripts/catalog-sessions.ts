@@ -24,8 +24,10 @@ import {
   offeringName,
   optionName,
   ordinalDates,
+  isDateish,
   mainSeason,
   namesOneDay,
+  seasonOf,
   shortDates,
 } from "./catalog-names.ts";
 
@@ -122,7 +124,7 @@ export interface Proposal {
   /** Each session's name before the rules, such as Clubspot's, for the review. */
   sourceOf: Map<string, string>;
   /** Sessions no rule names cleanly: the name given for now, and the names tried. */
-  toDecide: { session: NewSession; tried: string[] }[];
+  toDecide: { session: NewSession; tried: string[]; why?: string }[];
   operations: Operation[];
 }
 
@@ -325,7 +327,7 @@ function nameSessions(
   sessionOf: Map<string, string>,
   clubspotSessions: Map<string, ClubspotSession>,
   products: Map<string, Product>,
-): { sourceOf: Map<string, string>; toDecide: { session: NewSession; tried: string[] }[] } {
+): { sourceOf: Map<string, string>; toDecide: Proposal["toDecide"] } {
   const camps = new Map((s.camps ?? []).map((c) => [c.id, c]));
   const raceGroups = new Set(s.raceTeamGroups ?? []);
   const raceProducts = new Set(
@@ -353,6 +355,8 @@ function nameSessions(
   const raceTeams = new Set<string>();
   const tried = new Map<string, string[]>();
   const toDecide = new Set<string>();
+  /** Why a session is left to decide, where it isn't a clash. */
+  const why = new Map<string, string>();
   for (const session of sessions) {
     const c = session.clubspot_session_id ? clubspotSessions.get(session.clubspot_session_id) : undefined;
     const offerings = offeringsIn.get(session.id) ?? [];
@@ -398,22 +402,35 @@ function nameSessions(
     const given = commonName(offerings.map((o) => o.name));
     // Camp weeks, race teams and regattas are named by their rules; anything else keeps a clean name staff gave it.
     const byRule = campWeek !== undefined || raceTeam || regatta;
-    // A class that meets on certain days for a few weeks, such as Adult Learn to Sail's: "Weekdays, May 12th - 28th".
+    // Adult Learn to Sail's runs of a few weeks: "Weekdays, May 12th - 28th". Any other choice of days keeps its days.
     const days = dayChoice(raw);
-    // A longer season's choice of days keeps its days.
     const weeks = (Date.parse(end) - Date.parse(start)) / 86_400_000;
+    const learnToSail = offerings.some((o) => /learn to sail/i.test(products.get(o.product_id)?.name ?? ""));
     const run =
-      !byRule && days !== undefined && option === days && weeks >= 6 && weeks < 42
+      !byRule && learnToSail && days !== undefined && option === days && weeks >= 6 && weeks < 42
         ? `${/^(Saturdays|Sundays)( & (Saturdays|Sundays))?$/.test(days) ? "Weekends" : /&|,| or /.test(days) ? "Weekdays" : days}${`, ${shortDates(start, end)}`}`
         : undefined;
+    // A race team's season says what's left of its name, such as "Winter, Opti Green Fleet": a fleet or team is its
+    // program's, so it goes, and anything else is for someone to decide.
+    const season = seasonOf(start);
+    const extra = raceTeam && ruled.startsWith(`${season}, `) ? ruled.slice(season.length + 2) : undefined;
+    const teamName = extra !== undefined && /\b(?:fleet|team)\b/i.test(extra) ? season : ruled;
+    // A single day is its date, as the Thursdays of the FJ scrimmage and a Thanksgiving clinic's Friday are.
+    const oneDay =
+      start === end && !regatta && (raceTeam || isDateish(raw) || (days !== undefined && option === days))
+        ? shortDates(start, start)
+        : undefined;
     const candidates = [
+      oneDay,
       // A whole season is the season for a race team, and "Full program" otherwise; another choice, such as Weekends
       // only, says so; a race team's plain choice of days waits for a clash with another session on its form.
       option === "Full program" ? (raceTeam ? mainSeason(start, end) : option) : undefined,
-      option && option !== "Full program" && option !== days ? option : undefined,
-      byRule ? ruled : plainGiven(given),
+      option && option !== "Full program" && (option !== days || /\bonly\b/i.test(raw)) ? option : undefined,
       run,
-      byRule ? plainGiven(given) : ruled,
+      // A dated name, such as "Weekend 2: Fri, Jul 3 - 4", is for its dates, not a choice of days.
+      days !== undefined && option === days && !/[a-z]{3}\.?\s+\d|\d(?:st|nd|rd|th)\b/i.test(raw) ? days : undefined,
+      byRule ? plainGiven(teamName) : plainGiven(given),
+      byRule ? plainGiven(given) : plainGiven(ruled),
       // One month named on its own, such as "Mid-Week: June (5 Sessions)", when its dates say less.
       singleMonth(raw),
       datedName(start, end),
@@ -423,29 +440,54 @@ function nameSessions(
         ordinalDates(fullMonths(n.trim()))
           .replace(/(?<=\S\s+)Only\b/g, "only")
           // "Weekday Aug" is "Weekdays, August", as Adult Learn to Sail's are.
-          .replace(/^(Weekday|Weekend)s?,?\s+([A-Z][a-z]+)$/, "$1s, $2"),
+          .replace(/^(Weekday|Weekend)s?,?\s+([A-Z][a-z]+)$/, "$1s, $2")
+          // "Saturday - Sep 5th" is "Sep 5th".
+          .replace(/^(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*\s*[-–,]\s*(?=[A-Z][a-z]{2} \d)/i, "")
+          // A holiday, not a date.
+          .replace(/\bJul 4th Weekend\b/, "July 4th Weekend"),
       );
     tried.set(session.id, candidates);
     if (raceTeam) raceTeams.add(session.id);
     const clean = candidates.find((n) => nameProblem(n, programName, coaches) === undefined);
     // A regatta its rule can't name, such as "ILCA D22 REGATTA COACHING", isn't named by its dates.
-    if (clean === undefined || (regatta && nameProblem(ruled, programName, coaches) !== undefined))
+    if (
+      clean === undefined ||
+      (/regatta|nwyrc/i.test(raw) && !isDateish(raw) && nameProblem(ruled, programName, coaches) !== undefined)
+    )
       toDecide.add(session.id);
     session.name = clean ?? candidates[0] ?? session.name;
+    if (
+      raceTeam &&
+      session.name === plainGiven(teamName) &&
+      (extra !== undefined || /^(?:early|mid|late)\s*summer$/i.test(ruled))
+    )
+      why.set(session.id, "a race team's session named for more than its season");
+    // A bare choice says nothing a family can pick by.
+    if (/^(?:weekends?|weekdays?)$/i.test(session.name)) why.set(session.id, "a bare choice");
+    if (why.has(session.id)) toDecide.add(session.id);
   }
 
-  // Sessions on one form in one year with one name: each takes its choice, then its dates if that isn't enough.
-  // Sessions on no form clash only when they sell a program in common.
+  // Two sessions on one form, selling a program in common, with one name: each takes its choice, then its dates if
+  // that isn't enough. Sessions on different forms, or on none, keep their names; on none, two alike in name and
+  // dates are left to decide.
+  const programsOf = (x: NewSession) => new Set((offeringsIn.get(x.id) ?? []).map((o) => o.product_id));
+  const sharesProgram = (group: NewSession[]) =>
+    group.some((x, i) => group.slice(i + 1).some((y) => [...programsOf(x)].some((p) => programsOf(y).has(p))));
   const groups = new Map<string, NewSession[]>();
   for (const session of sessions) {
-    const form =
-      session.registration_form_id ??
-      [...new Set((offeringsIn.get(session.id) ?? []).map((o) => o.product_id))].sort().join(",");
-    const key = `${form}|${session.starts_on.slice(0, 4)}|${session.name.toLowerCase()}`;
+    const key = `${session.registration_form_id ?? ""}|${session.name.toLowerCase()}`;
     groups.set(key, [...(groups.get(key) ?? []), session]);
   }
   for (const group of groups.values()) {
-    if (group.length < 2) continue;
+    if (group.length < 2 || !sharesProgram(group)) continue;
+    if (group[0]!.registration_form_id === null) {
+      const dates = new Map<string, NewSession[]>();
+      for (const x of group)
+        dates.set(`${x.starts_on}|${x.ends_on}`, [...(dates.get(`${x.starts_on}|${x.ends_on}`) ?? []), x]);
+      for (const same of dates.values())
+        if (same.length > 1 && sharesProgram(same)) for (const x of same) toDecide.add(x.id);
+      continue;
+    }
     // One regatta on different weekends, such as the two Pumpkin Bowls, keeps its name: its dates tell them apart.
     if (new Set(group.map((x) => `${x.starts_on}|${x.ends_on}`)).size === group.length && group.every(isRegatta))
       continue;
@@ -462,12 +504,14 @@ function nameSessions(
       // Plain days tell a race team's choices apart; for anything else they'd lose what it is.
       if (option && option !== "Full program" && (option !== dayChoice(source) || raceTeams.has(session.id)))
         session.name = option;
+      // "Tuesday and Thursday (Half)" is half a season.
+      if (/\(\s*half\s*\)/i.test(source)) session.name = `${session.name}, half season`;
     }
     const left = new Map<string, NewSession[]>();
     for (const session of group)
       left.set(session.name.toLowerCase(), [...(left.get(session.name.toLowerCase()) ?? []), session]);
     for (const same of left.values()) {
-      if (same.length < 2) continue;
+      if (same.length < 2 || !sharesProgram(same)) continue;
       const distinct = new Set(same.map((x) => `${x.starts_on}|${x.ends_on}`)).size === same.length;
       for (const session of same) {
         if (lessons.has(session.id)) toDecide.add(session.id);
@@ -485,7 +529,11 @@ function nameSessions(
     sourceOf,
     toDecide: sessions
       .filter((x) => toDecide.has(x.id))
-      .map((session) => ({ session, tried: tried.get(session.id) ?? [] })),
+      .map((session) => ({
+        session,
+        tried: tried.get(session.id) ?? [],
+        ...(why.has(session.id) && { why: why.get(session.id)! }),
+      })),
   };
 }
 
@@ -580,8 +628,8 @@ export function review(p: Proposal, s: Snapshot): string {
     lines.push(
       "- **Names to decide:** no rule names these cleanly. Each shows the name it has for now, then the names tried:",
       ...p.toDecide.map(
-        ({ session, tried }) =>
-          `  - ${forms.get(session.registration_form_id ?? "") ?? "No form"}: **${session.name}**, ${dates(session.starts_on, session.ends_on)} (from "${p.sourceOf.get(session.id)}"; tried ${tried.map((n) => `"${n}"`).join(", ")})`,
+        ({ session, tried, why }) =>
+          `  - ${forms.get(session.registration_form_id ?? "") ?? "No form"}: **${session.name}**, ${dates(session.starts_on, session.ends_on)} (from "${p.sourceOf.get(session.id)}"${why ? `, ${why}` : ""}; tried ${tried.map((n) => `"${n}"`).join(", ")})`,
       ),
     );
   if (lines.at(-1) === "") lines.push("- Nothing.");

@@ -107,7 +107,9 @@ export function coachNames(names: string[]): Set<string> {
   );
   for (const name of names)
     for (const m of name.matchAll(re))
-      for (const w of [m[1], m[2], m[3]]) if (w !== undefined && w.length > 1) found.add(w.toLowerCase());
+      for (const w of [m[1], m[2], m[3]])
+        // "with September 13-14 Overnight" names no coach.
+        if (w !== undefined && w.length > 1 && !new RegExp(`^${MONTH}$`, "i").test(w)) found.add(w.toLowerCase());
   return found;
 }
 
@@ -258,6 +260,8 @@ const REGATTAS: [RegExp, string][] = [
   [/pumpkin bowl/i, "Pumpkin Bowl"],
   [/turkey bowl/i, "Turkey Bowl"],
   [/\bPSSC\b/i, "PSSC Small Boat"],
+  // The maintainer's: ILCA's District 22 Championship is the WIND Regatta.
+  [/\bD22\b|district 22|\bWIND regatta\b/i, "WIND Regatta"],
 ];
 
 /**
@@ -395,7 +399,7 @@ export function optionName(name: string): string | undefined {
 }
 
 /** Acronyms a session's name may keep: boats, and regattas' own names. */
-const KEPT_ACRONYMS = new Set(["ILCA", "RS", "FJ", "JAM", "PSSC", "USODA"]);
+const KEPT_ACRONYMS = new Set(["ILCA", "RS", "FJ", "JAM", "PSSC", "USODA", "WIND"]);
 
 /**
  * Why a session's name breaks the maintainer's rules (cyc-seattle/platform#413, #430), or nothing if it keeps them:
