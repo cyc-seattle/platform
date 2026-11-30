@@ -1104,11 +1104,59 @@ async function holdsPolicy(query, user, name) {
   return rows.length > 0;
 }
 
+const DAY_MS = 86_400_000;
+const pad2 = (n) => String(n).padStart(2, "0");
+const addDays = (date, days) => new Date(Date.parse(`${date}T00:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10);
+
+/** `date` `years` later, on the same day of the month, or the month's last day for February 29. */
+function addYears(date, years) {
+  const [y, m, d] = date.split("-").map(Number);
+  const last = new Date(Date.UTC(y + years, m, 0)).getUTCDate();
+  return `${y + years}-${pad2(m)}-${pad2(Math.min(d, last))}`;
+}
+
+/** Whether a planned session is a camp week: it starts on a Monday and ends that week. */
+function isCampWeek(starts, ends) {
+  const days = (Date.parse(`${ends}T00:00:00Z`) - Date.parse(`${starts}T00:00:00Z`)) / DAY_MS;
+  return new Date(`${starts}T00:00:00Z`).getUTCDay() === 1 && days >= 0 && days <= 6;
+}
+
+/**
+ * Moves a copied row's dates `years` on, for a copy from another year (cyc-seattle/platform#430, decision 7). A camp
+ * week, and every activity and block, moves 52 weeks a year, so it keeps its weekday; until camp weeks follow the
+ * school calendar, that's the nearest week. Everything else moves by whole years. A plan offering takes its planned
+ * session's new dates. `moved` maps each copied planned session's old id to its new dates.
+ */
+function moveDates(table, copy, years, moved) {
+  const byYears = (date) => addYears(date, years);
+  const byWeeks = (date) => addDays(date, 364 * years);
+  const move = (field, by) => {
+    if (copy[field] != null) copy[field] = by(dateString(copy[field]));
+  };
+  if (table === PLAN_SESSIONS) {
+    const by = isCampWeek(dateString(copy.starts_on), dateString(copy.ends_on)) ? byWeeks : byYears;
+    move("starts_on", by);
+    move("ends_on", by);
+  } else if (table === OFFERINGS) {
+    const session = moved.get(copy.plan_session_id);
+    if (session) Object.assign(copy, session);
+    else {
+      move("starts_on", byYears);
+      move("ends_on", byYears);
+    }
+  } else if (table === "plan_activities" || table === "plan_activity_blocks") move("date", byWeeks);
+  else if (table === "plan_terms") {
+    move("starts_on", byYears);
+    move("ends_on", byYears);
+  } else if (table === "plan_closed_dates") move("date", byYears);
+  else if (table === "plan_budget_lines" && copy.fiscal_year != null) copy.fiscal_year += years;
+}
+
 /**
  * Copies a new Financial Plan's parent into it: a draft copy of each of the parent's plans, with
  * every row, each link pointing at the copy of the row it linked to. A copy from another year's
  * makes no catalog rows: its planned sessions and offerings have no actuals until Sync from plan makes
- * them (cyc-seattle/platform#430).
+ * them (cyc-seattle/platform#430). Its dates move to its year (`moveDates`).
  * Does nothing if the Financial Plan has no parent, or already has plans.
  */
 async function copyParent(config, db, setId) {
@@ -1125,6 +1173,8 @@ async function copyParent(config, db, setId) {
     const ids = [...copyOf.keys()];
     const copied = [];
     const parent = await trx(SETS).where("id", set.parent_id).first();
+    const years = set.fiscal_year - parent.fiscal_year;
+    const moved = new Map();
     for (const table of copyOrder(config)) {
       const links = Object.entries(config.links[table] ?? {});
       const rows = ids.length === 0 ? [] : await trx(table).whereIn("plan_id", ids).select("*");
@@ -1148,6 +1198,11 @@ async function copyParent(config, db, setId) {
           }
           copy.offering_id = null;
         }
+      }
+      if (years !== 0) {
+        for (const copy of copies) moveDates(table, copy, years, moved);
+        if (table === PLAN_SESSIONS)
+          rows.forEach((row, i) => moved.set(row.id, { starts_on: copies[i].starts_on, ends_on: copies[i].ends_on }));
       }
       for (const copy of copies) {
         for (const [field, linked] of links) {

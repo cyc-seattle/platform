@@ -190,6 +190,15 @@ Feature: Plans
       Then the new Financial Plan plans the offering at $1,000 a sailor, with no catalog offering yet
       And its parent is "Budget"
 
+  Rule: Next year's plan moves its dates to next year, and a camp week and its practices keep their weekdays
+
+    Example: A camp week moves 52 weeks
+      Given a user with the Plan Writer and Plan Admin policies
+      And a frozen Financial Plan named "Budget" with an offering in the week of Monday, June 21, and a practice on Tuesday, June 22
+      When they start a Financial Plan for the year after from "Budget"
+      Then the new Financial Plan's week runs from Monday, June 19 to Friday, June 23
+      And its practice is on Tuesday, June 20
+
   Rule: Each Program Plan sets its programs' staff levels and how many sailors each coach can take
 
     Example: A new draft tries fewer sailors per coach

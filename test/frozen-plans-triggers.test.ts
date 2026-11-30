@@ -1012,6 +1012,72 @@ describe("starting a Financial Plan from another", { timeout: 30_000 }, () => {
     expect(rows).toEqual([{ id: catalog }]);
   });
 
+  it("moves a copy from another year's dates: a camp week, activities and blocks by 52 weeks, the rest by a year", async () => {
+    const db = await database(config(false));
+    const w = writer(db);
+    const { organization, set, product, frozen, operations } = await plans(db, 2027);
+    const fall = randomUUID();
+    await db.exec("SET session_replication_role = replica");
+    const insert = (table: string, values: Values) => w.insert(table, values);
+    // 2027-06-21 is a Monday.
+    await insert("plan_sessions", { plan_id: frozen, name: "Week 1", starts_on: "2027-06-21", ends_on: "2027-06-25" });
+    await insert("plan_sessions", {
+      id: fall,
+      plan_id: frozen,
+      name: "Fall",
+      starts_on: "2027-09-07",
+      ends_on: "2027-11-09",
+    });
+    await insert("plan_offerings", {
+      plan_id: frozen,
+      product_id: product,
+      plan_session_id: fall,
+      starts_on: "2027-09-14",
+      ends_on: "2027-11-09",
+    });
+    await insert("plan_terms", {
+      plan_id: operations,
+      name: "Fall 2027",
+      starts_on: "2027-09-01",
+      ends_on: "2028-02-29",
+    });
+    await insert("plan_closed_dates", { plan_id: operations, name: "Independence Day", date: "2027-07-05" });
+    await insert("plan_budget_lines", { plan_id: operations, name: "Dock rent", fiscal_year: 2027, amount_cents: 1 });
+    await db.exec("SET session_replication_role = DEFAULT");
+    const child = await w.insert("financial_plans", {
+      organization_id: organization,
+      fiscal_year: 2028,
+      name: "Next year",
+      status: "draft",
+      parent_id: set,
+    });
+    expect(await copyParent(config(false), knexOver(db), child)).toBe(true);
+    const read = async (columns: string, table: string, where = "TRUE") =>
+      (
+        await db.query<Values>(
+          `SELECT ${columns} FROM ${table} t JOIN plans p ON p.id = t.plan_id
+            WHERE p.financial_plan_id = $1 AND ${where} ORDER BY 1`,
+          [child],
+        )
+      ).rows;
+    expect(await read("t.name, t.starts_on::text, t.ends_on::text", "plan_sessions")).toEqual([
+      { name: "Fall", starts_on: "2028-09-07", ends_on: "2028-11-09" },
+      { name: "Week 1", starts_on: "2028-06-19", ends_on: "2028-06-23" },
+    ]);
+    // An offering takes its planned session's dates; the one from plans() has none and keeps its own.
+    expect(await read("t.starts_on::text, t.ends_on::text", "plan_offerings", "t.plan_session_id IS NOT NULL")).toEqual(
+      [{ starts_on: "2028-09-07", ends_on: "2028-11-09" }],
+    );
+    // 2027-06-06 was a Sunday, and so is 2028-06-04.
+    expect(await read("t.date::text", "plan_activities")).toEqual([{ date: "2028-06-04" }]);
+    expect(await read("t.date::text", "plan_activity_blocks")).toEqual([{ date: "2028-06-04" }]);
+    expect(await read("t.starts_on::text, t.ends_on::text", "plan_terms")).toEqual([
+      { starts_on: "2028-09-01", ends_on: "2029-02-28" },
+    ]);
+    expect(await read("t.date::text", "plan_closed_dates")).toEqual([{ date: "2028-07-05" }]);
+    expect(await read("t.fiscal_year", "plan_budget_lines")).toEqual([{ fiscal_year: 2028 }]);
+  });
+
   it("does nothing for a Financial Plan with no parent", async () => {
     const db = await database(config(false));
     const { organization } = await plans(db, 2602);
