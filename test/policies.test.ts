@@ -315,6 +315,7 @@ const plans = [
   "plans",
   "plan_programs",
   "plan_offerings",
+  "plan_sessions",
   "plan_trips",
   "plan_activities",
   "plan_activity_blocks",
@@ -489,7 +490,7 @@ describe("frozenPlansConfig", () => {
   it("lists every link from a plan row to another, which must stay in the row's Financial Plan", () => {
     const { links } = frozenPlansConfig(schemas, false, "1.0.0");
     expect(links).toEqual({
-      plan_offerings: { term_id: "plan_terms" },
+      plan_offerings: { term_id: "plan_terms", plan_session_id: "plan_sessions" },
       plan_bonus_owners: { term_id: "plan_terms", position_id: "plan_salaried_positions" },
       plan_trips: { offering_id: "plan_offerings" },
       plan_activities: { offering_id: "plan_offerings", trip_id: "plan_trips", block_id: "plan_activity_blocks" },

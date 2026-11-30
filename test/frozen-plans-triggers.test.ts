@@ -888,6 +888,13 @@ describe("starting a Financial Plan from another", { timeout: 30_000 }, () => {
     await db.query("INSERT INTO plan_terms (id, plan_id, name) VALUES ($1, $2, 'Summer')", [term, operations]);
     await db.query("INSERT INTO plan_pools (id, plan_id, name) VALUES ($1, $2, 'G&A')", [pool, operations]);
     await db.query("UPDATE plan_offerings SET term_id = $2 WHERE id = $1", [frozenOffering, term]);
+    // And in a planned session.
+    const session = randomUUID();
+    await db.query(
+      "INSERT INTO plan_sessions (id, plan_id, name, starts_on, ends_on) VALUES ($1, $2, 'Week 1', '2601-06-22', '2601-06-26')",
+      [session, frozen],
+    );
+    await db.query("UPDATE plan_offerings SET plan_session_id = $2 WHERE id = $1", [frozenOffering, session]);
     await db.query(
       `INSERT INTO plan_budget_lines (id, plan_id, name, cost_center_type, cost_center_id)
         VALUES ($1, $2, 'Rent', 'offering', $3), ($4, $5, 'Audit', 'pool', $6)`,
@@ -911,6 +918,11 @@ describe("starting a Financial Plan from another", { timeout: 30_000 }, () => {
     // A Financial Plan for the same year plans the same catalog offering.
     expect(offering).toMatchObject({ offering_id: catalog });
     expect(offering!["id"]).not.toBe(frozenOffering);
+    // Each copy says what it was copied from, and links to the copy of its planned session.
+    expect(offering!["copied_from_id"]).toBe(frozenOffering);
+    const [sessionCopy] = (await db.query<Values>(`SELECT * FROM plan_sessions WHERE plan_id = $1`, [copy["id"]])).rows;
+    expect(sessionCopy).toMatchObject({ name: "Week 1", copied_from_id: session });
+    expect(offering!["plan_session_id"]).toBe(sessionCopy!["id"]);
     const operationsCopy = copies.find((p) => p["kind"] === "operations")!;
     const [termCopy] = (await db.query<Values>(`SELECT * FROM plan_terms WHERE plan_id = $1`, [operationsCopy["id"]]))
       .rows;

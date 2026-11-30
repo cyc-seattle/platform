@@ -330,7 +330,11 @@ erDiagram
     plans ||--o{ plan_programs : contains
     products ||--o{ plan_programs : "settings of"
     plans ||--o{ plan_offerings : contains
-    offerings ||--o{ plan_offerings : "planned as"
+    plans ||--o{ plan_sessions : contains
+    plan_sessions |o--o{ plan_offerings : "runs in"
+    products |o--o{ plan_offerings : "offering of"
+    sessions |o--o{ plan_sessions : "became"
+    offerings |o--o{ plan_offerings : "became"
     plan_terms |o--o{ plan_offerings : "term of, in the Operations Plan"
     plan_offerings ||--o{ plan_activities : runs
     plan_offerings ||--o{ plan_trips : "travels for"
@@ -356,8 +360,19 @@ erDiagram
         decimal indirect_cost_rate "set by a Plan Admin"
         json notes "the planner's short notes"
     }
+    plan_sessions {
+        string name "such as Week 8"
+        date starts_on
+        date ends_on
+        int sort
+        uuid session_id FK "the catalog session it became, or none"
+        uuid copied_from_id "no FK: a row in another Financial Plan"
+    }
     plan_offerings {
-        uuid offering_id FK "the catalog offering, required"
+        uuid product_id FK
+        uuid plan_session_id FK "its name and dates"
+        uuid offering_id FK "the catalog offering it became, or none"
+        uuid copied_from_id "no FK: a row in another Financial Plan"
         uuid term_id FK "in the Operations Plan, or none"
         date starts_on
         date ends_on
@@ -430,7 +445,9 @@ erDiagram
 
 All of an offering's revenue and costs go in its plan's year, and its dates may run past either end of that year, as a winter program's do ([cyc-seattle/platform#252](https://github.com/cyc-seattle/platform/issues/252)). Its enrollment is a whole number of kids, and its revenue is `price_cents` × enrollment.
 
-A plan offering's product and name are its catalog offering's, through `offering_id`. A planner plans an offering the catalog has; only a Catalog Writer makes one. Planned once in a Financial Plan, an offering has its plan's numbers there, and the engine warns about one planned twice, since Directus can't make the pair unique. Deleting a catalog offering a plan plans is refused.
+The plan holds its own sessions and offerings, and the catalog holds actuals: what was really sold or run ([cyc-seattle/platform#430](https://github.com/cyc-seattle/platform/issues/430)). A planned session, in `plan_sessions`, is what families pick, such as Week 8 or Tuesdays & Thursdays, with its dates. A plan offering is a product, usually a program, in a planned session, through `product_id` and `plan_session_id`. Its `offering_id` is the catalog offering it became, an actual, and a planned session's `session_id` the catalog session; each is empty until the plan's offering is in the catalog. Deleting a catalog offering or session a plan names is refused. A copy of a planned session or offering records the row it was copied from in `copied_from_id`, a plain id with no foreign key, since that row is in another Financial Plan and may be deleted.
+
+Today's readers still name a plan offering by its catalog offering, and read its own `starts_on` and `ends_on`. A plan offering written without `product_id` takes none, until every writer sets it. Planned once in a Financial Plan, a catalog offering has its plan's numbers there, and the engine warns about one planned twice, since Directus can't make the pair unique.
 
 An offering can be in one of its Financial Plan's terms, by `term_id`, or in none, such as Adult Learn to Sail (cyc-seattle/platform#251).
 

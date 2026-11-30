@@ -6528,10 +6528,10 @@ fields:
       group: null
       hidden: false
       interface: select-dropdown-m2o
-      note: The program it runs, or the product it sells.
+      note: The program it runs, or the product it sells. Its catalog offering's, until every plan offering has its own.
       options: null
       readonly: false
-      required: true
+      required: false
       searchable: true
       sort: 3
       special:
@@ -6550,7 +6550,7 @@ fields:
       max_length: null
       numeric_precision: null
       numeric_scale: null
-      is_nullable: false
+      is_nullable: true
       is_unique: false
       is_indexed: false
       is_primary_key: false

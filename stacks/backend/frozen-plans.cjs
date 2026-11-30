@@ -1080,6 +1080,8 @@ async function copyParent(config, db, setId) {
       const self = links.filter(([, linked]) => linked === table);
       const copies = rows.map((row) => {
         const copy = { ...asWritten(row), id: crypto.randomUUID(), plan_id: copyOf.get(row.plan_id) };
+        // So Sync from plan finds the same planned row in each of a year's Financial Plans (cyc-seattle/platform#430).
+        if ("copied_from_id" in row) copy.copied_from_id = row.id;
         copyOf.set(row.id, copy.id);
         return copy;
       });

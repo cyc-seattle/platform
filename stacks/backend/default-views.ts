@@ -211,8 +211,13 @@ export const defaultViews: DefaultView[] = [
   },
   {
     collection: "plan_offerings",
-    sort: ["plan_id.financial_plan_id.name", "starts_on", "offering_id.session_id.name"],
-    fields: ["offering_id", "plan_id", "starts_on", "ends_on", "capacity", "price_cents"],
+    sort: ["plan_id.financial_plan_id.name", "plan_session_id.starts_on", "product_id.name"],
+    fields: ["product_id", "plan_session_id", "plan_id", "offering_id", "capacity", "price_cents"],
+  },
+  {
+    collection: "plan_sessions",
+    sort: ["plan_id.financial_plan_id.name", "starts_on", "name"],
+    fields: ["name", "starts_on", "ends_on", "plan_id", "session_id"],
   },
   {
     collection: "plan_programs",

@@ -1024,8 +1024,8 @@ export interface PlanOfferings {
   cogs_rate: string | null;
   /** Up to 280 characters. Bold, italic, code and links work. */
   note: string | null;
-  /** The program it runs, or the product it sells. */
-  product_id: string | Products;
+  /** The program it runs, or the product it sells. Its catalog offering's, until every plan offering has its own. */
+  product_id: string | Products | null;
   /** The planned session it runs in, which gives its name and dates. */
   plan_session_id: string | PlanSessions | null;
   /** The row in the Financial Plan this one was copied from, so Sync from plan finds the same planned row in each of a year's Financial Plans. It may be gone. */
