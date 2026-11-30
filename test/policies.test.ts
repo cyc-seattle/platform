@@ -730,6 +730,10 @@ describe("the csc-website build's rules", () => {
     const { watched } = websitePublishConfig(schemas);
     expect(watched["clubspot_camps"]).toEqual(["id", "registration_closed", "hide_spots_left", "public"]);
     expect(watched["offerings"]).toContain("archived_at");
+    expect(watched["offerings"]).toContain("session_id");
+    expect(watched["sessions"]).toEqual(
+      expect.arrayContaining(["name", "starts_on", "ends_on", "registration_form_id", "archived_at"]),
+    );
     expect(watched["clubspot_camps"]).not.toContain("synced_through");
   });
 

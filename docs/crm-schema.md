@@ -50,6 +50,9 @@ collection in one namespace and Clubspot's terms are ours only at the sync bound
   in `schemas/clubspot.yaml`, beside the mirrors they point at. When Clubspot deletes the class or the
   session, a trigger clears both links, and doesn't delete the offering. The `catalog-rules` hook
   installs the check, the triggers, and the index that keeps one offering to a class and session.
+  clubspot-sync matches sign-ups through the offering's catalog session (cyc-seattle/platform#430), so a
+  trigger keeps the two in step: an offering linked to a Clubspot session goes in that session's catalog
+  session, made from Clubspot's if there's none, and one given a catalog session takes its Clubspot session.
 - A **registration** is one person in one offering, from one `clubspot_registration_entries` row,
   with its status. An entry waits until its participant is matched to a person, and until an offering
   is linked to its class and session. A cleared or changed link never deletes a registration.
