@@ -198,8 +198,7 @@ list on people. The site shows the first name alone unless `show_full_name` is s
 anyone else in the CRM, or any other field of theirs. Of the catalog it reads what's on sale: each
 program that isn't archived, its name, ages and product, each offering that isn't archived, of no archived
 program, and whose session is in a Clubspot camp that isn't (its product, session, price, capacity, confirmed count and Clubspot class, never its
-registrations), each session that isn't archived (its name, dates and Clubspot camp), those offerings' schedules and the days they meet that aren't archived, each
-registration form that isn't archived, until the website reads the camp instead, and, of each Clubspot camp that isn't archived, its name, whether it's
+registrations), each session that isn't archived (its name, dates and Clubspot camp), those offerings' schedules and the days they meet that aren't archived, and, of each Clubspot camp that isn't archived, its name, whether it's
 public, takes registrations, and hides spots left, and its registration setting and window, and of each class in one,
 its own window and whether it takes registrations now. It also reads each upcoming day that isn't archived of an
 offering of a program with a page that isn't archived, on sale or not, and that offering, for the website's calendar.

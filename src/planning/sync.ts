@@ -9,10 +9,8 @@ export interface SyncSession {
   name: string;
   starts_on: DateString | null;
   ends_on: DateString | null;
-  /** Its Clubspot camp, which the sync passes through. Required once `registration_form_id` is dropped. */
-  clubspot_camp_id?: Id | null;
-  /** @deprecated Replaced by `clubspot_camp_id` (cyc-seattle/platform#430). */
-  registration_form_id?: Id | null;
+  /** Its Clubspot camp, which the sync passes through. */
+  clubspot_camp_id: Id | null;
   archived_at: string | null;
 }
 
@@ -22,10 +20,8 @@ export interface SyncOffering {
   product_id: Id;
   session_id: Id | null;
   name: string | null;
-  /** Its session's Clubspot camp. Required once `registration_form_id` is dropped. */
-  clubspot_camp_id?: Id | null;
-  /** @deprecated Replaced by `clubspot_camp_id` (cyc-seattle/platform#430). */
-  registration_form_id?: Id | null;
+  /** Its session's Clubspot camp. */
+  clubspot_camp_id: Id | null;
   starts_on: DateString | null;
   ends_on: DateString | null;
   capacity: number | null;

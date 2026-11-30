@@ -249,7 +249,6 @@ describe("the Catalog policies", () => {
     "activities",
     "activity_blocks",
     "sessions",
-    "registration_forms",
     "organization_cost_accounts",
     "staff_roles",
     "staff_levels",
@@ -639,7 +638,6 @@ describe("the csc-website build's rules", () => {
       "program_groups",
       "programs",
       "race_teams",
-      "registration_forms",
       "sessions",
     ]);
     expect(read["programs"]!.fields).toEqual([
@@ -707,7 +705,6 @@ describe("the csc-website build's rules", () => {
       ],
     });
     expect(read["activities"]!.fields).toEqual(["id", "offering_id", "date", "start_time", "end_time"]);
-    expect(read["registration_forms"]!.permissions).toEqual({ archived_at: { _null: true } });
     expect(read["sessions"]!.permissions).toEqual({ archived_at: { _null: true } });
     expect(read["sessions"]!.fields).not.toContain("clubspot_session_id");
     expect(read["clubspot_camps"]!.permissions).toEqual({ archived: { _eq: false } });

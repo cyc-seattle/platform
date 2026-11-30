@@ -289,7 +289,6 @@ export const builders: Record<string, (fixed: Row) => Promise<Row>> = {
     ),
     currency: "usd",
   }),
-  registration_forms: async () => ({ id: randomUUID(), name: `Form ${key("form")}` }),
   // Linked to the run's class and session, as staff link them. A class and session have one offering,
   // so another offering takes a session of its own.
   offerings: async () => ({
@@ -604,7 +603,6 @@ export const changes: Record<string, () => Row> = {
   clubspot_registrations: () => ({ waiver_status: "signed" }),
   clubspot_registration_entries: () => ({ priority: 1 }),
   clubspot_registration_billing: () => ({ tax: 1 }),
-  registration_forms: () => ({ name: `Form ${key("form")} (renamed)` }),
   offerings: () => ({ capacity: 11 }),
   offering_schedule: () => ({ end_time: "19:45:00" }),
   activities: () => ({ end_time: "19:45:00" }),
@@ -710,7 +708,6 @@ async function createRows(): Promise<void> {
     ["clubspot_custom_field_responses", () => ({})],
     ["clubspot_registration_entries", () => ({ registration_id: row["clubspot_registrations"] })],
     ["clubspot_registration_billing", () => ({ registration_id: row["clubspot_registrations"] })],
-    ["registration_forms", () => ({})],
     ["offerings", () => ({})],
     ["offering_schedule", () => ({})],
     ["activities", () => ({})],

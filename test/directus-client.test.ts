@@ -16,6 +16,7 @@ import {
   directusRequest,
   DirectusHttpError,
   reconcilePermission,
+  waitForCatalogRules,
   waitForFrozenPlans,
 } from "../src/directus/client.ts";
 
@@ -940,5 +941,29 @@ describe("waitForFrozenPlans", () => {
     vi.stubGlobal("fetch", fetchMock);
     await expect(wait()).rejects.toThrow(/403/);
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("waitForCatalogRules", () => {
+  const wait = () => waitForCatalogRules(baseUrl, token, "abc", { timeoutMs: 200, intervalMs: 10 });
+
+  it("waits for the hook's install, then passes once every rule is this deploy's and in place", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(jsonResponse(404, {}))
+      .mockResolvedValueOnce(jsonResponse(200, { fingerprint: "old", rules: { cyc_session_camp: true } }))
+      .mockResolvedValue(jsonResponse(200, { fingerprint: "abc", rules: { cyc_session_camp: true } }));
+    vi.stubGlobal("fetch", fetchMock);
+    await wait();
+    expect(fetchMock).toHaveBeenCalledWith(`${baseUrl}/catalog-rules/status`, expect.anything());
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  it("fails naming each missing rule", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(jsonResponse(200, { fingerprint: "abc", rules: { cyc_session_camp: false } })),
+    );
+    await expect(wait()).rejects.toThrow(/catalog rules aren't all in place.*cyc_session_camp is missing/);
   });
 });

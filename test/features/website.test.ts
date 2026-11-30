@@ -96,7 +96,6 @@ Step(
       "sessions",
       "offering_schedule",
       "activities",
-      "registration_forms",
       "clubspot_camps",
       "clubspot_classes",
       ...WEBSITE_CALENDAR_READS.map(({ collection }) => collection),

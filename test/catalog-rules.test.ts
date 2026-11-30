@@ -1,6 +1,11 @@
 import { PGlite } from "@electric-sql/pglite";
 import { describe, expect, it } from "vitest";
-import { databaseError, installCatalogRules } from "../stacks/backend/catalog-rules.cjs";
+import {
+  catalogRulesStatus,
+  databaseError,
+  fingerprint,
+  installCatalogRules,
+} from "../stacks/backend/catalog-rules.cjs";
 
 // The catalog's rules, which the catalog-rules hook installs once the schema apply has made the tables
 // (cyc-seattle/platform#395, #430), in a real Postgres (PGlite).
@@ -16,7 +21,6 @@ const install = (db: PGlite) =>
 const WEEK1 = "00000000-0000-0000-0000-000000000001";
 const WEEK2 = "00000000-0000-0000-0000-000000000002";
 const PLANNED = "00000000-0000-0000-0000-000000000003";
-const id10 = "00000000-0000-0000-0000-000000000010";
 
 async function before() {
   const db = await PGlite.create();
@@ -25,19 +29,15 @@ async function before() {
     CREATE TABLE clubspot_camps (id varchar PRIMARY KEY);
     CREATE TABLE clubspot_sessions (id varchar PRIMARY KEY,
       camp_id varchar NOT NULL REFERENCES clubspot_camps (id) ON DELETE CASCADE);
-    CREATE TABLE registration_forms (id varchar PRIMARY KEY,
-      clubspot_camp_id varchar REFERENCES clubspot_camps (id) ON DELETE SET NULL);
     CREATE TABLE sessions (id uuid PRIMARY KEY, name varchar NOT NULL,
       clubspot_session_id varchar UNIQUE REFERENCES clubspot_sessions (id) ON DELETE SET NULL,
-      clubspot_camp_id varchar REFERENCES clubspot_camps (id) ON DELETE SET NULL,
-      registration_form_id varchar REFERENCES registration_forms (id));
+      clubspot_camp_id varchar REFERENCES clubspot_camps (id) ON DELETE SET NULL);
     CREATE TABLE offerings (id integer PRIMARY KEY,
       clubspot_class_id varchar REFERENCES clubspot_classes (id) ON DELETE SET NULL,
       session_id uuid NOT NULL REFERENCES sessions (id));
     INSERT INTO clubspot_classes VALUES ('guppies'), ('opti');
     INSERT INTO clubspot_camps VALUES ('summer'), ('winter');
     INSERT INTO clubspot_sessions VALUES ('w1', 'summer'), ('w2', 'summer');
-    INSERT INTO registration_forms VALUES ('summer-form', 'summer'), ('no-camp-form', NULL);
     INSERT INTO sessions VALUES ('${WEEK1}', 'Week 1', 'w1', 'summer'), ('${WEEK2}', 'Week 2', 'w2', 'summer'),
       ('${PLANNED}', 'Week 3', NULL, NULL);
     INSERT INTO offerings VALUES (1, 'guppies', '${WEEK1}'), (2, 'opti', '${WEEK1}'), (3, 'guppies', '${WEEK2}');
@@ -53,14 +53,7 @@ describe("the catalog's rules", { timeout: 30_000 }, () => {
     const db = await PGlite.create();
     await db.exec("CREATE TABLE offerings (id integer PRIMARY KEY)");
     expect(await install(db)).toEqual({
-      missing: [
-        "offerings",
-        "clubspot_sessions",
-        "clubspot_classes",
-        "sessions",
-        "clubspot_camps",
-        "registration_forms",
-      ],
+      missing: ["offerings", "clubspot_sessions", "clubspot_classes", "sessions", "clubspot_camps"],
       installed: [],
     });
   });
@@ -127,29 +120,10 @@ describe("the catalog's rules", { timeout: 30_000 }, () => {
     ]);
   });
 
-  it("give a session made with only a form its form's camp, until the forms are dropped", async () => {
-    const db = await before();
-    await install(db);
-    const made = "00000000-0000-0000-0000-000000000009";
-    await db.exec(`INSERT INTO sessions (id, name, registration_form_id) VALUES ('${made}', 'Week 9', 'summer-form')`);
-    await db.exec(`UPDATE sessions SET registration_form_id = 'summer-form' WHERE id = '${PLANNED}'`);
-    // A form with no camp gives none.
-    await db.exec(
-      `INSERT INTO sessions (id, name, registration_form_id) VALUES ('${id10}', 'Week 10', 'no-camp-form')`,
-    );
-    expect(
-      await rows(db, "SELECT name, clubspot_camp_id FROM sessions WHERE clubspot_session_id IS NULL ORDER BY name"),
-    ).toEqual([
-      { name: "Week 10", clubspot_camp_id: null },
-      { name: "Week 3", clubspot_camp_id: "summer" },
-      { name: "Week 9", clubspot_camp_id: "summer" },
-    ]);
-  });
-
   it("empty the camp of its sessions, and unlink them, when a camp and its Clubspot sessions are deleted", async () => {
     const db = await before();
     await install(db);
-    await db.exec(`UPDATE sessions SET registration_form_id = 'summer-form' WHERE id = '${PLANNED}'`);
+    await db.exec(`UPDATE sessions SET clubspot_camp_id = 'summer' WHERE id = '${PLANNED}'`);
     await db.exec("DELETE FROM clubspot_camps WHERE id = 'summer'");
     expect(await rows(db, "SELECT clubspot_camp_id FROM sessions")).toEqual([
       { clubspot_camp_id: null },
@@ -187,6 +161,24 @@ describe("the catalog's rules", { timeout: 30_000 }, () => {
     expect(await rows(db, "SELECT clubspot_class_id FROM offerings WHERE id = 1")).toEqual([
       { clubspot_class_id: "guppies" },
     ]);
+  });
+
+  it("report which rules are in place, and that they're this version's", async () => {
+    const db = await before();
+    const status = (tx: PGlite) =>
+      catalogRulesStatus({
+        query: async (sql) => (await tx.query<Record<string, unknown>>(sql)).rows,
+        exec: (sql) => tx.exec(sql),
+      });
+    const missing = await status(db);
+    expect(missing.fingerprint).toBeNull();
+    expect(missing.rules).toMatchObject({ cyc_session_camp: false, offerings_clubspot_class_in_session_unique: false });
+    await install(db);
+    const installed = await status(db);
+    expect(installed.fingerprint).toBe(fingerprint());
+    expect(Object.values(installed.rules).every(Boolean)).toBe(true);
+    await db.exec("DROP TRIGGER cyc_session_camp ON sessions");
+    expect((await status(db)).rules).toMatchObject({ cyc_session_camp: false });
   });
 
   it("install once, adding nothing the second time", async () => {

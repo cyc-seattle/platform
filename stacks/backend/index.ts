@@ -5,6 +5,7 @@ import * as pulumi from "@pulumi/pulumi";
 import * as yaml from "js-yaml";
 import { discoverSchemaFiles, mergeSchemas } from "../../src/directus/client.ts";
 import {
+  CatalogRulesCheck,
   DirectusAccess,
   DirectusSchema,
   DirectusPermissionRule,
@@ -28,6 +29,7 @@ import { deployClubspotSync } from "./clubspot-sync.ts";
 import { deployGsuiteSync } from "./gsuite-sync.ts";
 import { deployCalendarImport } from "./calendar-import.ts";
 import { fingerprint } from "./frozen-plans.cjs";
+import { fingerprint as catalogRulesFingerprint } from "./catalog-rules.cjs";
 import { defaultViews, familyViews } from "./default-views.ts";
 
 // The CRM app's Directus schema and permission rules, matching docs/crm-schema.md, and the roles and
@@ -238,6 +240,17 @@ new FrozenPlansCheck(
   {
     ...auth,
     fingerprint: fingerprint(frozenPlans),
+    schemaHash: createHash("sha256").update(JSON.stringify(schema)).digest("hex"),
+  },
+  { dependsOn: crmSchema },
+);
+
+// The hook installs the catalog's rules, such as a session's Clubspot camp; this fails the deploy if one is missing.
+new CatalogRulesCheck(
+  "catalog-rules-check",
+  {
+    ...auth,
+    fingerprint: catalogRulesFingerprint(),
     schemaHash: createHash("sha256").update(JSON.stringify(schema)).digest("hex"),
   },
   { dependsOn: crmSchema },

@@ -118,7 +118,7 @@ erDiagram
     offerings {
         uuid id PK
         uuid product_id FK "required"
-        uuid session_id FK "required: its name, dates and form"
+        uuid session_id FK "required: its name, dates and camp"
         int price_cents
         int capacity
         timestamp archived_at
