@@ -14,7 +14,19 @@
 //   DIRECTUS_URL=… DIRECTUS_TOKEN=<a Plan Admin's token> node scripts/catalog-sessions.ts --apply <plan>.json
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
-import { datedName } from "./catalog-names.ts";
+import {
+  coachNames,
+  datedName,
+  dayChoice,
+  fullMonths,
+  isSummerCamp,
+  nameProblem,
+  offeringName,
+  optionName,
+  ordinalDates,
+  seasonOf,
+  shortDates,
+} from "./catalog-names.ts";
 
 export interface ClubspotSession {
   id: string;
@@ -63,6 +75,11 @@ export interface Snapshot {
   products: Product[];
   planOfferings: PlanOffering[];
   financialPlans: FinancialPlan[];
+  /** Clubspot's camps, which say whether a session is a summer camp week. */
+  camps?: { id: string; name: string }[];
+  /** Each program's group, and the groups that are race teams, which name their sessions by season. */
+  programs?: { product_id: string; program_group_id: string | null }[];
+  raceTeamGroups?: string[];
 }
 
 export interface NewSession {
@@ -101,6 +118,10 @@ export interface Proposal {
   refrozen: FinancialPlan[];
   /** Program offerings with no dates, put in a year session for the maintainer to check. */
   undated: Offering[];
+  /** Each session's name before the rules, such as Clubspot's, for the review. */
+  sourceOf: Map<string, string>;
+  /** Sessions no rule names cleanly: the name given for now, and the names tried. */
+  toDecide: { session: NewSession; tried: string[] }[];
   operations: Operation[];
 }
 
@@ -122,7 +143,7 @@ function commonName(names: (string | null)[]): string {
   const counts = new Map<string, number>();
   for (const name of names) if (name) counts.set(name, (counts.get(name) ?? 0) + 1);
   const [best] = [...counts.entries()].sort((a, b) => b[1] - a[1]);
-  return withoutDates(best?.[0] ?? "");
+  return best?.[0] ?? "";
 }
 
 const sameDates = (a: Offering, b: Offering) =>
@@ -175,7 +196,7 @@ export function propose(s: Snapshot, now: string, id: () => string = randomUUID)
       const ends = mostCommon(inIt.map((l) => l.ends_on).filter((d) => d !== null));
       session = {
         id: id(),
-        name: commonName(names) || withoutDates(c?.name ?? "") || productName(o),
+        name: commonName(names) || c?.name || productName(o),
         starts_on: starts ?? c?.start_date ?? `${yearOf(o)}-01-01`,
         ends_on: ends ?? c?.end_date ?? starts ?? `${yearOf(o)}-12-31`,
         registration_form_id: (c && formOfCamp.get(c.camp_id)) ?? o.registration_form_id,
@@ -203,7 +224,7 @@ export function propose(s: Snapshot, now: string, id: () => string = randomUUID)
     // dates it: a year session (decision 4).
     const start = dated ? o.starts_on! : `${year}-01-01`;
     const end = dated ? (o.ends_on ?? o.starts_on!) : `${year}-12-31`;
-    const name = dated ? withoutDates(o.name ?? "") || datedName(start, end) : year;
+    const name = dated ? o.name || datedName(start, end) : year;
     const form = dated ? o.registration_form_id : null;
     const key = [name, start, end, form ?? ""].join("|");
     let session = byKey.get(key);
@@ -222,6 +243,9 @@ export function propose(s: Snapshot, now: string, id: () => string = randomUUID)
     }
     sessionOf.set(o.id, session.id);
   }
+  // Names, by the maintainer's rules (cyc-seattle/platform#413, #430).
+  const { sourceOf, toDecide } = nameSessions(s, sessions, sessionOf, clubspotSessions, products);
+
   // Within a form, sessions sort by their first day, then name.
   const byForm = new Map<string, NewSession[]>();
   for (const session of sessions) {
@@ -282,8 +306,195 @@ export function propose(s: Snapshot, now: string, id: () => string = randomUUID)
     doubled,
     refrozen: frozenIds.map((fp) => plans.get(fp)!),
     undated,
+    sourceOf,
+    toDecide,
     operations,
   };
+}
+
+/**
+ * Names each session by the rules the catalog's offerings follow (scripts/catalog-names.ts): "Week N" for a camp week,
+ * the season for a race team, the regatta's own name, a choice in plain words, and otherwise the name its offerings
+ * share or its dates. Sessions on one form with one name are told apart by their choice, then their dates. A session
+ * no rule names cleanly is listed to decide.
+ */
+function nameSessions(
+  s: Snapshot,
+  sessions: NewSession[],
+  sessionOf: Map<string, string>,
+  clubspotSessions: Map<string, ClubspotSession>,
+  products: Map<string, Product>,
+): { sourceOf: Map<string, string>; toDecide: { session: NewSession; tried: string[] }[] } {
+  const camps = new Map((s.camps ?? []).map((c) => [c.id, c]));
+  const raceGroups = new Set(s.raceTeamGroups ?? []);
+  const raceProducts = new Set(
+    (s.programs ?? []).filter((p) => p.program_group_id && raceGroups.has(p.program_group_id)).map((p) => p.product_id),
+  );
+  const offeringsIn = new Map<string, Offering[]>();
+  for (const o of s.offerings) {
+    const id = sessionOf.get(o.id);
+    if (id !== undefined) offeringsIn.set(id, [...(offeringsIn.get(id) ?? []), o]);
+  }
+  const coaches = coachNames([...s.sessions.map((c) => c.name ?? ""), ...s.offerings.map((o) => o.name ?? "")]);
+  // A summer's camp weeks count from its first.
+  const isWeek = (a: string, b: string) => (Date.parse(b) - Date.parse(a)) / 86_400_000 <= 6;
+  const firstWeek = new Map<string, string>();
+  for (const c of s.sessions) {
+    const camp = camps.get(c.camp_id);
+    if (!camp || !isSummerCamp(camp.name) || !c.start_date || !c.end_date || !isWeek(c.start_date, c.end_date))
+      continue;
+    const year = c.start_date.slice(0, 4);
+    if (c.start_date < (firstWeek.get(year) ?? "9")) firstWeek.set(year, c.start_date);
+  }
+
+  const sourceOf = new Map<string, string>();
+  const lessons = new Set<string>();
+  const raceTeams = new Set<string>();
+  const tried = new Map<string, string[]>();
+  const toDecide = new Set<string>();
+  for (const session of sessions) {
+    const c = session.clubspot_session_id ? clubspotSessions.get(session.clubspot_session_id) : undefined;
+    const offerings = offeringsIn.get(session.id) ?? [];
+    const product = products.get(offerings[0]?.product_id ?? "");
+    const programName = product?.name ?? "";
+    const raw = c?.name ?? commonName(offerings.map((o) => o.name)) ?? "";
+    sourceOf.set(session.id, raw || session.name);
+    // A year session keeps its year: merchandise and charters, and an undated offering until someone dates it.
+    if (/^20\d\d$/.test(session.name) && session.starts_on.endsWith("-01-01") && session.ends_on.endsWith("-12-31"))
+      continue;
+    const { starts_on: start, ends_on: end } = session;
+    if (/private lesson/i.test(programName) || /\b1[- ]?(?:on|-)[- ]?1\b|\bbday\b/i.test(raw)) {
+      lessons.add(session.id);
+      session.name =
+        start === end ? `Private lesson, ${shortDates(start, end)}` : `Private lessons, ${datedName(start, end)}`;
+      continue;
+    }
+    const camp = c ? camps.get(c.camp_id) : undefined;
+    const first = firstWeek.get(start.slice(0, 4));
+    const campWeek =
+      camp && isSummerCamp(camp.name) && first && isWeek(start, end)
+        ? Math.round((Date.parse(start) - Date.parse(first)) / (7 * 86_400_000)) + 1
+        : undefined;
+    const regatta =
+      offerings.some((o) => /regatta (support|coaching)$/i.test(products.get(o.product_id)?.name ?? "")) ||
+      /regatta|nwyrc|\bbowl\b|o[ck]tober ?fest|junior olympics|champs?\b/i.test(raw);
+    const raceTeam =
+      !regatta && (offerings.some((o) => raceProducts.has(o.product_id)) || /race team|varsity/i.test(programName));
+    const option = optionName(raw);
+    const ruled = offeringName({
+      sessionName: raw,
+      startsOn: start,
+      endsOn: end,
+      regatta,
+      programName,
+      ...(campWeek !== undefined && { campWeek }),
+      raceTeam,
+      clinic: /performance clinics$/i.test(programName),
+      coaches,
+    });
+    const given = commonName(offerings.map((o) => o.name));
+    // Camp weeks, race teams and regattas are named by their rules; anything else keeps a clean name staff gave it.
+    const byRule = campWeek !== undefined || raceTeam || regatta;
+    // A class that meets on certain days for a few weeks, such as Adult Learn to Sail's: "Weekdays, May 12th - 28th".
+    const days = dayChoice(raw);
+    const run =
+      !byRule && days !== undefined && option === days && (Date.parse(end) - Date.parse(start)) / 86_400_000 >= 6
+        ? `${/^(Saturdays|Sundays)( & (Saturdays|Sundays))?$/.test(days) ? "Weekends" : /&|,| or /.test(days) ? "Weekdays" : days}${
+            (Date.parse(end) - Date.parse(start)) / 86_400_000 < 42 ? `, ${shortDates(start, end)}` : ""
+          }`
+        : undefined;
+    const candidates = [
+      // A whole season is the season for a race team, and "Full program" otherwise; another choice, such as Weekends
+      // only, says so; a race team's plain choice of days waits for a clash with another session on its form.
+      option === "Full program" ? (raceTeam ? seasonOf(start) : option) : undefined,
+      option && option !== "Full program" && option !== days ? option : undefined,
+      byRule ? ruled : given,
+      run,
+      byRule ? given : ruled,
+      // One month named on its own, such as "Mid-Week: June (5 Sessions)", when its dates say less.
+      singleMonth(raw),
+      datedName(start, end),
+    ]
+      .filter((n): n is string => !!n)
+      .map((n) => ordinalDates(fullMonths(n.trim())).replace(/(?<=\S\s+)Only\b/g, "only"));
+    tried.set(session.id, candidates);
+    if (raceTeam) raceTeams.add(session.id);
+    const clean = candidates.find((n) => nameProblem(n, programName, coaches) === undefined);
+    if (clean === undefined) toDecide.add(session.id);
+    session.name = clean ?? candidates[0] ?? session.name;
+  }
+
+  // Sessions on one form with one name: each takes its choice, then its dates if that isn't enough.
+  const groups = new Map<string, NewSession[]>();
+  for (const session of sessions) {
+    const key = `${session.registration_form_id ?? ""}|${session.name.toLowerCase()}`;
+    groups.set(key, [...(groups.get(key) ?? []), session]);
+  }
+  for (const group of groups.values()) {
+    if (group.length < 2) continue;
+    // One regatta on different weekends, such as the two Pumpkin Bowls, keeps its name: its dates tell them apart.
+    if (new Set(group.map((x) => `${x.starts_on}|${x.ends_on}`)).size === group.length && group.every(isRegatta))
+      continue;
+    for (const session of group) {
+      // Two lessons on one day are two people's: someone decides how to tell them apart.
+      if (lessons.has(session.id)) continue;
+      // A single day is its date, such as the Friday of a Thanksgiving clinic.
+      if (session.starts_on === session.ends_on) {
+        session.name = shortDates(session.starts_on, session.ends_on);
+        continue;
+      }
+      const source = sourceOf.get(session.id) ?? "";
+      const option = optionName(source);
+      // Plain days tell a race team's choices apart; for anything else they'd lose what it is.
+      if (option && option !== "Full program" && (option !== dayChoice(source) || raceTeams.has(session.id)))
+        session.name = option;
+    }
+    const left = new Map<string, NewSession[]>();
+    for (const session of group)
+      left.set(session.name.toLowerCase(), [...(left.get(session.name.toLowerCase()) ?? []), session]);
+    for (const same of left.values()) {
+      if (same.length < 2) continue;
+      const distinct = new Set(same.map((x) => `${x.starts_on}|${x.ends_on}`)).size === same.length;
+      for (const session of same) {
+        if (lessons.has(session.id)) toDecide.add(session.id);
+        else if (distinct) session.name = `${session.name}, ${shortDates(session.starts_on, session.ends_on)}`;
+        else toDecide.add(session.id);
+      }
+    }
+  }
+  function isRegatta(session: NewSession): boolean {
+    return (offeringsIn.get(session.id) ?? []).some((o) =>
+      /regatta (support|coaching)$/i.test(products.get(o.product_id)?.name ?? ""),
+    );
+  }
+  return {
+    sourceOf,
+    toDecide: sessions
+      .filter((x) => toDecide.has(x.id))
+      .map((session) => ({ session, tried: tried.get(session.id) ?? [] })),
+  };
+}
+
+const FULL_MONTHS = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+];
+/** The one month a name says, written out, if it says one and no day of it. */
+function singleMonth(raw: string): string | undefined {
+  const s = raw.replace(/\([^)]*\)/g, "");
+  if (/\d/.test(s)) return undefined;
+  const found = FULL_MONTHS.filter((m) => new RegExp(`\\b${m.slice(0, 3)}(?:${m.slice(3)})?\\b`, "i").test(s));
+  return found.length === 1 ? found[0] : undefined;
 }
 
 const short = (id: string) => id.slice(0, 8);
@@ -345,6 +556,14 @@ export function review(p: Proposal, s: Snapshot): string {
           `  - ${products.get(o.product_id)} · ${o.name ?? "(no name)"} (\`${short(o.id)}\`${plansOf(o.id) ? `, ${plansOf(o.id)}` : ""})`,
       ),
     );
+  if (p.toDecide.length > 0)
+    lines.push(
+      "- **Names to decide:** no rule names these cleanly. Each shows the name it has for now, then the names tried:",
+      ...p.toDecide.map(
+        ({ session, tried }) =>
+          `  - ${forms.get(session.registration_form_id ?? "") ?? "No form"}: **${session.name}**, ${dates(session.starts_on, session.ends_on)} (from "${p.sourceOf.get(session.id)}"; tried ${tried.map((n) => `"${n}"`).join(", ")})`,
+      ),
+    );
   if (lines.at(-1) === "") lines.push("- Nothing.");
   lines.push(
     "",
@@ -370,7 +589,20 @@ export function review(p: Proposal, s: Snapshot): string {
     lines.push(
       `| ${products.get(u.offering.product_id)} | ${u.offering.name} \`${short(u.offering.id)}\` | ${dates(u.offering.starts_on, u.offering.ends_on)} | ${plansOf(u.offering.id)} |`,
     );
-  lines.push("", "## (c) Sessions", "", "By registration form, then first day. Offerings show their program.", "");
+  lines.push(
+    "",
+    "## (c) Session names",
+    "",
+    "Every name proposed, how many sessions have it, and one name it was made from.",
+    "",
+    "| Name | Sessions | For example, from |",
+    "| --- | ---: | --- |",
+  );
+  const byName = new Map<string, NewSession[]>();
+  for (const session of p.sessions) byName.set(session.name, [...(byName.get(session.name) ?? []), session]);
+  for (const [name, list] of [...byName.entries()].sort((a, b) => a[0].localeCompare(b[0])))
+    lines.push(`| ${name} | ${list.length} | ${p.sourceOf.get(list[0]!.id) ?? ""} |`);
+  lines.push("", "## (d) Sessions", "", "By registration form, then first day. Offerings show their program.", "");
   const byForm = new Map<string, NewSession[]>();
   for (const session of p.sessions) {
     const key = session.registration_form_id ? (forms.get(session.registration_form_id) ?? "?") : "No form";
@@ -415,29 +647,33 @@ async function directus(): Promise<{
 
 async function read(): Promise<Snapshot> {
   const { get } = await directus();
-  const [sessions, forms, offerings, products, planOfferings, financialPlans] = await Promise.all([
-    get<ClubspotSession>("clubspot_sessions", ["id", "camp_id", "name", "start_date", "end_date"]),
-    get<Form>("registration_forms", ["id", "name", "clubspot_camp_id"]),
-    get<Offering>("offerings", [
-      "id",
-      "product_id",
-      "name",
-      "starts_on",
-      "ends_on",
-      "registration_form_id",
-      "archived_at",
-      "clubspot_class_id",
-      "clubspot_session_id",
-      "session_id",
-    ]),
-    get<Product>("products", ["id", "name", "kind"]),
-    get<{ id: string; offering_id: string; plan_id: { financial_plan_id: string } }>("plan_offerings", [
-      "id",
-      "offering_id",
-      "plan_id.financial_plan_id",
-    ]),
-    get<FinancialPlan>("financial_plans", ["id", "name", "status", "fiscal_year"]),
-  ]);
+  const [sessions, forms, offerings, products, planOfferings, financialPlans, camps, programs, raceTeams] =
+    await Promise.all([
+      get<ClubspotSession>("clubspot_sessions", ["id", "camp_id", "name", "start_date", "end_date"]),
+      get<Form>("registration_forms", ["id", "name", "clubspot_camp_id"]),
+      get<Offering>("offerings", [
+        "id",
+        "product_id",
+        "name",
+        "starts_on",
+        "ends_on",
+        "registration_form_id",
+        "archived_at",
+        "clubspot_class_id",
+        "clubspot_session_id",
+        "session_id",
+      ]),
+      get<Product>("products", ["id", "name", "kind"]),
+      get<{ id: string; offering_id: string; plan_id: { financial_plan_id: string } }>("plan_offerings", [
+        "id",
+        "offering_id",
+        "plan_id.financial_plan_id",
+      ]),
+      get<FinancialPlan>("financial_plans", ["id", "name", "status", "fiscal_year"]),
+      get<{ id: string; name: string }>("clubspot_camps", ["id", "name"]),
+      get<{ product_id: string; program_group_id: string | null }>("programs", ["product_id", "program_group_id"]),
+      get<{ program_group_id: string }>("race_teams", ["program_group_id"]),
+    ]);
   return {
     sessions,
     forms,
@@ -449,6 +685,9 @@ async function read(): Promise<Snapshot> {
       financial_plan_id: p.plan_id.financial_plan_id,
     })),
     financialPlans,
+    camps,
+    programs,
+    raceTeamGroups: raceTeams.map((r) => r.program_group_id),
   };
 }
 

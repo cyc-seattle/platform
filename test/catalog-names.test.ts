@@ -108,11 +108,11 @@ describe("an offering's name", () => {
   it("is the season, month, or short dates for one that only says when", () => {
     const when = (sessionName: string, startsOn: string, endsOn: string) =>
       offeringName({ ...base, clinic: true, programName: "Opti Performance Clinics", sessionName, startsOn, endsOn });
-    expect(when("June Mateo HP Clinic - Mon, 16th", "2025-06-16", "2025-06-16")).toBe("Jun 16");
-    expect(when("ILCA HP Aug 31 - Sep 2", "2024-08-31", "2024-09-02")).toBe("Aug 31 - Sep 2");
-    expect(when("PSST Clinic with Claire Aug 3rd & 4th (2-Days)", "2024-08-03", "2024-08-04")).toBe("Aug 3 - 4");
+    expect(when("June Mateo HP Clinic - Mon, 16th", "2025-06-16", "2025-06-16")).toBe("Jun 16th");
+    expect(when("ILCA HP Aug 31 - Sep 2", "2024-08-31", "2024-09-02")).toBe("Aug 31st - Sep 2nd");
+    expect(when("PSST Clinic with Claire Aug 3rd & 4th (2-Days)", "2024-08-03", "2024-08-04")).toBe("Aug 3rd - 4th");
     expect(when("Weekend 4/5: Jul 26th - 27th (former Aug 9th - 10th)", "2025-07-26", "2025-07-27")).toBe(
-      "Jul 26 - 27",
+      "Jul 26th - 27th",
     );
     expect(
       offeringName({
@@ -121,7 +121,7 @@ describe("an offering's name", () => {
         sessionName: "FRI JULY 25 5pm-7pm",
         startsOn: "2025-07-25",
       }),
-    ).toBe("Jul 25");
+    ).toBe("Jul 25th");
     expect(datedName("2024-03-27", "2024-06-05")).toBe("Spring");
     expect(datedName("2024-07-01", "2024-07-30")).toBe("July");
   });
