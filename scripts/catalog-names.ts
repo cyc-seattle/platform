@@ -107,7 +107,9 @@ export function coachNames(names: string[]): Set<string> {
   );
   for (const name of names)
     for (const m of name.matchAll(re))
-      for (const w of [m[1], m[2], m[3]]) if (w !== undefined && w.length > 1) found.add(w.toLowerCase());
+      for (const w of [m[1], m[2], m[3]])
+        // "with September 13-14 Overnight" names no coach.
+        if (w !== undefined && w.length > 1 && !new RegExp(`^${MONTH}$`, "i").test(w)) found.add(w.toLowerCase());
   return found;
 }
 
@@ -218,10 +220,20 @@ export function fullMonths(name: string): string {
   });
 }
 
+/** The season most of the days fall in, so May to September is Summer. */
+export function mainSeason(start: string, end: string): string {
+  const counts = new Map<string, number>();
+  for (let t = Date.parse(start); t <= Date.parse(end); t += DAY_MS) {
+    const season = seasonOf(new Date(t).toISOString());
+    counts.set(season, (counts.get(season) ?? 0) + 1);
+  }
+  return [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? seasonOf(start);
+}
+
 /** A name for dates: a season if they span one, a month if they fill most of one, and otherwise the dates. */
 export function datedName(start: string, end: string): string {
   const days = (Date.parse(end) - Date.parse(start)) / DAY_MS + 1;
-  if (days >= 42) return seasonOf(start);
+  if (days >= 42) return mainSeason(start, end);
   if (start.slice(0, 7) === end.slice(0, 7) && days >= 14) return FULL_MONTHS[Number(start.slice(5, 7)) - 1]!;
   return shortDates(start, end);
 }
@@ -248,6 +260,8 @@ const REGATTAS: [RegExp, string][] = [
   [/pumpkin bowl/i, "Pumpkin Bowl"],
   [/turkey bowl/i, "Turkey Bowl"],
   [/\bPSSC\b/i, "PSSC Small Boat"],
+  // The maintainer's: ILCA's District 22 Championship is the WIND Regatta.
+  [/\bD22\b|district 22|\bWIND regatta\b/i, "WIND Regatta"],
 ];
 
 /**
@@ -357,7 +371,7 @@ export function dayChoice(name: string): string | undefined {
  */
 export function optionName(name: string): string | undefined {
   const s = name.replace(/\([^)]*\)/g, " ");
-  if (/entire program|full program|full summer/i.test(name)) return "Full program";
+  if (/entire program|full program|full summer|\ball \d+ weekends\b/i.test(name)) return "Full program";
   if (/full week/i.test(name)) return "Full week";
   // Only months, such as "July + August": the whole season.
   const months = s.match(new RegExp(`\\b${MONTH}\\b`, "gi")) ?? [];
@@ -373,18 +387,19 @@ export function optionName(name: string): string | undefined {
   if (/a-?la-?cart/i.test(s) && /weekdays/i.test(s)) return "Weekdays";
   const month = s.match(new RegExp(`\\b(${MONTH})\\s+only\\b`, "i"));
   if (month) {
-    const only = `${fullMonths(month[1]![0]!.toUpperCase() + month[1]!.slice(1, 3).toLowerCase())} only`;
+    // "Only" is filler: "August Only Mondays and Wednesdays" is "August, Mondays & Wednesdays".
+    const only = fullMonths(month[1]![0]!.toUpperCase() + month[1]!.slice(1, 3).toLowerCase());
     const days = dayChoice(s.replace(month[0], ""));
     return days ? `${only}, ${days}` : only;
   }
   // Days in parentheses count, as in "Spring Race Season (Mon+Wed)".
   const days = dayChoice(name);
-  if (days) return /\bonly\b/i.test(s) ? `${days} only` : days;
+  if (days) return days;
   return undefined;
 }
 
 /** Acronyms a session's name may keep: boats, and regattas' own names. */
-const KEPT_ACRONYMS = new Set(["ILCA", "RS", "FJ", "JAM", "PSSC", "USODA"]);
+const KEPT_ACRONYMS = new Set(["ILCA", "RS", "FJ", "JAM", "PSSC", "USODA", "WIND"]);
 
 /**
  * Why a session's name breaks the maintainer's rules (cyc-seattle/platform#413, #430), or nothing if it keeps them:
@@ -412,4 +427,25 @@ export function nameProblem(name: string, programName: string, coaches: Set<stri
   for (const coach of coaches) if (new RegExp(`\\b${escape(coach)}\\b`, "i").test(name)) return "a coach's name";
   if (programName !== "" && name.toLowerCase().includes(programName.toLowerCase())) return "the program's name";
   return undefined;
+}
+
+const TIMES =
+  /\b\d{1,2}(?::\d{2})?\s*(?:[ap]m)?\s*[-–]\s*\d{1,2}(?::\d{2})?\s*[ap]m\b|\b\d{1,2}(?::\d{2})?\s*[ap]m\b|\b\d{1,2}:\d{2}\b/gi;
+
+/**
+ * Whether a name is for one day, such as "Saturday - Sept 5th" or "1 on 1 Nov 4th 2:30pm-4:30pm": one date and no
+ * range. Clubspot's end dates for such sessions are sometimes wrong, so the name's day is the one to name.
+ */
+export function namesOneDay(name: string): boolean {
+  const s = name.replace(TIMES, " ").replace(/\b1\s*(?:on|-)\s*1\b/gi, " ");
+  if (/\bweek of\b/i.test(s)) return false;
+  if (/\d\s*(?:st|nd|rd|th)?\s*[-–&]\s*(?:[a-z]{3,9}\.?\s+)?\d/i.test(s)) return false;
+  // "July 4th Weekend" is a holiday, not a day.
+  const dates = s.match(
+    new RegExp(
+      `\\b${MONTH}\\.?\\s+\\d{1,2}(?:st|nd|rd|th)?\\b(?![^a-z0-9]*weekend)|\\b\\d{1,2}(?:st|nd|rd|th)\\b(?![^a-z0-9]*weekend)`,
+      "gi",
+    ),
+  );
+  return dates?.length === 1;
 }
