@@ -91,7 +91,7 @@ describe("the Team rules", () => {
       _and: [
         { status: { _eq: "confirmed" } },
         { offering_id: { product_id: { programs: { program_group_id: { race_teams: { id: { _nnull: true } } } } } } },
-        { offering_id: { _or: [{ ends_on: { _null: true } }, { ends_on: { _gte: "$NOW(-12 months)" } }] } },
+        { offering_id: { session_id: { ends_on: { _gte: "$NOW(-12 months)" } } } },
       ],
     });
   });

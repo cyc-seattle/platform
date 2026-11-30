@@ -338,11 +338,12 @@ function register({ filter, action, schedule }, { services, database, getSchema,
     cutoff.setMonth(cutoff.getMonth() - config.teamMonths);
     const sailors = database("registrations")
       .join("offerings", "offerings.id", "registrations.offering_id")
+      .join("sessions", "sessions.id", "offerings.session_id")
       .join("programs", "programs.product_id", "offerings.product_id")
       .join("race_teams", "race_teams.program_group_id", "programs.program_group_id")
       .select("registrations.person_id")
       .where("registrations.status", "confirmed")
-      .where((where) => where.whereNull("offerings.ends_on").orWhere("offerings.ends_on", ">=", cutoff));
+      .where("sessions.ends_on", ">=", cutoff);
     const onTeam = await database("people").select("id").whereIn("id", familyIds).whereIn("id", sailors.clone());
     const parents = await database("contacts")
       .select("contact_id as id")

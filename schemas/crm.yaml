@@ -198,7 +198,7 @@ collections:
       collapse: open
       collection: registrations
       color: null
-      display_template: "{{person_id.first_name}} {{person_id.last_name}} - {{offering_id.product_id.name}}, {{offering_id.starts_on}}"
+      display_template: "{{person_id.first_name}} {{person_id.last_name}} - {{offering_id.product_id.name}} · {{offering_id.session_id.name}}, {{offering_id.session_id.starts_on}}"
       group: CRM
       hidden: false
       icon: how_to_reg

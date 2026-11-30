@@ -78,11 +78,7 @@ export const TEAM_REGISTRATION: Filter = {
   _and: [
     { status: { _eq: "confirmed" } },
     { offering_id: { product_id: { programs: TEAM_PROGRAM } } },
-    {
-      offering_id: {
-        _or: [{ ends_on: { _null: true } }, { ends_on: { _gte: `$NOW(-${TEAM_MONTHS} months)` } }],
-      },
-    },
+    { offering_id: { session_id: { ends_on: { _gte: `$NOW(-${TEAM_MONTHS} months)` } } } },
   ],
 };
 
@@ -107,7 +103,7 @@ const SHARES_WITH_TEAMS: Filter = {
 const TEAM_OFFERING: Filter = {
   _and: [
     { product_id: { programs: TEAM_PROGRAM } },
-    { _or: [{ ends_on: { _null: true } }, { ends_on: { _gte: `$NOW(-${TEAM_MONTHS} months)` } }] },
+    { session_id: { ends_on: { _gte: `$NOW(-${TEAM_MONTHS} months)` } } },
   ],
 };
 
@@ -193,9 +189,11 @@ export const familyPolicies: CommunityPolicyData[] = [
       {
         collection: "offerings",
         action: "read",
-        fields: ["id", "product_id", "starts_on", "ends_on"],
+        fields: ["id", "product_id", "starts_on", "ends_on", "session_id"],
         permissions: { registrations: { person_id: MY_FAMILY } },
       },
+      // Every session's name and dates, which the website shows anyway, so a family's offerings sort by them.
+      { collection: "sessions", action: "read", fields: ["id", "name", "starts_on", "ends_on"] },
       // A query filter reads `$CURRENT_USER.person_id` with the user's own access, so a page can find their person.
       {
         collection: "directus_users",
@@ -310,9 +308,10 @@ export const teamPolicies: CommunityPolicyData[] = [
       {
         collection: "offerings",
         action: "read",
-        fields: ["id", "product_id", "starts_on", "ends_on"],
+        fields: ["id", "product_id", "starts_on", "ends_on", "session_id"],
         permissions: TEAM_OFFERING,
       },
+
       {
         collection: "registrations",
         action: "read",

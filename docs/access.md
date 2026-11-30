@@ -18,7 +18,7 @@ Data Studio.
 | Admin     | The people who run the system         | Everything                                                                                                                                    |
 
 A team is a race team: a program group with a `race_teams` row. Someone is on a team while they have a
-confirmed registration in an offering of one of its programs that hasn't ended, or ended less than 12
+confirmed registration in an offering of one of its programs whose session hasn't ended, or ended less than 12
 months ago, and a sailor's guardians are on the team with them.
 
 Every role can open the Data Studio. Directus applies the same policies in the Data Studio, through
@@ -196,8 +196,8 @@ program group's page, it reads only the rows of crew members on the website. Of 
 list on people. The site shows the first name alone unless `show_full_name` is set. It can't read
 anyone else in the CRM, or any other field of theirs. Of the catalog it reads what's on sale: each
 program that isn't archived, its name, ages and product, each offering that isn't archived, of no archived
-program, and on a registration form that isn't (its product, dates, price, capacity, confirmed count and form, never its registrations or its
-link to Clubspot), those offerings' schedules and the days they meet that aren't archived, each
+program, and whose session is on a registration form that isn't (its product, session, price, capacity and confirmed count, never its
+registrations or its link to Clubspot), each session that isn't archived (its name, dates and form), those offerings' schedules and the days they meet that aren't archived, each
 registration form that isn't archived, and, of a Clubspot camp that's public, whether it takes
 registrations and hides spots left. It also reads each upcoming day that isn't archived of an
 offering of a program with a page that isn't archived, on sale or not, and that offering, for the website's calendar.
