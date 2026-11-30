@@ -22,7 +22,7 @@ function offering(id: string, over: Partial<Offering>): Offering {
 function snapshot(offerings: Offering[], planOfferings: Snapshot["planOfferings"] = []): Snapshot {
   return {
     sessions: [
-      { id: "cs-w8", camp_id: "camp", name: "August 10 - August 16", start_date: "2026-08-10", end_date: "2026-08-14" },
+      { id: "cs-w8", camp_id: "camp", name: "August 10 - August 16", start_date: "2026-08-10", end_date: "2026-08-16" },
       { id: "cs-tt", camp_id: "dh", name: "Tuesdays and Thursdays", start_date: "2026-09-08", end_date: "2026-11-01" },
       { id: "cs-tw", camp_id: "dh", name: "Tuesdays and Wednesdays", start_date: "2026-09-08", end_date: "2026-11-01" },
     ],
@@ -60,6 +60,7 @@ describe("catalog sessions", () => {
     expect(p.sessions[0]).toMatchObject({
       name: "Week 8",
       starts_on: "2026-08-10",
+      ends_on: "2026-08-14", // the catalog's corrected date, not Clubspot's Aug 16
       registration_form_id: "summer",
       clubspot_session_id: "cs-w8",
     });

@@ -108,6 +108,13 @@ export function withoutDates(name: string): string {
 }
 
 /** The name most of the offerings share, the first on a tie, without its trailing dates. */
+/** The value most of them share, the first on a tie. */
+function mostCommon<T>(values: T[]): T | undefined {
+  const counts = new Map<T, number>();
+  for (const value of values) counts.set(value, (counts.get(value) ?? 0) + 1);
+  return [...counts.entries()].sort((x, y) => y[1] - x[1])[0]?.[0];
+}
+
 function commonName(names: string[]): string {
   const counts = new Map<string, number>();
   for (const name of names) counts.set(name, (counts.get(name) ?? 0) + 1);
@@ -147,12 +154,16 @@ export function propose(s: Snapshot, now: string, id: () => string = randomUUID)
     let session = byClubspot.get(o.clubspot_session_id!);
     if (session === undefined) {
       const c = clubspotSessions.get(o.clubspot_session_id!);
-      const names = linked.filter((l) => l.clubspot_session_id === o.clubspot_session_id).map((l) => l.name);
+      const inIt = linked.filter((l) => l.clubspot_session_id === o.clubspot_session_id);
+      const names = inIt.map((l) => l.name);
+      // The catalog's dates, which staff correct, over Clubspot's; the Clubspot audit reports where they differ.
+      const starts = mostCommon(inIt.map((l) => l.starts_on).filter((d) => d !== null));
+      const ends = mostCommon(inIt.map((l) => l.ends_on).filter((d) => d !== null));
       session = {
         id: id(),
         name: commonName(names) || c?.name || o.name,
-        starts_on: c?.start_date ?? o.starts_on!,
-        ends_on: c?.end_date ?? o.ends_on ?? o.starts_on!,
+        starts_on: starts ?? c?.start_date ?? o.starts_on!,
+        ends_on: ends ?? c?.end_date ?? starts ?? o.starts_on!,
         registration_form_id: (c && formOfCamp.get(c.camp_id)) ?? o.registration_form_id,
         clubspot_session_id: o.clubspot_session_id,
         sort: 0,
