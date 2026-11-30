@@ -24,7 +24,8 @@ import {
   offeringName,
   optionName,
   ordinalDates,
-  seasonOf,
+  mainSeason,
+  namesOneDay,
   shortDates,
 } from "./catalog-names.ts";
 
@@ -362,7 +363,9 @@ function nameSessions(
     // A year session keeps its year: merchandise and charters, and an undated offering until someone dates it.
     if (/^20\d\d$/.test(session.name) && session.starts_on.endsWith("-01-01") && session.ends_on.endsWith("-12-31"))
       continue;
-    const { starts_on: start, ends_on: end } = session;
+    const start = session.starts_on;
+    // A name for one day names that day, whatever Clubspot's end date says.
+    const end = namesOneDay(raw) ? start : session.ends_on;
     if (/private lesson/i.test(programName) || /\b1[- ]?(?:on|-)[- ]?1\b|\bbday\b/i.test(raw)) {
       lessons.add(session.id);
       session.name =
@@ -397,37 +400,48 @@ function nameSessions(
     const byRule = campWeek !== undefined || raceTeam || regatta;
     // A class that meets on certain days for a few weeks, such as Adult Learn to Sail's: "Weekdays, May 12th - 28th".
     const days = dayChoice(raw);
+    // A longer season's choice of days keeps its days.
+    const weeks = (Date.parse(end) - Date.parse(start)) / 86_400_000;
     const run =
-      !byRule && days !== undefined && option === days && (Date.parse(end) - Date.parse(start)) / 86_400_000 >= 6
-        ? `${/^(Saturdays|Sundays)( & (Saturdays|Sundays))?$/.test(days) ? "Weekends" : /&|,| or /.test(days) ? "Weekdays" : days}${
-            (Date.parse(end) - Date.parse(start)) / 86_400_000 < 42 ? `, ${shortDates(start, end)}` : ""
-          }`
+      !byRule && days !== undefined && option === days && weeks >= 6 && weeks < 42
+        ? `${/^(Saturdays|Sundays)( & (Saturdays|Sundays))?$/.test(days) ? "Weekends" : /&|,| or /.test(days) ? "Weekdays" : days}${`, ${shortDates(start, end)}`}`
         : undefined;
     const candidates = [
       // A whole season is the season for a race team, and "Full program" otherwise; another choice, such as Weekends
       // only, says so; a race team's plain choice of days waits for a clash with another session on its form.
-      option === "Full program" ? (raceTeam ? seasonOf(start) : option) : undefined,
+      option === "Full program" ? (raceTeam ? mainSeason(start, end) : option) : undefined,
       option && option !== "Full program" && option !== days ? option : undefined,
-      byRule ? ruled : given,
+      byRule ? ruled : plainGiven(given),
       run,
-      byRule ? given : ruled,
+      byRule ? plainGiven(given) : ruled,
       // One month named on its own, such as "Mid-Week: June (5 Sessions)", when its dates say less.
       singleMonth(raw),
       datedName(start, end),
     ]
       .filter((n): n is string => !!n)
-      .map((n) => ordinalDates(fullMonths(n.trim())).replace(/(?<=\S\s+)Only\b/g, "only"));
+      .map((n) =>
+        ordinalDates(fullMonths(n.trim()))
+          .replace(/(?<=\S\s+)Only\b/g, "only")
+          // "Weekday Aug" is "Weekdays, August", as Adult Learn to Sail's are.
+          .replace(/^(Weekday|Weekend)s?,?\s+([A-Z][a-z]+)$/, "$1s, $2"),
+      );
     tried.set(session.id, candidates);
     if (raceTeam) raceTeams.add(session.id);
     const clean = candidates.find((n) => nameProblem(n, programName, coaches) === undefined);
-    if (clean === undefined) toDecide.add(session.id);
+    // A regatta its rule can't name, such as "ILCA D22 REGATTA COACHING", isn't named by its dates.
+    if (clean === undefined || (regatta && nameProblem(ruled, programName, coaches) !== undefined))
+      toDecide.add(session.id);
     session.name = clean ?? candidates[0] ?? session.name;
   }
 
-  // Sessions on one form with one name: each takes its choice, then its dates if that isn't enough.
+  // Sessions on one form in one year with one name: each takes its choice, then its dates if that isn't enough.
+  // Sessions on no form clash only when they sell a program in common.
   const groups = new Map<string, NewSession[]>();
   for (const session of sessions) {
-    const key = `${session.registration_form_id ?? ""}|${session.name.toLowerCase()}`;
+    const form =
+      session.registration_form_id ??
+      [...new Set((offeringsIn.get(session.id) ?? []).map((o) => o.product_id))].sort().join(",");
+    const key = `${form}|${session.starts_on.slice(0, 4)}|${session.name.toLowerCase()}`;
     groups.set(key, [...(groups.get(key) ?? []), session]);
   }
   for (const group of groups.values()) {
@@ -489,6 +503,12 @@ const FULL_MONTHS = [
   "November",
   "December",
 ];
+/** A name staff gave, unless it's only a run of months, such as "Jun-Jul", which its dates name better. */
+function plainGiven(name: string): string {
+  return new RegExp(`^\\s*${MONTH_WORD}\\s*[-–]\\s*${MONTH_WORD}\\s*$`, "i").test(name) ? "" : name;
+}
+const MONTH_WORD = "(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\\.?";
+
 /** The one month a name says, written out, if it says one and no day of it. */
 function singleMonth(raw: string): string | undefined {
   const s = raw.replace(/\([^)]*\)/g, "");
