@@ -12,6 +12,8 @@ import {
   BONUS_IN_OPERATIONS,
   copyOrder,
   copyParent,
+  withPlanned,
+  NEEDS_PRODUCT,
   draftsChangedBy,
   fingerprint,
   IN_FORCE_NOT_ARCHIVED,
@@ -1029,6 +1031,54 @@ describe("starting a Financial Plan from another", { timeout: 30_000 }, () => {
         if (linked !== table) expect(order.indexOf(linked), `${table} → ${linked}`).toBeLessThan(order.indexOf(table));
       }
     }
+  });
+});
+
+describe("a plan offering made with only its catalog offering", { timeout: 30_000 }, () => {
+  it("takes its catalog offering's product, and a planned session named by its catalog session", async () => {
+    const db = await database(config(false));
+    const w = writer(db);
+    const { product, draft } = await plans(db);
+    const session = await w.insert("sessions", { name: "Week 3", starts_on: "2027-07-05", ends_on: "2027-07-09" });
+    const catalog = await w.insert("offerings", {
+      product_id: product,
+      name: "Test product Week 3",
+      session_id: session,
+    });
+    const payload = { plan_id: draft, offering_id: catalog };
+    const first = await withPlanned(payload, knexOver(db));
+    expect(first).toEqual({ ...payload, product_id: product, plan_session_id: expect.any(String) });
+    const planned = await w.read("plan_sessions", first.plan_session_id!);
+    expect(planned).toMatchObject({ plan_id: draft, name: "Week 3", session_id: session });
+    // Another program's Week 3 in the plan is in the same planned session.
+    expect((await withPlanned(payload, knexOver(db))).plan_session_id).toBe(first.plan_session_id);
+  });
+
+  it("names its planned session by its catalog offering without its program's name, on the plan's dates", async () => {
+    const db = await database(config(false));
+    const w = writer(db);
+    const { catalog, product, draft } = await plans(db);
+    await w.update("offerings", catalog, { name: "Test product Week 4" });
+    const filled = await withPlanned(
+      { plan_id: draft, offering_id: catalog, starts_on: "2027-07-12", ends_on: "2027-07-16" },
+      knexOver(db),
+    );
+    expect(filled.product_id).toBe(product);
+    expect(await w.read("plan_sessions", filled.plan_session_id!)).toMatchObject({ name: "Week 4", session_id: null });
+  });
+
+  it("leaves one that gives its product and planned session as it is", async () => {
+    const db = await database(config(false));
+    const payload = { plan_id: "plan", offering_id: null, product_id: "product", plan_session_id: "session" };
+    expect(await withPlanned(payload, knexOver(db))).toBe(payload);
+  });
+
+  it("refuses one with no product and no catalog offering", async () => {
+    const db = await database(config(false));
+    await expect(withPlanned({ plan_id: "plan", offering_id: null }, knexOver(db))).rejects.toMatchObject({
+      status: 400,
+      extensions: { reason: NEEDS_PRODUCT },
+    });
   });
 });
 

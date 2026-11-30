@@ -1,13 +1,33 @@
 Feature: The plan-to-catalog sync
   After the board approves a Financial Plan, a Catalog Writer brings it into the catalog with a sync. The sync
-  compares the frozen Financial Plan in force for a year with the catalog offerings its offerings plan, and shows
-  each difference: an offering's dates, capacity and price, its schedule, and its activities. The Catalog Writer
-  reviews the differences in Sail Team and applies the ones they choose. Nothing is kept between syncs, so a
-  difference shows every time until the plan and the catalog agree.
+  compares the frozen Financial Plan in force for a year with the catalog, and shows each difference: a session or
+  offering the catalog doesn't have yet, a session's name and dates, an offering's capacity and price, its schedule,
+  and its activities. The Catalog Writer reviews the differences in Sail Team and applies the ones they choose. Nothing
+  is kept between syncs, so a difference shows every time until the plan and the catalog agree.
+
+  The plan holds what's planned, and the catalog what's really on sale or running. Each Program Plan has its own
+  sessions, such as Week 9, so two Program Plans that both run in Week 9 each plan one.
 
   An offering's schedule is the days of the week it meets, worked out from the plan's activities: each weekday with
   an activity in at least half the weeks that have any, at the times most of them share. Every figure here is made
   up.
+
+  Rule: The sync makes one catalog session for the plan's sessions that have the same name and dates
+
+    Example: Two programs in a new week
+      Given a frozen Financial Plan with an offering in a new session, Week 9, from August 16 to August 20
+      And another Program Plan has an offering in its own Week 9, on the same days
+      When the sync compares the plan with the catalog
+      Then it makes one catalog session, Week 9, from August 16 to August 20, for both Program Plans
+      And it makes a catalog offering in that session for each of the two offerings
+
+  Rule: The sync shows each name or date the plan gives a session that its catalog session doesn't have
+
+    Example: A week that ends a day later
+      Given a frozen Financial Plan with an offering in Week 1, from June 21 to June 25
+      And its catalog session ends on June 24
+      When the sync compares the plan with the catalog
+      Then it shows the session's last day changing from June 24 to June 25
 
   Rule: The sync shows each value the plan gives an offering that its catalog offering doesn't have
 
