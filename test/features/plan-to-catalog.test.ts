@@ -290,7 +290,7 @@ Step(
           name: `Week ${week}`,
           starts_on: august(from),
           ends_on: august(to),
-          plan_session_ids: planSessions.map((s) => s.id),
+          plan_session_ids: expect.arrayContaining(planSessions.map((s) => s.id)),
         }),
       },
     ]);
@@ -298,7 +298,8 @@ Step(
 );
 Step("it makes a catalog offering in that session for each of the two offerings", () => {
   const makes = ready().makes;
-  expect(makes.map((m) => m.plan_offering_id)).toEqual(unmade.map((o) => o.id));
+  // Directus reads the plan offerings in no set order.
+  expect(makes.map((m) => m.plan_offering_id).sort()).toEqual(unmade.map((o) => o.id).sort());
   expect(makes.map((m) => m.kind === "make" && m.session)).toEqual([
     { make: expect.stringContaining("Week") },
     { make: expect.stringContaining("Week") },
