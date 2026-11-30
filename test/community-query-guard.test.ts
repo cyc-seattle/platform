@@ -95,9 +95,7 @@ describe("the query guard", () => {
   // sail-team's roster page filters only on ids, statuses, and dates.
   it("passes the roster page's requests", () => {
     const ids = { _in: ["a", "b"] };
-    expect(
-      check("offerings", { filter: { _or: [{ ends_on: { _null: true } }, { ends_on: { _gte: "2026-01-01" } }] } }),
-    ).toBeUndefined();
+    expect(check("offerings", { filter: { session_id: { ends_on: { _gte: "2026-01-01" } } } })).toBeUndefined();
     expect(check("programs", { filter: { _and: [{ id: ids }, {}] } })).toBeUndefined();
     expect(
       check("registrations", { filter: { _and: [{ offering_id: ids }, { status: { _eq: "confirmed" } }] } }),

@@ -255,21 +255,9 @@ export const WEBSITE_CATALOG_READS: {
   { collection: "race_teams", fields: ["id", "program_group_id"], watch: [] },
   {
     collection: "offerings",
-    fields: [
-      "id",
-      "product_id",
-      "name",
-      "registration_form_id",
-      "starts_on",
-      "ends_on",
-      "price_cents",
-      "capacity",
-      "confirmed_count",
-      "session_id",
-    ],
+    fields: ["id", "product_id", "price_cents", "capacity", "confirmed_count", "session_id"],
     permissions: { _or: [SHOWN_OFFERING, PAGE_OFFERING] },
-    // A new Clubspot session moves the offering to its catalog session in the database, which no hook sees.
-    watch: ["archived_at", "clubspot_session_id"],
+    watch: ["archived_at"],
   },
   {
     collection: "offering_schedule",

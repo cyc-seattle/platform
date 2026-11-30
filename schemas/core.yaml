@@ -4125,175 +4125,6 @@ fields:
       foreign_key_table: products
       foreign_key_column: id
   - collection: offerings
-    field: name
-    type: string
-    meta:
-      collection: offerings
-      conditions: null
-      display: null
-      display_options: null
-      field: name
-      group: null
-      hidden: false
-      interface: input
-      note: Which period, such as "Week 3" or "Fall". Shown after the product's name.
-      options: null
-      readonly: false
-      required: false
-      searchable: true
-      sort: 3
-      special: null
-      translations: null
-      validation: null
-      validation_message: null
-      width: full
-    schema:
-      name: name
-      table: offerings
-      data_type: character varying
-      default_value: null
-      max_length: 255
-      numeric_precision: null
-      numeric_scale: null
-      is_nullable: true
-      is_unique: false
-      is_indexed: false
-      is_primary_key: false
-      is_generated: false
-      generation_expression: null
-      has_auto_increment: false
-      foreign_key_table: null
-      foreign_key_column: null
-  - collection: offerings
-    field: registration_form_id
-    type: uuid
-    meta:
-      collection: offerings
-      conditions: null
-      display: related-values
-      display_options:
-        template: "{{name}}"
-      field: registration_form_id
-      group: null
-      hidden: false
-      interface: select-dropdown-m2o
-      note: The form families sign up on.
-      options:
-        template: "{{name}}"
-      readonly: false
-      required: false
-      searchable: true
-      sort: 4
-      special:
-        - m2o
-      translations:
-        - language: en-US
-          translation: Registration form
-      validation: null
-      validation_message: null
-      width: full
-    schema:
-      name: registration_form_id
-      table: offerings
-      data_type: uuid
-      default_value: null
-      max_length: null
-      numeric_precision: null
-      numeric_scale: null
-      is_nullable: true
-      is_unique: false
-      is_indexed: false
-      is_primary_key: false
-      is_generated: false
-      generation_expression: null
-      has_auto_increment: false
-      foreign_key_table: registration_forms
-      foreign_key_column: id
-  - collection: offerings
-    field: starts_on
-    type: date
-    meta:
-      collection: offerings
-      conditions: null
-      display: null
-      display_options: null
-      field: starts_on
-      group: null
-      hidden: false
-      interface: datetime
-      note: Its first day.
-      options: null
-      readonly: false
-      required: false
-      searchable: true
-      sort: 5
-      special: null
-      translations:
-        - language: en-US
-          translation: Starts on
-      validation: null
-      validation_message: null
-      width: full
-    schema:
-      name: starts_on
-      table: offerings
-      data_type: date
-      default_value: null
-      max_length: null
-      numeric_precision: null
-      numeric_scale: null
-      is_nullable: true
-      is_unique: false
-      is_indexed: false
-      is_primary_key: false
-      is_generated: false
-      generation_expression: null
-      has_auto_increment: false
-      foreign_key_table: null
-      foreign_key_column: null
-  - collection: offerings
-    field: ends_on
-    type: date
-    meta:
-      collection: offerings
-      conditions: null
-      display: null
-      display_options: null
-      field: ends_on
-      group: null
-      hidden: false
-      interface: datetime
-      note: Its last day.
-      options: null
-      readonly: false
-      required: false
-      searchable: true
-      sort: 6
-      special: null
-      translations:
-        - language: en-US
-          translation: Ends on
-      validation: null
-      validation_message: null
-      width: full
-    schema:
-      name: ends_on
-      table: offerings
-      data_type: date
-      default_value: null
-      max_length: null
-      numeric_precision: null
-      numeric_scale: null
-      is_nullable: true
-      is_unique: false
-      is_indexed: false
-      is_primary_key: false
-      is_generated: false
-      generation_expression: null
-      has_auto_increment: false
-      foreign_key_table: null
-      foreign_key_column: null
-  - collection: offerings
     field: price_cents
     type: integer
     meta:
@@ -5062,33 +4893,6 @@ fields:
       foreign_key_table: null
       foreign_key_column: null
   - collection: registration_forms
-    field: offerings
-    type: alias
-    meta:
-      collection: registration_forms
-      conditions: null
-      display: related-values
-      display_options:
-        template: "{{product_id.name}} · {{session_id.name}}"
-      field: offerings
-      group: null
-      hidden: false
-      interface: list-o2m
-      note: null
-      options:
-        template: "{{product_id.name}} · {{session_id.name}}"
-      readonly: false
-      required: false
-      searchable: true
-      sort: 5
-      special:
-        - o2m
-      translations: null
-      validation: null
-      validation_message: null
-      width: full
-    schema: null
-  - collection: registration_forms
     field: archived_at
     type: timestamp
     meta:
@@ -5464,7 +5268,7 @@ fields:
       options:
         template: "{{name}}, {{starts_on}}"
       readonly: false
-      required: false
+      required: true
       searchable: true
       sort: 14
       special:
@@ -5483,7 +5287,7 @@ fields:
       max_length: null
       numeric_precision: null
       numeric_scale: null
-      is_nullable: true
+      is_nullable: false
       is_unique: false
       is_indexed: false
       is_primary_key: false
@@ -6218,27 +6022,6 @@ relations:
       foreign_key_table: offerings
       foreign_key_column: id
       constraint_name: activities_offering_id_foreign
-      on_update: NO ACTION
-      on_delete: RESTRICT
-  - collection: offerings
-    field: registration_form_id
-    related_collection: registration_forms
-    meta:
-      junction_field: null
-      many_collection: offerings
-      many_field: registration_form_id
-      one_allowed_collections: null
-      one_collection: registration_forms
-      one_collection_field: null
-      one_deselect_action: nullify
-      one_field: offerings
-      sort_field: null
-    schema:
-      table: offerings
-      column: registration_form_id
-      foreign_key_table: registration_forms
-      foreign_key_column: id
-      constraint_name: offerings_registration_form_id_foreign
       on_update: NO ACTION
       on_delete: RESTRICT
   - collection: sessions

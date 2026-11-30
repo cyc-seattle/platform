@@ -182,7 +182,6 @@ async function onSale(
   ).ok("GET", `/items/offerings/${program.offeringId}?fields=session_id`);
   await adminPatch("sessions", sessionId, { registration_form_id: formState === "none" ? null : form.id });
   await adminPatch("offerings", program.offeringId, {
-    registration_form_id: formState === "none" ? null : form.id,
     price_cents: 67_500,
     capacity: 12,
     ...(archived && { archived_at: new Date().toISOString() }),
@@ -285,7 +284,7 @@ Step("it can see the offering's form, and whether its camp takes registrations",
   });
 });
 Step("it can't see who registered, or the offering's link to Clubspot", async () => {
-  for (const fields of ["clubspot_class_id", "clubspot_session_id", "session_id.clubspot_session_id"]) {
+  for (const fields of ["clubspot_class_id", "session_id.clubspot_session_id"]) {
     const { status } = await read(`/items/offerings/${sale!.offeringId}?fields=${fields}`);
     expect(status, fields).toBe(403);
   }

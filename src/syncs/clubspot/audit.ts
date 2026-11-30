@@ -20,6 +20,7 @@ export const AUDIT_FINDING_KINDS: readonly AuditFindingKind[] = [
   "offering_differs",
   "class_without_offering",
   "session_to_name",
+  // Raised no more, since every offering has a session (cyc-seattle/platform#430), and listed so open ones resolve.
   "offering_without_session",
 ];
 

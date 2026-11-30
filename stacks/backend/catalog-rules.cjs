@@ -1,9 +1,9 @@
-// A Directus hook. Installs the catalog's rules a schema can't declare: an offering links its Clubspot
-// class and session together, or neither, and one class and session have one offering
-// (cyc-seattle/platform#395). Until the offering's own Clubspot session goes (cyc-seattle/platform#430), it and
-// the offering's catalog session are kept in step, since clubspot-sync matches sign-ups through the latter. The migrations that first made them return early on a new database,
-// before the schema apply makes the tables, so this installs them at start, and again after each
-// schema change, once the tables are there. CommonJS, with no imports.
+// A Directus hook. Installs the catalog's rules a schema can't declare: an offering has a Clubspot class only in a
+// catalog session linked to a Clubspot session, one class in one catalog session has one offering, which a Clubspot
+// registration entry finds by them, and deleting or changing a Clubspot link unlinks the offerings that hung on it
+// (cyc-seattle/platform#395, #430). The migrations that first made them return early on a new database, before the
+// schema apply makes the tables, so this installs them at start, and again after each schema change, once the
+// tables are there. CommonJS, with no imports.
 
 // Long enough for a write in flight to commit, short enough not to hold up Directus's start.
 const LOCK_TIMEOUT = "5s";
@@ -16,65 +16,60 @@ const NO_CLUBSPOT_SESSION =
 
 /** The columns the rules read, by table. */
 const NEEDED = {
-  offerings: ["id", "clubspot_class_id", "clubspot_session_id", "session_id"],
+  offerings: ["id", "clubspot_class_id", "session_id"],
   clubspot_sessions: ["id"],
   clubspot_classes: ["id"],
   sessions: ["id", "clubspot_session_id"],
 };
 
-/** Deleting a Clubspot class or session unlinks its offerings from both, so none keeps half a link. */
-const unlink = (name, column) => `
+/** Unlinks from their class the offerings `offerings` picks out of the row `row` (OLD or NEW). */
+const unlink = (name, offerings, row) => `
 CREATE OR REPLACE FUNCTION ${name}() RETURNS trigger LANGUAGE plpgsql AS $unlink$
 BEGIN
-  UPDATE offerings SET clubspot_class_id = NULL, clubspot_session_id = NULL WHERE ${column} = OLD.id;
-  RETURN OLD;
+  UPDATE offerings SET clubspot_class_id = NULL WHERE clubspot_class_id IS NOT NULL AND ${offerings};
+  RETURN ${row};
 END
 $unlink$`;
 
-/**
- * An offering linked to a Clubspot session the old way goes in that session's catalog session, once there is one:
- * clubspot-sync makes a missing one, named by the catalog's rules. One given a catalog session takes the session's
- * Clubspot session if it's linked to a class, and is unlinked from Clubspot if the session has none. Step 7 of
- * cyc-seattle/platform#430 drops this before it drops the offering's own Clubspot session.
- */
-const SESSION = `
-CREATE OR REPLACE FUNCTION cyc_offering_session() RETURNS trigger LANGUAGE plpgsql AS $session$
-DECLARE
-  linked varchar;
-  target uuid;
+const TRIGGERS = [
+  // Deleting a Clubspot session, or a class.
+  {
+    name: "cyc_unlink_session_offerings",
+    table: "clubspot_sessions",
+    when: "BEFORE DELETE",
+    offerings: "session_id IN (SELECT id FROM sessions WHERE clubspot_session_id = OLD.id)",
+    row: "OLD",
+  },
+  {
+    name: "cyc_unlink_class_offerings",
+    table: "clubspot_classes",
+    when: "BEFORE DELETE",
+    offerings: "clubspot_class_id = OLD.id",
+    row: "OLD",
+  },
+  // A catalog session moved to another Clubspot session, or off Clubspot: its classes were the old session's.
+  {
+    name: "cyc_unlink_relinked_session",
+    table: "sessions",
+    when: "AFTER UPDATE OF clubspot_session_id",
+    condition: "OLD.clubspot_session_id IS DISTINCT FROM NEW.clubspot_session_id",
+    offerings: "session_id = NEW.id",
+    row: "NEW",
+  },
+];
+
+/** Refuses an offering with a Clubspot class in a catalog session with no Clubspot session. */
+const OFFERING_CLASS = `
+CREATE OR REPLACE FUNCTION cyc_offering_class() RETURNS trigger LANGUAGE plpgsql AS $class$
 BEGIN
-  SELECT clubspot_session_id INTO linked FROM sessions WHERE id = NEW.session_id;
-  IF (TG_OP = 'INSERT' AND NEW.clubspot_session_id IS NULL) OR (TG_OP = 'UPDATE'
-      AND NEW.session_id IS DISTINCT FROM OLD.session_id
-      AND NEW.clubspot_session_id IS NOT DISTINCT FROM OLD.clubspot_session_id) THEN
-    IF NEW.clubspot_class_id IS NULL THEN
-      NEW.clubspot_session_id := NULL;
-    ELSIF linked IS NULL AND TG_OP = 'INSERT' AND NEW.session_id IS NOT NULL THEN
-      RAISE EXCEPTION USING ERRCODE = '${SQLSTATE}', MESSAGE = '${NO_CLUBSPOT_SESSION.replaceAll("'", "''")}';
-    ELSIF linked IS NULL THEN
-      NEW.clubspot_class_id := NULL;
-      NEW.clubspot_session_id := NULL;
-    ELSE
-      NEW.clubspot_session_id := linked;
-    END IF;
-    RETURN NEW;
-  END IF;
-  -- Unlinking from Clubspot leaves the offering in its catalog session.
-  IF NEW.clubspot_session_id IS NULL OR linked IS NOT DISTINCT FROM NEW.clubspot_session_id THEN
-    RETURN NEW;
-  END IF;
-  SELECT id INTO target FROM sessions WHERE clubspot_session_id = NEW.clubspot_session_id;
-  IF target IS NOT NULL THEN
-    NEW.session_id := target;
+  IF NEW.clubspot_class_id IS NOT NULL AND NOT EXISTS (
+    SELECT 1 FROM sessions WHERE id = NEW.session_id AND clubspot_session_id IS NOT NULL
+  ) THEN
+    RAISE EXCEPTION USING ERRCODE = '${SQLSTATE}', MESSAGE = '${NO_CLUBSPOT_SESSION.replaceAll("'", "''")}';
   END IF;
   RETURN NEW;
 END
-$session$`;
-
-const TRIGGERS = [
-  { name: "cyc_unlink_session_offerings", table: "clubspot_sessions", column: "clubspot_session_id" },
-  { name: "cyc_unlink_class_offerings", table: "clubspot_classes", column: "clubspot_class_id" },
-];
+$class$`;
 
 /**
  * Installs the rules, inside one transaction the caller opens. `db.query(sql)` returns rows;
@@ -95,39 +90,30 @@ async function installCatalogRules(db) {
   if (missing.length > 0) return { missing, installed: [] };
 
   const installed = [];
-  for (const { name, column } of TRIGGERS) await db.exec(unlink(name, column));
+  for (const { name, offerings, row } of TRIGGERS) await db.exec(unlink(name, offerings, row));
+  await db.exec(OFFERING_CLASS);
   const triggers = new Set(
     (await db.query("SELECT tgname FROM pg_trigger WHERE NOT tgisinternal")).map((row) => row.tgname),
   );
-  for (const { name, table } of TRIGGERS) {
+  for (const { name, table, when, condition } of TRIGGERS) {
     if (triggers.has(name)) continue;
-    await db.exec(`CREATE TRIGGER ${name} BEFORE DELETE ON ${table} FOR EACH ROW EXECUTE FUNCTION ${name}()`);
+    await db.exec(`CREATE TRIGGER ${name} ${when} ON ${table} FOR EACH ROW
+      ${condition ? `WHEN (${condition})` : ""} EXECUTE FUNCTION ${name}()`);
     installed.push(name);
   }
-  await db.exec(SESSION);
-  if (!triggers.has("cyc_offering_session")) {
-    await db.exec(`CREATE TRIGGER cyc_offering_session BEFORE INSERT OR UPDATE OF clubspot_session_id, session_id
-      ON offerings FOR EACH ROW EXECUTE FUNCTION cyc_offering_session()`);
-    installed.push("cyc_offering_session");
-  }
-  const constraints = new Set(
-    (await db.query("SELECT conname FROM pg_constraint WHERE conrelid = 'offerings'::regclass")).map(
-      (row) => row.conname,
-    ),
-  );
-  if (!constraints.has("offerings_class_with_session")) {
-    await db.exec(`ALTER TABLE offerings ADD CONSTRAINT offerings_class_with_session
-      CHECK ((clubspot_class_id IS NULL) = (clubspot_session_id IS NULL))`);
-    installed.push("offerings_class_with_session");
+  if (!triggers.has("cyc_offering_class")) {
+    await db.exec(`CREATE TRIGGER cyc_offering_class BEFORE INSERT OR UPDATE OF clubspot_class_id, session_id
+      ON offerings FOR EACH ROW EXECUTE FUNCTION cyc_offering_class()`);
+    installed.push("cyc_offering_class");
   }
   const indexes = new Set(
     (await db.query("SELECT indexname FROM pg_indexes WHERE tablename = 'offerings'")).map((row) => row.indexname),
   );
-  if (!indexes.has("offerings_clubspot_class_session_unique")) {
-    // A Clubspot registration entry finds one offering by its class and session.
-    await db.exec(`CREATE UNIQUE INDEX offerings_clubspot_class_session_unique
-      ON offerings (clubspot_class_id, clubspot_session_id) WHERE clubspot_class_id IS NOT NULL`);
-    installed.push("offerings_clubspot_class_session_unique");
+  if (!indexes.has("offerings_clubspot_class_in_session_unique")) {
+    // A Clubspot registration entry finds one offering by its class and its session's Clubspot session.
+    await db.exec(`CREATE UNIQUE INDEX offerings_clubspot_class_in_session_unique
+      ON offerings (clubspot_class_id, session_id) WHERE clubspot_class_id IS NOT NULL`);
+    installed.push("offerings_clubspot_class_in_session_unique");
   }
   return { missing: [], installed };
 }

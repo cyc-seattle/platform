@@ -13,12 +13,12 @@ import {
 import { type CrmRegistrationRow, type OfferingRow } from "../../model/crm/index.ts";
 import { type DirectusClient } from "../runtime/index.ts";
 import { type ClubspotSyncAuditFinding } from "./audit.ts";
-import { linkSessions } from "./session-links.ts";
+import { sessionNameFindings } from "./session-findings.ts";
 
 /**
  * The registrations pass (cyc-seattle/isthmia#241, cyc-seattle/platform#332): makes the CRM's
  * `registrations` from the Clubspot mirrors, after the camp loop, each in the catalog offering staff
- * linked its Clubspot class (and session) to. It reads every camp, archived ones too, so a class linked
+ * linked its Clubspot class to, in the catalog session linked to its Clubspot session. It reads every camp, archived ones too, so a class linked
  * late, or a past season, still gets its registrations. It also keeps each offering's confirmed count,
  * each class's program, and reports an offering whose dates or limit differ from Clubspot's.
  */
@@ -432,9 +432,6 @@ export async function syncOfferings(directus: DirectusClient, today: string): Pr
     participants,
   };
 
-  // First, so an offering linked the old way imports its sign-ups through the session this makes.
-  const sessionLinks = await linkSessions(directus, { clubspotSessions: sessions, camps });
-
   const offerings = (
     await directus.readItems<SessionOfferingRow>("offerings", {
       ...all,
@@ -475,7 +472,7 @@ export async function syncOfferings(directus: DirectusClient, today: string): Pr
     offeringsWritten,
     registrationsWritten,
     findings: [
-      ...sessionLinks.findings,
+      ...(await sessionNameFindings(directus, { clubspotSessions: sessions, camps })),
       ...findOfferingDifferences(offerings, clubspotOfferings(mirrors), today),
       ...findClassesWithoutOffering(mirrors, linked, today),
     ],

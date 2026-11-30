@@ -425,27 +425,14 @@ permissionRule(
   { ...auth, policyId: clubspotSyncPolicyId, collection: "offerings", action: "read" },
   { dependsOn: crmSchema },
 );
-// Their sessions give their dates and their link to a Clubspot session (cyc-seattle/platform#430). The sync
-// makes the session an offering linked the old way lacks, and puts the offering in it, so it reads what the
-// naming rules read (cyc-seattle/platform#442).
+// Their sessions give their dates and their link to a Clubspot session (cyc-seattle/platform#430), and the sync
+// reports one the naming rules can't name, so it reads what they read.
 permissionRule(
   "crm-clubspot-sync-sessions-read",
   { ...auth, policyId: clubspotSyncPolicyId, collection: "sessions", action: "read" },
   { dependsOn: crmSchema },
 );
-permissionRule(
-  "crm-clubspot-sync-sessions-create",
-  {
-    ...auth,
-    policyId: clubspotSyncPolicyId,
-    collection: "sessions",
-    action: "create",
-    fields: ["id", "name", "starts_on", "ends_on", "registration_form_id", "clubspot_session_id"],
-  },
-  { dependsOn: crmSchema },
-);
 for (const [collection, fields] of [
-  ["registration_forms", ["id", "clubspot_camp_id"]],
   ["products", ["id", "name"]],
   ["race_teams", ["id", "program_group_id"]],
 ] as const) {
@@ -462,7 +449,7 @@ permissionRule(
     policyId: clubspotSyncPolicyId,
     collection: "offerings",
     action: "update",
-    fields: ["confirmed_count", "session_id"],
+    fields: ["confirmed_count"],
   },
   { dependsOn: crmSchema },
 );

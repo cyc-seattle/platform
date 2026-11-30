@@ -1,5 +1,5 @@
-// Names catalog sessions by the maintainer's rules (cyc-seattle/platform#413, #430), for the session backfill
-// (scripts/catalog-sessions.ts) and for the sessions clubspot-sync makes.
+// Names catalog sessions by the maintainer's rules (cyc-seattle/platform#413, #430), for clubspot-sync's
+// `session_to_name` findings.
 import {
   coachNames,
   datedName,

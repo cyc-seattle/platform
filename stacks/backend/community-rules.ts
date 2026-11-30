@@ -189,7 +189,7 @@ export const familyPolicies: CommunityPolicyData[] = [
       {
         collection: "offerings",
         action: "read",
-        fields: ["id", "product_id", "starts_on", "ends_on", "session_id"],
+        fields: ["id", "product_id", "session_id"],
         permissions: { registrations: { person_id: MY_FAMILY } },
       },
       // Every session's name and dates, which the website shows anyway, so a family's offerings sort by them.
@@ -308,7 +308,7 @@ export const teamPolicies: CommunityPolicyData[] = [
       {
         collection: "offerings",
         action: "read",
-        fields: ["id", "product_id", "starts_on", "ends_on", "session_id"],
+        fields: ["id", "product_id", "session_id"],
         permissions: TEAM_OFFERING,
       },
 

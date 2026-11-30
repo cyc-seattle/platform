@@ -2407,14 +2407,14 @@ fields:
       conditions: null
       display: related-values
       display_options:
-        template: "{{product_id.name}}, {{starts_on}} to {{ends_on}}"
+        template: "{{product_id.name}} · {{session_id.name}}"
       field: offering_id
       group: null
       hidden: false
       interface: select-dropdown-m2o
       note: null
       options:
-        template: "{{product_id.name}}, {{starts_on}} to {{ends_on}}"
+        template: "{{product_id.name}} · {{session_id.name}}"
       readonly: true
       required: true
       searchable: true
