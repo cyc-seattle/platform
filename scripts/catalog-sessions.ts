@@ -1,6 +1,7 @@
-// Gives every catalog offering a session (cyc-seattle/platform#430, migration steps 3 to 5): one session for each
-// Clubspot session an offering links, merges each plan-made offering into the Clubspot offering it duplicates, and
-// gives the rest sessions of their own. Run once, by hand.
+// Gives the catalog's actuals their sessions (cyc-seattle/platform#430): one session for each Clubspot session an
+// offering links, and merges each plan-made offering into the Clubspot offering it duplicates. A plan-made offering
+// with no Clubspot match is a plan, not an actual, so it's left as it is, for its move back into the plan
+// (research/2026-11-30-plan-vs-catalog.md in cyc-seattle/workplace). Run once, by hand.
 //
 // The dry run only reads (every request is a GET). It writes a review for the maintainer and a plan of the writes:
 //
@@ -119,8 +120,8 @@ export interface Proposal {
   /** Plan offerings left on a duplicate, because their Financial Plan already plans the offering it merges into. */
   doubled: { planOffering: PlanOffering; merge: Merge }[];
   refrozen: FinancialPlan[];
-  /** Program offerings with no dates, put in a year session for the maintainer to check. */
-  undated: Offering[];
+  /** Offerings with no Clubspot session that duplicate none, left with no session: plans, merchandise, charters. */
+  left: Offering[];
   /** Each session's name before the rules, such as Clubspot's, for the review. */
   sourceOf: Map<string, string>;
   /** Sessions no rule names cleanly: the name given for now, and the names tried. */
@@ -216,40 +217,13 @@ export function propose(s: Snapshot, now: string, id: () => string = randomUUID)
     }
     sessionOf.set(o.id, session.id);
   }
-  const byKey = new Map<string, NewSession>();
-  const undated: Offering[] = [];
+  // A duplicate is in its Clubspot offering's session. Any other offering with no Clubspot session gets none.
+  const left: Offering[] = [];
   for (const o of s.offerings) {
     if (sessionOf.has(o.id)) continue;
     const into = mergedInto.get(o.id);
-    if (into !== undefined) {
-      sessionOf.set(o.id, sessionOf.get(into.id)!);
-      continue;
-    }
-    const year = yearOf(o);
-    const dated = products.get(o.product_id)?.kind === "program" && o.starts_on !== null;
-    if (!dated && products.get(o.product_id)?.kind === "program") undated.push(o);
-    // Merchandise, charters and storage are sold the whole year, as is an undated program offering until someone
-    // dates it: a year session (decision 4).
-    const start = dated ? o.starts_on! : `${year}-01-01`;
-    const end = dated ? (o.ends_on ?? o.starts_on!) : `${year}-12-31`;
-    const name = dated ? o.name || datedName(start, end) : year;
-    const form = dated ? o.registration_form_id : null;
-    const key = [name, start, end, form ?? ""].join("|");
-    let session = byKey.get(key);
-    if (session === undefined) {
-      session = {
-        id: id(),
-        name,
-        starts_on: start,
-        ends_on: end,
-        registration_form_id: form,
-        clubspot_session_id: null,
-        sort: 0,
-      };
-      byKey.set(key, session);
-      sessions.push(session);
-    }
-    sessionOf.set(o.id, session.id);
+    if (into !== undefined) sessionOf.set(o.id, sessionOf.get(into.id)!);
+    else left.push(o);
   }
   // Names, by the maintainer's rules (cyc-seattle/platform#413, #430).
   const { sourceOf, toDecide } = nameSessions(s, sessions, sessionOf, clubspotSessions, products);
@@ -300,8 +274,8 @@ export function propose(s: Snapshot, now: string, id: () => string = randomUUID)
   // One request per session: every write to offerings recomputes the team groups (group-policies.cjs).
   const moving = new Map<string, string[]>();
   for (const o of s.offerings) {
-    const session = sessionOf.get(o.id)!;
-    if (o.session_id !== session) moving.set(session, [...(moving.get(session) ?? []), o.id]);
+    const session = sessionOf.get(o.id);
+    if (session !== undefined && o.session_id !== session) moving.set(session, [...(moving.get(session) ?? []), o.id]);
   }
   for (const [session, ids] of moving)
     operations.push({ op: "updateMany", collection: "offerings", ids, patch: { session_id: session } });
@@ -313,7 +287,7 @@ export function propose(s: Snapshot, now: string, id: () => string = randomUUID)
     unmerged,
     doubled,
     refrozen: frozenIds.map((fp) => plans.get(fp)!),
-    undated,
+    left,
     sourceOf,
     toDecide,
     operations,
@@ -387,9 +361,6 @@ function nameSessions(
     const programName = product?.name ?? "";
     const raw = c?.name ?? commonName(offerings.map((o) => o.name)) ?? "";
     sourceOf.set(session.id, raw || session.name);
-    // A year session keeps its year: merchandise and charters, and an undated offering until someone dates it.
-    if (/^20\d\d$/.test(session.name) && session.starts_on.endsWith("-01-01") && session.ends_on.endsWith("-12-31"))
-      continue;
     const start = session.starts_on;
     // A name for one day names that day, whatever Clubspot's end date says.
     const end = namesOneDay(raw) ? start : session.ends_on;
@@ -615,11 +586,12 @@ export function review(p: Proposal, s: Snapshot): string {
   const lines = [
     "# Catalog sessions: the proposal",
     "",
-    "Made by `scripts/catalog-sessions.ts` from prod, read-only, for cyc-seattle/platform#430 (migration steps 3 to 5).",
+    "Made by `scripts/catalog-sessions.ts` from prod, read-only, for cyc-seattle/platform#430: sessions for the catalog's actuals only.",
     "Nothing is written until the maintainer approves it. Correct any line, and the proposal is made again.",
     "",
     `In all: ${p.sessions.length} sessions, ${p.merges.length} plan-made offerings merged into their Clubspot`,
-    `offering, ${p.unmerged.length} left for a decision, and every one of ${s.offerings.length} offerings given a session.`,
+    `offering, and ${p.left.length} of ${s.offerings.length} offerings left as they are, with no session: a plan-made`,
+    "offering goes back into the plan (cyc-seattle/platform#430), and an actual with no Clubspot session gets one later.",
     "",
     "## What's left to decide",
     "",
@@ -647,15 +619,6 @@ export function review(p: Proposal, s: Snapshot): string {
           `  - ${products.get(u.offering.product_id)} · ${u.offering.name} (\`${short(u.offering.id)}\`, ${plansOf(u.offering.id)}): ${u.candidates.map((c) => `${c.name} (\`${short(c.id)}\`)`).join(" or ")}`,
       ),
     );
-  if (p.undated.length > 0)
-    lines.push(
-      "- **No dates:** these program offerings go in a year session until someone dates them. Give each its dates,",
-      "  or archive it:",
-      ...p.undated.map(
-        (o) =>
-          `  - ${products.get(o.product_id)} · ${o.name ?? "(no name)"} (\`${short(o.id)}\`${plansOf(o.id) ? `, ${plansOf(o.id)}` : ""})`,
-      ),
-    );
   if (p.toDecide.length > 0)
     lines.push(
       "- **Names to decide:** no rule names these cleanly. Each shows the name it has for now, then the names tried:",
@@ -679,15 +642,15 @@ export function review(p: Proposal, s: Snapshot): string {
     );
   lines.push(
     "",
-    "## (b) Not merged",
+    "## (b) Left as they are",
     "",
-    "No Clubspot offering on the same dates. Each keeps a session of its own.",
+    "No Clubspot session, and no Clubspot offering they duplicate. Nothing here is written.",
     "",
   );
-  lines.push("| Program | Offering | Dates | Plans |", "| --- | --- | --- | --- |");
-  for (const u of p.unmerged.filter((x) => x.candidates.length === 0))
+  lines.push("| Product | Offering | Dates | Plans |", "| --- | --- | --- | --- |");
+  for (const o of p.left)
     lines.push(
-      `| ${products.get(u.offering.product_id)} | ${u.offering.name} \`${short(u.offering.id)}\` | ${dates(u.offering.starts_on, u.offering.ends_on)} | ${plansOf(u.offering.id)} |`,
+      `| ${products.get(o.product_id)} | ${o.name ?? "(no name)"} \`${short(o.id)}\` | ${dates(o.starts_on, o.ends_on)} | ${plansOf(o.id)} |`,
     );
   lines.push(
     "",
