@@ -3,8 +3,8 @@
 // offering with no session is one of:
 //
 // - merchandise or a boat charter, sold all year: it goes in its year's session, such as "2026", on no form;
-// - archived, with nothing that references it (no registrations, schedule, activities or plan offerings): it's
-//   deleted;
+// - archived, with no registrations, activities or plan offerings: it's deleted, and its schedule days with it (the
+//   foreign key cascades), since a weekly schedule alone records nothing that happened;
 // - archived, but referenced: it goes in a session named by its dates, as the catalog names a dated session;
 // - anything else, which the maintainer decides: it's listed, and the plan leaves it alone.
 //
@@ -42,6 +42,9 @@ export interface Session {
 
 /** How many rows of each kind reference an offering, by its id. */
 export type References = Map<string, Record<string, number>>;
+
+/** What keeps an archived offering: something sold, run or planned. Its schedule days alone don't. */
+const KEEPS = ["registrations", "activities", "plan offerings"];
 
 /** Sold all year, so in its year's session (decision 4). */
 const YEARLY = ["merchandise", "charter"];
@@ -82,7 +85,7 @@ export function planSessions(offerings: Offering[], sessions: Session[], referen
   );
   for (const offering of sorted) {
     const refs = references.get(offering.id) ?? {};
-    const referenced = Object.values(refs).some((n) => n > 0);
+    const referenced = KEEPS.some((what) => (refs[what] ?? 0) > 0);
     const kind = offering.product_id?.kind ?? null;
     const starts = offering.starts_on;
     const ends = offering.ends_on ?? starts;
@@ -118,7 +121,7 @@ const describe = (o: Outcome) =>
   o.kind === "year" || o.kind === "dated"
     ? `In ${o.kind === "year" ? "its year's" : "a dated"} session, ${o.session}${o.made ? " (new)" : ""}`
     : o.kind === "delete"
-      ? "Delete: archived, and nothing references it"
+      ? "Delete: archived, with no registrations, activities or plan offerings"
       : `Decide: ${o.why}`;
 
 /** The review the maintainer reads: a count of each outcome, then every offering. */

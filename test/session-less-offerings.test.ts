@@ -54,14 +54,17 @@ describe("giving every catalog offering a session", () => {
     });
   });
 
-  it("deletes an archived offering nothing references, and dates one that's referenced", () => {
+  it("deletes an archived offering with only schedule days, and dates one that sold", () => {
     const plan = planSessions(
       [
         offering("unused", { archived_at: "2026-11-30T00:00:00Z" }),
         offering("sold", { archived_at: "2026-11-30T00:00:00Z", starts_on: "2026-07-01", ends_on: "2026-07-31" }),
       ],
       [],
-      new Map([["sold", { registrations: 3 }]]),
+      new Map([
+        ["unused", { "schedule days": 5 }],
+        ["sold", { registrations: 3 }],
+      ]),
     );
     expect(plan.outcomes.map((o) => [o.offering.id, o.outcome])).toEqual([
       ["unused", { kind: "delete" }],
