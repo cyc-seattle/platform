@@ -232,7 +232,7 @@ Step("the sync compares the plan with the catalog", async () => {
   });
 });
 async function setOf(): Promise<string> {
-  const [plan] = await read("plans", { id: { _eq: offering!["plan_id"] } }, "financial_plan_id");
+  const [plan] = await read("plans", { id: { _eq: (offering ?? unmade[0])!["plan_id"] } }, "financial_plan_id");
   return plan!["financial_plan_id"] as string;
 }
 
