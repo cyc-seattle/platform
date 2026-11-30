@@ -111,8 +111,8 @@ export const defaultViews: DefaultView[] = [
   },
   {
     collection: "offerings",
-    sort: ["-starts_on", "product_id.name"],
-    fields: ["product_id", "name", "starts_on", "ends_on", "price_cents", "capacity", "registration_form_id"],
+    sort: ["-session_id.starts_on", "product_id.name"],
+    fields: ["product_id", "session_id", "price_cents", "capacity"],
   },
   {
     collection: "activities",
@@ -190,7 +190,7 @@ export const defaultViews: DefaultView[] = [
   { collection: "medical_profiles", sort: ["-date_updated"], fields: ["person_id", "date_updated"] },
   {
     collection: "registrations",
-    sort: ["-offering_id.starts_on", "person_id.last_name"],
+    sort: ["-offering_id.session_id.starts_on", "person_id.last_name"],
     fields: ["person_id", "offering_id", "status"],
   },
 
@@ -211,7 +211,7 @@ export const defaultViews: DefaultView[] = [
   },
   {
     collection: "plan_offerings",
-    sort: ["plan_id.financial_plan_id.name", "starts_on", "offering_id.name"],
+    sort: ["plan_id.financial_plan_id.name", "starts_on", "offering_id.session_id.name"],
     fields: ["offering_id", "plan_id", "starts_on", "ends_on", "capacity", "price_cents"],
   },
   {
@@ -221,7 +221,7 @@ export const defaultViews: DefaultView[] = [
   },
   {
     collection: "plan_trips",
-    sort: ["offering_id.offering_id.name", "name"],
+    sort: ["offering_id.offering_id.session_id.name", "name"],
     fields: ["name", "offering_id", "nights", "miles", "airfare_cents"],
   },
   {
@@ -402,7 +402,7 @@ export const defaultViews: DefaultView[] = [
  * guard refuses a sort through one, and these sort on the row's own fields.
  */
 export const familyViews: DefaultView[] = [
-  { collection: "offerings", sort: ["-starts_on"], fields: ["product_id", "starts_on", "ends_on"] },
+  { collection: "offerings", sort: ["-session_id.starts_on"], fields: ["product_id", "session_id"] },
   { collection: "registrations", sort: ["status", "person_id"], fields: ["person_id", "offering_id", "status"] },
   // A planner who is also a family reads only their own person whole, so the view can't sort through people.
   { collection: "crew_members", sort: ["person_id"], fields: ["person_id", "terms"] },

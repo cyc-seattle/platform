@@ -62,7 +62,7 @@ collections:
       collapse: open
       collection: plan_offerings
       color: null
-      display_template: "{{offering_id.product_id.name}} {{offering_id.name}}"
+      display_template: "{{offering_id.product_id.name}} · {{offering_id.session_id.name}}"
       group: Planning
       hidden: false
       icon: storefront
@@ -114,7 +114,7 @@ collections:
       collapse: open
       collection: plan_activities
       color: null
-      display_template: "{{offering_id.name}}: {{date}} {{kind}}"
+      display_template: "{{offering_id.offering_id.product_id.name}} · {{offering_id.offering_id.session_id.name}}: {{date}} {{kind}}"
       group: Planning
       hidden: false
       icon: event
@@ -1479,7 +1479,7 @@ fields:
       conditions: null
       display: related-values
       display_options:
-        template: "{{offering_id.product_id.name}} {{offering_id.name}}"
+        template: "{{offering_id.product_id.name}} · {{offering_id.session_id.name}}"
       field: offering_id
       group: null
       hidden: false
@@ -1770,7 +1770,7 @@ fields:
       conditions: null
       display: related-values
       display_options:
-        template: "{{offering_id.product_id.name}} {{offering_id.name}}"
+        template: "{{offering_id.product_id.name}} · {{offering_id.session_id.name}}"
       field: offering_id
       group: null
       hidden: false

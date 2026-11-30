@@ -868,10 +868,8 @@ Step("they open the roster page", async () => {
   since.setUTCMonth(since.getUTCMonth() - 12);
   const recent = new URLSearchParams({
     limit: "-1",
-    fields: "id,product_id,starts_on,ends_on",
-    filter: JSON.stringify({
-      _or: [{ ends_on: { _null: true } }, { ends_on: { _gte: since.toISOString().slice(0, 10) } }],
-    }),
+    fields: "id,product_id,session_id.starts_on,session_id.ends_on",
+    filter: JSON.stringify({ session_id: { ends_on: { _gte: since.toISOString().slice(0, 10) } } }),
   });
   const offerings = await session.request("GET", `/items/offerings?${recent.toString()}`);
   scene.statuses.push(offerings.status);

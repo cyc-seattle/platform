@@ -31,9 +31,10 @@ export interface LoadedSchema {
 export function crmCollections(schemas: LoadedSchema[]): string[] {
   return [
     ...schemas.filter(({ name }) => CRM_DOMAINS.has(name)).flatMap(({ schema }) => collectionsInSchema(schema)),
-    // `programs` and `offerings` moved from crm to core, and keep the access they had.
+    // `programs` and `offerings` moved from crm to core, and keep the access they had. An offering's session goes with it.
     "programs",
     "offerings",
+    "sessions",
   ];
 }
 
@@ -194,8 +195,10 @@ const SHOWN_OFFERING = {
         { product_id: { programs: { archived_at: { _null: true } } } },
       ],
     },
-    { registration_form_id: { _nnull: true } },
-    { registration_form_id: { archived_at: { _null: true } } },
+    // On sale while its session is on a form that isn't archived (cyc-seattle/platform#430).
+    { session_id: { archived_at: { _null: true } } },
+    { session_id: { registration_form_id: { _nnull: true } } },
+    { session_id: { registration_form_id: { archived_at: { _null: true } } } },
   ],
 };
 
@@ -262,6 +265,7 @@ export const WEBSITE_CATALOG_READS: {
       "price_cents",
       "capacity",
       "confirmed_count",
+      "session_id",
     ],
     permissions: { _or: [SHOWN_OFFERING, PAGE_OFFERING] },
     watch: ["archived_at"],
@@ -287,6 +291,12 @@ export const WEBSITE_CATALOG_READS: {
         },
       ],
     },
+    watch: ["archived_at"],
+  },
+  {
+    collection: "sessions",
+    fields: ["id", "name", "starts_on", "ends_on", "registration_form_id", "sort"],
+    permissions: { archived_at: { _null: true } },
     watch: ["archived_at"],
   },
   {
@@ -812,6 +822,7 @@ export const crewRules: PermissionRuleInput[] = [
     "clubspot_camps",
     "clubspot_classes",
     "offerings",
+    "sessions",
     ...DERIVED_FROM_CLUBSPOT,
   ].map((collection) => ({
     collection,

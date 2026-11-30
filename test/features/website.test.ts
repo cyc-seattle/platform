@@ -176,6 +176,10 @@ async function onSale(
     clubspot_camp_id: program.camp.id,
     ...(formState === "archived" && { archived_at: new Date().toISOString() }),
   });
+  const { session_id: sessionId } = await (
+    await admin()
+  ).ok("GET", `/items/offerings/${program.offeringId}?fields=session_id`);
+  await adminPatch("sessions", sessionId, { registration_form_id: formState === "none" ? null : form.id });
   await adminPatch("offerings", program.offeringId, {
     registration_form_id: formState === "none" ? null : form.id,
     price_cents: 67_500,
@@ -263,23 +267,24 @@ Step("it can't see the offering, its schedule, or the days it meets", async () =
 });
 
 Step("it can see the offering's dates, price and capacity, and that one is confirmed", async () => {
-  const fields = "starts_on,ends_on,price_cents,capacity,confirmed_count";
+  const fields = "session_id.name,session_id.starts_on,session_id.ends_on,price_cents,capacity,confirmed_count";
   const { status, body } = await read(`/items/offerings/${sale!.offeringId}?fields=${fields}`);
   expect(status, JSON.stringify(body)).toBe(200);
   expect(body.data).toMatchObject({ price_cents: 67_500, capacity: 12, confirmed_count: 1 });
+  expect(body.data.session_id).toMatchObject({ starts_on: expect.any(String), ends_on: expect.any(String) });
 });
 Step("it can see the offering's form, and whether its camp takes registrations", async () => {
-  const fields =
-    "registration_form_id.name,registration_form_id.opens_on,registration_form_id.clubspot_camp_id.registration_closed";
+  const form = "session_id.registration_form_id";
+  const fields = `${form}.name,${form}.opens_on,${form}.clubspot_camp_id.registration_closed`;
   const { status, body } = await read(`/items/offerings/${sale!.offeringId}?fields=${fields}`);
   expect(status, JSON.stringify(body)).toBe(200);
-  expect(body.data.registration_form_id).toMatchObject({
+  expect(body.data.session_id.registration_form_id).toMatchObject({
     name: `Form ${runId}`,
     clubspot_camp_id: { registration_closed: false },
   });
 });
 Step("it can't see who registered, or the offering's link to Clubspot", async () => {
-  for (const fields of ["clubspot_class_id", "clubspot_session_id"]) {
+  for (const fields of ["clubspot_class_id", "clubspot_session_id", "session_id.clubspot_session_id"]) {
     const { status } = await read(`/items/offerings/${sale!.offeringId}?fields=${fields}`);
     expect(status, fields).toBe(403);
   }

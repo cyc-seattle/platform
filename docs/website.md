@@ -47,8 +47,8 @@ stored: the site works them out from its programs. Directus can't stop a group b
 site's build refuses a cycle.
 
 A program's page shows what's on sale of it, from the catalog (cyc-seattle/platform#332). An offering is on sale when it
-isn't archived, its program isn't either, and it's on a registration form that isn't archived. The build reads each one's dates, price,
-capacity and confirmed count, its registration form, and, once the form's Clubspot camp is public, whether
+isn't archived, its program isn't either, and its session is on a registration form that isn't archived. The build reads each one's
+session (its name and dates, such as Week 8, Aug 10 – 14), price, capacity and confirmed count, the session's registration form, and, once the form's Clubspot camp is public, whether
 that camp takes registrations. It reads each offering's schedule, the days and times it meets each week
 (`offering_schedule`), and each day it meets that isn't archived (`activities`)
 (cyc-seattle/platform#395). An offering belongs to a product, and the build finds its program by the

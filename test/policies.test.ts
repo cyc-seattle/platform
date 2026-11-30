@@ -635,6 +635,7 @@ describe("the csc-website build's rules", () => {
       "programs",
       "race_teams",
       "registration_forms",
+      "sessions",
     ]);
     expect(read["programs"]!.fields).toEqual([
       "id",
@@ -670,8 +671,9 @@ describe("the csc-website build's rules", () => {
             { product_id: { programs: { archived_at: { _null: true } } } },
           ],
         },
-        { registration_form_id: { _nnull: true } },
-        { registration_form_id: { archived_at: { _null: true } } },
+        { session_id: { archived_at: { _null: true } } },
+        { session_id: { registration_form_id: { _nnull: true } } },
+        { session_id: { registration_form_id: { archived_at: { _null: true } } } },
       ],
     };
     const withPage = {
@@ -690,6 +692,8 @@ describe("the csc-website build's rules", () => {
     });
     expect(read["activities"]!.fields).toEqual(["id", "offering_id", "date", "start_time", "end_time"]);
     expect(read["registration_forms"]!.permissions).toEqual({ archived_at: { _null: true } });
+    expect(read["sessions"]!.permissions).toEqual({ archived_at: { _null: true } });
+    expect(read["sessions"]!.fields).not.toContain("clubspot_session_id");
     expect(read["clubspot_camps"]!.permissions).toEqual({ public: { _eq: true } });
     expect(rules.map((rule) => rule.collection)).not.toEqual(
       expect.arrayContaining(["registrations", "products", "accounts", "clubspot_classes"]),
