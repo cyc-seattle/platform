@@ -173,13 +173,49 @@ const FULL_MONTHS = [
   "December",
 ];
 const DAY_MS = 86_400_000;
-const monthDay = (date: string) => `${MONTHS[Number(date.slice(5, 7)) - 1]} ${Number(date.slice(8, 10))}`;
+/** 1st, 2nd, 3rd, 4th, 11th, 21st. */
+export function ordinal(n: number): string {
+  const tens = n % 100;
+  if (tens >= 11 && tens <= 13) return `${n}th`;
+  return `${n}${["th", "st", "nd", "rd"][n % 10] ?? "th"}`;
+}
+const monthDay = (date: string) => `${MONTHS[Number(date.slice(5, 7)) - 1]} ${ordinal(Number(date.slice(8, 10)))}`;
 
-/** Dates in short form: "Jul 11", "Aug 3 - 4", or "Aug 31 - Sep 2". */
+/** Dates in short form, as the maintainer writes them: "Jul 11th", "Jun 9th - 10th", or "Aug 31st - Sep 2nd". */
 export function shortDates(start: string, end: string): string {
   if (start === end) return monthDay(start);
-  if (start.slice(0, 7) === end.slice(0, 7)) return `${monthDay(start)} - ${Number(end.slice(8, 10))}`;
+  if (start.slice(0, 7) === end.slice(0, 7)) return `${monthDay(start)} - ${ordinal(Number(end.slice(8, 10)))}`;
   return `${monthDay(start)} - ${monthDay(end)}`;
+}
+
+const MONTH_NUMBER = (word: string) => MONTHS.findIndex((m) => word.toLowerCase().startsWith(m.toLowerCase())) + 1;
+const pad = (n: number) => String(n).padStart(2, "0");
+
+/**
+ * Dates in a name written as the maintainer writes them: "Aug 1" is "Aug 1st", "July 11" is "Jul 11th", and
+ * "Aug 7-9" is "Aug 7th - 9th". The year doesn't matter to the words.
+ */
+export function ordinalDates(name: string): string {
+  const day = "(\\d{1,2})(?:st|nd|rd|th)?\\b(?!-day)";
+  return name
+    .replace(
+      new RegExp(`\\b(${MONTH})\\.?\\s+${day}\\s*[-–]\\s*(${MONTH})\\.?\\s+${day}`, "gi"),
+      (_, m1: string, d1: string, m2: string, d2: string) =>
+        shortDates(`2000-${pad(MONTH_NUMBER(m1))}-${pad(+d1)}`, `2000-${pad(MONTH_NUMBER(m2))}-${pad(+d2)}`),
+    )
+    .replace(
+      new RegExp(`\\b(${MONTH})\\.?\\s+${day}(?:\\s*[-–]\\s*${day})?`, "gi"),
+      (_, m: string, d1: string, d2: string | undefined) =>
+        shortDates(`2000-${pad(MONTH_NUMBER(m))}-${pad(+d1)}`, `2000-${pad(MONTH_NUMBER(m))}-${pad(+(d2 ?? d1))}`),
+    );
+}
+
+/** A short month name standing alone, such as "Jun" in "Weekday Jun", written out; one in a date stays short. */
+export function fullMonths(name: string): string {
+  return name.replace(/\b(Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sept?|Oct|Nov|Dec)\b\.?(?!\s*\d)/g, (m, short: string) => {
+    const i = MONTHS.findIndex((x) => short.startsWith(x));
+    return i < 0 ? m : FULL_MONTHS[i]!;
+  });
 }
 
 /** A name for dates: a season if they span one, a month if they fill most of one, and otherwise the dates. */
@@ -207,6 +243,11 @@ const REGATTAS: [RegExp, string][] = [
   [/johnny adams memorial|\bJAM\b/i, "JAM Regatta"],
   [/o[ck]tober ?fest/i, "Octoberfest"],
   [/junior olympics|\bJO\b/i, "Junior Olympics"],
+  [/bellingham/i, "Bellingham Youth Regatta"],
+  [/usoda|northwest (opti )?champ/i, "USODA Northwest Championship"],
+  [/pumpkin bowl/i, "Pumpkin Bowl"],
+  [/turkey bowl/i, "Turkey Bowl"],
+  [/\bPSSC\b/i, "PSSC Small Boat"],
 ];
 
 /**
@@ -214,10 +255,10 @@ const REGATTAS: [RegExp, string][] = [
  * of regattas says what's in it.
  */
 export function regattaName(name: string): string {
-  const pack = name.match(/(\d+)-pack\s*:?\s*(.*)$/i);
+  const pack = name.match(/(?:(\d+)-pack|regatta pack)\s*:?\s*(.*)$/i);
   if (pack !== null) {
     const parts = pack[2]!.split(/\s*(?:\+|,|&|\band\b)\s*/).filter((p) => p !== "");
-    return `${pack[1]}-Pack: ${parts.map((p) => REGATTAS.find(([re]) => re.test(p))?.[1] ?? p).join(", ")}`;
+    return `${pack[1] ?? parts.length}-Pack: ${parts.map((p) => REGATTAS.find(([re]) => re.test(p))?.[1] ?? p).join(", ")}`;
   }
   const s = name
     .replace(/\bNWYRC\b/gi, "")
@@ -294,4 +335,81 @@ export const isSeasonOrMonth = (name: string) => ["Spring", "Summer", "Fall", "W
 /** Acronyms left in a name, such as NWYRC, for the maintainer to spell out or keep. Boats' names don't count. */
 export function acronymsIn(name: string): string[] {
   return [...name.matchAll(/\b[A-Z]{2,}\b/g)].map((m) => m[0]).filter((w) => !["ILCA", "RS", "FJ", "JAM"].includes(w));
+}
+
+const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+const WEEKDAY = /\b(mon|tue|wed|thu|fri|sat|sun)[a-z]*\.?/gi;
+
+/** The days in a name, as plain words: "Tuesdays & Thursdays", or "Tuesdays, Wednesdays or Thursdays" for a choice. */
+export function dayChoice(name: string): string | undefined {
+  const days = [...name.matchAll(WEEKDAY)].map(
+    (m) => `${WEEKDAYS.find((d) => d.toLowerCase().startsWith(m[1]!.toLowerCase()))!}s`,
+  );
+  if (days.length === 0) return undefined;
+  if (days.length === 1) return days[0];
+  const joiner = /\bor\b/i.test(name) ? " or " : " & ";
+  return `${days.slice(0, -1).join(", ")}${joiner}${days.at(-1)}`;
+}
+
+/**
+ * A choice within a season in plain words: "Full program", "Weekends only", "Drop-in", "Weekdays", "Wednesdays only",
+ * or its days. None when the name says no such choice.
+ */
+export function optionName(name: string): string | undefined {
+  const s = name.replace(/\([^)]*\)/g, " ");
+  if (/entire program|full program|full summer/i.test(name)) return "Full program";
+  if (/full week/i.test(name)) return "Full week";
+  // Only months, such as "July + August": the whole season.
+  const months = s.match(new RegExp(`\\b${MONTH}\\b`, "gi")) ?? [];
+  if (months.length >= 2 && s.replace(new RegExp(`\\b${MONTH}\\b|\\+|&|,|\\band\\b`, "gi"), "").trim() === "")
+    return "Full program";
+  // A dated day, such as "Saturday 15th Only", is its date, not a choice of days.
+  if (/\b\d{1,2}(?:st|nd|rd|th)\b/i.test(s) && !/drop-?in/i.test(s)) return undefined;
+  if (/weekends? only/i.test(s)) return "Weekends only";
+  if (/drop-?ins?/i.test(s)) {
+    const day = dayChoice(s.replace(/drop-?ins?/gi, ""));
+    return day ? `${day.replace(/s$/, "")} drop-in` : "Drop-in";
+  }
+  if (/a-?la-?cart/i.test(s) && /weekdays/i.test(s)) return "Weekdays";
+  const month = s.match(new RegExp(`\\b(${MONTH})\\s+only\\b`, "i"));
+  if (month) {
+    const only = `${fullMonths(month[1]![0]!.toUpperCase() + month[1]!.slice(1, 3).toLowerCase())} only`;
+    const days = dayChoice(s.replace(month[0], ""));
+    return days ? `${only}, ${days}` : only;
+  }
+  // Days in parentheses count, as in "Spring Race Season (Mon+Wed)".
+  const days = dayChoice(name);
+  if (days) return /\bonly\b/i.test(s) ? `${days} only` : days;
+  return undefined;
+}
+
+/** Acronyms a session's name may keep: boats, and regattas' own names. */
+const KEPT_ACRONYMS = new Set(["ILCA", "RS", "FJ", "JAM", "PSSC", "USODA"]);
+
+/**
+ * Why a session's name breaks the maintainer's rules (cyc-seattle/platform#413, #430), or nothing if it keeps them:
+ * no parentheses or cut-off text, no coach, acronym, place, year, filler word or program name, and a month written
+ * out unless it's in a date.
+ */
+export function nameProblem(name: string, programName: string, coaches: Set<string>): string | undefined {
+  if (name.trim() === "") return "it's empty";
+  if (/\s[:;,]|,\s*,|[,:;&-]\s*$|\band\s*$|^[\s\W]/i.test(name)) return "stray punctuation or cut-off text";
+  if (/\b(Mon|Tue|Tues|Wed|Thu|Thur|Thurs|Fri|Sat|Sun)\b\.?/.test(name)) return "a short day name";
+  if (new RegExp(`\\b${MONTH}\\.?\\s+\\d{1,2}\\b(?!st|nd|rd|th)`, "i").test(name)) return "a date without its ordinal";
+  if (/\d\s*\/\s*\d/.test(name)) return "a fraction or series number";
+  if (new RegExp(`[A-Za-z0-9]\\s+${MONTH}\\.?\\s+\\d`, "i").test(name)) return "words run into a date";
+  if (/\b[A-Za-z]+\s+\d+\s*:/.test(name)) return "a series number";
+  if (/\b(Ilca|Opti)\b(?!mist)/.test(name) && /\bIlca\b/.test(name)) return "a boat name in the wrong case";
+  if (/[()[\]]/.test(name)) return "a parenthesis";
+  if (/@/.test(name)) return "a place";
+  if (/\b20\d\d\b/.test(name) && !/^20\d\d$/.test(name)) return "a year";
+  if (/\b(sessions?|deposit|wk|hp|psst|nwyrc|a-?la-?cart)\b|\b1[- ](?:1|on 1)\b/i.test(name))
+    return "a filler word or abbreviation";
+  if (/\b\d{1,2}(?::\d{2})?\s*[ap]m\b|\b\d{1,2}-\d{1,2}\s*[ap]m\b/i.test(name)) return "a time";
+  const acronyms = acronymsIn(name).filter((a) => !KEPT_ACRONYMS.has(a));
+  if (acronyms.length > 0) return `an acronym (${acronyms.join(", ")})`;
+  if (/\b(Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sept?|Oct|Nov|Dec)\b(?!\s*\d)/.test(name)) return "a short month outside a date";
+  for (const coach of coaches) if (new RegExp(`\\b${escape(coach)}\\b`, "i").test(name)) return "a coach's name";
+  if (programName !== "" && name.toLowerCase().includes(programName.toLowerCase())) return "the program's name";
+  return undefined;
 }

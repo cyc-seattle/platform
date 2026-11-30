@@ -22,6 +22,7 @@ function offering(id: string, over: Partial<Offering>): Offering {
 function snapshot(offerings: Offering[], planOfferings: Snapshot["planOfferings"] = []): Snapshot {
   return {
     sessions: [
+      { id: "cs-w1", camp_id: "camp", name: "June 22 - June 26", start_date: "2026-06-22", end_date: "2026-06-26" },
       { id: "cs-w8", camp_id: "camp", name: "August 10 - August 16", start_date: "2026-08-10", end_date: "2026-08-16" },
       { id: "cs-tt", camp_id: "dh", name: "Tuesdays and Thursdays", start_date: "2026-09-08", end_date: "2026-11-01" },
       { id: "cs-tw", camp_id: "dh", name: "Tuesdays and Wednesdays", start_date: "2026-09-08", end_date: "2026-11-01" },
@@ -38,6 +39,12 @@ function snapshot(offerings: Offering[], planOfferings: Snapshot["planOfferings"
       { id: "merch", name: "Merchandise", kind: "merchandise" },
     ],
     planOfferings,
+    camps: [
+      { id: "camp", name: "2026 Summer Sailing Camps" },
+      { id: "dh", name: "2026 Fall Doublehanded Race Team" },
+    ],
+    programs: [{ product_id: "kpod", program_group_id: "doublehanded" }],
+    raceTeamGroups: ["doublehanded"],
     financialPlans: [
       { id: "A", name: "2026 as originally planned", status: "frozen" },
       { id: "N", name: "2026 draft", status: "draft" },
@@ -174,7 +181,7 @@ describe("catalog sessions", () => {
     const p = propose(s, NOW, ids);
     const sessionOf = (o: string) => p.sessions.find((x) => x.id === p.sessionOf.get(o))!;
     expect(sessionOf("named-by-clubspot")).toMatchObject({
-      name: "Tuesdays and Thursdays",
+      name: "Fall", // a race team's only session is its season
       starts_on: "2026-09-08",
       ends_on: "2026-11-01",
     });
@@ -182,6 +189,164 @@ describe("catalog sessions", () => {
     expect(p.undated.map((o) => o.id)).toEqual(["undated"]);
     expect(p.merges).toEqual([]);
     expect(review(p, s)).toContain("No dates");
+  });
+
+  describe("names", () => {
+    const named = (sessions: Snapshot["sessions"], offerings: Offering[], products: Snapshot["products"] = []) => {
+      const s = snapshot(offerings);
+      s.sessions.push(...sessions);
+      s.products.push(...products);
+      s.camps!.push(
+        { id: "fsh", name: "2026 Fall Singlehanded Race Teams" },
+        { id: "hp", name: "2026 Summer High-performance programs" },
+      );
+      s.programs!.push(
+        { product_id: "regional", program_group_id: "opti" },
+        { product_id: "support", program_group_id: null },
+      );
+      s.raceTeamGroups!.push("opti");
+      const p = propose(s, NOW, ids);
+      return { p, nameOf: (o: string) => p.sessions.find((x) => x.id === p.sessionOf.get(o))!.name };
+    };
+    const fall = { camp_id: "dh", start_date: "2026-09-08", end_date: "2026-11-01" };
+
+    it("names a camp week Week N, from the summer's first", () => {
+      const { nameOf } = named([], [offering("g", clubspot("cs-w8"))]);
+      expect(nameOf("g")).toBe("Week 8");
+    });
+
+    it("names a race team's day choices with plain days when one form has several", () => {
+      const k = { product_id: "kpod", starts_on: "2026-09-08", ends_on: "2026-11-01" };
+      const { nameOf } = named(
+        [{ id: "cs-wt", name: "Wednesdays and Thursdays", ...fall }],
+        [
+          offering("tt", { ...k, name: "Fall", ...clubspot("cs-tt") }),
+          offering("tw", { ...k, name: "Fall", ...clubspot("cs-tw") }),
+          offering("wt", { ...k, name: "Fall", ...clubspot("cs-wt") }),
+        ],
+      );
+      expect([nameOf("tt"), nameOf("tw"), nameOf("wt")]).toEqual([
+        "Tuesdays & Thursdays",
+        "Tuesdays & Wednesdays",
+        "Wednesdays & Thursdays",
+      ]);
+    });
+
+    it("names a race team's pricing choices in plain words, and its whole season by the season", () => {
+      const season = { camp_id: "fsh", start_date: "2026-09-07", end_date: "2026-11-22" };
+      const r = { product_id: "regional", starts_on: "2026-09-07", ends_on: "2026-11-22" };
+      const { nameOf } = named(
+        [
+          { id: "cs-all", name: "Entire Program", ...season },
+          { id: "cs-we", name: "Weekends Only (7 weekends, 14 sessions)", ...season, start_date: "2026-09-19" },
+          { id: "cs-ala", name: "ILCA/Opti Weekdays A-la-cart Sessions Deposit", ...season, end_date: "2026-11-01" },
+          { id: "cs-drop", name: "Optimist Saturday Drop-Ins (1 Session Deposit)", ...season },
+        ],
+        [
+          offering("all", { ...r, name: "Fall", ...clubspot("cs-all") }),
+          offering("we", { ...r, name: "Weekends Only", ...clubspot("cs-we") }),
+          offering("ala", { ...r, name: "Weekdays A-la-cart Sessions Deposit", ...clubspot("cs-ala") }),
+          offering("drop", { ...r, name: "Saturday Drop-Ins", ...clubspot("cs-drop") }),
+        ],
+        [{ id: "regional", name: "Opti Regional Race Team", kind: "program" }],
+      );
+      expect(["all", "we", "ala", "drop"].map(nameOf)).toEqual([
+        "Fall",
+        "Weekends only",
+        "Weekdays",
+        "Saturday drop-in",
+      ]);
+    });
+
+    it("names a regatta by its short common name, and lists two on the same weekend to decide", () => {
+      const regatta = { camp_id: "fsh", start_date: "2026-09-12", end_date: "2026-09-13" };
+      const support = { product_id: "support", starts_on: "2026-09-12", ends_on: "2026-09-13" };
+      const { p, nameOf } = named(
+        [
+          {
+            id: "cs-pb",
+            name: "2026 Pumpkin Bowl (Opti Oct 17 - 18)",
+            ...regatta,
+            start_date: "2026-10-17",
+            end_date: "2026-10-18",
+          },
+          { id: "cs-of1", name: "NWYRC 5/5: SSP Octoberfest ILCA (Sept 12-13)", ...regatta },
+          { id: "cs-of2", name: "NWYRC 5/5: SSP Octoberfest OPTI (Sept 12-13)", ...regatta },
+        ],
+        [
+          offering("pb", {
+            ...support,
+            starts_on: "2026-10-17",
+            ends_on: "2026-10-18",
+            name: "x",
+            ...clubspot("cs-pb"),
+          }),
+          offering("of1", { ...support, name: "x", ...clubspot("cs-of1") }),
+          offering("of2", { ...support, name: "x", ...clubspot("cs-of2") }),
+        ],
+        [{ id: "support", name: "Opti Regatta Support", kind: "program" }],
+      );
+      expect(nameOf("pb")).toBe("Pumpkin Bowl");
+      expect(nameOf("of1")).toBe("Octoberfest");
+      expect(p.toDecide.map((d) => d.session.clubspot_session_id).sort()).toEqual(["cs-of1", "cs-of2"]);
+    });
+
+    it("names a private lesson by its day, with no coach", () => {
+      const { nameOf } = named(
+        [
+          {
+            id: "cs-1on1",
+            camp_id: "fsh",
+            name: "1 on 1 with Roy Li Nov 18th (2:30pm-5:00pm)",
+            start_date: "2026-11-18",
+            end_date: "2026-11-18",
+          },
+        ],
+        [
+          offering("lesson", {
+            product_id: "lessons",
+            name: "1 on 1 with Roy Li",
+            starts_on: "2026-11-18",
+            ends_on: "2026-11-18",
+            ...clubspot("cs-1on1"),
+          }),
+        ],
+        [{ id: "lessons", name: "Singlehanded Private Lessons", kind: "program" }],
+      );
+      expect(nameOf("lesson")).toBe("Private lesson, Nov 18th");
+    });
+
+    it("keeps a name staff gave that keeps the rules, such as Adult Learn to Sail's", () => {
+      const { nameOf } = named(
+        [
+          {
+            id: "cs-alts",
+            camp_id: "alts",
+            name: "Tuesdays & Thursdays 5:00-8:00",
+            start_date: "2026-05-12",
+            end_date: "2026-05-28",
+          },
+        ],
+        [
+          offering("alts", {
+            product_id: "teen",
+            name: "Weekdays, May 12th - 28th",
+            starts_on: "2026-05-12",
+            ends_on: "2026-05-28",
+            ...clubspot("cs-alts"),
+          }),
+        ],
+      );
+      expect(nameOf("alts")).toBe("Weekdays, May 12th - 28th");
+    });
+
+    it("writes out a month that stands alone", () => {
+      const { nameOf } = named(
+        [],
+        [offering("jul", { name: "Weekday Jul", starts_on: "2026-07-01", ends_on: "2026-07-31" })],
+      );
+      expect(nameOf("jul")).toBe("Weekday July");
+    });
   });
 
   it("takes the dates off a name, since the session shows them", () => {
