@@ -680,13 +680,17 @@ function resultRows(data, out, operations) {
   for (const p of data.plans) if (p.kind === "program_area") areaPlan.set(p.program_area_id, p.id);
   const offerings = new Map(data.plan_offerings.map((o) => [o.id, o]));
   const products = new Map(data.products.map((p) => [p.id, p]));
-  // A plan offering's name is its catalog offering's, after its product's, as the engine names it.
+  // A plan offering's name is its planned session's, else its catalog offering's, after its product's, as the
+  // engine names it.
   const catalog = new Map((data.offerings ?? []).map((o) => [o.id, o]));
+  const sessions = new Map((data.plan_sessions ?? []).map((s) => [s.id, s]));
   const offeringName = (id) => {
-    const offering = catalog.get(offerings.get(id)?.offering_id);
-    if (offering === undefined) return undefined;
-    const product = products.get(offering.product_id)?.name;
-    const own = offering.name ?? product;
+    const planned = offerings.get(id);
+    const offering = catalog.get(planned?.offering_id);
+    const session = sessions.get(planned?.plan_session_id);
+    if (offering === undefined && session === undefined) return undefined;
+    const product = products.get(planned?.product_id ?? offering?.product_id)?.name;
+    const own = session?.name ?? offering?.name ?? product;
     if (product === undefined || own === product || own.startsWith(`${product} `)) return own;
     return `${product} ${own}`;
   };

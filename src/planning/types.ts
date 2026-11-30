@@ -162,8 +162,12 @@ export interface Plan {
 export type ActivityKind = "practice" | "regatta" | "clinic" | "travel";
 
 export interface PlanOffering extends PlanRow {
-  /** Its catalog offering, which names its product and itself (cyc-seattle/platform#395). */
-  offering_id: Id;
+  /** The catalog offering it became, an actual, or none yet (cyc-seattle/platform#430). */
+  offering_id: Id | null;
+  /** The program it runs, or the product it sells. Its catalog offering's when it has none of its own. */
+  product_id?: Id | null;
+  /** The planned session it runs in, which names it. */
+  plan_session_id?: Id | null;
   /** A `plan_terms` id in the Operations Plan, or none. */
   term_id: Id | null;
   starts_on: DateString;
@@ -176,7 +180,7 @@ export interface PlanOffering extends PlanRow {
   note: string | null;
 }
 
-/** A plan offering with its catalog offering's product and name, as the engine reads it. */
+/** A plan offering with its product and name, as the engine reads it. */
 export interface OfferingInPlan extends PlanOffering {
   product_id: Id;
   name: string;
@@ -385,6 +389,13 @@ export interface PlanClosedDate extends PlanRow {
   name: string;
 }
 
+/** A planned session, such as Week 8 or Tuesdays & Thursdays, which names its plan's offerings in it. */
+export interface PlanSession extends PlanRow {
+  name: string;
+  starts_on: DateString;
+  ends_on: DateString;
+}
+
 /** A planning period in the Operations Plan, such as Summer 2027, which an offering can be in. */
 export interface PlanTerm extends PlanRow {
   name: string;
@@ -413,7 +424,7 @@ export interface PlanData {
   boats: Boat[];
   staff_roles: StaffRole[];
   staff_levels: StaffLevel[];
-  /** The catalog offerings the plans' offerings link to. */
+  /** The catalog offerings the plans' offerings became, which name one with no product or session of its own. */
   offerings: Offering[];
 
   /** The plans being calculated, so the engine can tell which plan each row is in. */
@@ -421,6 +432,7 @@ export interface PlanData {
 
   plan_programs: PlanProgram[];
   plan_offerings: PlanOffering[];
+  plan_sessions?: PlanSession[];
   plan_trips: PlanTrip[];
   plan_activities: PlanActivity[];
   plan_activity_blocks: PlanActivityBlock[];
@@ -444,7 +456,7 @@ export interface PlanData {
   plan_terms?: PlanTerm[];
 }
 
-/** `PlanData` with each plan offering's product and name, from its catalog offering, as the engine works on it. */
+/** `PlanData` with each plan offering's product and name, as the engine works on it. */
 export type CalcData = Omit<PlanData, "plan_offerings"> & { plan_offerings: OfferingInPlan[] };
 
 // Output

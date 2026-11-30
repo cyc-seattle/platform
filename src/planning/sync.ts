@@ -166,7 +166,7 @@ export function catalogDifference(input: SyncInput): CatalogDifference {
   const planned = new Set(input.planOfferings.map((o) => o.offering_id));
   const result: OfferingDifference[] = [];
   for (const po of input.planOfferings) {
-    const offering = offerings.get(po.offering_id);
+    const offering = po.offering_id === null ? undefined : offerings.get(po.offering_id);
     if (offering === undefined) continue;
     const fields = FIELDS.filter((f) => (po[f] ?? null) !== (offering[f] ?? null)).map((field) => ({
       field,

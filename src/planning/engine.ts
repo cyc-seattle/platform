@@ -53,16 +53,23 @@ export function computePlan(input: PlanData): EngineOutput {
 }
 
 /**
- * `input` with each plan offering's product and name from the catalog offering it links to. One that links to
- * none the catalog has keeps its own id for a name and no product, which the revenue warns about.
+ * `input` with each plan offering's product, its own else its catalog offering's, and its name, its planned
+ * session's else its catalog offering's (cyc-seattle/platform#430). One with neither keeps its id for a name, and
+ * one with no product has none, which the revenue warns about.
  */
 function withOfferings(input: PlanData): CalcData {
   const catalog = new Map(input.offerings.map((o) => [o.id, o]));
+  const sessions = new Map((input.plan_sessions ?? []).map((s) => [s.id, s]));
   return {
     ...input,
     plan_offerings: input.plan_offerings.map((o) => {
-      const offering = catalog.get(o.offering_id);
-      return { ...o, product_id: offering?.product_id ?? "", name: offering?.name ?? o.offering_id };
+      const offering = o.offering_id == null ? undefined : catalog.get(o.offering_id);
+      const session = o.plan_session_id == null ? undefined : sessions.get(o.plan_session_id);
+      return {
+        ...o,
+        product_id: o.product_id ?? offering?.product_id ?? "",
+        name: session?.name ?? offering?.name ?? o.offering_id ?? o.id,
+      };
     }),
   };
 }
@@ -219,7 +226,8 @@ function checkAreas(ctx: Context): void {
   }
   // An offering is planned once in a Financial Plan; Directus can't make the pair unique.
   const planned = new Map<Id, OfferingInPlan[]>();
-  for (const o of ctx.data.plan_offerings) planned.set(o.offering_id, [...(planned.get(o.offering_id) ?? []), o]);
+  for (const o of ctx.data.plan_offerings)
+    if (o.offering_id != null) planned.set(o.offering_id, [...(planned.get(o.offering_id) ?? []), o]);
   for (const twice of planned.values()) {
     if (twice.length < 2) continue;
     const name = ctx.offeringName(twice[0]!);
