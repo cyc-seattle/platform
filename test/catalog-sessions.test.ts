@@ -146,24 +146,22 @@ describe("catalog sessions", () => {
     expect(review(p, snapshot([])).includes("Name the one to merge into")).toBe(true);
   });
 
-  it("groups the rest into sessions by name and dates, and sells merchandise in a year session", () => {
+  it("leaves an offering with no Clubspot session, which duplicates none, as it is", () => {
     const p = propose(
       snapshot([
         offering("g27", { name: "Week 3", starts_on: "2027-07-05", ends_on: "2027-07-09" }),
-        offering("t27", { product_id: "teen", name: "Week 3", starts_on: "2027-07-05", ends_on: "2027-07-09" }),
         offering("m", { product_id: "merch", name: "All year", starts_on: "2026-01-01", ends_on: "2026-12-31" }),
       ]),
       NOW,
       ids,
     );
-    expect(p.sessions.map((s) => [s.name, s.starts_on, s.ends_on])).toEqual([
-      ["Week 3", "2027-07-05", "2027-07-09"],
-      ["2026", "2026-01-01", "2026-12-31"],
-    ]);
-    expect(p.sessionOf.get("g27")).toBe(p.sessionOf.get("t27"));
+    expect(p.sessions).toEqual([]);
+    expect(p.left.map((o) => o.id)).toEqual(["g27", "m"]);
+    expect(p.operations).toEqual([]);
+    expect(review(p, snapshot([]))).toContain("## (b) Left as they are");
   });
 
-  it("names a nameless offering after its Clubspot session, and puts an undated one in its plan's year", () => {
+  it("names a nameless offering after its Clubspot session, and leaves an undated plan-made one as it is", () => {
     const s = snapshot(
       [
         offering("named-by-clubspot", {
@@ -185,10 +183,10 @@ describe("catalog sessions", () => {
       starts_on: "2026-09-08",
       ends_on: "2026-11-01",
     });
-    expect(sessionOf("undated")).toMatchObject({ name: "2027", starts_on: "2027-01-01", ends_on: "2027-12-31" });
-    expect(p.undated.map((o) => o.id)).toEqual(["undated"]);
+    expect(p.sessionOf.has("undated")).toBe(false);
+    expect(p.left.map((o) => o.id)).toEqual(["undated"]);
     expect(p.merges).toEqual([]);
-    expect(review(p, s)).toContain("No dates");
+    expect(review(p, s)).toContain("Left as they are");
   });
 
   describe("names", () => {
@@ -340,19 +338,11 @@ describe("catalog sessions", () => {
       expect(nameOf("alts")).toBe("Weekdays, May 12th - 28th");
     });
 
-    it("writes out a month that stands alone", () => {
-      const { nameOf } = named(
-        [],
-        [offering("jul", { name: "Weekday Jul", starts_on: "2026-07-01", ends_on: "2026-07-31" })],
-      );
-      expect(nameOf("jul")).toBe("Weekdays, July");
-    });
-
     const decided = (p: ReturnType<typeof propose>, o: string) =>
       p.toDecide.some((d) => d.session.id === p.sessionOf.get(o));
     const hp = { camp_id: "hp", start_date: "2026-06-13", end_date: "2026-09-06" };
 
-    it("adds nothing to a name another form, year or program shares, and an option before dates in one form", () => {
+    it("adds nothing to a name another program shares, and an option before dates in one form", () => {
       const { p, nameOf } = named(
         [
           { id: "cs-ilca", name: "ILCA HP Weekend with Mateo (Full Program 5 Weekends)", ...hp },
@@ -365,25 +355,17 @@ describe("catalog sessions", () => {
           offering("opti", { product_id: "opti", name: null, ...clubspot("cs-opti") }),
           offering("tt1", { product_id: "kpod", name: null, ...clubspot("cs-tt1") }),
           offering("half", { product_id: "kpod", name: null, ...clubspot("cs-half") }),
-          offering("w9", { name: "Week 9", starts_on: "2027-08-23", ends_on: "2027-08-27" }),
-          offering("w9b", { product_id: "teen", name: "Week 9", starts_on: "2028-08-21", ends_on: "2028-08-25" }),
-          offering("ld26", { product_id: "teen", name: "Labor Day", starts_on: "2026-09-01", ends_on: "2026-09-30" }),
-          offering("ld27", { product_id: "teen", name: "Labor Day", starts_on: "2027-09-01", ends_on: "2027-09-30" }),
         ],
         [
           { id: "ilca", name: "ILCA Performance Clinics", kind: "program" },
           { id: "opti", name: "Opti Performance Clinics", kind: "program" },
         ],
       );
-      expect(["ilca", "opti", "tt1", "half", "w9", "w9b", "ld26", "ld27"].map(nameOf)).toEqual([
+      expect(["ilca", "opti", "tt1", "half"].map(nameOf)).toEqual([
         "Full program",
         "Full program",
         "Tuesdays & Thursdays",
         "Tuesdays & Thursdays, half season",
-        "Week 9",
-        "Week 9",
-        "Labor Day",
-        "Labor Day",
       ]);
       expect(p.toDecide).toEqual([]);
     });
@@ -552,7 +534,7 @@ describe("catalog sessions", () => {
       expect(p.toDecide).toEqual([]);
     });
 
-    it("drops only, and names all of a program's weekends, a run of months and the D22 regatta plainly", () => {
+    it("drops only, and names all of a program's weekends and the D22 regatta plainly", () => {
       const winter = { camp_id: "fsh", start_date: "2026-12-01", end_date: "2027-02-28" };
       const { nameOf } = named(
         [
@@ -572,28 +554,17 @@ describe("catalog sessions", () => {
           offering("aug", { product_id: "regional", name: null, ...clubspot("cs-aug") }),
           offering("all5", { product_id: "teen", name: null, ...clubspot("cs-all5") }),
           offering("d22", { product_id: "support", name: null, ...clubspot("cs-d22") }),
-          offering("may", { product_id: "teen", name: "Weekend May", starts_on: "2026-05-01", ends_on: "2026-05-31" }),
-          offering("junjul", { product_id: "teen", name: "Jun-Jul", starts_on: "2026-06-01", ends_on: "2026-07-31" }),
-          offering("maysep", {
-            product_id: "guppies",
-            name: "May-Sep",
-            starts_on: "2026-05-01",
-            ends_on: "2026-09-30",
-          }),
         ],
         [
           { id: "regional", name: "Opti Regional Race Team", kind: "program" },
           { id: "support", name: "ILCA Regatta Support", kind: "program" },
         ],
       );
-      expect(["wed", "aug", "all5", "d22", "may", "junjul", "maysep"].map(nameOf)).toEqual([
+      expect(["wed", "aug", "all5", "d22"].map(nameOf)).toEqual([
         "Wednesdays",
         "August, Mondays & Wednesdays",
         "Full program",
         "WIND Regatta",
-        "Weekends, May",
-        "Summer",
-        "Summer",
       ]);
     });
   });
