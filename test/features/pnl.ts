@@ -271,18 +271,18 @@ export class PnlPlan {
     costs = 0,
     extra: Row = {},
   ): Promise<Item> {
-    // A plan offering plans a catalog offering, which names its product and itself (cyc-seattle/platform#395).
+    // A plan offering plans a catalog offering, which names its product and itself (cyc-seattle/platform#395). The
+    // hook puts it in the planned session its catalog session gives, with that session's dates (#430).
     const name = `Offering ${key("offering")}`;
-    const catalog = await adminCreate("offerings", { id: randomUUID(), product_id: product, name });
+    const { starts_on = `${PLAN_YEAR}-06-01`, ends_on = `${PLAN_YEAR}-06-30`, ...rest } = extra;
+    const catalog = await adminCreate("offerings", { id: randomUUID(), product_id: product, name, starts_on, ends_on });
     const planned = await adminCreate("plan_offerings", {
       id: randomUUID(),
       plan_id: plan,
       offering_id: catalog.id,
-      starts_on: `${PLAN_YEAR}-06-01`,
-      ends_on: `${PLAN_YEAR}-06-30`,
       target_enrollment: sailors,
       price_cents: price,
-      ...extra,
+      ...rest,
     });
     // With its catalog offering's product and name, which the steps read it by.
     const offering = { ...planned, product_id: product, name };

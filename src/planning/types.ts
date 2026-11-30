@@ -170,8 +170,6 @@ export interface PlanOffering extends PlanRow {
   plan_session_id?: Id | null;
   /** A `plan_terms` id in the Operations Plan, or none. */
   term_id: Id | null;
-  starts_on: DateString;
-  ends_on: DateString;
   capacity: number | null;
   target_enrollment: number | null;
   /** Per kid. */

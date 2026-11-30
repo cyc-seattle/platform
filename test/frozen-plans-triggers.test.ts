@@ -1015,7 +1015,7 @@ describe("starting a Financial Plan from another", { timeout: 30_000 }, () => {
   it("moves a copy from another year's dates: a camp week, activities and blocks by 52 weeks, the rest by a year", async () => {
     const db = await database(config(false));
     const w = writer(db);
-    const { organization, set, product, frozen, operations } = await plans(db, 2027);
+    const { organization, set, frozen, operations } = await plans(db, 2027);
     const fall = randomUUID();
     await db.exec("SET session_replication_role = replica");
     const insert = (table: string, values: Values) => w.insert(table, values);
@@ -1026,13 +1026,6 @@ describe("starting a Financial Plan from another", { timeout: 30_000 }, () => {
       plan_id: frozen,
       name: "Fall",
       starts_on: "2027-09-07",
-      ends_on: "2027-11-09",
-    });
-    await insert("plan_offerings", {
-      plan_id: frozen,
-      product_id: product,
-      plan_session_id: fall,
-      starts_on: "2027-09-14",
       ends_on: "2027-11-09",
     });
     await insert("plan_terms", {
@@ -1064,10 +1057,6 @@ describe("starting a Financial Plan from another", { timeout: 30_000 }, () => {
       { name: "Fall", starts_on: "2028-09-07", ends_on: "2028-11-09" },
       { name: "Week 1", starts_on: "2028-06-19", ends_on: "2028-06-23" },
     ]);
-    // An offering takes its planned session's dates; the one from plans() has none and keeps its own.
-    expect(await read("t.starts_on::text, t.ends_on::text", "plan_offerings", "t.plan_session_id IS NOT NULL")).toEqual(
-      [{ starts_on: "2028-09-07", ends_on: "2028-11-09" }],
-    );
     // 2027-06-06 was a Sunday, and so is 2028-06-04.
     expect(await read("t.date::text", "plan_activities")).toEqual([{ date: "2028-06-04" }]);
     expect(await read("t.date::text", "plan_activity_blocks")).toEqual([{ date: "2028-06-04" }]);
@@ -1120,15 +1109,16 @@ describe("a plan offering made with only its catalog offering", { timeout: 30_00
     expect((await withPlanned(payload, knexOver(db))).plan_session_id).toBe(first.plan_session_id);
   });
 
-  it("names its planned session by its catalog offering without its program's name, on the plan's dates", async () => {
+  it("names its planned session by its catalog offering without its program's name, on its dates", async () => {
     const db = await database(config(false));
     const w = writer(db);
     const { catalog, product, draft } = await plans(db);
-    await w.update("offerings", catalog, { name: "Test product Week 4" });
-    const filled = await withPlanned(
-      { plan_id: draft, offering_id: catalog, starts_on: "2027-07-12", ends_on: "2027-07-16" },
-      knexOver(db),
-    );
+    await w.update("offerings", catalog, {
+      name: "Test product Week 4",
+      starts_on: "2027-07-12",
+      ends_on: "2027-07-16",
+    });
+    const filled = await withPlanned({ plan_id: draft, offering_id: catalog }, knexOver(db));
     expect(filled.product_id).toBe(product);
     expect(await w.read("plan_sessions", filled.plan_session_id!)).toMatchObject({ name: "Week 4", session_id: null });
   });
@@ -1314,9 +1304,6 @@ describe("working out a Financial Plan's results", { timeout: 30_000 }, () => {
   it("names the plan and the date each warning is about", async () => {
     const db = await database(config(false));
     const { draftSet, draft: plan, draftOffering, draftOperations, w } = await draft(db, 2807);
-    expect(
-      await w.update("plan_offerings", draftOffering, { starts_on: "2807-06-01", ends_on: "2807-06-30" }),
-    ).toBeUndefined();
     await w.insert("plan_activities", {
       plan_id: plan,
       offering_id: draftOffering,
