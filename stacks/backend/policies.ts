@@ -443,6 +443,8 @@ export const OPERATIONS_ONLY = [
  * director's bonus, so its planner doesn't set it (cyc-seattle/platform#296).
  */
 export const ADMIN_ONLY_FIELDS: Record<string, string[]> = { plan_programs: ["indirect_cost_rate"] };
+/** Each plan row's actual, which Sync from plan writes back in every plan, frozen ones included. */
+export const WRITTEN_BACK: Record<string, string> = { plan_offerings: "offering_id", plan_sessions: "session_id" };
 
 /** A plan's rows, of one kind of plan. */
 const inPlan = (kind: "program_area" | "operations") => ({ plan_id: { kind: { _eq: kind } } });
@@ -679,14 +681,13 @@ export function groupPolicies(schemas: LoadedSchema[]): PolicyData[] {
           ),
       ],
     },
-    // Given with Plan Writer: the rules, and which Financial Plan is in force. Given with Catalog Writer too,
-    // since starting a Financial Plan from another year's makes that year's offerings (cyc-seattle/platform#395).
+    // Given with Plan Writer: the rules, and which Financial Plan is in force.
     {
       key: "plan-admin",
       name: "Plan Admin",
       icon: "approval",
       description:
-        "Changes the Operations Plan in a draft, freezes a Financial Plan, makes one active from a date, and archives one. Sees every plan, the catalog, and users' names. Given with Catalog Writer, to start next year's plan.",
+        "Changes the Operations Plan in a draft, freezes a Financial Plan, makes one active from a date, and archives one. Sees every plan, the catalog, and users' names.",
       rules: [
         ...readCatalog,
         readUserNames,
@@ -699,11 +700,12 @@ export function groupPolicies(schemas: LoadedSchema[]): PolicyData[] {
           fields: ["status", "effective_from", "archived_at", "frozen_by", "frozen_at"],
         },
         ...(["create", "update", "delete"] as const).map((action) => ({ collection: PLANS, action })),
-        // A Program Plan's admin-only fields too. Directus keeps one rule per collection and action, so
-        // such a collection's update covers every plan; Plan Writer already changes the rest.
+        // A Program Plan's admin-only fields too, and the actual Sync from plan writes back to a planned row, which
+        // whoever applies it, with Catalog Writer too, writes (cyc-seattle/platform#430). Directus keeps one rule per
+        // collection and action, so such a collection's update covers every plan; Plan Writer already changes the rest.
         ...rowsIn(plans, schemas).flatMap((collection) =>
           (["create", "update", "delete"] as const).map((action) =>
-            action === "update" && collection in ADMIN_ONLY_FIELDS
+            action === "update" && (collection in ADMIN_ONLY_FIELDS || collection in WRITTEN_BACK)
               ? { collection, action }
               : { collection, action, permissions: inPlan("operations") },
           ),

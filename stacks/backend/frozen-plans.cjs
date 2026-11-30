@@ -48,11 +48,12 @@ const ARCHIVED_NOT_ACTIVE = "An archived Financial Plan can't be made active. Br
 const ACTIVE_STAYS = "An active Financial Plan can't be deleted. Clear the date it's active from first.";
 const BONUS_IN_OPERATIONS = "A bonus goes in the Operations Plan.";
 const SHORT_NOTES = "Each note is one line of at most 280 characters.";
-const CATALOG_WRITER_TO_COPY =
-  "Starting a Financial Plan from another year's makes the new year's offerings, which only a Catalog Writer can do.";
 
-/** The policy that changes the catalog, which a copy from another year needs, since it makes offerings (docs/access.md). */
-const CATALOG_WRITER = "Catalog Writer";
+/**
+ * The one field each plan row lets change in a frozen Financial Plan: the actual it became, which Sync from plan
+ * writes back once it makes it (cyc-seattle/platform#430).
+ */
+const ACTUAL_LINKS = { [OFFERINGS]: "offering_id", [PLAN_SESSIONS]: "session_id" };
 
 /** What a frozen Financial Plan lets change: its name, its note, the date it's active from, and whether it's archived. */
 const SET_EDITABLE = ["name", "note", "effective_from", "archived_at"];
@@ -81,7 +82,6 @@ const REASONS = {
   [ARCHIVED_NOT_ACTIVE]: 400,
   [BONUS_IN_OPERATIONS]: 400,
   [SHORT_NOTES]: 400,
-  [CATALOG_WRITER_TO_COPY]: 403,
 };
 /** The SQLSTATE every trigger raises, so the hook can tell its refusals from other errors. */
 const SQLSTATE = "CY001";
@@ -120,10 +120,8 @@ function unstamped(payload, fields) {
  * - `plans(ids)`: each plan's `id`, `financial_plan_id`, `kind`, and `program_area_id`
  * - `sets(ids)`: each Financial Plan's `id`, `status`, and `archived_at`
  * - `deletesFrozen(user)`: whether this user may delete a frozen Financial Plan, which only dev allows
- * - `yearOf(id)`: a Financial Plan's `fiscal_year`
- * - `writesCatalog(user)`: whether this user holds the Catalog Writer policy
  */
-async function guard({ collection, event, payload, keys = [], user, admin = false, now }, config, lookup) {
+async function guard({ collection, event, payload, keys = [], user, now }, config, lookup) {
   const frozenSet = async (ids) => ids.length > 0 && (await lookup.sets(ids)).some((set) => isFrozen(set.status));
   const frozenPlan = async (ids) =>
     ids.length > 0 && frozenSet([...new Set((await lookup.plans(ids)).map((plan) => plan.financial_plan_id))]);
@@ -152,11 +150,6 @@ async function guard({ collection, event, payload, keys = [], user, admin = fals
     const stamps = ["frozen_by", "frozen_at"];
     if (event === "create") {
       if ((payload.status ?? "draft") !== "draft") throw refuse(NEW_SET_DRAFT, 400);
-      // A copy from another year makes that year's catalog offerings (cyc-seattle/platform#395).
-      const parent = keyOf(payload.parent_id);
-      if (parent && !admin && (await lookup.yearOf(parent)) !== payload.fiscal_year) {
-        if (!(await lookup.writesCatalog(user))) throw refuse(CATALOG_WRITER_TO_COPY);
-      }
       return unstamped(payload, stamps);
     }
     if (event === "delete") {
@@ -191,6 +184,8 @@ async function guard({ collection, event, payload, keys = [], user, admin = fals
   const ids = event === "create" ? [] : await lookup.planIds(collection, keys);
   if (event !== "delete" && payload.plan_id !== undefined) ids.push(keyOf(payload.plan_id));
   if (await frozenPlan([...new Set(ids.filter(Boolean))])) {
+    const actual = ACTUAL_LINKS[collection];
+    if (event === "update" && actual && Object.keys(payload).every((field) => field === actual)) return payload;
     if (event !== "delete" || !(await lookup.deletesFrozen(user))) throw refuse(REFUSED);
   }
   return payload;
@@ -267,6 +262,10 @@ BEGIN
   SELECT s.status INTO set_status FROM ${PLANS} p JOIN ${SETS} s ON s.id = p.financial_plan_id
     WHERE p.id = CASE WHEN TG_OP = 'INSERT' THEN NEW.plan_id ELSE OLD.plan_id END
     FOR SHARE;
+  IF set_status = 'frozen' AND TG_OP = 'UPDATE' AND TG_TABLE_NAME IN (${Object.keys(ACTUAL_LINKS).map(literal).join(", ")})
+    AND to_jsonb(NEW) - ${Object.values(ACTUAL_LINKS).map(literal).join(" - ")} = to_jsonb(OLD) - ${Object.values(ACTUAL_LINKS).map(literal).join(" - ")} THEN
+    RETURN NEW;
+  END IF;
   IF set_status = 'frozen' AND NOT (TG_OP = 'DELETE' AND ${deletable}) THEN
     ${raise(REFUSED)};
   END IF;
@@ -1058,10 +1057,9 @@ async function holdsPolicy(query, user, name) {
 
 /**
  * Copies a new Financial Plan's parent into it: a draft copy of each of the parent's plans, with
- * every row, each link pointing at the copy of the row it linked to. A copy from another year's links
- * its offerings to that year's catalog offerings, one for each the parent's offerings link to, with the
- * same product and name: 2028's Guppies week 3 isn't 2027's (cyc-seattle/platform#395). It plans one
- * another of the year's Financial Plans plans, and makes the rest, on no form.
+ * every row, each link pointing at the copy of the row it linked to. A copy from another year's
+ * makes no catalog rows: its planned sessions and offerings have no actuals until Sync from plan makes
+ * them (cyc-seattle/platform#430).
  * Does nothing if the Financial Plan has no parent, or already has plans.
  */
 async function copyParent(config, db, setId) {
@@ -1078,7 +1076,6 @@ async function copyParent(config, db, setId) {
     const ids = [...copyOf.keys()];
     const copied = [];
     const parent = await trx(SETS).where("id", set.parent_id).first();
-    const nextYear = new Map();
     for (const table of copyOrder(config)) {
       const links = Object.entries(config.links[table] ?? {});
       const rows = ids.length === 0 ? [] : await trx(table).whereIn("plan_id", ids).select("*");
@@ -1093,45 +1090,14 @@ async function copyParent(config, db, setId) {
         return copy;
       });
       if (table === OFFERINGS && parent.fiscal_year !== set.fiscal_year) {
-        // The year's catalog offerings another of its Financial Plans plans, such as a second draft from
-        // the same parent's: a copy plans one with the same product and name, once, before it makes one.
-        const answer = await trx.raw(
-          `SELECT DISTINCT o.id, o.product_id, o.name FROM ${CATALOG_OFFERINGS} o
-            JOIN ${OFFERINGS} po ON po.offering_id = o.id
-            JOIN ${PLANS} p ON p.id = po.plan_id
-            JOIN ${SETS} s ON s.id = p.financial_plan_id
-            WHERE s.organization_id = ? AND s.fiscal_year = ? AND s.id <> ?
-            ORDER BY o.id`,
-          [set.organization_id, set.fiscal_year, set.id],
-        );
-        const theYears = answer.rows ?? answer;
-        const planned = new Set();
+        // Next year's planned offering has no actual yet: Sync from plan makes it once the plan is frozen
+        // (cyc-seattle/platform#430). It keeps the product its actual gave it, if it had none of its own.
         for (const copy of copies) {
-          if (!nextYear.has(copy.offering_id)) {
+          if (copy.product_id == null && copy.offering_id != null) {
             const was = await trx(CATALOG_OFFERINGS).where("id", copy.offering_id).first();
-            const same = theYears.find(
-              (o) => o.product_id === was.product_id && o.name === was.name && !planned.has(o.id),
-            );
-            if (same !== undefined) {
-              planned.add(same.id);
-              nextYear.set(copy.offering_id, same.id);
-              copy.offering_id = same.id;
-              continue;
-            }
-            const made = {
-              id: crypto.randomUUID(),
-              product_id: was.product_id,
-              name: was.name,
-              starts_on: copy.starts_on,
-              ends_on: copy.ends_on,
-              price_cents: copy.price_cents,
-              capacity: copy.capacity,
-            };
-            await trx(CATALOG_OFFERINGS).insert(made);
-            planned.add(made.id);
-            nextYear.set(copy.offering_id, made.id);
+            copy.product_id = was?.product_id ?? null;
           }
-          copy.offering_id = nextYear.get(copy.offering_id);
+          copy.offering_id = null;
         }
       }
       for (const copy of copies) {
@@ -1394,9 +1360,6 @@ function register({ filter, action, init }, { services, env, database, getSchema
     sets: async (ids) =>
       ids.length === 0 ? [] : database(SETS).select("id", "status", "archived_at").whereIn("id", ids),
     // Only so the tests can clean up after themselves (`backend:frozenPlansDeletable`).
-    yearOf: async (id) => (await database(SETS).select("fiscal_year").where("id", id).first())?.fiscal_year,
-    writesCatalog: async (user) =>
-      holdsPolicy(async (sql, bindings) => (await database.raw(sql, bindings)).rows, user, CATALOG_WRITER),
     deletesFrozen: async (user) => {
       if (!config.deletable || !user || !bootstrapAdmin) return false;
       const found = await database("directus_users").select("email").where("id", user).first();
@@ -1455,5 +1418,4 @@ module.exports.ARCHIVED_NOT_ACTIVE = ARCHIVED_NOT_ACTIVE;
 module.exports.ACTIVE_STAYS = ACTIVE_STAYS;
 module.exports.BONUS_IN_OPERATIONS = BONUS_IN_OPERATIONS;
 module.exports.SHORT_NOTES = SHORT_NOTES;
-module.exports.CATALOG_WRITER_TO_COPY = CATALOG_WRITER_TO_COPY;
 module.exports.holdsPolicy = holdsPolicy;
