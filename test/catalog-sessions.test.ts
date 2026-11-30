@@ -156,6 +156,34 @@ describe("catalog sessions", () => {
     expect(p.sessionOf.get("g27")).toBe(p.sessionOf.get("t27"));
   });
 
+  it("names a nameless offering after its Clubspot session, and puts an undated one in its plan's year", () => {
+    const s = snapshot(
+      [
+        offering("named-by-clubspot", {
+          name: null,
+          ...clubspot("cs-tt"),
+          product_id: "kpod",
+          starts_on: null,
+          ends_on: null,
+        }),
+        offering("undated", { name: null, starts_on: null, ends_on: null }),
+      ],
+      [{ id: "pu", offering_id: "undated", financial_plan_id: "N" }],
+    );
+    s.financialPlans = s.financialPlans.map((f) => ({ ...f, fiscal_year: 2027 }));
+    const p = propose(s, NOW, ids);
+    const sessionOf = (o: string) => p.sessions.find((x) => x.id === p.sessionOf.get(o))!;
+    expect(sessionOf("named-by-clubspot")).toMatchObject({
+      name: "Tuesdays and Thursdays",
+      starts_on: "2026-09-08",
+      ends_on: "2026-11-01",
+    });
+    expect(sessionOf("undated")).toMatchObject({ name: "2027", starts_on: "2027-01-01", ends_on: "2027-12-31" });
+    expect(p.undated.map((o) => o.id)).toEqual(["undated"]);
+    expect(p.merges).toEqual([]);
+    expect(review(p, s)).toContain("No dates");
+  });
+
   it("takes the dates off a name, since the session shows them", () => {
     expect(withoutDates("Weekdays, May 12th - 28th")).toBe("Weekdays");
     expect(withoutDates("Weekends, Sep 19th - Oct 4th")).toBe("Weekends");

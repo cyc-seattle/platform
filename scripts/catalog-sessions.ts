@@ -31,7 +31,7 @@ export interface Form {
 export interface Offering {
   id: string;
   product_id: string;
-  name: string;
+  name: string | null;
   starts_on: string | null;
   ends_on: string | null;
   registration_form_id: string | null;
@@ -54,6 +54,7 @@ export interface FinancialPlan {
   id: string;
   name: string;
   status: string;
+  fiscal_year?: number | null;
 }
 export interface Snapshot {
   sessions: ClubspotSession[];
@@ -98,6 +99,8 @@ export interface Proposal {
   /** Plan offerings left on a duplicate, because their Financial Plan already plans the offering it merges into. */
   doubled: { planOffering: PlanOffering; merge: Merge }[];
   refrozen: FinancialPlan[];
+  /** Program offerings with no dates, put in a year session for the maintainer to check. */
+  undated: Offering[];
   operations: Operation[];
 }
 
@@ -115,14 +118,15 @@ function mostCommon<T>(values: T[]): T | undefined {
   return [...counts.entries()].sort((x, y) => y[1] - x[1])[0]?.[0];
 }
 
-function commonName(names: string[]): string {
+function commonName(names: (string | null)[]): string {
   const counts = new Map<string, number>();
-  for (const name of names) counts.set(name, (counts.get(name) ?? 0) + 1);
+  for (const name of names) if (name) counts.set(name, (counts.get(name) ?? 0) + 1);
   const [best] = [...counts.entries()].sort((a, b) => b[1] - a[1]);
   return withoutDates(best?.[0] ?? "");
 }
 
-const sameDates = (a: Offering, b: Offering) => a.starts_on === b.starts_on && a.ends_on === b.ends_on;
+const sameDates = (a: Offering, b: Offering) =>
+  a.starts_on !== null && a.starts_on === b.starts_on && a.ends_on === b.ends_on;
 
 export function propose(s: Snapshot, now: string, id: () => string = randomUUID): Proposal {
   const products = new Map(s.products.map((p) => [p.id, p]));
@@ -147,6 +151,16 @@ export function propose(s: Snapshot, now: string, id: () => string = randomUUID)
   const mergedInto = new Map(merges.map((m) => [m.from.id, m.into]));
 
   // 2. Sessions: one per Clubspot session an offering links, then one per kind of offering left.
+  const fiscalYear = new Map(s.financialPlans.map((f) => [f.id, f.fiscal_year ?? null]));
+  // An offering's year: its first day's, else that of a Financial Plan that plans it, else this year.
+  const yearOf = (o: Offering): string =>
+    o.starts_on?.slice(0, 4) ??
+    (plansOf.get(o.id) ?? [])
+      .map((p) => fiscalYear.get(p.financial_plan_id))
+      .find((y) => y != null)
+      ?.toString() ??
+    now.slice(0, 4);
+  const productName = (o: Offering) => products.get(o.product_id)?.name ?? "Session";
   const sessions: NewSession[] = [];
   const sessionOf = new Map<string, string>();
   const byClubspot = new Map<string, NewSession>();
@@ -161,9 +175,9 @@ export function propose(s: Snapshot, now: string, id: () => string = randomUUID)
       const ends = mostCommon(inIt.map((l) => l.ends_on).filter((d) => d !== null));
       session = {
         id: id(),
-        name: commonName(names) || c?.name || o.name,
-        starts_on: starts ?? c?.start_date ?? o.starts_on!,
-        ends_on: ends ?? c?.end_date ?? starts ?? o.starts_on!,
+        name: commonName(names) || withoutDates(c?.name ?? "") || productName(o),
+        starts_on: starts ?? c?.start_date ?? `${yearOf(o)}-01-01`,
+        ends_on: ends ?? c?.end_date ?? starts ?? `${yearOf(o)}-12-31`,
         registration_form_id: (c && formOfCamp.get(c.camp_id)) ?? o.registration_form_id,
         clubspot_session_id: o.clubspot_session_id,
         sort: 0,
@@ -174,6 +188,7 @@ export function propose(s: Snapshot, now: string, id: () => string = randomUUID)
     sessionOf.set(o.id, session.id);
   }
   const byKey = new Map<string, NewSession>();
+  const undated: Offering[] = [];
   for (const o of s.offerings) {
     if (sessionOf.has(o.id)) continue;
     const into = mergedInto.get(o.id);
@@ -181,13 +196,15 @@ export function propose(s: Snapshot, now: string, id: () => string = randomUUID)
       sessionOf.set(o.id, sessionOf.get(into.id)!);
       continue;
     }
-    const year = (o.starts_on ?? now).slice(0, 4);
-    const isProgram = products.get(o.product_id)?.kind === "program";
-    // Merchandise, charters and storage are sold the whole year: a year session (decision 4).
-    const start = isProgram ? o.starts_on! : `${year}-01-01`;
-    const end = isProgram ? (o.ends_on ?? o.starts_on!) : `${year}-12-31`;
-    const name = isProgram ? withoutDates(o.name) || datedName(start, end) : year;
-    const form = isProgram ? o.registration_form_id : null;
+    const year = yearOf(o);
+    const dated = products.get(o.product_id)?.kind === "program" && o.starts_on !== null;
+    if (!dated && products.get(o.product_id)?.kind === "program") undated.push(o);
+    // Merchandise, charters and storage are sold the whole year, as is an undated program offering until someone
+    // dates it: a year session (decision 4).
+    const start = dated ? o.starts_on! : `${year}-01-01`;
+    const end = dated ? (o.ends_on ?? o.starts_on!) : `${year}-12-31`;
+    const name = dated ? withoutDates(o.name ?? "") || datedName(start, end) : year;
+    const form = dated ? o.registration_form_id : null;
     const key = [name, start, end, form ?? ""].join("|");
     let session = byKey.get(key);
     if (session === undefined) {
@@ -264,6 +281,7 @@ export function propose(s: Snapshot, now: string, id: () => string = randomUUID)
     unmerged,
     doubled,
     refrozen: frozenIds.map((fp) => plans.get(fp)!),
+    undated,
     operations,
   };
 }
@@ -316,6 +334,15 @@ export function review(p: Proposal, s: Snapshot): string {
       ...ambiguous.map(
         (u) =>
           `  - ${products.get(u.offering.product_id)} · ${u.offering.name} (\`${short(u.offering.id)}\`, ${plansOf(u.offering.id)}): ${u.candidates.map((c) => `${c.name} (\`${short(c.id)}\`)`).join(" or ")}`,
+      ),
+    );
+  if (p.undated.length > 0)
+    lines.push(
+      "- **No dates:** these program offerings go in a year session until someone dates them. Give each its dates,",
+      "  or archive it:",
+      ...p.undated.map(
+        (o) =>
+          `  - ${products.get(o.product_id)} · ${o.name ?? "(no name)"} (\`${short(o.id)}\`${plansOf(o.id) ? `, ${plansOf(o.id)}` : ""})`,
       ),
     );
   if (lines.at(-1) === "") lines.push("- Nothing.");
@@ -409,7 +436,7 @@ async function read(): Promise<Snapshot> {
       "offering_id",
       "plan_id.financial_plan_id",
     ]),
-    get<FinancialPlan>("financial_plans", ["id", "name", "status"]),
+    get<FinancialPlan>("financial_plans", ["id", "name", "status", "fiscal_year"]),
   ]);
   return {
     sessions,
