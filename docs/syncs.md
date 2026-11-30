@@ -114,7 +114,9 @@ so it doesn't replay the backfilled window on the next normal run.
 The code is in `src/syncs/clubspot/`. Each collection's mapping is a pure plan function, and a thin executor writes the plan. That keeps
 almost all of the logic testable with no Directus and no Parse:
 
-- `camps.ts` - discovers the camps for a club.
+- `camps.ts` - discovers the camps for a club, and their registration windows.
+- `registration-windows.ts` - plans each camp's and class's registration window, and whether it takes registrations
+  now.
 - `backoff.ts` - decides whether a camp is due for a sync this run, and how its watermark and
   backoff state change after one.
 - `schedule.ts` - plans `clubspot_camps`, `clubspot_sessions`, `clubspot_classes`, `clubspot_session_classes`, `clubspot_entry_caps`.
@@ -205,8 +207,22 @@ those sailors until staff link it. A cleared or changed link never deletes a reg
 its offering until the entry is linked again, and goes only when its Clubspot entry does. The same
 pass writes each offering's `confirmed_count`, sets each class's `program_id` to the program of its
 offerings' product for gsuite-sync, and raises `offering_differs` for an offering, not archived or over, whose
-dates or cap aren't Clubspot's. The catalog is right, so the fix is in Clubspot or the link. If the
+dates, cap or price aren't Clubspot's. A class's price in a session is its live entry fee for the session, else its
+entry fee with no session. The hourly registration pass below writes it as `clubspot_session_classes.fee_cents` on
+every camp, whatever its backoff, and a class in a session with no price isn't compared. The catalog is right, so the fix is in Clubspot or the link. If the
 pass fails, its open findings are left alone (`src/syncs/clubspot/offerings.ts`).
+
+**Every run works out when each camp and class takes registrations, and each class's price in each session**, whatever the camp's backoff
+(cyc-seattle/platform#430, `src/syncs/clubspot/registration-windows.ts`). A camp's registration in Clubspot is open,
+closed, or scheduled; a camp from before Clubspot had the setting has only `registration_closed`. A scheduled camp takes
+registrations only within its windows, Clubspot's `rule_engine` rows: its default rule, whose close is the camp's entry
+deadline, and a rule of their own for some classes. The sync writes the camp's setting and default window on
+`clubspot_camps`, a class's own window on `clubspot_classes` (empty when it follows its camp's), and
+`registration_open` on both: whether the class, or for a camp any of its classes, takes registrations now. A camp
+discovery no longer finds takes none. A class in two live rules takes the newest, with a warning. It writes only what
+changed, so the website publishes when a window opens or shuts, within the hour. Sail Team's Clubspot → Camps status
+reads them: Archived, Scheduled while a scheduled camp's window is ahead, Open while it takes registrations, and
+Closed otherwise.
 
 **A person reference is pinned, not gap-filled.** `clubspot_participants.person_id` and `contacts.contact_id`
 are set once, at creation, and never re-resolved. That is what makes a manual merge durable: staff

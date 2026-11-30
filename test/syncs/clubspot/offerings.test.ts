@@ -43,8 +43,8 @@ const empty: Mirrors = {
 };
 
 const inBothWeeks = (classId: string) => [
-  { session_id: "week-1", class_id: classId },
-  { session_id: "week-2", class_id: classId },
+  { session_id: "week-1", class_id: classId, fee_cents: null },
+  { session_id: "week-2", class_id: classId, fee_cents: null },
 ];
 
 function mirrors(overrides: Partial<Mirrors>): Mirrors {
@@ -62,6 +62,7 @@ function offering(overrides: Partial<OfferingRow> & Pick<OfferingRow, "id">): Of
     starts_on: "2026-06-15",
     ends_on: "2026-06-19",
     capacity: null,
+    price_cents: null,
     clubspot_class_id: "guppies",
     clubspot_session_id: "week-1",
     confirmed_count: 0,
@@ -81,8 +82,8 @@ describe("clubspotOfferings", () => {
     );
 
     expect(Object.fromEntries(found)).toEqual({
-      "guppies:week-1": { starts_on: "2026-06-15", ends_on: "2026-06-19", capacity: 12 },
-      "guppies:week-2": { starts_on: "2026-06-22", ends_on: "2026-06-26", capacity: null },
+      "guppies:week-1": { starts_on: "2026-06-15", ends_on: "2026-06-19", capacity: 12, price_cents: null },
+      "guppies:week-2": { starts_on: "2026-06-22", ends_on: "2026-06-26", capacity: null, price_cents: null },
     });
   });
 
@@ -100,8 +101,8 @@ describe("clubspotOfferings", () => {
     );
 
     expect(Object.fromEntries(found)).toEqual({
-      "j-pod:week-1": { starts_on: "2026-06-15", ends_on: "2026-06-19", capacity: null },
-      "j-pod:week-2": { starts_on: "2026-06-22", ends_on: "2026-06-26", capacity: 8 },
+      "j-pod:week-1": { starts_on: "2026-06-15", ends_on: "2026-06-19", capacity: null, price_cents: null },
+      "j-pod:week-2": { starts_on: "2026-06-22", ends_on: "2026-06-26", capacity: 8, price_cents: null },
     });
   });
 
@@ -246,8 +247,8 @@ describe("findClassesWithoutOffering", () => {
 
 describe("findOfferingDifferences", () => {
   const fromClubspot = new Map([
-    ["guppies:week-1", { starts_on: "2026-06-15", ends_on: "2026-06-19", capacity: 12 }],
-    ["guppies:week-2", { starts_on: "2026-06-22", ends_on: "2026-06-26", capacity: 12 }],
+    ["guppies:week-1", { starts_on: "2026-06-15", ends_on: "2026-06-19", capacity: 12, price_cents: null }],
+    ["guppies:week-2", { starts_on: "2026-06-22", ends_on: "2026-06-26", capacity: 12, price_cents: null }],
   ]);
 
   it("reports an offering whose dates or limit differ, or whose class and session Clubspot doesn't have", () => {
@@ -281,6 +282,24 @@ describe("findOfferingDifferences", () => {
         detail: "Offering o-3: Clubspot has no such class and session",
       },
     ]);
+  });
+
+  it("reports an offering whose price isn't Clubspot's, unless Clubspot gives the class none", () => {
+    const priced = new Map([
+      ["guppies:week-1", { starts_on: "2026-06-15", ends_on: "2026-06-19", capacity: null, price_cents: 65000 }],
+    ]);
+    expect(findOfferingDifferences([offering({ id: "o-1", price_cents: 62500 })], priced, "2026-06-01")).toEqual([
+      {
+        source: "clubspot-sync",
+        kind: "offering_differs",
+        subject: "o-1",
+        detail: "Offering o-1: price_cents is 62500 here and 65000 in Clubspot",
+      },
+    ]);
+    expect(findOfferingDifferences([offering({ id: "o-1", price_cents: 65000 })], priced, "2026-06-01")).toEqual([]);
+    expect(
+      findOfferingDifferences([offering({ id: "o-1", capacity: 12, price_cents: 62500 })], fromClubspot, "2026-06-01"),
+    ).toEqual([]);
   });
 
   it("leaves out one not linked yet, archived, or over", () => {
@@ -578,6 +597,7 @@ describe("throughSession", () => {
         id: "o",
         product_id: "p",
         capacity: 12,
+        price_cents: 39500,
         clubspot_class_id: "class",
         confirmed_count: 3,
         archived_at: null,
@@ -587,6 +607,7 @@ describe("throughSession", () => {
       id: "o",
       product_id: "p",
       capacity: 12,
+      price_cents: 39500,
       clubspot_class_id: "class",
       confirmed_count: 3,
       archived_at: null,
@@ -601,6 +622,7 @@ describe("throughSession", () => {
       id: "o",
       product_id: "p",
       capacity: null,
+      price_cents: null,
       clubspot_class_id: null,
       confirmed_count: 0,
       archived_at: null,

@@ -97,6 +97,7 @@ Step(
       "offering_schedule",
       "activities",
       "clubspot_camps",
+      "clubspot_classes",
       ...WEBSITE_CALENDAR_READS.map(({ collection }) => collection),
     ]);
     const seen: string[] = [];
@@ -288,10 +289,27 @@ Step("it can see the offering's camp, and whether it takes registrations", async
 Step("it can see the offering's camp, and that it isn't public", async () => {
   expect(await campOf()).toMatchObject({ id: sale!.campId, name: expect.any(String), public: false });
 });
-Step("it can't see who registered, or the offering's link to Clubspot", async () => {
-  for (const fields of ["clubspot_class_id", "session_id.clubspot_session_id"]) {
-    const { status } = await read(`/items/offerings/${sale!.offeringId}?fields=${fields}`);
-    expect(status, fields).toBe(403);
+Step("it can see when the offering's class takes registrations", async () => {
+  const fields = ["registration_open", "registration_opens_at", "registration_closes_at"]
+    .map((f) => `clubspot_class_id.${f}`)
+    .join(",");
+  const { status, body } = await read(`/items/offerings/${sale!.offeringId}?fields=${fields}`);
+  expect(status, JSON.stringify(body)).toBe(200);
+  expect(body.data.clubspot_class_id).toEqual({
+    registration_open: false,
+    registration_opens_at: null,
+    registration_closes_at: null,
+  });
+  // Not the class's program, its camp's link, or its registrations.
+  for (const field of ["program_id", "camp_id", "registration_entries"]) {
+    const answer = await read(`/items/offerings/${sale!.offeringId}?fields=clubspot_class_id.${field}`);
+    if (answer.status !== 403) expect(answer.body.data.clubspot_class_id, field).not.toHaveProperty(field);
+  }
+});
+Step("it can't see who registered, or its session's link to Clubspot", async () => {
+  {
+    const { status } = await read(`/items/offerings/${sale!.offeringId}?fields=session_id.clubspot_session_id`);
+    expect(status).toBe(403);
   }
   // Directus 12 leaves out a relation it may not read, rather than refusing: the answer is just the offering's key.
   for (const fields of ["registrations.person_id", "registrations.*"]) {

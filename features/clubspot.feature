@@ -11,7 +11,9 @@ Feature: Registrations from Clubspot
   sailor in the offering their class and session are linked to, and keeps count of each offering's
   confirmed sailors. It reports a catalog session linked to Clubspot that the catalog's naming rules can't
   name, so staff can rename it. A sailor in a class no offering is linked to waits until one is, and the sync
-  reports the class, so staff can link it. A sailor's registration stays when a link is cleared or
+  reports the class, so staff can link it. It works out, every time it runs, when each camp and class takes
+  registrations: Clubspot can open a camp's registration, close it, or schedule it to open and close at set
+  times, for the whole camp and for some of its classes. A sailor's registration stays when a link is cleared or
   changed, and goes only with their sign-up in Clubspot. It adds each
   sailor and parent on a registration to the CRM as a person, with their details and medical
   information, so staff work from one list of people. What it copies from Clubspot means those
@@ -60,6 +62,15 @@ Feature: Registrations from Clubspot
       When staff put an offering of the class in a catalog session that ends a day after the class's session
       And the Clubspot sync runs
       Then the sync reports that the offering differs from Clubspot
+
+  Rule: The Clubspot sync works out when each camp and class takes registrations
+
+    Example: A class with its own window takes registrations before its scheduled camp opens
+      Given a class running today in Clubspot
+      And its camp's registration is scheduled to open next week, and the class's opened yesterday
+      When the Clubspot sync runs
+      Then the class takes registrations
+      And the camp takes registrations, and says it opens next week
 
   Rule: A CRM Reader or CRM Writer can see Clubspot's events and registrations, but can't change them, apart from linking them
 

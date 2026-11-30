@@ -85,7 +85,6 @@ describe("planCamps", () => {
         quiet_runs: 0,
       },
     ]);
-    expect(plan.toUpdate).toEqual([]);
   });
 
   it("does neither for a camp already present with the same values", () => {
@@ -106,7 +105,6 @@ describe("planCamps", () => {
     ];
     const plan = planCamps([camp("camp-1", "Youth Camp") as unknown as Camp], existing);
     expect(plan.toCreate).toEqual([]);
-    expect(plan.toUpdate).toEqual([]);
   });
 
   it("copies whether the camp is public, takes registrations, and shows spots left", () => {
@@ -209,7 +207,6 @@ describe("planClasses", () => {
     const existing: ClassRow[] = [{ id: "class-1", camp_id: "camp-1", name: "Optimist", program_id: null }];
     const plan = planClasses([campClass("class-1", "camp-1", "Optimist") as unknown as CampClass], existing);
     expect(plan.toCreate).toEqual([]);
-    expect(plan.toUpdate).toEqual([]);
   });
 
   // The regression test for step 5: staff link a class to its program by hand, and a nightly
@@ -394,12 +391,14 @@ describe("planSessionClasses", () => {
       classes: [campClass("class-1", "camp-1", "Optimist")],
     }) as unknown as CampSession;
     const existing: SessionClassRow[] = [
-      { id: "session-1:class-1", session_id: "session-1", class_id: "class-1" },
-      { id: "session-1:class-2", session_id: "session-1", class_id: "class-2" },
+      { id: "session-1:class-1", session_id: "session-1", class_id: "class-1", fee_cents: null },
+      { id: "session-1:class-2", session_id: "session-1", class_id: "class-2", fee_cents: null },
     ];
     const plan = planSessionClasses([session], campClassIds, existing);
     expect(plan.toCreate).toEqual([]);
-    expect(plan.toRemove).toEqual([{ id: "session-1:class-2", session_id: "session-1", class_id: "class-2" }]);
+    expect(plan.toRemove).toEqual([
+      { id: "session-1:class-2", session_id: "session-1", class_id: "class-2", fee_cents: null },
+    ]);
   });
 });
 

@@ -251,7 +251,8 @@ export function planSessionClasses(
 
     for (const classId of desiredClassIds) {
       if (!existingClassIds.has(classId)) {
-        toCreate.push({ id: joinedId(sessionId, classId), session_id: sessionId, class_id: classId });
+        // The hourly registration pass fills in its price (`registration-windows.ts`).
+        toCreate.push({ id: joinedId(sessionId, classId), session_id: sessionId, class_id: classId, fee_cents: null });
       }
     }
     for (const row of existingForSession) {

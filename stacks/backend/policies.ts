@@ -230,8 +230,8 @@ const WEBSITE_PAGE_FIELDS = [
  * What the site reads outside the website's own collections (cyc-seattle/platform#332): what's on sale, so a
  * program page shows its dates, days and times, price, ages, and whether it takes registrations,
  * and the programs and groups that have pages. Only these fields, and
- * only the rows the filters let through: never a registration, an offering's link to Clubspot, or a
- * program's money. Each row filter's field is watched too, so a change that adds or drops a row publishes.
+ * only the rows the filters let through: never a registration, a session's link to Clubspot, or a program's money.
+ * An offering's Clubspot class, and the class's registration window, say whether it takes registrations now. Each row filter's field is watched too, so a change that adds or drops a row publishes.
  */
 export const WEBSITE_CATALOG_READS: {
   collection: string;
@@ -255,7 +255,8 @@ export const WEBSITE_CATALOG_READS: {
   { collection: "race_teams", fields: ["id", "program_group_id"], watch: [] },
   {
     collection: "offerings",
-    fields: ["id", "product_id", "price_cents", "capacity", "confirmed_count", "session_id"],
+    // Its Clubspot class says whether it takes registrations now (cyc-seattle/platform#430).
+    fields: ["id", "product_id", "price_cents", "capacity", "confirmed_count", "session_id", "clubspot_class_id"],
     permissions: { _or: [SHOWN_OFFERING, PAGE_OFFERING] },
     watch: ["archived_at"],
   },
@@ -291,9 +292,25 @@ export const WEBSITE_CATALOG_READS: {
   {
     collection: "clubspot_camps",
     // Every camp a session on sale can be in. Its name heads its dates; the site offers to register only in a public one.
-    fields: ["id", "name", "public", "registration_closed", "hide_spots_left"],
+    fields: [
+      "id",
+      "name",
+      "public",
+      "registration_closed",
+      "hide_spots_left",
+      "registration_status",
+      "registration_opens_at",
+      "registration_closes_at",
+      "registration_open",
+    ],
     permissions: { archived: { _eq: false } },
     watch: ["archived"],
+  },
+  {
+    collection: "clubspot_classes",
+    fields: ["id", "registration_opens_at", "registration_closes_at", "registration_open"],
+    permissions: { camp_id: { archived: { _eq: false } } },
+    watch: [],
   },
 ];
 

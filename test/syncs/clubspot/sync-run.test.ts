@@ -154,6 +154,7 @@ function emptyCampData(forCamp: Camp): CampData {
 function makeGateway(overrides: Partial<SyncGateway> = {}): SyncGateway {
   return {
     discoverCamps: vi.fn(async () => []),
+    discoverRegistrationWindows: vi.fn(async () => ({ camps: [], rules: [], classIds: [], fees: [] })),
     getCamp: vi.fn(async (id: string) => camp(id)),
     fetchCampData: vi.fn(async (forCamp: Camp) => emptyCampData(forCamp)),
     ...overrides,
@@ -597,6 +598,51 @@ describe("runSync", () => {
 
     expect(gateway.fetchCampData).toHaveBeenCalledWith(theCamp, since, expect.any(Date));
     expect(result).toMatchObject({ status: "ok", campsChecked: 1, campsFailed: 0 });
+  });
+
+  it("works out every camp's registration window and price on every run, whatever its backoff", async () => {
+    const now = new Date("2027-03-01T12:00:00Z");
+    const { fetchMock, tables } = makeDirectusStore({
+      clubspot_camps: [{ id: "camp-1", registration_status: null, registration_open: false }],
+      clubspot_classes: [{ id: "class-1", camp_id: "camp-1", registration_open: false }],
+      clubspot_session_classes: [{ id: "session-1:class-1", session_id: "session-1", class_id: "class-1" }],
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const directus = new DirectusClient(baseUrl, token);
+    const gateway = makeGateway({
+      discoverRegistrationWindows: vi.fn(async () => ({
+        camps: [{ id: "camp-1", registration_status: "scheduled", registration_closed: false }],
+        rules: [
+          {
+            id: "rule-1",
+            campId: "camp-1",
+            isDefault: true,
+            classIds: [],
+            startsAt: "2027-02-23T20:00:00.000Z",
+            endsAt: null,
+            createdAt: "2027-01-01T00:00:00.000Z",
+          },
+        ],
+        classIds: ["class-1"],
+        fees: [{ classId: "class-1", sessionId: "session-1", feeCents: 65000, createdAt: "2027-01-01T00:00:00Z" }],
+      })),
+    });
+
+    // A --camp run, which needs no queue; a queued run runs the same pass.
+    const result = await runSync({ ...runOptions(directus, now, gateway), campId: "camp-1" });
+
+    expect(result).toMatchObject({ status: "ok", registrationWindowsWritten: 3 });
+    expect(tables.get("clubspot_camps")).toMatchObject([
+      {
+        id: "camp-1",
+        registration_status: "scheduled",
+        registration_opens_at: "2027-02-23T20:00:00.000Z",
+        registration_open: true,
+      },
+    ]);
+    expect(tables.get("clubspot_classes")).toMatchObject([{ id: "class-1", registration_open: true }]);
+    // Its price too, though the camp's schedule pass may be days away.
+    expect(tables.get("clubspot_session_classes")).toMatchObject([{ id: "session-1:class-1", fee_cents: 65000 }]);
   });
 
   it("continues past one camp's failure to the next, in the direct (dry-run/--camp) path", async () => {
@@ -1667,6 +1713,7 @@ describe("runSync", () => {
     const unchangedResult = await runSync({
       ...runOptions(unchangedDirectus, now, {
         discoverCamps: vi.fn(async () => [camp("camp-a")]),
+        discoverRegistrationWindows: vi.fn(async () => ({ camps: [], rules: [], classIds: [], fees: [] })),
         getCamp: vi.fn(async (id: string) => camp(id)),
         fetchCampData: vi.fn(async (forCamp: Camp) => ({
           ...emptyCampData(forCamp),
@@ -1696,6 +1743,7 @@ describe("runSync", () => {
     const changedResult = await runSync({
       ...runOptions(changedDirectus, now, {
         discoverCamps: vi.fn(async () => [camp("camp-a")]),
+        discoverRegistrationWindows: vi.fn(async () => ({ camps: [], rules: [], classIds: [], fees: [] })),
         getCamp: vi.fn(async (id: string) => camp(id)),
         fetchCampData: vi.fn(async (forCamp: Camp) => ({
           ...emptyCampData(forCamp),
@@ -1725,6 +1773,7 @@ describe("runSync", () => {
     const blankResult = await runSync({
       ...runOptions(blankDirectus, now, {
         discoverCamps: vi.fn(async () => [camp("camp-a")]),
+        discoverRegistrationWindows: vi.fn(async () => ({ camps: [], rules: [], classIds: [], fees: [] })),
         getCamp: vi.fn(async (id: string) => camp(id)),
         fetchCampData: vi.fn(async (forCamp: Camp) => ({
           ...emptyCampData(forCamp),
