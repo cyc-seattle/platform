@@ -4,7 +4,6 @@ import path from "node:path";
 import url from "node:url";
 import { describe, expect, it, vi } from "vitest";
 import {
-  CATALOG_WRITER_TO_COPY,
   databaseError,
   draftQueue,
   engineWorker,
@@ -35,7 +34,7 @@ const plans: Record<string, Plan> = {
   frozen: { id: "frozen", financial_plan_id: "frozen", kind: "operations", program_area_id: null },
 };
 const config = {
-  rows: ["plan_offerings"],
+  rows: ["plan_offerings", "plan_sessions"],
   results: ["plan_result_lines"],
   links: {},
   deletable: false,
@@ -44,14 +43,12 @@ const config = {
 };
 
 // Each offering is named for the plan it belongs to.
-function lookup(deletesFrozen = false, writesCatalog = false): Lookup {
+function lookup(deletesFrozen = false): Lookup {
   return {
     planIds: async (_, keys) => keys,
     plans: async (ids) => ids.map((id) => plans[id]!).filter(Boolean),
     sets: async (ids) => ids.map((id) => sets[id]!).filter(Boolean),
     deletesFrozen: async () => deletesFrozen,
-    yearOf: async (id) => ({ frozen: 2026, draft: 2027 })[id],
-    writesCatalog: async () => writesCatalog,
   };
 }
 
@@ -86,21 +83,13 @@ describe("the frozen-plans hook", () => {
       ).rejects.toThrow(/starts as a draft/);
     });
 
-    it("starts from another year's only for a Catalog Writer or an admin, since it makes that year's offerings", async () => {
+    it("starts from any year's, for anyone who may start one, since a copy makes no catalog rows", async () => {
       const nextYear = {
         collection: "financial_plans",
         event: "create",
         payload: { fiscal_year: 2027, parent_id: "frozen" },
       } as const;
-      await expect(check(nextYear)).rejects.toThrow(CATALOG_WRITER_TO_COPY);
-      await expect(guard({ user: "planner", ...nextYear, now }, config, lookup(false, true))).resolves.toEqual(
-        nextYear.payload,
-      );
-      await expect(guard({ user: "admin", admin: true, ...nextYear, now }, config, lookup())).resolves.toEqual(
-        nextYear.payload,
-      );
-      const sameYear = { ...nextYear, payload: { fiscal_year: 2027, parent_id: "draft" } };
-      await expect(check(sameYear)).resolves.toEqual(sameYear.payload);
+      await expect(check(nextYear)).resolves.toEqual(nextYear.payload);
     });
   });
 
@@ -263,6 +252,17 @@ describe("the frozen-plans hook", () => {
       await expect(
         check({ collection: "plan_offerings", event: "delete", payload: ["frozen"], keys: ["frozen"] }, true),
       ).resolves.toEqual(["frozen"]);
+    });
+
+    it("let only the actual a row became be written back", async () => {
+      const offering = { collection: "plan_offerings", event: "update" as const, keys: ["frozen"] };
+      await expect(check({ ...offering, payload: { offering_id: "actual" } })).resolves.toEqual({
+        offering_id: "actual",
+      });
+      await expect(check({ ...offering, payload: { offering_id: "actual", capacity: 3 } })).rejects.toThrow(REFUSED);
+      const session = { collection: "plan_sessions", event: "update" as const, keys: ["frozen"] };
+      await expect(check({ ...session, payload: { session_id: "actual" } })).resolves.toEqual({ session_id: "actual" });
+      await expect(check({ ...session, payload: { name: "Week 9" } })).rejects.toThrow(REFUSED);
     });
 
     it("can't take a draft's row moved into them", async () => {

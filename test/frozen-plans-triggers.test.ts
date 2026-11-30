@@ -301,6 +301,16 @@ describe("the frozen-plans triggers", { timeout: 30_000 }, () => {
       expect((await w.read("plan_offerings", frozenOffering))?.["capacity"]).toBeNull();
     });
 
+    it("let Sync from plan write back the actual a row became, and nothing else with it", async () => {
+      const { frozenOffering, catalog } = await plans(db, 2125);
+      expect(await w.update("plan_offerings", frozenOffering, { offering_id: null })).toBeUndefined();
+      expect(await w.update("plan_offerings", frozenOffering, { offering_id: catalog })).toBeUndefined();
+      expect(await w.update("plan_offerings", frozenOffering, { offering_id: null, capacity: 3 })).toEqual(
+        refusal(REFUSED),
+      );
+      expect((await w.read("plan_offerings", frozenOffering))?.["offering_id"]).toBe(catalog);
+    });
+
     it("lock the Financial Plan inside the write's transaction, so freezing it waits for the write", async () => {
       const { draft, draftSet, catalog } = await plans(db, 2102);
       // A row lock lives in the Financial Plan's tuple: its xmax, and these bits of its infomask.
@@ -954,7 +964,7 @@ describe("starting a Financial Plan from another", { timeout: 30_000 }, () => {
     expect(await copyParent(config(false), knexOver(db), child)).toBe(false);
   });
 
-  it("plans new catalog offerings in a Financial Plan started from another year's", async () => {
+  it("copies a Financial Plan from another year with no actuals, and makes no catalog rows", async () => {
     const db = await database(config(false));
     const w = writer(db);
     const { catalog, organization, set, product, frozen } = await plans(db, 2603);
@@ -981,11 +991,13 @@ describe("starting a Financial Plan from another", { timeout: 30_000 }, () => {
     expect(await copyParent(config(false), knexOver(db), child)).toBe(true);
     const [offering] = (
       await db.query<Values>(
-        `SELECT o.offering_id FROM plan_offerings o JOIN plans p ON p.id = o.plan_id WHERE p.financial_plan_id = $1`,
+        `SELECT o.offering_id, o.product_id FROM plan_offerings o JOIN plans p ON p.id = o.plan_id
+          WHERE p.financial_plan_id = $1`,
         [child],
       )
     ).rows;
-    expect(offering!["offering_id"]).not.toBe(catalog);
+    // Next year's actual comes from Sync from plan; the copy keeps the product this year's actual gave it.
+    expect(offering).toEqual({ offering_id: null, product_id: product });
     // Next year's planned session isn't this year's catalog session.
     const [planned] = (
       await db.query<Values>(
@@ -994,39 +1006,8 @@ describe("starting a Financial Plan from another", { timeout: 30_000 }, () => {
       )
     ).rows;
     expect(planned).toEqual({ session_id: null });
-    expect(await w.read("offerings", offering!["offering_id"] as string)).toMatchObject({
-      product_id: product,
-      name: "Offering",
-      registration_form_id: null,
-    });
-  });
-
-  it("plans the same catalog offerings in two of next year's drafts from one plan", async () => {
-    const db = await database(config(false));
-    const w = writer(db);
-    const { catalog, organization, set } = await plans(db, 2607);
-    const nextYear = async (name: string) => {
-      const child = await w.insert("financial_plans", {
-        organization_id: organization,
-        fiscal_year: 2608,
-        name,
-        status: "draft",
-        parent_id: set,
-      });
-      expect(await copyParent(config(false), knexOver(db), child)).toBe(true);
-      const { rows } = await db.query<Values>(
-        `SELECT o.offering_id FROM plan_offerings o JOIN plans p ON p.id = o.plan_id WHERE p.financial_plan_id = $1`,
-        [child],
-      );
-      return rows.map((row) => row["offering_id"]);
-    };
-    const [first] = await nextYear("Two coaches");
-    const [second] = await nextYear("Three coaches");
-    expect(first).not.toBe(catalog);
-    expect(second).toBe(first);
-    const { rows } = await db.query<Values>(`SELECT count(*)::int AS n FROM offerings WHERE name = 'Offering'`);
-    // This year's, and next year's.
-    expect(rows).toEqual([{ n: 2 }]);
+    const { rows } = await db.query<Values>("SELECT id FROM offerings");
+    expect(rows).toEqual([{ id: catalog }]);
   });
 
   it("does nothing for a Financial Plan with no parent", async () => {

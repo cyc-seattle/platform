@@ -113,9 +113,10 @@ a link's preview. A term's pay is read only by Crew Writers and the Plan policie
 policies read who holds which position without it. A Crew policy reads only a person's name and
 email.
 And the planners' writes split by the kind of plan a row is in (cyc-seattle/platform#251). A Plan
-Admin is given with Plan Writer, and with Catalog Writer: starting a Financial Plan from another year's
-makes that year's catalog offerings, so the `frozen-plans` hook refuses it to anyone without Catalog
-Writer (cyc-seattle/platform#395). A Plan Writer plans offerings the catalog has, and can't add one. A Plan Writer changes a row only in a Program Plan, through the one many-to-one path
+Admin is given with Plan Writer. Starting a Financial Plan from another year's makes no catalog rows, so
+any Plan Admin can (cyc-seattle/platform#430). A Plan Admin writes back the actuals Sync from plan makes:
+a plan offering's `offering_id` and a planned session's `session_id`, the one field each takes in a frozen
+Financial Plan. So applying Sync from plan needs Catalog Writer and Plan Admin both. A Plan Writer changes a row only in a Program Plan, through the one many-to-one path
 `plan_id.kind`, and none of the collections only an Operations Plan uses
 (`OPERATIONS_ONLY`), such as rates, staff levels, pools, terms, and bonuses. On a Financial Plan it sets
 only the name, note, and parent, and on a Program Plan only its notes. A Plan Admin changes a row only in an Operations Plan, and a

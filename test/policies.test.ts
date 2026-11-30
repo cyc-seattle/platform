@@ -6,6 +6,7 @@ import { discoverSchemaFiles } from "../src/directus/client.ts";
 import { familyPolicies } from "../stacks/backend/community-rules.ts";
 import {
   ADMIN_ONLY_FIELDS,
+  WRITTEN_BACK,
   CREW_PAY_FIELDS,
   crewRules,
   fieldsIn,
@@ -444,7 +445,9 @@ describe("the Plan policies", () => {
     for (const action of ["create", "update", "delete"]) {
       const rules = writes("Plan Admin").filter((rule) => rule.action === action && rows.includes(rule.collection));
       expect(rules.map((rule) => rule.collection).sort()).toEqual([...rows].sort());
-      const scoped = rules.filter((rule) => !(action === "update" && rule.collection in ADMIN_ONLY_FIELDS));
+      const scoped = rules.filter(
+        (rule) => !(action === "update" && (rule.collection in ADMIN_ONLY_FIELDS || rule.collection in WRITTEN_BACK)),
+      );
       expect(scoped.every((rule) => JSON.stringify(rule.permissions) === JSON.stringify(inPlan("operations")))).toBe(
         true,
       );
