@@ -122,10 +122,11 @@ Feature: The public website
       Then it can't see the offering, its schedule, or the days it meets
       And it can't see the camp
 
-    Example: The website build sees a Clubspot camp that isn't public, and that it isn't
+    Example: The website build sees an offering in a Clubspot camp that isn't public, and that the camp isn't
       Given the website build's service account
       And an offering in a Clubspot camp that isn't public
-      Then it can see the offering's camp, and that it isn't public
+      Then it can see the offering's dates, price and capacity, and that one is confirmed
+      And it can see the offering's camp, and that it isn't public
 
   Rule: The website build sees the calendars on the website, and the days our programs with a page meet
 
