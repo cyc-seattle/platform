@@ -7,13 +7,15 @@
 // offering_id, now the actual it became, may be empty.
 //
 // Each plan's offerings that share a name and dates, and the catalog session their catalog offerings are in, share
-// one planned session. Its name is the catalog session's, else the catalog offering's, else the product's. Its
+// one planned session, whatever their programs. Its name is the catalog session's, else the catalog offering's
+// without a leading program name, else the product's. Step 4's move script renames planned sessions by the
+// catalog's naming rules, in a reviewed dry run. Its
 // dates are the plan offering's, else the catalog session's, else the catalog offering's. A plan offering with no
 // dates anywhere gets no planned session. A planned session links to the catalog session of an actual: one in a
 // catalog session, which only Clubspot-linked offerings are.
 //
-// product_id stays optional until every writer of plan offerings sets it (step 5 of #430), since today they give
-// only the catalog offering.
+// product_id and plan_session_id stay optional until every writer of plan offerings sets them (steps 4 and 5 of
+// #430), since today they give only the catalog offering: a plan offering made after this has neither until then.
 //
 // It changes frozen Financial Plans, which the frozen-plans rules forbid, so plan_offerings' triggers are off for
 // these statements, and plan_sessions has none yet. ALTER TABLE locks the table until the migration commits, so no
@@ -52,7 +54,13 @@ BEGIN
 
   CREATE TEMPORARY TABLE cyc_planned ON COMMIT DROP AS
     SELECT p.id AS plan_offering_id, p.plan_id, o.product_id, s.id AS session_id,
-        coalesce(nullif(s.name, ''), nullif(o.name, ''), pr.name) AS name,
+        coalesce(
+          nullif(s.name, ''),
+          -- "Guppies Week 3" is Week 3, so every program's Week 3 in a plan is one planned session.
+          CASE WHEN o.name ILIKE pr.name || ' %' THEN nullif(btrim(substr(o.name, length(pr.name) + 2)), '') END,
+          nullif(o.name, ''),
+          pr.name
+        ) AS name,
         coalesce(p.starts_on, s.starts_on, o.starts_on) AS starts_on,
         coalesce(p.ends_on, s.ends_on, o.ends_on, p.starts_on, s.starts_on, o.starts_on) AS ends_on
       FROM plan_offerings p

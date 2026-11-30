@@ -12,6 +12,7 @@ const [FROZEN, DRAFT] = [id(1), id(2)];
 const [GUPPIES, TEEN, CHARTERS] = [id(11), id(12), id(13)];
 const [WEEK1, WEEK1_TEEN, MAY, CHARTER, UNDATED] = [id(21), id(22), id(23), id(24), id(25)];
 const CATALOG_WEEK1 = id(31);
+const GUPPIES_MAY = id(26);
 
 async function before() {
   const db = await PGlite.create();
@@ -36,6 +37,7 @@ async function before() {
       ('${WEEK1}', '${GUPPIES}', 'June 22 - June 26', '2026-06-22', '2026-06-26', '${CATALOG_WEEK1}'),
       ('${WEEK1_TEEN}', '${TEEN}', 'June 22 - June 26', '2026-06-22', '2026-06-26', '${CATALOG_WEEK1}'),
       ('${MAY}', '${TEEN}', 'May', '2027-05-01', '2027-05-31', NULL),
+      ('${GUPPIES_MAY}', '${GUPPIES}', 'Guppies May', '2027-05-01', '2027-05-31', NULL),
       ('${CHARTER}', '${CHARTERS}', NULL, '2026-01-01', '2026-12-31', NULL),
       ('${UNDATED}', '${GUPPIES}', 'Someday', NULL, NULL, NULL);
     INSERT INTO plan_offerings VALUES
@@ -43,6 +45,7 @@ async function before() {
       ('${id(42)}', '${FROZEN}', '${WEEK1_TEEN}', '2026-06-22', '2026-06-26'),
       ('${id(43)}', '${DRAFT}', '${WEEK1}', '2026-06-22', '2026-06-26'),
       ('${id(44)}', '${DRAFT}', '${MAY}', NULL, NULL),
+      ('${id(49)}', '${DRAFT}', '${GUPPIES_MAY}', NULL, NULL),
       ('${id(45)}', '${DRAFT}', '${CHARTER}', '2026-01-01', '2026-12-31'),
       ('${id(46)}', '${DRAFT}', '${UNDATED}', NULL, NULL);
 
@@ -103,6 +106,8 @@ describe("the plan sessions migration", { timeout: 30_000 }, () => {
       { id: id(45), product_id: CHARTERS, session: "Charters" },
       // No dates anywhere, so no planned session.
       { id: id(46), product_id: GUPPIES, session: null },
+      // A plan-made offering named for its program shares the planned session.
+      { id: id(49), product_id: GUPPIES, session: "May" },
     ]);
     const [week1] = await rows(db, `SELECT plan_session_id FROM plan_offerings WHERE id = '${id(41)}'`);
     expect(await rows(db, `SELECT plan_session_id FROM plan_offerings WHERE id = '${id(42)}'`)).toEqual([week1]);

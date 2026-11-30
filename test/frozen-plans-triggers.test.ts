@@ -957,7 +957,20 @@ describe("starting a Financial Plan from another", { timeout: 30_000 }, () => {
   it("plans new catalog offerings in a Financial Plan started from another year's", async () => {
     const db = await database(config(false));
     const w = writer(db);
-    const { catalog, organization, set, product } = await plans(db, 2603);
+    const { catalog, organization, set, product, frozen } = await plans(db, 2603);
+    // A planned session that became a catalog session this year.
+    const actual = randomUUID();
+    await db.exec("SET session_replication_role = replica");
+    await db.query(
+      "INSERT INTO sessions (id, name, starts_on, ends_on) VALUES ($1, 'Week 1', '2603-06-22', '2603-06-26')",
+      [actual],
+    );
+    await db.query(
+      `INSERT INTO plan_sessions (id, plan_id, name, starts_on, ends_on, session_id)
+        VALUES ($1, $2, 'Week 1', '2603-06-22', '2603-06-26', $3)`,
+      [randomUUID(), frozen, actual],
+    );
+    await db.exec("SET session_replication_role = DEFAULT");
     const child = await w.insert("financial_plans", {
       organization_id: organization,
       fiscal_year: 2604,
@@ -973,6 +986,14 @@ describe("starting a Financial Plan from another", { timeout: 30_000 }, () => {
       )
     ).rows;
     expect(offering!["offering_id"]).not.toBe(catalog);
+    // Next year's planned session isn't this year's catalog session.
+    const [planned] = (
+      await db.query<Values>(
+        `SELECT s.session_id FROM plan_sessions s JOIN plans p ON p.id = s.plan_id WHERE p.financial_plan_id = $1`,
+        [child],
+      )
+    ).rows;
+    expect(planned).toEqual({ session_id: null });
     expect(await w.read("offerings", offering!["offering_id"] as string)).toMatchObject({
       product_id: product,
       name: "Offering",
