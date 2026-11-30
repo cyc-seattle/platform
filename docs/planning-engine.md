@@ -28,9 +28,10 @@ named as the schema names them, plus:
 - `staff_roles` and `staff_levels`: the [staff levels](hr-schema.md), whose names the engine gives
   labor lines. A plan row names its level by `staff_level_id`, and the Operations Plan's
   `plan_staff_levels` gives each level's rate.
-- `offerings`: the catalog offerings the plans' offerings plan. A plan offering's product and name are
-  its catalog offering's, through `offering_id` (cyc-seattle/platform#395). One whose catalog offering
-  isn't there has no product, and its revenue is left out with a warning.
+- `offerings`: the catalog offerings the plans' offerings became. A plan offering's product is its own
+  `product_id`, and its name is its planned session's, through `plan_session_id`
+  (cyc-seattle/platform#430). One with neither takes them from its catalog offering, through
+  `offering_id`. One with no product anywhere has none, and its revenue is left out with a warning.
 - `assets` and `boats`: the asset list, which says how many boats of each class, sailboats and
   powerboats, the organization has on each day.
 - `plans`: the plans being calculated, so the engine can tell which plan each row is in.
@@ -192,7 +193,8 @@ coaches ([cyc-seattle/platform#294](https://github.com/cyc-seattle/platform/issu
   `breakeven_enrollment` is more than its enrollment (`breakeven_above_target`), or null
   (`never_breaks_even`).
 - An offering planned twice in a Financial Plan, by two plan offerings with one catalog offering, gets a
-  data warning on each (`offering_planned_twice`). Each still counts.
+  data warning on each (`offering_planned_twice`). Each still counts. Plan offerings with no catalog
+  offering yet are never planned twice.
 
 ### Warnings
 

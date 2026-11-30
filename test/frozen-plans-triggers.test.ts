@@ -1079,6 +1079,38 @@ describe("working out a Financial Plan's results", { timeout: 30_000 }, () => {
     expect(pnl).toEqual([{ name: "Test product Offering" }]);
   });
 
+  it("names an offering by its planned session, after its own product, when it has no catalog offering", async () => {
+    const db = await database(config(false));
+    const { draftSet, draftOffering, w } = await draft(db, 2812);
+    const [{ product_id: product, plan_id: plan }] = (
+      await db.query<Values>(
+        "SELECT o.product_id, p.plan_id FROM plan_offerings p JOIN offerings o ON o.id = p.offering_id WHERE p.id = $1",
+        [draftOffering],
+      )
+    ).rows as [Values];
+    const session = await w.insert("plan_sessions", {
+      plan_id: plan,
+      name: "Week 3",
+      starts_on: "2812-06-28",
+      ends_on: "2812-07-02",
+    });
+    expect(
+      await w.update("plan_offerings", draftOffering, {
+        offering_id: null,
+        product_id: product,
+        plan_session_id: session,
+        target_enrollment: 4,
+        price_cents: 100,
+      }),
+    ).toBeUndefined();
+    expect(await writeDraftResults(config(false), knexOver(db), draftSet, engine)).toBe(true);
+    const { rows: pnl } = await db.query<Values>(
+      `SELECT name FROM plan_result_pnl WHERE financial_plan_id = $1 AND level = 'offering'`,
+      [draftSet],
+    );
+    expect(pnl).toEqual([{ name: "Test product Week 3" }]);
+  });
+
   it("works out a draft's results again in place of the ones it had", async () => {
     const db = await database(config(false));
     const { draftSet, draftOffering, w } = await draft(db, 2801);

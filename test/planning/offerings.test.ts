@@ -54,3 +54,52 @@ describe("a plan offering's catalog offering", () => {
     expect(out.warnings.map((w) => w.code)).toContain("unknown_product");
   });
 });
+
+// A planned offering holds its own product and session, and its catalog offering is the actual, if it has one
+// (cyc-seattle/platform#430).
+describe("a plan offering's own product and planned session", () => {
+  const session = { id: "week-3", plan_id: "v1", name: "Week 3", starts_on: "2027-06-28", ends_on: "2027-07-02" };
+
+  it("give it its product and name, with no catalog offering", () => {
+    const p = product({ name: "Guppies" });
+    const planned = {
+      ...asStored(offering("x", { offering_id: null, target_enrollment: 10, price_cents: 50_000, capacity: 10 })),
+      product_id: p.id,
+      plan_session_id: session.id,
+    };
+    const out = engine(emptyPlan({ products: [p], plan_sessions: [session], plan_offerings: [planned] }));
+    expect(total(out, { line: "revenue", account_id: A.programRevenue })).toBe(500_000);
+    expect(out.pnl.find((r) => r.level === "product")?.subject_id).toBe(p.id);
+  });
+
+  it("name it over its catalog offering", () => {
+    const p = product({ name: "Guppies" });
+    const twice = [1, 2].map(() => ({
+      ...asStored(offering("x", { offering_id: "w3" })),
+      product_id: p.id,
+      plan_session_id: session.id,
+    }));
+    const out = engine(
+      emptyPlan({
+        products: [p],
+        offerings: [{ id: "w3", product_id: p.id, name: "Guppies Wk 3 (old)" }],
+        plan_sessions: [session],
+        plan_offerings: twice,
+      }),
+    );
+    expect(out.warnings.find((w) => w.code === "offering_planned_twice")?.message).toBe(
+      "Guppies Week 3 is planned 2 times. Plan it once.",
+    );
+  });
+
+  it("never count two with no catalog offering yet as planned twice", () => {
+    const p = product({ name: "Guppies" });
+    const two = [1, 2].map(() => ({
+      ...asStored(offering("x", { offering_id: null })),
+      product_id: p.id,
+      plan_session_id: session.id,
+    }));
+    const out = engine(emptyPlan({ products: [p], plan_sessions: [session], plan_offerings: two }));
+    expect(out.warnings.map((w) => w.code)).not.toContain("offering_planned_twice");
+  });
+});
