@@ -48,7 +48,7 @@ export interface NamedSession {
   name: string;
   starts_on: string;
   ends_on: string;
-  registration_form_id: string | null;
+  clubspot_camp_id: string | null;
   clubspot_session_id: string | null;
 }
 /** A session no rule names cleanly: the name given for now, and the names tried. */
@@ -87,7 +87,7 @@ const NAMED: Record<string, string> = {
 /**
  * Names each session by the rules the catalog's offerings follow (catalog-names.ts): "Week N" for a camp week,
  * the season for a race team, the regatta's own name, a choice in plain words, and otherwise the name its offerings
- * share or its dates. Sessions on one form with one name are told apart by their choice, then their dates. A session
+ * share or its dates. Sessions in one camp with one name are told apart by their choice, then their dates. A session
  * no rule names cleanly is listed to decide. `sessionOf` maps an offering's ID to its session's.
  */
 export function nameSessions<S extends NamedSession>(
@@ -191,7 +191,7 @@ export function nameSessions<S extends NamedSession>(
     const candidates = [
       oneDay,
       // A whole season is the season for a race team, and "Full program" otherwise; another choice, such as Weekends
-      // only, says so; a race team's plain choice of days waits for a clash with another session on its form.
+      // only, says so; a race team's plain choice of days waits for a clash with another session in its camp.
       option === "Full program" ? (raceTeam ? mainSeason(start, end) : option) : undefined,
       option && option !== "Full program" && (option !== days || /\bonly\b/i.test(raw)) ? option : undefined,
       run,
@@ -235,20 +235,20 @@ export function nameSessions<S extends NamedSession>(
     if (why.has(session.id)) toDecide.add(session.id);
   }
 
-  // Two sessions on one form, selling a program in common, with one name: each takes its choice, then its dates if
-  // that isn't enough. Sessions on different forms, or on none, keep their names; on none, two alike in name and
+  // Two sessions in one camp, selling a program in common, with one name: each takes its choice, then its dates if
+  // that isn't enough. Sessions in different camps, or in none, keep their names; in none, two alike in name and
   // dates are left to decide.
   const programsOf = (x: S) => new Set((offeringsIn.get(x.id) ?? []).map((o) => o.product_id));
   const sharesProgram = (group: S[]) =>
     group.some((x, i) => group.slice(i + 1).some((y) => [...programsOf(x)].some((p) => programsOf(y).has(p))));
   const groups = new Map<string, S[]>();
   for (const session of sessions) {
-    const key = `${session.registration_form_id ?? ""}|${session.name.toLowerCase()}`;
+    const key = `${session.clubspot_camp_id ?? ""}|${session.name.toLowerCase()}`;
     groups.set(key, [...(groups.get(key) ?? []), session]);
   }
   for (const group of groups.values()) {
     if (group.length < 2 || !sharesProgram(group)) continue;
-    if (group[0]!.registration_form_id === null) {
+    if (group[0]!.clubspot_camp_id === null) {
       const dates = new Map<string, S[]>();
       for (const x of group)
         dates.set(`${x.starts_on}|${x.ends_on}`, [...(dates.get(`${x.starts_on}|${x.ends_on}`) ?? []), x]);

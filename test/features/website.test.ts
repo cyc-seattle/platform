@@ -152,35 +152,33 @@ Step("it sees only the program's name, ages, group and page", () => {
 const adminPatch = async (collection: string, id: string, changes: Record<string, unknown>) =>
   (await admin()).ok("PATCH", `/items/${collection}/${id}`, changes);
 
-let sale:
-  | { programId: string; offeringId: string; formId: string; campId: string; scheduleId: string; dayId: string }
-  | undefined;
+let sale: { programId: string; offeringId: string; campId: string; scheduleId: string; dayId: string } | undefined;
 onEachScenario(() => {
   sale = undefined;
 });
 
+/** Takes the offering's session out of Clubspot, and so out of its camp, as one planned before its camp exists. */
+async function outOfCamp(offeringId: string): Promise<void> {
+  const { session_id: sessionId } = await (await admin()).ok("GET", `/items/offerings/${offeringId}?fields=session_id`);
+  await adminPatch("sessions", sessionId, { clubspot_session_id: null, clubspot_camp_id: null });
+}
+
 /**
- * An offering of a new program, on its camp's registration form, with a sailor confirmed in it. It meets
- * on Tuesdays, and on one day next week. The form can be left off, or archived, and the offering or the
- * day archived, or the program.
+ * An offering of a new program, in its Clubspot camp, with a sailor confirmed in it. It meets on Tuesdays, and on
+ * one day next week. Its session can be in no camp, or the camp archived, and the offering or the day archived, or
+ * the program.
  */
 async function onSale(
   campIsPublic: boolean,
-  { archived = false, form: formState = "open", dayCancelled = false, programArchived = false }: OnSale = {},
+  { archived = false, camp: campState = "open", dayCancelled = false, programArchived = false }: OnSale = {},
 ): Promise<void> {
   const program = await newProgram(await newCamp("running"));
   if (programArchived) await adminPatch("programs", program.programId, { archived_at: new Date().toISOString() });
-  await adminPatch("clubspot_camps", program.camp.id, { public: campIsPublic, registration_closed: false });
-  const form = await adminCreate("registration_forms", {
-    name: `Form ${runId}`,
-    opens_on: daysAgo(30),
-    clubspot_camp_id: program.camp.id,
-    ...(formState === "archived" && { archived_at: new Date().toISOString() }),
+  await adminPatch("clubspot_camps", program.camp.id, {
+    public: campIsPublic,
+    registration_closed: false,
+    archived: campState === "archived",
   });
-  const { session_id: sessionId } = await (
-    await admin()
-  ).ok("GET", `/items/offerings/${program.offeringId}?fields=session_id`);
-  await adminPatch("sessions", sessionId, { registration_form_id: formState === "none" ? null : form.id });
   await adminPatch("offerings", program.offeringId, {
     price_cents: 67_500,
     capacity: 12,
@@ -204,10 +202,10 @@ async function onSale(
     end_time: "19:30:00",
     ...(dayCancelled && { archived_at: new Date().toISOString() }),
   });
+  if (campState === "none") await outOfCamp(program.offeringId);
   sale = {
     programId: program.programId,
     offeringId: program.offeringId,
-    formId: form.id,
     campId: program.camp.id,
     scheduleId: schedule.id,
     dayId: day.id,
@@ -215,25 +213,25 @@ async function onSale(
 }
 interface OnSale {
   archived?: boolean;
-  form?: "open" | "none" | "archived";
+  camp?: "open" | "none" | "archived";
   dayCancelled?: boolean;
   programArchived?: boolean;
 }
-Step("an offering on a public Clubspot camp's form, with a sailor confirmed in it", () => onSale(true));
-Step("an offering on a public Clubspot camp's form, which meets on Tuesdays from 4:15 to 7:30 pm", () => onSale(true));
-Step("an offering on a public Clubspot camp's form, with one of its days cancelled", () =>
+Step("an offering in a public Clubspot camp, with a sailor confirmed in it", () => onSale(true));
+Step("an offering in a public Clubspot camp, which meets on Tuesdays from 4:15 to 7:30 pm", () => onSale(true));
+Step("an offering in a public Clubspot camp, with one of its days cancelled", () =>
   onSale(true, { dayCancelled: true }),
 );
 Step("an archived offering", () => onSale(true, { archived: true }));
-Step("an offering on a public Clubspot camp's form, of a program that stopped running", () =>
+Step("an offering in a public Clubspot camp, of a program that stopped running", () =>
   onSale(true, { programArchived: true }),
 );
-Step("an offering on the form of a Clubspot camp that isn't public", () => onSale(false));
-Step("an offering on no registration form, which meets on Tuesdays from 4:15 to 7:30 pm", () =>
-  onSale(true, { form: "none" }),
+Step("an offering in a Clubspot camp that isn't public", () => onSale(false));
+Step("an offering in no Clubspot camp, which meets on Tuesdays from 4:15 to 7:30 pm", () =>
+  onSale(true, { camp: "none" }),
 );
-Step("an offering on an archived registration form, which meets on Tuesdays from 4:15 to 7:30 pm", () =>
-  onSale(true, { form: "archived" }),
+Step("an offering in an archived Clubspot camp, which meets on Tuesdays from 4:15 to 7:30 pm", () =>
+  onSale(true, { camp: "archived" }),
 );
 
 Step("it can see the offering's schedule", async () => {
@@ -273,15 +271,23 @@ Step("it can see the offering's dates, price and capacity, and that one is confi
   expect(body.data).toMatchObject({ price_cents: 67_500, capacity: 12, confirmed_count: 1 });
   expect(body.data.session_id).toMatchObject({ starts_on: expect.any(String), ends_on: expect.any(String) });
 });
-Step("it can see the offering's form, and whether its camp takes registrations", async () => {
-  const form = "session_id.registration_form_id";
-  const fields = `${form}.name,${form}.opens_on,${form}.clubspot_camp_id.registration_closed`;
+const campOf = async () => {
+  const camp = "session_id.clubspot_camp_id";
+  const fields = ["id", "name", "public", "registration_closed"].map((f) => `${camp}.${f}`).join(",");
   const { status, body } = await read(`/items/offerings/${sale!.offeringId}?fields=${fields}`);
   expect(status, JSON.stringify(body)).toBe(200);
-  expect(body.data.session_id.registration_form_id).toMatchObject({
-    name: `Form ${runId}`,
-    clubspot_camp_id: { registration_closed: false },
+  return body.data.session_id.clubspot_camp_id;
+};
+Step("it can see the offering's camp, and whether it takes registrations", async () => {
+  expect(await campOf()).toEqual({
+    id: sale!.campId,
+    name: expect.any(String),
+    public: true,
+    registration_closed: false,
   });
+});
+Step("it can see the offering's camp, and that it isn't public", async () => {
+  expect(await campOf()).toMatchObject({ id: sale!.campId, name: expect.any(String), public: false });
 });
 Step("it can't see who registered, or the offering's link to Clubspot", async () => {
   for (const fields of ["clubspot_class_id", "session_id.clubspot_session_id"]) {
@@ -476,24 +482,22 @@ Step("it can't see the calendar or the regatta", async () => {
   await seesNothing(byId("events", shownCalendar!.eventId));
 });
 
-Step(
-  "an offering on no registration form, of a program with a page, which met last week and meets next week",
-  async () => {
-    const program = await newProgram(await newCamp("running"));
-    await adminPatch("programs", program.programId, { website_slug: `program-${runId}-${randomUUID().slice(0, 8)}` });
-    const day = async (date: string) =>
-      (
-        await adminCreate("activities", {
-          id: randomUUID(),
-          offering_id: program.offeringId,
-          date,
-          start_time: "16:15:00",
-          end_time: "19:30:00",
-        })
-      ).id;
-    days = { next: await day(daysAgo(-7)), last: await day(daysAgo(7)) };
-  },
-);
+Step("an offering in no Clubspot camp, of a program with a page, which met last week and meets next week", async () => {
+  const program = await newProgram(await newCamp("running"));
+  await outOfCamp(program.offeringId);
+  await adminPatch("programs", program.programId, { website_slug: `program-${runId}-${randomUUID().slice(0, 8)}` });
+  const day = async (date: string) =>
+    (
+      await adminCreate("activities", {
+        id: randomUUID(),
+        offering_id: program.offeringId,
+        date,
+        start_time: "16:15:00",
+        end_time: "19:30:00",
+      })
+    ).id;
+  days = { next: await day(daysAgo(-7)), last: await day(daysAgo(7)) };
+});
 Step("it can see the day it meets next week", async () => {
   const { status, body } = await read(byId("activities", days!.next, "id,date,offering_id.product_id"));
   expect(status, JSON.stringify(body)).toBe(200);

@@ -13,10 +13,10 @@ Feature: The public website
   pictures, and the public profiles of crew on the website, with the first and last name of each.
   It can see each program's and group's page, which groups hold which, and what's on sale, so a
   program page shows its dates and prices: each program's name and ages, and each offering on sale. A program
-  that stops running is archived, and the website build can't see it. An offering is on sale when it isn't archived, its program isn't either, and it's on a
-  registration form that isn't archived. It sees each one's price, capacity and how many are
-  confirmed, its registration form, whether that form's Clubspot camp, once public, takes
-  registrations, its schedule (the days and times it meets each week), and each day it meets
+  that stops running is archived, and the website build can't see it. An offering is on sale when it isn't archived, its program isn't either, and its session is in a
+  Clubspot camp that isn't archived. A session planned before its camp exists is in none, so it isn't on
+  sale yet. It sees each one's price, capacity and how many are confirmed, its session's camp, with the
+  camp's name, whether it's public in Clubspot, and whether it takes registrations, its schedule (the days and times it meets each week), and each day it meets
   that isn't cancelled. It also sees each upcoming day, not cancelled, of an offering of a program
   with a page, on sale or not, so the website's calendar shows our own sessions. And it sees the
   calendars marked on the website that aren't archived, such as regional regattas, with their
@@ -84,20 +84,20 @@ Feature: The public website
 
     Example: The website build sees an offering on sale, and how full it is
       Given the website build's service account
-      And an offering on a public Clubspot camp's form, with a sailor confirmed in it
+      And an offering in a public Clubspot camp, with a sailor confirmed in it
       Then it can see the offering's dates, price and capacity, and that one is confirmed
-      And it can see the offering's form, and whether its camp takes registrations
+      And it can see the offering's camp, and whether it takes registrations
       But it can't see who registered, or the offering's link to Clubspot
 
     Example: The website build sees an offering's schedule and the days it meets
       Given the website build's service account
-      And an offering on a public Clubspot camp's form, which meets on Tuesdays from 4:15 to 7:30 pm
+      And an offering in a public Clubspot camp, which meets on Tuesdays from 4:15 to 7:30 pm
       Then it can see the offering's schedule
       And it can see the days the offering meets
 
     Example: The website build can't see a day that's cancelled
       Given the website build's service account
-      And an offering on a public Clubspot camp's form, with one of its days cancelled
+      And an offering in a public Clubspot camp, with one of its days cancelled
       Then it can't see the cancelled day
 
     Example: The website build can't see an archived offering
@@ -107,24 +107,26 @@ Feature: The public website
 
     Example: The website build can't see a program that stopped running, or its offerings
       Given the website build's service account
-      And an offering on a public Clubspot camp's form, of a program that stopped running
+      And an offering in a public Clubspot camp, of a program that stopped running
       Then it can't see the program
       And it can't see the offering, its schedule, or the days it meets
 
-    Example: The website build can't see an offering on no registration form
+    Example: The website build can't see an offering in no Clubspot camp
       Given the website build's service account
-      And an offering on no registration form, which meets on Tuesdays from 4:15 to 7:30 pm
+      And an offering in no Clubspot camp, which meets on Tuesdays from 4:15 to 7:30 pm
       Then it can't see the offering, its schedule, or the days it meets
 
-    Example: The website build can't see an offering on an archived registration form
+    Example: The website build can't see an offering in an archived Clubspot camp
       Given the website build's service account
-      And an offering on an archived registration form, which meets on Tuesdays from 4:15 to 7:30 pm
+      And an offering in an archived Clubspot camp, which meets on Tuesdays from 4:15 to 7:30 pm
       Then it can't see the offering, its schedule, or the days it meets
+      And it can't see the camp
 
-    Example: The website build can't see a Clubspot camp that isn't public
+    Example: The website build sees an offering in a Clubspot camp that isn't public, and that the camp isn't
       Given the website build's service account
-      And an offering on the form of a Clubspot camp that isn't public
-      Then it can't see the camp
+      And an offering in a Clubspot camp that isn't public
+      Then it can see the offering's dates, price and capacity, and that one is confirmed
+      And it can see the offering's camp, and that it isn't public
 
   Rule: The website build sees the calendars on the website, and the days our programs with a page meet
 
@@ -146,7 +148,7 @@ Feature: The public website
 
     Example: The website build sees the upcoming days of a program with a page, even when it isn't on sale
       Given the website build's service account
-      And an offering on no registration form, of a program with a page, which met last week and meets next week
+      And an offering in no Clubspot camp, of a program with a page, which met last week and meets next week
       Then it can see the day it meets next week
       But it can't see the day it met last week
 

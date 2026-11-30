@@ -15,7 +15,6 @@ interface Offering {
 
 interface Snapshot {
   sessions: { id: string; camp_id: string; name: string | null; start_date: string | null; end_date: string | null }[];
-  forms: { id: string; clubspot_camp_id: string | null }[];
   offerings: Offering[];
   products: { id: string; name: string; kind: string }[];
   camps: { id: string; name: string; start_date?: string | null; end_date?: string | null }[];
@@ -43,10 +42,6 @@ function snapshot(offerings: Offering[]): Snapshot {
       { id: "cs-tt", camp_id: "dh", name: "Tuesdays and Thursdays", start_date: "2026-09-08", end_date: "2026-11-01" },
       { id: "cs-tw", camp_id: "dh", name: "Tuesdays and Wednesdays", start_date: "2026-09-08", end_date: "2026-11-01" },
     ],
-    forms: [
-      { id: "summer", clubspot_camp_id: "camp" },
-      { id: "fall-dh", clubspot_camp_id: "dh" },
-    ],
     offerings,
     products: [
       { id: "guppies", name: "Guppies", kind: "program" },
@@ -66,7 +61,6 @@ function snapshot(offerings: Offering[]): Snapshot {
 function nameAll(s: Snapshot) {
   const clubspotSessions = new Map(s.sessions.map((c) => [c.id, c]));
   const camps = new Map(s.camps.map((c) => [c.id, c]));
-  const formOfCamp = new Map(s.forms.map((f) => [f.clubspot_camp_id, f.id]));
   const sessions: NamedSession[] = [];
   const sessionOf = new Map<string, string>();
   for (const o of s.offerings) {
@@ -82,7 +76,7 @@ function nameAll(s: Snapshot) {
         name: commonName(inIt.map((l) => l.name)) || c?.name || "Session",
         starts_on: starts,
         ends_on: inIt.find((l) => l.ends_on)?.ends_on ?? c?.end_date ?? camp?.end_date ?? starts,
-        registration_form_id: (c && formOfCamp.get(c.camp_id)) ?? null,
+        clubspot_camp_id: c?.camp_id ?? null,
         clubspot_session_id: linked,
       };
       sessions.push(session);
@@ -125,7 +119,7 @@ describe("session names", () => {
     expect(nameOf("g")).toBe("Week 8");
   });
 
-  it("names a race team's day choices with plain days when one form has several", () => {
+  it("names a race team's day choices with plain days when one camp has several", () => {
     const k = { product_id: "kpod", starts_on: "2026-09-08", ends_on: "2026-11-01" };
     const { nameOf } = named(
       [{ id: "cs-wt", name: "Wednesdays and Thursdays", ...fall }],
@@ -249,7 +243,7 @@ describe("session names", () => {
     p.toDecide.some((d) => d.session.id === p.sessionOf.get(o));
   const hp = { camp_id: "hp", start_date: "2026-06-13", end_date: "2026-09-06" };
 
-  it("adds nothing to a name another program shares, and an option before dates in one form", () => {
+  it("adds nothing to a name another program shares, and an option before dates in one camp", () => {
     const { p, nameOf } = named(
       [
         { id: "cs-ilca", name: "ILCA HP Weekend with Mateo (Full Program 5 Weekends)", ...hp },

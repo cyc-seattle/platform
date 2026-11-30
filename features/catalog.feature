@@ -8,9 +8,9 @@ Feature: The catalog
   catalog's offerings say what CSC sells: one product for one dated period, such as Guppies week 3
   of summer 2027, with its price and how many sailors it takes. An offering's schedule gives the
   days and times it meets each week, such as Tuesdays and Thursdays from 4:15 to 7:30 pm, and the
-  catalog lists each day it meets too. Each offering is on a registration form, such as 2027 Summer
-  Sailing Camps, which says when registration opens. Clubspot's camps are built from them, and each
-  offering is linked to the Clubspot class that sells it. The catalog also lists the revenue accounts
+  catalog lists each day it meets too. Each offering is in a session, which is in a Clubspot camp,
+  such as 2027 Summer Sailing Camps, once the camp is made. Clubspot's camps are built from them, and
+  each offering is linked to the Clubspot class that sells it. The catalog also lists the revenue accounts
   the club's money is booked to, the qualifications a coach can hold, and the boat classes, such as
   Opti, 420, or RIB for a coach boat. It lists the staff levels hourly staff are paid at, too. Each
   is a role, such as Instructor, Coach, or Office, at a grade: Volunteer, Junior, Standard, Senior,

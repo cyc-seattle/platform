@@ -20,7 +20,7 @@ export interface CatalogSession {
   name: string;
   starts_on: string;
   ends_on: string;
-  registration_form_id: string | null;
+  clubspot_camp_id: string | null;
   clubspot_session_id: string | null;
 }
 
@@ -36,7 +36,7 @@ export interface SessionFindingInput {
 
 /**
  * Names every Clubspot-linked session by the rules, from Clubspot's session and the products in it, and reports each
- * the rules leave to decide whose stored name is the one they give. A name another session on its form already has,
+ * the rules leave to decide whose stored name is the one they give. A name another session in its camp already has,
  * for a program they share, takes its choice, else its dates, as a name staff would be asked to fix.
  */
 export function findSessionsToName(input: SessionFindingInput): ClubspotSyncAuditFinding[] {
@@ -66,8 +66,8 @@ export function findSessionsToName(input: SessionFindingInput): ClubspotSyncAudi
     input.sessions.some(
       (b) =>
         b.id !== a.id &&
-        b.registration_form_id !== null &&
-        b.registration_form_id === a.registration_form_id &&
+        b.clubspot_camp_id !== null &&
+        b.clubspot_camp_id === a.clubspot_camp_id &&
         b.name.toLowerCase() === name.toLowerCase() &&
         [...(productsIn.get(a.id) ?? [])].some((p) => productsIn.get(b.id)?.has(p)),
     );
@@ -101,7 +101,7 @@ export async function sessionNameFindings(
     directus.readItems<SessionOffering>("offerings", { ...all, fields: ["id", "product_id", "session_id"] }),
     directus.readItems<CatalogSession>("sessions", {
       ...all,
-      fields: ["id", "name", "starts_on", "ends_on", "registration_form_id", "clubspot_session_id"],
+      fields: ["id", "name", "starts_on", "ends_on", "clubspot_camp_id", "clubspot_session_id"],
     }),
     directus.readItems<SessionFindingInput["products"][number]>("products", { ...all, fields: ["id", "name"] }),
     directus.readItems<SessionFindingInput["programs"][number]>("programs", {

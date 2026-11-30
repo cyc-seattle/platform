@@ -19,8 +19,8 @@ A Financial Plan holds what planners enter, and the results the [planning engine
 - **Activity block:** offerings whose activities share coaches and boats on certain days, set up by the planner. For example, J-Pod and K-Pod on Wednesdays.
 - **Cost center:** what a money line belongs to. That is an offering, a product or a program area (each divided among its offerings), a pool (G&A, program admin), or the org. Strictly speaking, an offering that earns revenue is a profit center, but we call all of these cost centers.
 - **Bonus owner:** a role, such as a program area's director. It owns a set of products and earns a bonus on their net. Every bonus is in the Operations Plan.
-- **Catalog offering:** what CSC sells, kept in the catalog: one program in one session, such as Guppies week 3 of summer 2027, with its price and how many sailors it takes. Its session gives its name, dates and registration form. A plan offering's actual is a catalog offering, which Sync from plan makes once the plan is frozen ([cyc-seattle/platform#430](https://github.com/cyc-seattle/platform/issues/430)). Clubspot's camps are built from the catalog offerings.
-- **Session:** what a family signs up for, with its dates, such as Week 8, Fall or Weekends only. It's one to one with a Clubspot session, choices of days included, and is sold on one registration form. Each offering is one program in one session ([cyc-seattle/platform#430](https://github.com/cyc-seattle/platform/issues/430)).
+- **Catalog offering:** what CSC sells, kept in the catalog: one program in one session, such as Guppies week 3 of summer 2027, with its price and how many sailors it takes. Its session gives its name, dates and Clubspot camp. A plan offering's actual is a catalog offering, which Sync from plan makes once the plan is frozen ([cyc-seattle/platform#430](https://github.com/cyc-seattle/platform/issues/430)). Clubspot's camps are built from the catalog offerings.
+- **Session:** what a family signs up for, with its dates, such as Week 8, Fall or Weekends only. It's one to one with a Clubspot session, choices of days included, and is sold in one Clubspot camp, the one its Clubspot session is in once it's linked. A session planned before its camp exists has none until staff move it in. Each offering is one program in one session ([cyc-seattle/platform#430](https://github.com/cyc-seattle/platform/issues/430)).
 - **Activity block** (catalog): catalog activities on one day that share their coaches and boats, such as the doublehanded teams' Tuesday practice. The plan's blocks are their own rows; the sync will make the catalog's from them.
 - **Plan** (`plans`): one part of a Financial Plan, with every row it holds. A **Program Plan** holds one program area's offerings for the year. The **Operations Plan** holds what the areas share, the charges set as a share of revenue, and the products in no area: merchandise, storage and charters.
 - **Financial Plan** (`financial_plans`): the organization's plan for a year: one Operations Plan and a Program Plan for any of the program areas, with the P&L they make together. Planners change its plans while it's a draft. Freezing it keeps it, and its plans, from changing, apart from its name, its note, its date and whether it's archived. A new one starts as a copy of its parent, so two started from the same parent are options to compare, like branches in git.
@@ -49,7 +49,7 @@ erDiagram
     program_groups ||--o| race_teams : "race team subtype"
     program_groups |o--o{ program_groups : "part of"
     products ||--o{ offerings : "offerings of"
-    registration_forms |o--o{ sessions : "sold on"
+    clubspot_camps |o--o{ sessions : "sold in"
     sessions ||--o{ offerings : "program in"
     offerings ||--o{ offering_schedule : "meets weekly"
     offerings ||--o{ activities : "meets on"
@@ -128,7 +128,7 @@ erDiagram
         string name "such as Week 8 or Weekends only"
         date starts_on
         date ends_on
-        uuid registration_form_id FK
+        string clubspot_camp_id FK "its Clubspot session's camp"
         string clubspot_session_id FK "unique"
         timestamp archived_at
     }
@@ -154,11 +154,11 @@ erDiagram
         string name
         timestamp archived_at
     }
-    registration_forms {
-        uuid id PK
+    clubspot_camps {
+        string id PK
         string name "such as 2027 Summer Sailing Camps"
-        date opens_on
-        timestamp archived_at
+        bool archived
+        bool registration_closed
     }
     organizations {
         uuid id PK
@@ -725,7 +725,7 @@ with their own access.
   takes numbers the board didn't approve.
 - It makes the actuals the plan has none of yet ([cyc-seattle/platform#430](https://github.com/cyc-seattle/platform/issues/430)).
   Planned sessions with no `session_id` and the same name and dates, one in each Program Plan, make one catalog
-  session, on the registration form the person applying picks. If the catalog already has one live session with
+  session, in the Clubspot camp the person applying picks, or in none. If the catalog already has one live session with
   that name and those dates, such as one the Clubspot sync made, they link to it instead.
 - Each plan offering with no `offering_id` makes a catalog offering of its product in its planned session's catalog
   session, with the plan's capacity, price, schedule and activities. If that session already has one live catalog

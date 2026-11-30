@@ -20,7 +20,7 @@ the sibling issues (cyc-seattle/isthmia#92-cyc-seattle/isthmia#95) that decompos
   is in at most one **program group**, such as Youth Sailing. A group that's a **race team**, such as
   Opti Race Team, is what a Google Group or a Crew term attaches to. An **offering** is the catalog's: what CSC sells, one product, such as a program, for one dated
   period (cyc-seattle/platform#332, cyc-seattle/platform#395). A Clubspot **camp** (`clubspot_camps`) is only how people sign up, built
-  from a registration form's offerings each season, and staff link each offering to the Clubspot class,
+  from its catalog sessions' offerings each season, and staff link each offering to the Clubspot class,
   and session, that sells it. A **registration** is ours, made from Clubspot's entries
   ([Collections](#collections)). We say registration, not "enrollment."
 - Registration status and person contact fields get **history, not just a current value** — see
@@ -45,7 +45,7 @@ collection in one namespace and Clubspot's terms are ours only at the sync bound
 (cyc-seattle/isthmia#241). The CRM's own `registrations` are made from them:
 
 - A catalog **offering** (`offerings`, in `schemas/core.yaml`) is one program in one catalog session, and
-  one Clubspot class in that session's Clubspot session (cyc-seattle/platform#395, #430). A registration form is
+  one Clubspot class in that session's Clubspot session (cyc-seattle/platform#395, #430). A catalog session is in
   one Clubspot camp. A Catalog Writer links the offering to its class and the catalog session to its Clubspot
   session. The link fields are declared in `schemas/clubspot.yaml`, beside the mirrors they point at. An offering
   has a class only in a catalog session linked to a Clubspot session; a write that breaks that is refused. When

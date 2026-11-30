@@ -1524,6 +1524,8 @@ export interface Schools {
 
 /** What a family signs up for, such as Week 8, Fall or Weekends only, with its dates. Each of its offerings is one program in it. */
 export interface Sessions {
+  /** The Clubspot camp families sign up for it in. Empty until it's in one. A session linked to a Clubspot session is in that session's camp. */
+  clubspot_camp_id: string | ClubspotCamps | null;
   /** Its session in Clubspot, once linked. Each Clubspot session is one session here. */
   clubspot_session_id: string | ClubspotSessions | null;
   id: string;
@@ -1533,7 +1535,7 @@ export interface Sessions {
   starts_on: string;
   /** Its last day. */
   ends_on: string;
-  /** The form it's sold on. Empty until it's on one. */
+  /** Replaced by its Clubspot camp, and dropped once nothing reads it. */
   registration_form_id: string | RegistrationForms | null;
   /** The programs that run in it. */
   offerings: (string | Offerings)[];

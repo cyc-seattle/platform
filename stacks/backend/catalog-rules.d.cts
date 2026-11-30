@@ -4,8 +4,8 @@ interface Db {
   exec(sql: string): Promise<unknown>;
 }
 
-/** Installs the catalog's rules on the offerings and Clubspot tables, and returns what it added. */
+/** Installs the catalog's rules on the offerings, sessions and Clubspot tables, and returns what it added. */
 export function installCatalogRules(db: Db): Promise<{ missing: string[]; installed: string[] }>;
 
-/** Directus's error for a write the offerings trigger refused, or `error` as it is. */
+/** Directus's error for a write a catalog trigger refused, or `error` as it is. */
 export function databaseError(error: unknown): unknown;

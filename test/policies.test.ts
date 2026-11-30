@@ -676,8 +676,8 @@ describe("the csc-website build's rules", () => {
           ],
         },
         { session_id: { archived_at: { _null: true } } },
-        { session_id: { registration_form_id: { _nnull: true } } },
-        { session_id: { registration_form_id: { archived_at: { _null: true } } } },
+        { session_id: { clubspot_camp_id: { _nnull: true } } },
+        { session_id: { clubspot_camp_id: { archived: { _eq: false } } } },
       ],
     };
     const withPage = {
@@ -698,7 +698,7 @@ describe("the csc-website build's rules", () => {
     expect(read["registration_forms"]!.permissions).toEqual({ archived_at: { _null: true } });
     expect(read["sessions"]!.permissions).toEqual({ archived_at: { _null: true } });
     expect(read["sessions"]!.fields).not.toContain("clubspot_session_id");
-    expect(read["clubspot_camps"]!.permissions).toEqual({ public: { _eq: true } });
+    expect(read["clubspot_camps"]!.permissions).toEqual({ archived: { _eq: false } });
     expect(rules.map((rule) => rule.collection)).not.toEqual(
       expect.arrayContaining(["registrations", "products", "accounts", "clubspot_classes"]),
     );
@@ -732,11 +732,18 @@ describe("the csc-website build's rules", () => {
 
   it("publishes when what's on sale changes, but not for a camp's sync bookkeeping", () => {
     const { watched } = websitePublishConfig(schemas);
-    expect(watched["clubspot_camps"]).toEqual(["id", "registration_closed", "hide_spots_left", "public"]);
+    expect(watched["clubspot_camps"]).toEqual([
+      "id",
+      "name",
+      "public",
+      "registration_closed",
+      "hide_spots_left",
+      "archived",
+    ]);
     expect(watched["offerings"]).toContain("archived_at");
     expect(watched["offerings"]).toEqual(expect.arrayContaining(["session_id"]));
     expect(watched["sessions"]).toEqual(
-      expect.arrayContaining(["name", "starts_on", "ends_on", "registration_form_id", "archived_at"]),
+      expect.arrayContaining(["name", "starts_on", "ends_on", "clubspot_camp_id", "archived_at"]),
     );
     expect(watched["clubspot_camps"]).not.toContain("synced_through");
   });
