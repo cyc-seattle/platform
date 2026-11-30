@@ -13,6 +13,7 @@ import {
 import { type CrmRegistrationRow, type OfferingRow } from "../../model/crm/index.ts";
 import { type DirectusClient } from "../runtime/index.ts";
 import { type ClubspotSyncAuditFinding } from "./audit.ts";
+import { linkSessions } from "./session-links.ts";
 
 /**
  * The registrations pass (cyc-seattle/isthmia#241, cyc-seattle/platform#332): makes the CRM's
@@ -24,7 +25,7 @@ import { type ClubspotSyncAuditFinding } from "./audit.ts";
 
 export interface Mirrors {
   camps: readonly Pick<CampRow, "id" | "name" | "start_date" | "end_date" | "archived">[];
-  sessions: readonly Pick<SessionRow, "id" | "camp_id" | "start_date" | "end_date" | "archived">[];
+  sessions: readonly Pick<SessionRow, "id" | "camp_id" | "name" | "start_date" | "end_date" | "archived">[];
   classes: readonly Pick<ClassRow, "id" | "camp_id" | "name" | "program_id">[];
   sessionClasses: readonly Pick<SessionClassRow, "session_id" | "class_id">[];
   entryCaps: readonly Pick<EntryCapRow, "class_id" | "session_id" | "cap">[];
@@ -392,7 +393,7 @@ export async function syncOfferings(directus: DirectusClient, today: string): Pr
       }),
       directus.readItems<Mirrors["sessions"][number]>("clubspot_sessions", {
         ...all,
-        fields: ["id", "camp_id", "start_date", "end_date", "archived"],
+        fields: ["id", "camp_id", "name", "start_date", "end_date", "archived"],
       }),
       directus.readItems<Mirrors["classes"][number]>("clubspot_classes", {
         ...all,
@@ -430,6 +431,9 @@ export async function syncOfferings(directus: DirectusClient, today: string): Pr
     registrations,
     participants,
   };
+
+  // First, so an offering linked the old way imports its sign-ups through the session this makes.
+  const sessionLinks = await linkSessions(directus, { clubspotSessions: sessions, camps });
 
   const offerings = (
     await directus.readItems<SessionOfferingRow>("offerings", {
@@ -471,6 +475,7 @@ export async function syncOfferings(directus: DirectusClient, today: string): Pr
     offeringsWritten,
     registrationsWritten,
     findings: [
+      ...sessionLinks.findings,
       ...findOfferingDifferences(offerings, clubspotOfferings(mirrors), today),
       ...findClassesWithoutOffering(mirrors, linked, today),
     ],

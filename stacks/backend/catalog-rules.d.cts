@@ -6,3 +6,6 @@ interface Db {
 
 /** Installs the catalog's rules on the offerings and Clubspot tables, and returns what it added. */
 export function installCatalogRules(db: Db): Promise<{ missing: string[]; installed: string[] }>;
+
+/** Directus's error for a write the offerings trigger refused, or `error` as it is. */
+export function databaseError(error: unknown): unknown;
