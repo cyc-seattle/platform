@@ -4,6 +4,7 @@
 export interface Schema {
   accounts: Accounts[];
   activities: Activities[];
+  activity_blocks: ActivityBlocks[];
   announcements: Announcements[];
   assets: Assets[];
   audit_findings: AuditFindings[];
@@ -87,6 +88,7 @@ export interface Schema {
   registration_forms: RegistrationForms[];
   registrations: Registrations[];
   schools: Schools[];
+  sessions: Sessions[];
   staff_levels: StaffLevels[];
   staff_roles: StaffRoles[];
   storage_areas: StorageAreas[];
@@ -140,6 +142,21 @@ export interface Activities {
   date: string;
   start_time: string;
   end_time: string;
+  /** Set when it's cancelled. */
+  archived_at: string | null;
+  /** The block it shares coaches and boats with, if any. */
+  block_id: string | ActivityBlocks | null;
+}
+
+/** Activities on one day that share their coaches and boats, such as the doublehanded teams' Tuesday practice. */
+export interface ActivityBlocks {
+  id: string;
+  /** The day it happens. */
+  date: string;
+  /** Such as Doublehanded Tuesday. */
+  name: string | null;
+  /** The activities that share its coaches and boats, all on its day. */
+  activities: (string | Activities)[];
   /** Set when it's cancelled. */
   archived_at: string | null;
 }
@@ -740,6 +757,8 @@ export interface Offerings {
   archived_at: string | null;
   /** The days and times it meets each week, one row a day, such as Tuesday and Thursday 4:15–7:30 pm. */
   schedule: (string | OfferingSchedule)[];
+  /** The session it's sold in, which gives it its name and dates. */
+  session_id: string | Sessions | null;
   /** How many sailors are confirmed. Counted from Clubspot each hour. */
   confirmed_count: number;
   registrations: (string | Registrations)[];
@@ -1469,6 +1488,8 @@ export interface RegistrationForms {
   offerings: (string | Offerings)[];
   /** Set when it's no longer used. */
   archived_at: string | null;
+  /** What families can sign up for on it. */
+  sessions: (string | Sessions)[];
 }
 
 /** One person registered in one offering. The Clubspot sync makes one for each sailor in a class and session, so edit it in Clubspot. */
@@ -1487,6 +1508,26 @@ export interface Schools {
   name: string;
   /** Other ways families write this school on their Clubspot forms. An answer matching the name or one of these, ignoring capitals and punctuation and counting a run of spaces as one, is this school. Anything else is kept as their own words. */
   aliases: string[] | null;
+}
+
+/** What a family signs up for, such as Week 8, Fall or Weekends only, with its dates. Each of its offerings is one program in it. */
+export interface Sessions {
+  /** Its session in Clubspot, once linked. Each Clubspot session is one session here. */
+  clubspot_session_id: string | ClubspotSessions | null;
+  id: string;
+  /** What families see, such as Week 8, Fall or Weekends only. No dates or program: those come from its dates and offerings. */
+  name: string;
+  /** Its first day. */
+  starts_on: string;
+  /** Its last day. */
+  ends_on: string;
+  /** The form it's sold on. Empty until it's on one. */
+  registration_form_id: string | RegistrationForms | null;
+  /** The programs that run in it. */
+  offerings: (string | Offerings)[];
+  sort: number | null;
+  /** Set when it's no longer offered. */
+  archived_at: string | null;
 }
 
 /** A role at a grade, such as Senior Instructor. Each Financial Plan's Operations Plan sets its hourly rate. */

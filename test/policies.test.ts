@@ -246,6 +246,8 @@ describe("the Catalog policies", () => {
     "offerings",
     "offering_schedule",
     "activities",
+    "activity_blocks",
+    "sessions",
     "registration_forms",
     "organization_cost_accounts",
     "staff_roles",

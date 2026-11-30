@@ -25,7 +25,7 @@ const declared = yaml.load(fs.readFileSync(path.resolve(import.meta.dirname, "..
   relations: Relation[];
 };
 // Without the catalog's links to the mirrors, which clubspot.yaml declares too, and which came after.
-const LATER = new Set(["offerings", "registration_forms"]);
+const LATER = new Set(["offerings", "registration_forms", "sessions"]);
 const schema = {
   fields: declared.fields.filter((field) => !LATER.has(field.collection)),
   relations: declared.relations.filter((relation) => !LATER.has(relation.collection)),
