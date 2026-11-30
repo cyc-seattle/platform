@@ -25,7 +25,9 @@ const NEEDED = {
   offerings: ["id", "clubspot_class_id", "session_id"],
   clubspot_sessions: ["id", "camp_id"],
   clubspot_classes: ["id"],
-  sessions: ["id", "clubspot_session_id", "clubspot_camp_id"],
+  sessions: ["id", "clubspot_session_id", "clubspot_camp_id", "registration_form_id"],
+  clubspot_camps: ["id"],
+  registration_forms: ["id", "clubspot_camp_id"],
 };
 
 /** Unlinks from their class the offerings `offerings` picks out of the row `row` (OLD or NEW). */
@@ -78,21 +80,28 @@ END
 $class$`;
 
 /**
- * Gives a catalog session linked to a Clubspot session that session's camp when it has none, and refuses another.
+ * Gives a catalog session linked to a Clubspot session that session's camp when it has none, and refuses another. A
+ * camp is read only while it exists, so a camp's delete, which empties its sessions' camps, can't put it back.
  */
 const SESSION_CAMP = `
 CREATE OR REPLACE FUNCTION cyc_session_camp() RETURNS trigger LANGUAGE plpgsql AS $camp$
 DECLARE
   camp varchar;
 BEGIN
-  IF NEW.clubspot_session_id IS NULL THEN
-    RETURN NEW;
-  END IF;
-  SELECT camp_id INTO camp FROM clubspot_sessions WHERE id = NEW.clubspot_session_id;
-  IF NEW.clubspot_camp_id IS NULL THEN
+  IF NEW.clubspot_session_id IS NOT NULL THEN
+    SELECT c.id INTO camp FROM clubspot_sessions s JOIN clubspot_camps c ON c.id = s.camp_id
+      WHERE s.id = NEW.clubspot_session_id;
+    IF NEW.clubspot_camp_id IS NULL THEN
+      NEW.clubspot_camp_id := camp;
+    ELSIF camp IS NOT NULL AND NEW.clubspot_camp_id <> camp THEN
+      RAISE EXCEPTION USING ERRCODE = '${CAMP_SQLSTATE}', MESSAGE = ${quoted(OTHER_CAMP)};
+    END IF;
+  ELSIF NEW.clubspot_camp_id IS NULL AND NEW.registration_form_id IS NOT NULL THEN
+    -- Until the forms are dropped, a session a form-only writer makes, such as Sail Team's Sync from plan, takes its
+    -- form's camp, so its offerings stay on sale (cyc-seattle/platform#430).
+    SELECT c.id INTO camp FROM registration_forms f JOIN clubspot_camps c ON c.id = f.clubspot_camp_id
+      WHERE f.id = NEW.registration_form_id;
     NEW.clubspot_camp_id := camp;
-  ELSIF NEW.clubspot_camp_id IS DISTINCT FROM camp THEN
-    RAISE EXCEPTION USING ERRCODE = '${CAMP_SQLSTATE}', MESSAGE = ${quoted(OTHER_CAMP)};
   END IF;
   RETURN NEW;
 END
@@ -145,7 +154,8 @@ async function installCatalogRules(db) {
     installed.push("cyc_offering_class");
   }
   if (!triggers.has("cyc_session_camp")) {
-    await db.exec(`CREATE TRIGGER cyc_session_camp BEFORE INSERT OR UPDATE OF clubspot_session_id, clubspot_camp_id
+    await db.exec(`CREATE TRIGGER cyc_session_camp
+      BEFORE INSERT OR UPDATE OF clubspot_session_id, clubspot_camp_id, registration_form_id
       ON sessions FOR EACH ROW EXECUTE FUNCTION cyc_session_camp()`);
     installed.push("cyc_session_camp");
   }
