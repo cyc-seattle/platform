@@ -90,10 +90,9 @@ describe("the offering session fields migration", { timeout: 30_000 }, () => {
       -- With the camps a later migration links sessions to, which the hook now reads too.
       CREATE TABLE clubspot_sessions (id varchar PRIMARY KEY, camp_id varchar);
       CREATE TABLE clubspot_camps (id varchar PRIMARY KEY);
-      ALTER TABLE registration_forms ADD COLUMN clubspot_camp_id varchar;
       CREATE TABLE sessions (id uuid PRIMARY KEY,
         clubspot_session_id varchar UNIQUE REFERENCES clubspot_sessions (id) ON DELETE SET NULL,
-        clubspot_camp_id varchar, registration_form_id uuid);
+        clubspot_camp_id varchar);
       CREATE TABLE offerings (id integer PRIMARY KEY, name varchar, starts_on date, ends_on date,
         registration_form_id uuid REFERENCES registration_forms (id),
         clubspot_class_id varchar REFERENCES clubspot_classes (id) ON DELETE SET NULL,

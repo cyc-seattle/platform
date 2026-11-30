@@ -34,6 +34,11 @@ async function before() {
       -- Moved to another camp by staff: its camp stands.
       ('${MOVED}', '${SUMMER}', 'winter'),
       ('${NONE}', NULL, NULL);
+    -- The catalog rules' trigger as cyc0041's release installs it, which reads the form.
+    CREATE FUNCTION cyc_session_camp() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
+      IF NEW.registration_form_id IS NOT NULL THEN NULL; END IF; RETURN NEW; END $$;
+    CREATE TRIGGER cyc_session_camp BEFORE INSERT OR UPDATE OF clubspot_camp_id, registration_form_id ON sessions
+      FOR EACH ROW EXECUTE FUNCTION cyc_session_camp();
     INSERT INTO directus_collections VALUES ('registration_forms'), ('sessions');
     INSERT INTO directus_fields (collection, field) VALUES ('registration_forms', 'id'), ('registration_forms', 'name'),
       ('registration_forms', 'sessions'), ('sessions', 'registration_form_id'), ('sessions', 'clubspot_camp_id');
@@ -70,6 +75,8 @@ describe("the drop registration forms migration", { timeout: 30_000 }, () => {
     expect(await rows(db, "SELECT many_field FROM directus_relations")).toEqual([{ many_field: "clubspot_camp_id" }]);
     for (const table of ["directus_collections", "directus_permissions", "directus_presets"])
       expect(await rows(db, `SELECT collection FROM ${table}`)).toEqual([{ collection: "sessions" }]);
+    expect(await rows(db, "SELECT tgname FROM pg_trigger WHERE NOT tgisinternal")).toEqual([]);
+    await db.exec(`INSERT INTO sessions VALUES ('${id(15)}', 'summer')`);
     // Again, as at the next start.
     await migrate(db);
   });

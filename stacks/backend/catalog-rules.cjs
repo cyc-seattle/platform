@@ -25,9 +25,8 @@ const NEEDED = {
   offerings: ["id", "clubspot_class_id", "session_id"],
   clubspot_sessions: ["id", "camp_id"],
   clubspot_classes: ["id"],
-  sessions: ["id", "clubspot_session_id", "clubspot_camp_id", "registration_form_id"],
+  sessions: ["id", "clubspot_session_id", "clubspot_camp_id"],
   clubspot_camps: ["id"],
-  registration_forms: ["id", "clubspot_camp_id"],
 };
 
 /** Unlinks from their class the offerings `offerings` picks out of the row `row` (OLD or NEW). */
@@ -96,12 +95,6 @@ BEGIN
     ELSIF camp IS NOT NULL AND NEW.clubspot_camp_id <> camp THEN
       RAISE EXCEPTION USING ERRCODE = '${CAMP_SQLSTATE}', MESSAGE = ${quoted(OTHER_CAMP)};
     END IF;
-  ELSIF NEW.clubspot_camp_id IS NULL AND NEW.registration_form_id IS NOT NULL THEN
-    -- Until the forms are dropped, a session a form-only writer makes, such as Sail Team's Sync from plan, takes its
-    -- form's camp, so its offerings stay on sale (cyc-seattle/platform#430).
-    SELECT c.id INTO camp FROM registration_forms f JOIN clubspot_camps c ON c.id = f.clubspot_camp_id
-      WHERE f.id = NEW.registration_form_id;
-    NEW.clubspot_camp_id := camp;
   END IF;
   RETURN NEW;
 END
@@ -155,7 +148,7 @@ async function installCatalogRules(db) {
   }
   if (!triggers.has("cyc_session_camp")) {
     await db.exec(`CREATE TRIGGER cyc_session_camp
-      BEFORE INSERT OR UPDATE OF clubspot_session_id, clubspot_camp_id, registration_form_id
+      BEFORE INSERT OR UPDATE OF clubspot_session_id, clubspot_camp_id
       ON sessions FOR EACH ROW EXECUTE FUNCTION cyc_session_camp()`);
     installed.push("cyc_session_camp");
   }
