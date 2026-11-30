@@ -125,6 +125,39 @@ describe("the Data Studio", () => {
     });
   });
 
+  describe("names only fields that exist in its templates", () => {
+    const known = new Set(schema.collections.map((c) => c.collection));
+    /** The collection a field leads to: a many-to-one's related row, or a one-to-many's rows. */
+    const next = (collection: string, field: string) =>
+      schema.relations.find((r) => r.collection === collection && r.field === field)?.related_collection ??
+      schema.relations.find((r) => r.related_collection === collection && r.meta?.one_field === field)?.collection;
+    /** A template's field paths that don't resolve, from `collection`. Another app's collection isn't checked. */
+    const missing = (collection: string, template: string) =>
+      [...template.matchAll(/\{\{\s*([^}\s]+)\s*\}\}/g)]
+        .map(([, ref]) => ref!)
+        .filter((ref) => {
+          let at: string | null | undefined = collection;
+          for (const part of ref.split(".")) {
+            if (!at || !known.has(at) || part.startsWith("$")) return false;
+            if (!schema.fields.some((f) => f.collection === at && f.field === part)) return true;
+            at = next(at, part);
+          }
+          return false;
+        });
+    const templates = [
+      ...schema.collections.map((c) => [c.collection, c.collection, c.meta.display_template ?? ""] as const),
+      ...schema.fields.flatMap((f) =>
+        [f.meta.display_options?.template, (f.meta.options as { template?: string } | null)?.template]
+          .filter((t): t is string => !!t)
+          .map((t) => [key(f), next(f.collection, f.field) ?? "", t] as const),
+      ),
+    ].filter(([, , t]) => t.includes("{{"));
+
+    it.each(templates)("%s", (_, collection, template) => {
+      expect(missing(collection, template), template).toEqual([]);
+    });
+  });
+
   describe("shows a link by the linked row's name", () => {
     it.each(links.filter((f) => !isFile(f)).map((f) => [key(f), f]))("%s", (_, field) => {
       expect(field.meta.special).toContain("m2o");

@@ -1,11 +1,18 @@
-// A Directus hook. Installs the catalog's rules a schema can't declare: one Clubspot class in one catalog session has
-// one offering, which a Clubspot registration entry finds by them, and deleting a Clubspot class or session unlinks
-// its offerings from Clubspot (cyc-seattle/platform#395, #430). The migrations that first made them return early on
-// a new database, before the schema apply makes the tables, so this installs them at start, and again after each
-// schema change, once the tables are there. CommonJS, with no imports.
+// A Directus hook. Installs the catalog's rules a schema can't declare: an offering has a Clubspot class only in a
+// catalog session linked to a Clubspot session, one class in one catalog session has one offering, which a Clubspot
+// registration entry finds by them, and deleting or changing a Clubspot link unlinks the offerings that hung on it
+// (cyc-seattle/platform#395, #430). The migrations that first made them return early on a new database, before the
+// schema apply makes the tables, so this installs them at start, and again after each schema change, once the
+// tables are there. CommonJS, with no imports.
 
 // Long enough for a write in flight to commit, short enough not to hold up Directus's start.
 const LOCK_TIMEOUT = "5s";
+
+// The trigger's refusal, which databaseError turns into an error staff read.
+const SQLSTATE = "CY002";
+const NO_CLUBSPOT_SESSION =
+  "This session isn't linked to Clubspot, so the offering can't have a Clubspot class. Link the session to its " +
+  "Clubspot session first, or leave the class empty.";
 
 /** The columns the rules read, by table. */
 const NEEDED = {
@@ -15,23 +22,54 @@ const NEEDED = {
   sessions: ["id", "clubspot_session_id"],
 };
 
-/** Deleting a Clubspot class, or the Clubspot session of an offering's catalog session, unlinks it from its class. */
-const unlink = (name, offerings) => `
+/** Unlinks from their class the offerings `offerings` picks out of the row `row` (OLD or NEW). */
+const unlink = (name, offerings, row) => `
 CREATE OR REPLACE FUNCTION ${name}() RETURNS trigger LANGUAGE plpgsql AS $unlink$
 BEGIN
-  UPDATE offerings SET clubspot_class_id = NULL WHERE ${offerings};
-  RETURN OLD;
+  UPDATE offerings SET clubspot_class_id = NULL WHERE clubspot_class_id IS NOT NULL AND ${offerings};
+  RETURN ${row};
 END
 $unlink$`;
 
 const TRIGGERS = [
+  // Deleting a Clubspot session, or a class.
   {
     name: "cyc_unlink_session_offerings",
     table: "clubspot_sessions",
+    when: "BEFORE DELETE",
     offerings: "session_id IN (SELECT id FROM sessions WHERE clubspot_session_id = OLD.id)",
+    row: "OLD",
   },
-  { name: "cyc_unlink_class_offerings", table: "clubspot_classes", offerings: "clubspot_class_id = OLD.id" },
+  {
+    name: "cyc_unlink_class_offerings",
+    table: "clubspot_classes",
+    when: "BEFORE DELETE",
+    offerings: "clubspot_class_id = OLD.id",
+    row: "OLD",
+  },
+  // A catalog session moved to another Clubspot session, or off Clubspot: its classes were the old session's.
+  {
+    name: "cyc_unlink_relinked_session",
+    table: "sessions",
+    when: "AFTER UPDATE OF clubspot_session_id",
+    condition: "OLD.clubspot_session_id IS DISTINCT FROM NEW.clubspot_session_id",
+    offerings: "session_id = NEW.id",
+    row: "NEW",
+  },
 ];
+
+/** Refuses an offering with a Clubspot class in a catalog session with no Clubspot session. */
+const OFFERING_CLASS = `
+CREATE OR REPLACE FUNCTION cyc_offering_class() RETURNS trigger LANGUAGE plpgsql AS $class$
+BEGIN
+  IF NEW.clubspot_class_id IS NOT NULL AND NOT EXISTS (
+    SELECT 1 FROM sessions WHERE id = NEW.session_id AND clubspot_session_id IS NOT NULL
+  ) THEN
+    RAISE EXCEPTION USING ERRCODE = '${SQLSTATE}', MESSAGE = '${NO_CLUBSPOT_SESSION.replaceAll("'", "''")}';
+  END IF;
+  RETURN NEW;
+END
+$class$`;
 
 /**
  * Installs the rules, inside one transaction the caller opens. `db.query(sql)` returns rows;
@@ -52,14 +90,21 @@ async function installCatalogRules(db) {
   if (missing.length > 0) return { missing, installed: [] };
 
   const installed = [];
-  for (const { name, offerings } of TRIGGERS) await db.exec(unlink(name, offerings));
+  for (const { name, offerings, row } of TRIGGERS) await db.exec(unlink(name, offerings, row));
+  await db.exec(OFFERING_CLASS);
   const triggers = new Set(
     (await db.query("SELECT tgname FROM pg_trigger WHERE NOT tgisinternal")).map((row) => row.tgname),
   );
-  for (const { name, table } of TRIGGERS) {
+  for (const { name, table, when, condition } of TRIGGERS) {
     if (triggers.has(name)) continue;
-    await db.exec(`CREATE TRIGGER ${name} BEFORE DELETE ON ${table} FOR EACH ROW EXECUTE FUNCTION ${name}()`);
+    await db.exec(`CREATE TRIGGER ${name} ${when} ON ${table} FOR EACH ROW
+      ${condition ? `WHEN (${condition})` : ""} EXECUTE FUNCTION ${name}()`);
     installed.push(name);
+  }
+  if (!triggers.has("cyc_offering_class")) {
+    await db.exec(`CREATE TRIGGER cyc_offering_class BEFORE INSERT OR UPDATE OF clubspot_class_id, session_id
+      ON offerings FOR EACH ROW EXECUTE FUNCTION cyc_offering_class()`);
+    installed.push("cyc_offering_class");
   }
   const indexes = new Set(
     (await db.query("SELECT indexname FROM pg_indexes WHERE tablename = 'offerings'")).map((row) => row.indexname),
@@ -80,7 +125,18 @@ const SCHEMA_EVENTS = ["collections", "fields", "relations"].flatMap((scope) =>
 // Coalesces the burst of events one schema apply emits into one install.
 const DEBOUNCE_MS = 1000;
 
-function register({ action, init }, { database, logger }) {
+/** Directus's error for a write the trigger refused, with its message. */
+function databaseError(error) {
+  if (error?.code !== SQLSTATE) return error;
+  const refused = new Error(NO_CLUBSPOT_SESSION);
+  refused.name = "DirectusError";
+  refused.code = "INVALID_PAYLOAD";
+  refused.status = 400;
+  refused.extensions = { reason: NO_CLUBSPOT_SESSION };
+  return refused;
+}
+
+function register({ action, filter, init }, { database, logger }) {
   const connect = (trx) => ({
     query: async (sql) => (await trx.raw(sql)).rows,
     exec: (sql) => trx.raw(sql),
@@ -104,7 +160,9 @@ function register({ action, init }, { database, logger }) {
   };
   for (const event of SCHEMA_EVENTS) action(event, reinstall);
   init("app.after", install);
+  filter("database.error", (error) => databaseError(error));
 }
 
 module.exports = register;
 module.exports.installCatalogRules = installCatalogRules;
+module.exports.databaseError = databaseError;

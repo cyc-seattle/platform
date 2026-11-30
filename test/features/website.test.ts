@@ -182,7 +182,6 @@ async function onSale(
   ).ok("GET", `/items/offerings/${program.offeringId}?fields=session_id`);
   await adminPatch("sessions", sessionId, { registration_form_id: formState === "none" ? null : form.id });
   await adminPatch("offerings", program.offeringId, {
-    registration_form_id: formState === "none" ? null : form.id,
     price_cents: 67_500,
     capacity: 12,
     ...(archived && { archived_at: new Date().toISOString() }),

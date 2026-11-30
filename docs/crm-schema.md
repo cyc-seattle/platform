@@ -47,10 +47,12 @@ collection in one namespace and Clubspot's terms are ours only at the sync bound
 - A catalog **offering** (`offerings`, in `schemas/core.yaml`) is one program in one catalog session, and
   one Clubspot class in that session's Clubspot session (cyc-seattle/platform#395, #430). A registration form is
   one Clubspot camp. A Catalog Writer links the offering to its class and the catalog session to its Clubspot
-  session. The link fields are declared in `schemas/clubspot.yaml`, beside the mirrors they point at. When
-  Clubspot deletes the class, or the Clubspot session of an offering's catalog session, a trigger clears the
-  offering's class, and doesn't delete the offering. The `catalog-rules` hook installs the triggers, and the
-  index that keeps one offering to a class in each catalog session.
+  session. The link fields are declared in `schemas/clubspot.yaml`, beside the mirrors they point at. An offering
+  has a class only in a catalog session linked to a Clubspot session; a write that breaks that is refused. When
+  Clubspot deletes the class, or the Clubspot session of an offering's catalog session, or staff change or clear
+  that catalog session's Clubspot session, a trigger clears the offering's class, and doesn't delete the offering.
+  The `catalog-rules` hook installs the triggers, and the index that keeps one offering to a class in each
+  catalog session.
 - A **registration** is one person in one offering, from one `clubspot_registration_entries` row,
   with its status. An entry waits until its participant is matched to a person, and until an offering
   is linked to its class and session. A cleared or changed link never deletes a registration.

@@ -6,8 +6,8 @@
 // registration_form_id and clubspot_session_id, with Directus's records of them and of registration_forms.offerings,
 // which the schema apply never deletes, and makes session_id required. It drops the catalog rules that read the
 // offering's own Clubspot session first: the trigger that kept it in step with the catalog session, the check that
-// a class comes with a Clubspot session, and the unique index on both. The catalog-rules hook installs their
-// replacements, on the class and catalog session, once this has run.
+// a class comes with a Clubspot session, and the unique index on both, and gives the unlink triggers' functions
+// bodies that don't read it. The catalog-rules hook installs the rest of the new rules once this has run.
 //
 // It stops on an offering with no session, or one with a class whose Clubspot session isn't its catalog session's,
 // since either would lose how a sign-up finds its offering. It's one statement, so Postgres runs it in one
@@ -42,6 +42,21 @@ BEGIN
   DROP FUNCTION IF EXISTS cyc_offering_session();
   ALTER TABLE offerings DROP CONSTRAINT IF EXISTS offerings_class_with_session;
   DROP INDEX IF EXISTS offerings_clubspot_class_session_unique;
+  -- The unlink triggers' functions read the dropped column, so they take the hook's new bodies now, in case its
+  -- install fails at start.
+  CREATE OR REPLACE FUNCTION cyc_unlink_session_offerings() RETURNS trigger LANGUAGE plpgsql AS $unlink$
+  BEGIN
+    UPDATE offerings SET clubspot_class_id = NULL WHERE clubspot_class_id IS NOT NULL
+      AND session_id IN (SELECT id FROM sessions WHERE clubspot_session_id = OLD.id);
+    RETURN OLD;
+  END
+  $unlink$;
+  CREATE OR REPLACE FUNCTION cyc_unlink_class_offerings() RETURNS trigger LANGUAGE plpgsql AS $unlink$
+  BEGIN
+    UPDATE offerings SET clubspot_class_id = NULL WHERE clubspot_class_id IS NOT NULL AND clubspot_class_id = OLD.id;
+    RETURN OLD;
+  END
+  $unlink$;
 
   -- Nested, because PL/pgSQL prepares a statement only when it reaches it, and a database without
   -- Directus has none of its tables.

@@ -1,6 +1,6 @@
 import { PGlite } from "@electric-sql/pglite";
 import { describe, expect, it } from "vitest";
-import { installCatalogRules } from "../stacks/backend/catalog-rules.cjs";
+import { databaseError, installCatalogRules } from "../stacks/backend/catalog-rules.cjs";
 
 // The catalog's rules, which the catalog-rules hook installs once the schema apply has made the tables
 // (cyc-seattle/platform#395, #430), in a real Postgres (PGlite).
@@ -15,6 +15,7 @@ const install = (db: PGlite) =>
 
 const WEEK1 = "00000000-0000-0000-0000-000000000001";
 const WEEK2 = "00000000-0000-0000-0000-000000000002";
+const PLANNED = "00000000-0000-0000-0000-000000000003";
 
 async function before() {
   const db = await PGlite.create();
@@ -28,7 +29,7 @@ async function before() {
       session_id uuid NOT NULL REFERENCES sessions (id));
     INSERT INTO clubspot_classes VALUES ('guppies'), ('opti');
     INSERT INTO clubspot_sessions VALUES ('w1'), ('w2');
-    INSERT INTO sessions VALUES ('${WEEK1}', 'Week 1', 'w1'), ('${WEEK2}', 'Week 2', 'w2');
+    INSERT INTO sessions VALUES ('${WEEK1}', 'Week 1', 'w1'), ('${WEEK2}', 'Week 2', 'w2'), ('${PLANNED}', 'Week 3', NULL);
     INSERT INTO offerings VALUES (1, 'guppies', '${WEEK1}'), (2, 'opti', '${WEEK1}'), (3, 'guppies', '${WEEK2}');
   `);
   return db;
@@ -64,6 +65,46 @@ describe("the catalog's rules", { timeout: 30_000 }, () => {
       { id: 1, clubspot_class_id: null, session_id: WEEK1 },
       { id: 2, clubspot_class_id: null, session_id: WEEK1 },
       { id: 3, clubspot_class_id: null, session_id: WEEK2 },
+    ]);
+  });
+
+  it("refuse a Clubspot class on an offering whose session isn't linked to Clubspot", async () => {
+    const db = await before();
+    await install(db);
+    const refused = db.exec(`INSERT INTO offerings VALUES (4, 'opti', '${PLANNED}')`);
+    await expect(refused).rejects.toMatchObject({ code: "CY002" });
+    await expect(db.exec(`UPDATE offerings SET session_id = '${PLANNED}' WHERE id = 1`)).rejects.toMatchObject({
+      code: "CY002",
+    });
+    // With no class, it can be in any session.
+    await db.exec(`INSERT INTO offerings VALUES (4, NULL, '${PLANNED}')`);
+    await db.exec(`UPDATE offerings SET clubspot_class_id = NULL, session_id = '${PLANNED}' WHERE id = 1`);
+  });
+
+  it("say why it refused, in words staff read", async () => {
+    const error = databaseError(Object.assign(new Error("raw"), { code: "CY002" }));
+    expect(error).toMatchObject({ code: "INVALID_PAYLOAD", status: 400, message: expect.stringContaining("Clubspot") });
+    const other = new Error("other");
+    expect(databaseError(other)).toBe(other);
+  });
+
+  it("unlink a session's offerings from their classes when its Clubspot session changes or is cleared", async () => {
+    const db = await before();
+    await db.exec("INSERT INTO clubspot_sessions VALUES ('w3')");
+    await install(db);
+    await db.exec(`UPDATE sessions SET clubspot_session_id = 'w3' WHERE id = '${WEEK1}'`);
+    await db.exec(`UPDATE sessions SET clubspot_session_id = NULL WHERE id = '${WEEK2}'`);
+    // A change to anything else leaves the classes.
+    await db.exec(`UPDATE sessions SET name = 'Week 3 (renamed)' WHERE id = '${PLANNED}'`);
+    expect(await rows(db, "SELECT id, clubspot_class_id FROM offerings ORDER BY id")).toEqual([
+      { id: 1, clubspot_class_id: null },
+      { id: 2, clubspot_class_id: null },
+      { id: 3, clubspot_class_id: null },
+    ]);
+    await db.exec(`UPDATE offerings SET clubspot_class_id = 'guppies' WHERE id = 1`);
+    await db.exec(`UPDATE sessions SET name = 'Week 1 (renamed)' WHERE id = '${WEEK1}'`);
+    expect(await rows(db, "SELECT clubspot_class_id FROM offerings WHERE id = 1")).toEqual([
+      { clubspot_class_id: "guppies" },
     ]);
   });
 

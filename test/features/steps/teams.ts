@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { admin, adminCreate, key, newRow, runId } from "./rows.ts";
+import { admin, adminCreate, type Item, key, newRow, runId } from "./rows.ts";
 
 // Programs, and sailors signed up for them, as Clubspot's mirrors, the catalog's offerings, and the CRM's
 // registrations hold them. Each offering is linked to its class as staff would link it, and each
@@ -78,15 +78,23 @@ export async function newProgram(camp: Camp, { team = false, programId }: { team
     session_id: camp.sessionId,
     class_id: classId,
   });
+  // Its catalog session is the camp's Clubspot session, which the camp's programs share (cyc-seattle/platform#430).
+  const filter = encodeURIComponent(JSON.stringify({ clubspot_session_id: { _eq: camp.sessionId } }));
+  const [found]: Item[] = await (await admin()).ok("GET", `/items/sessions?fields=id&filter=${filter}`);
+  const session =
+    found ??
+    (await adminCreate("sessions", {
+      name: `Session ${runId}`,
+      starts_on: camp.startsOn,
+      ends_on: camp.endsOn,
+      clubspot_session_id: camp.sessionId,
+    }));
   const offering = await adminCreate("offerings", {
     id: randomUUID(),
     product_id: productId,
-    name: `Offering ${runId}`,
-    starts_on: camp.startsOn,
-    ends_on: camp.endsOn,
     capacity: null,
     clubspot_class_id: classId,
-    clubspot_session_id: camp.sessionId,
+    session_id: session.id,
   });
   return { camp, programId: program, classId, offeringId: offering.id } satisfies Program;
 }
