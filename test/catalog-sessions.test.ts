@@ -388,7 +388,7 @@ describe("catalog sessions", () => {
       expect(p.toDecide).toEqual([]);
     });
 
-    it("names a race team's fleet by its season, and leaves it, Early Summer and a bare choice to decide", () => {
+    it("names a race team's fleet by its season, and leaves Early Summer and a bare choice to decide", () => {
       const winter = { camp_id: "fsh", start_date: "2026-12-01", end_date: "2027-02-28" };
       const r = { product_id: "regional", starts_on: "2026-12-01", ends_on: "2027-02-28" };
       const { p, nameOf } = named(
@@ -417,8 +417,8 @@ describe("catalog sessions", () => {
         [{ id: "regional", name: "Opti Regional Race Team", kind: "program" }],
       );
       expect(["fleet", "early", "we"].map(nameOf)).toEqual(["Winter", "Early Summer", "Weekend"]);
-      expect(["fleet", "early", "we"].map((o) => decided(p, o))).toEqual([true, true, true]);
-      expect(review(p, snapshot([]))).toContain('from "Opti Green Fleet"');
+      expect(["fleet", "early", "we"].map((o) => decided(p, o))).toEqual([false, true, true]);
+      expect(review(p, snapshot([]))).toContain('from "Early Summer"');
     });
 
     it("names a single day by its date, though Clubspot's session runs on", () => {
@@ -488,6 +488,68 @@ describe("catalog sessions", () => {
         "Private lesson, Nov 4th",
         "Nov 27th",
       ]);
+    });
+
+    it("dates a camp's undated session by its camp, and names a fleet's session by its season", () => {
+      const s = snapshot([
+        offering("gold", {
+          product_id: "kpod",
+          name: "Opti Gold Fleet",
+          starts_on: null,
+          ends_on: null,
+          ...clubspot("cs-camp"),
+        }),
+        offering("green", {
+          product_id: "kpod",
+          name: "Opti Green Fleet",
+          starts_on: null,
+          ends_on: null,
+          ...clubspot("cs-camp"),
+        }),
+      ]);
+      s.sessions.push({ id: "cs-camp", camp_id: "spring24", name: null, start_date: null, end_date: null });
+      s.camps!.push({
+        id: "spring24",
+        name: "Spring 2024 Opti Race Programs",
+        start_date: "2024-03-03",
+        end_date: "2024-06-07",
+      });
+      const p = propose(s, NOW, ids);
+      expect(p.sessions.find((x) => x.id === p.sessionOf.get("gold"))).toMatchObject({
+        name: "Spring",
+        starts_on: "2024-03-03",
+        ends_on: "2024-06-07",
+      });
+      expect(p.sessionOf.get("green")).toBe(p.sessionOf.get("gold"));
+      expect(p.toDecide).toEqual([]);
+    });
+
+    it("takes the maintainer's names for sessions the rules leave to decide", () => {
+      const day = { camp_id: "hp", start_date: "2024-07-06", end_date: "2024-07-07" };
+      const { p, nameOf } = named(
+        [
+          { id: "y8X8HRXFIu", name: "PSST July 4th 🇺🇸 Weekend (1-Day)", ...day },
+          { id: "c2tvqfJClv", name: "PSST July 4th 🇺🇸 Weekend (2-Days)", ...day },
+        ],
+        [
+          offering("one", {
+            product_id: "teen",
+            name: null,
+            starts_on: "2024-07-06",
+            ends_on: "2024-07-07",
+            ...clubspot("y8X8HRXFIu"),
+          }),
+          offering("two", {
+            product_id: "teen",
+            name: null,
+            starts_on: "2024-07-06",
+            ends_on: "2024-07-07",
+            ...clubspot("c2tvqfJClv"),
+          }),
+        ],
+      );
+      expect([nameOf("one"), nameOf("two")]).toEqual(["July 4th Weekend, 1 day", "July 4th Weekend, 2 days"]);
+      expect(p.toDecide).toEqual([]);
     });
 
     it("drops only, and names all of a program's weekends, a run of months and the D22 regatta plainly", () => {

@@ -78,8 +78,8 @@ export interface Snapshot {
   products: Product[];
   planOfferings: PlanOffering[];
   financialPlans: FinancialPlan[];
-  /** Clubspot's camps, which say whether a session is a summer camp week. */
-  camps?: { id: string; name: string }[];
+  /** Clubspot's camps, which say whether a session is a summer camp week, and date a camp's undated session. */
+  camps?: { id: string; name: string; start_date?: string | null; end_date?: string | null }[];
   /** Each program's group, and the groups that are race teams, which name their sessions by season. */
   programs?: { product_id: string; program_group_id: string | null }[];
   raceTeamGroups?: string[];
@@ -188,20 +188,25 @@ export function propose(s: Snapshot, now: string, id: () => string = randomUUID)
   const sessions: NewSession[] = [];
   const sessionOf = new Map<string, string>();
   const byClubspot = new Map<string, NewSession>();
+  const campOf = new Map((s.camps ?? []).map((c) => [c.id, c]));
   for (const o of linked) {
     let session = byClubspot.get(o.clubspot_session_id!);
     if (session === undefined) {
       const c = clubspotSessions.get(o.clubspot_session_id!);
       const inIt = linked.filter((l) => l.clubspot_session_id === o.clubspot_session_id);
       const names = inIt.map((l) => l.name);
-      // The catalog's dates, which staff correct, over Clubspot's; the Clubspot audit reports where they differ.
-      const starts = mostCommon(inIt.map((l) => l.starts_on).filter((d) => d !== null));
-      const ends = mostCommon(inIt.map((l) => l.ends_on).filter((d) => d !== null));
+      // The catalog's dates, which staff correct, over Clubspot's; the Clubspot audit reports where they differ. A
+      // camp's own session, such as the 2024 race teams' fleets, has no dates, so it takes its camp's.
+      const camp = c && campOf.get(c.camp_id);
+      const starts =
+        mostCommon(inIt.map((l) => l.starts_on).filter((d) => d !== null)) ?? c?.start_date ?? camp?.start_date;
+      const ends =
+        mostCommon(inIt.map((l) => l.ends_on).filter((d) => d !== null)) ?? c?.end_date ?? camp?.end_date ?? starts;
       session = {
         id: id(),
         name: commonName(names) || c?.name || productName(o),
-        starts_on: starts ?? c?.start_date ?? `${yearOf(o)}-01-01`,
-        ends_on: ends ?? c?.end_date ?? starts ?? `${yearOf(o)}-12-31`,
+        starts_on: starts ?? `${yearOf(o)}-01-01`,
+        ends_on: ends ?? `${yearOf(o)}-12-31`,
         registration_form_id: (c && formOfCamp.get(c.camp_id)) ?? o.registration_form_id,
         clubspot_session_id: o.clubspot_session_id,
         sort: 0,
@@ -321,6 +326,24 @@ export function propose(s: Snapshot, now: string, id: () => string = randomUUID)
  * share or its dates. Sessions on one form with one name are told apart by their choice, then their dates. A session
  * no rule names cleanly is listed to decide.
  */
+/** Names the maintainer chose, by Clubspot session id, where the rules leave a session to decide. */
+const NAMED: Record<string, string> = {
+  // Four private lessons on one day: one name for all four.
+  "3OQqCwbQ1H": "Private lesson, Jun 12th",
+  tOcHQ3dJh0: "Private lesson, Jun 12th",
+  bDFibExd9d: "Private lesson, Jun 12th",
+  "9xPDgDqRcJ": "Private lesson, Jun 12th",
+  muBKYTNDQ6: "Early Summer",
+  VBEWcC9L9g: "Mid Summer",
+  // Octoberfest 2026's Opti and ILCA sessions.
+  "5RNwBFpjGj": "Octoberfest",
+  McdzWEbVLX: "Octoberfest",
+  y8X8HRXFIu: "July 4th Weekend, 1 day",
+  c2tvqfJClv: "July 4th Weekend, 2 days",
+  HUbskqKGA1: "Weekdays, by the session",
+  cIkOIqnBLK: "Nov 15th - 16th",
+};
+
 function nameSessions(
   s: Snapshot,
   sessions: NewSession[],
@@ -414,7 +437,9 @@ function nameSessions(
     // program's, so it goes, and anything else is for someone to decide.
     const season = seasonOf(start);
     const extra = raceTeam && ruled.startsWith(`${season}, `) ? ruled.slice(season.length + 2) : undefined;
-    const teamName = extra !== undefined && /\b(?:fleet|team)\b/i.test(extra) ? season : ruled;
+    // A fleet, such as "Opti Gold Fleet", is the program, so its session is the season.
+    const fleet = extra !== undefined && /\b(?:fleet|team)\b/i.test(extra);
+    const teamName = fleet ? mainSeason(start, end) : ruled;
     // A single day is its date, as the Thursdays of the FJ scrimmage and a Thanksgiving clinic's Friday are.
     const oneDay =
       start === end && !regatta && (raceTeam || isDateish(raw) || (days !== undefined && option === days))
@@ -459,7 +484,7 @@ function nameSessions(
     if (
       raceTeam &&
       session.name === plainGiven(teamName) &&
-      (extra !== undefined || /^(?:early|mid|late)\s*summer$/i.test(ruled))
+      ((extra !== undefined && !fleet) || /^(?:early|mid|late)\s*summer$/i.test(ruled))
     )
       why.set(session.id, "a race team's session named for more than its season");
     // A bare choice says nothing a family can pick by.
@@ -519,6 +544,13 @@ function nameSessions(
         else toDecide.add(session.id);
       }
     }
+  }
+  // The maintainer's names for sessions no rule names (cyc-seattle/platform#430), by Clubspot session.
+  for (const session of sessions) {
+    const name = session.clubspot_session_id === null ? undefined : NAMED[session.clubspot_session_id];
+    if (name === undefined) continue;
+    session.name = name;
+    toDecide.delete(session.id);
   }
   function isRegatta(session: NewSession): boolean {
     return (offeringsIn.get(session.id) ?? []).some((o) =>
@@ -738,7 +770,12 @@ async function read(): Promise<Snapshot> {
         "plan_id.financial_plan_id",
       ]),
       get<FinancialPlan>("financial_plans", ["id", "name", "status", "fiscal_year"]),
-      get<{ id: string; name: string }>("clubspot_camps", ["id", "name"]),
+      get<{ id: string; name: string; start_date: string | null; end_date: string | null }>("clubspot_camps", [
+        "id",
+        "name",
+        "start_date",
+        "end_date",
+      ]),
       get<{ product_id: string; program_group_id: string | null }>("programs", ["product_id", "program_group_id"]),
       get<{ program_group_id: string }>("race_teams", ["program_group_id"]),
     ]);
