@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
   catalogDifference,
+  samePlannedRows,
   scheduleOf,
   type SyncActivity,
   type SyncInput,
   type SyncOffering,
+  type SyncSession,
 } from "../../src/planning/index.ts";
 
 // The plan-to-catalog sync's difference (cyc-seattle/platform#395). Every figure is made up.
@@ -12,6 +14,7 @@ import {
 const offering = (id: string, fields: Partial<SyncOffering> = {}): SyncOffering => ({
   id,
   product_id: "guppies",
+  session_id: "catalog-week-1",
   name: "Week 1",
   registration_form_id: "summer-form",
   starts_on: "2027-06-21",
@@ -20,6 +23,37 @@ const offering = (id: string, fields: Partial<SyncOffering> = {}): SyncOffering 
   price_cents: 39_500,
   archived_at: null,
   confirmed_count: 0,
+  ...fields,
+});
+
+const session = (id: string, fields: Partial<SyncSession> = {}): SyncSession => ({
+  id,
+  name: "Week 1",
+  starts_on: "2027-06-21",
+  ends_on: "2027-06-25",
+  registration_form_id: "summer-form",
+  archived_at: null,
+  ...fields,
+});
+
+type PlannedSessionRow = SyncInput["planSessions"][number];
+const plannedSession = (id: string, fields: Partial<PlannedSessionRow> = {}): PlannedSessionRow => ({
+  id,
+  name: "Week 1",
+  starts_on: "2027-06-21",
+  ends_on: "2027-06-25",
+  session_id: "catalog-week-1",
+  ...fields,
+});
+
+type PlanOfferingRow = SyncInput["planOfferings"][number];
+const plannedOffering = (id: string, fields: Partial<PlanOfferingRow> = {}): PlanOfferingRow => ({
+  id,
+  offering_id: null,
+  product_id: "guppies",
+  plan_session_id: "plan-session-week-1",
+  capacity: 12,
+  price_cents: 39_500,
   ...fields,
 });
 
@@ -45,17 +79,10 @@ const catalogActivity = (date: string, fields: Partial<SyncActivity> = {}): Sync
 function input(fields: Partial<SyncInput> = {}): SyncInput {
   return {
     financialPlan: { id: "budget", status: "frozen" },
-    planOfferings: [
-      {
-        id: "plan-week-1",
-        offering_id: "week-1",
-        starts_on: "2027-06-21",
-        ends_on: "2027-06-25",
-        capacity: 12,
-        price_cents: 39_500,
-      },
-    ],
+    planSessions: [plannedSession("plan-session-week-1")],
+    planOfferings: [plannedOffering("plan-week-1", { offering_id: "week-1" })],
     planActivities: [],
+    sessions: [session("catalog-week-1")],
     offerings: [offering("week-1")],
     schedule: [],
     activities: [],
@@ -75,10 +102,10 @@ describe("the plan-to-catalog sync", () => {
   });
 
   it("shows nothing when the catalog has what the plan plans", () => {
-    expect(differenceOf({})).toEqual({ offerings: [], archives: [] });
+    expect(differenceOf({})).toEqual({ sessions: [], makes: [], blocked: [], offerings: [], archives: [] });
   });
 
-  it("shows each of an offering's dates, capacity and price the plan gives another value", () => {
+  it("shows each of an offering's capacity and price the plan gives another value", () => {
     const out = differenceOf({ offerings: [offering("week-1", { price_cents: 35_000, capacity: null })] });
     expect(out.offerings[0]!.fields).toEqual([
       { field: "capacity", plan: 12, catalog: null },
@@ -156,6 +183,176 @@ describe("the plan-to-catalog sync", () => {
       ],
     });
     expect(out.archives.map((o) => [o.id, o.confirmed_count])).toEqual([["week-9", 3]]);
+  });
+});
+
+describe("the plan's sessions", () => {
+  it("changes a catalog session's name and dates to its planned session's", () => {
+    const out = differenceOf({ sessions: [session("catalog-week-1", { name: "Week One", ends_on: null })] });
+    expect(out.sessions).toEqual([
+      {
+        kind: "change",
+        session: session("catalog-week-1", { name: "Week One", ends_on: null }),
+        plan_session_ids: ["plan-session-week-1"],
+        fields: [
+          { field: "name", plan: "Week 1", catalog: "Week One" },
+          { field: "ends_on", plan: "2027-06-25", catalog: null },
+        ],
+      },
+    ]);
+  });
+
+  it("shows a conflict when the planned sessions of one catalog session disagree, so neither is applied", () => {
+    const out = differenceOf({
+      planSessions: [
+        plannedSession("plan-session-week-1"),
+        plannedSession("doublehanded-week-1", { ends_on: "2027-06-26" }),
+      ],
+    });
+    expect(out.sessions).toEqual([
+      {
+        kind: "conflict",
+        session: session("catalog-week-1"),
+        planned: [
+          expect.objectContaining({ plan_session_ids: ["plan-session-week-1"], ends_on: "2027-06-25" }),
+          expect.objectContaining({ plan_session_ids: ["doublehanded-week-1"], ends_on: "2027-06-26" }),
+        ],
+      },
+    ]);
+  });
+
+  it("makes one catalog session for the Program Plans' planned sessions with the same name and dates", () => {
+    const out = differenceOf({
+      planSessions: [
+        plannedSession("summer-week-2", {
+          name: "Week 2",
+          starts_on: "2027-06-28",
+          ends_on: "2027-07-02",
+          session_id: null,
+        }),
+        plannedSession("doublehanded-week-2", {
+          name: "Week 2",
+          starts_on: "2027-06-28",
+          ends_on: "2027-07-02",
+          session_id: null,
+        }),
+      ],
+      planOfferings: [],
+      offerings: [],
+    });
+    expect(out.sessions).toEqual([
+      {
+        kind: "make",
+        planned: {
+          key: "Week 2|2027-06-28|2027-07-02",
+          plan_session_ids: ["summer-week-2", "doublehanded-week-2"],
+          name: "Week 2",
+          starts_on: "2027-06-28",
+          ends_on: "2027-07-02",
+        },
+      },
+    ]);
+  });
+
+  it("links a planned session to the one live catalog session with its name and dates", () => {
+    const out = differenceOf({
+      planSessions: [plannedSession("plan-session-week-1", { session_id: null })],
+      planOfferings: [],
+      offerings: [],
+      sessions: [session("catalog-week-1"), session("old-week-1", { archived_at: "x" })],
+    });
+    expect(out.sessions).toEqual([
+      {
+        kind: "link",
+        planned: expect.objectContaining({ plan_session_ids: ["plan-session-week-1"] }),
+        session: session("catalog-week-1"),
+      },
+    ]);
+  });
+});
+
+describe("the plan's offerings with no actual", () => {
+  it("makes one in the session its planned session makes, with the plan's numbers, schedule and activities", () => {
+    const out = differenceOf({
+      planSessions: [plannedSession("plan-session-week-1", { session_id: null })],
+      planOfferings: [plannedOffering("plan-week-1")],
+      planActivities: [practice("2027-06-22"), practice("2027-06-21"), practice("2027-06-23", null, null)],
+      sessions: [],
+      offerings: [],
+    });
+    expect(out.makes).toEqual([
+      {
+        kind: "make",
+        plan_offering_id: "plan-week-1",
+        product_id: "guppies",
+        session: { make: "Week 1|2027-06-21|2027-06-25" },
+        capacity: 12,
+        price_cents: 39_500,
+        schedule: [
+          { weekday: 1, start_time: "09:00:00", end_time: "12:00:00" },
+          { weekday: 2, start_time: "09:00:00", end_time: "12:00:00" },
+        ],
+        adds: [
+          {
+            plan_activity_id: "practice-2027-06-21-09:00",
+            date: "2027-06-21",
+            start_time: "09:00:00",
+            end_time: "12:00:00",
+          },
+          {
+            plan_activity_id: "practice-2027-06-22-09:00",
+            date: "2027-06-22",
+            start_time: "09:00:00",
+            end_time: "12:00:00",
+          },
+        ],
+        skipped: [{ plan_activity_id: "practice-2027-06-23-null", date: "2027-06-23" }],
+      },
+    ]);
+  });
+
+  it("makes one in its planned session's catalog session, when that has none of its program", () => {
+    const out = differenceOf({ planOfferings: [plannedOffering("plan-week-1")], offerings: [] });
+    expect(out.makes).toEqual([expect.objectContaining({ kind: "make", session: { session_id: "catalog-week-1" } })]);
+  });
+
+  it("links one to the only live catalog offering of its program in its session, such as one Clubspot made", () => {
+    const clubspot = offering("clubspot-week-1");
+    const out = differenceOf({
+      planOfferings: [plannedOffering("plan-week-1")],
+      offerings: [],
+      sessionOfferings: [clubspot, offering("opti-week-1", { product_id: "opti" })],
+    });
+    expect(out.makes).toEqual([{ kind: "link", plan_offering_id: "plan-week-1", offering: clubspot }]);
+  });
+
+  it("can't make one with no program or no planned session", () => {
+    const out = differenceOf({
+      planOfferings: [
+        plannedOffering("no-program", { product_id: null }),
+        plannedOffering("no-session", { plan_session_id: null }),
+      ],
+      offerings: [],
+    });
+    expect(out.blocked).toEqual([
+      { plan_offering_id: "no-program", reason: "no product" },
+      { plan_offering_id: "no-session", reason: "no session" },
+    ]);
+    expect(out.makes).toEqual([]);
+  });
+});
+
+describe("the same planned row across a year's Financial Plans", () => {
+  it("follows copies both ways and through any number of them, so plans copied from last year's match", () => {
+    const rows = [
+      { id: "2026", copied_from_id: null },
+      { id: "as-approved", copied_from_id: "2026" },
+      { id: "re-planned", copied_from_id: "as-approved" },
+      { id: "other-draft", copied_from_id: "2026" },
+      { id: "unrelated", copied_from_id: null },
+    ];
+    expect(samePlannedRows(rows, "re-planned").sort()).toEqual(["2026", "as-approved", "other-draft", "re-planned"]);
+    expect(samePlannedRows(rows, "unrelated")).toEqual(["unrelated"]);
   });
 });
 

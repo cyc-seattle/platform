@@ -1,12 +1,23 @@
 // The plan-to-catalog sync's difference (cyc-seattle/platform#395): what the frozen Financial Plan in force for
-// a year plans that its catalog offerings don't have yet. A person reviews it and applies what they choose, so it
-// shows every difference every time, with no stored base.
-import type { DateString, Id, PlanActivity, PlanOffering, TimeString } from "./types.ts";
+// a year plans that the catalog doesn't have yet, including the actuals it hasn't made (cyc-seattle/platform#430).
+// A person reviews it and applies what they choose, so it shows every difference every time, with no stored base.
+import type { DateString, Id, PlanActivity, PlanOffering, PlanSession, TimeString } from "./types.ts";
 
-/** A catalog offering, as the sync reads it. */
+/** A catalog session, as the sync reads it. */
+export interface SyncSession {
+  id: Id;
+  name: string;
+  starts_on: DateString | null;
+  ends_on: DateString | null;
+  registration_form_id: Id | null;
+  archived_at: string | null;
+}
+
+/** A catalog offering, as the sync reads it. Its name, form and dates are its session's, from step 7 on. */
 export interface SyncOffering {
   id: Id;
   product_id: Id;
+  session_id: Id | null;
   name: string | null;
   registration_form_id: Id | null;
   starts_on: DateString | null;
@@ -43,21 +54,89 @@ export interface SyncActivity {
 export interface SyncInput {
   /** The Financial Plan in force for the year, whose plans hold `planOfferings` and `planActivities`. */
   financialPlan: { id: Id; status: "draft" | "frozen" };
-  planOfferings: Pick<PlanOffering, "id" | "offering_id" | "starts_on" | "ends_on" | "capacity" | "price_cents">[];
+  planSessions: (Pick<PlanSession, "id" | "name" | "starts_on" | "ends_on"> & { session_id: Id | null })[];
+  planOfferings: (Pick<PlanOffering, "id" | "offering_id" | "capacity" | "price_cents"> & {
+    product_id: Id | null;
+    plan_session_id: Id | null;
+  })[];
   planActivities: Pick<PlanActivity, "id" | "offering_id" | "date" | "start_time" | "end_time" | "kind">[];
+  /**
+   * The catalog sessions `planSessions` link to, and the year's others, which a planned session with no actual
+   * links to when one has its name and dates.
+   */
+  sessions: SyncSession[];
   /** Every catalog offering any of the year's Financial Plans plans, archived ones' included. */
   offerings: SyncOffering[];
+  /**
+   * The other live catalog offerings in `sessions`, such as one clubspot-sync made, which a planned offering with
+   * no actual links to when it's the only one of its product in its session.
+   */
+  sessionOfferings?: SyncOffering[];
   /** Those offerings' schedules. */
   schedule: SyncScheduleRow[];
   /** Those offerings' activities. */
   activities: SyncActivity[];
 }
 
-/** A catalog offering's field the plan gives another value. */
+/** A catalog offering's field the plan gives another value. Its dates are its session's (`SessionChange`). */
 export interface FieldChange {
-  field: "starts_on" | "ends_on" | "capacity" | "price_cents";
-  plan: string | number | null;
-  catalog: string | number | null;
+  field: "capacity" | "price_cents";
+  plan: number | null;
+  catalog: number | null;
+}
+
+/** A catalog session's name or date its planned sessions give another value. */
+export interface SessionFieldChange {
+  field: "name" | "starts_on" | "ends_on";
+  plan: string;
+  catalog: string | null;
+}
+
+/** A planned session's name and dates, with the planned sessions in the plan in force that share them. */
+export interface PlannedSession {
+  /** Names the make, for the offering makes in it. */
+  key: string;
+  plan_session_ids: Id[];
+  name: string;
+  starts_on: DateString;
+  ends_on: DateString;
+}
+
+/**
+ * What the catalog lacks of the plan's sessions: a catalog session to make, on the form the person applying picks;
+ * one to link, which already has the planned name and dates; one whose name or dates the plan changes; or one whose
+ * planned sessions disagree, which can't be applied until the plans agree.
+ */
+export type SessionDifference =
+  | { kind: "make"; planned: PlannedSession }
+  | { kind: "link"; planned: PlannedSession; session: SyncSession }
+  | { kind: "change"; session: SyncSession; plan_session_ids: Id[]; fields: SessionFieldChange[] }
+  | { kind: "conflict"; session: SyncSession; planned: PlannedSession[] };
+
+/**
+ * A planned offering with no actual: a catalog offering to make, in its session's actual or the one a session
+ * make makes, with the plan's capacity, price, schedule and activities; or one to link, the only live catalog
+ * offering of its product in its session's actual.
+ */
+export type OfferingMake =
+  | {
+      kind: "make";
+      plan_offering_id: Id;
+      product_id: Id;
+      /** Its catalog session, or the `key` of the session make that makes it. */
+      session: { session_id: Id } | { make: string };
+      capacity: number | null;
+      price_cents: number | null;
+      schedule: ScheduleDay[];
+      adds: ActivityAdd[];
+      skipped: { plan_activity_id: Id; date: DateString }[];
+    }
+  | { kind: "link"; plan_offering_id: Id; offering: SyncOffering };
+
+/** A planned offering with no actual that the sync can't make, and why. */
+export interface OfferingBlocked {
+  plan_offering_id: Id;
+  reason: "no product" | "no session";
 }
 
 export interface ActivityAdd {
@@ -101,6 +180,12 @@ export type CatalogDifference =
   | { refused: "draft" }
   | {
       refused?: undefined;
+      /** Each catalog session to make, link or change, or whose planned sessions disagree. */
+      sessions: SessionDifference[];
+      /** Each planned offering's actual to make or link. */
+      makes: OfferingMake[];
+      /** Planned offerings with no actual that can't be made yet. */
+      blocked: OfferingBlocked[];
       /** Each planned catalog offering with a difference, or a plan activity skipped. */
       offerings: OfferingDifference[];
       /** Catalog offerings a Financial Plan for the year plans, but the plan in force doesn't. */
@@ -153,17 +238,136 @@ const scheduleKey = (days: ScheduleDay[]) =>
     .sort()
     .join(",");
 
-const FIELDS = ["starts_on", "ends_on", "capacity", "price_cents"] as const;
+const FIELDS = ["capacity", "price_cents"] as const;
+const SESSION_FIELDS = ["name", "starts_on", "ends_on"] as const;
+
+const sessionKey = (s: { name: string; starts_on: DateString | null; ends_on: DateString | null }) =>
+  `${s.name}|${s.starts_on}|${s.ends_on}`;
+
+/** Each group of `rows` that share a key, in the order its first row comes. */
+function groupBy<T>(rows: T[], key: (row: T) => string): T[][] {
+  const groups = new Map<string, T[]>();
+  for (const row of rows) groups.set(key(row), [...(groups.get(key(row)) ?? []), row]);
+  return [...groups.values()];
+}
+
+const plannedOf = (rows: SyncInput["planSessions"]): PlannedSession => ({
+  key: sessionKey(rows[0]!),
+  plan_session_ids: rows.map((r) => r.id),
+  name: rows[0]!.name,
+  starts_on: rows[0]!.starts_on,
+  ends_on: rows[0]!.ends_on,
+});
 
 /**
- * What the frozen Financial Plan in force lacks in the catalog: each linked catalog offering's dates, capacity and
- * price, its schedule, and its activities, and the catalog offerings the year's other Financial Plans plan but this
- * one doesn't. A draft is refused, so the catalog never takes numbers the board didn't approve.
+ * The plan's sessions against the catalog's: planned sessions with no actual, grouped by name and dates across the
+ * plan's Program Plans, link to the one live catalog session with those, else make one; each catalog session the
+ * plan links to takes its planned name and dates. Returns them, and each planned session's catalog session or make.
+ */
+function sessionDifference(input: SyncInput) {
+  const sessions = new Map(input.sessions.map((s) => [s.id, s]));
+  const result: SessionDifference[] = [];
+  const actualOf = new Map<Id, { session_id: Id } | { make: string }>();
+  for (const group of groupBy(
+    input.planSessions.filter((s) => s.session_id === null),
+    sessionKey,
+  )) {
+    const planned = plannedOf(group);
+    const same = input.sessions.filter((s) => s.archived_at === null && sessionKey(s) === planned.key);
+    if (same.length === 1) {
+      result.push({ kind: "link", planned, session: same[0]! });
+      for (const id of planned.plan_session_ids) actualOf.set(id, { session_id: same[0]!.id });
+    } else {
+      result.push({ kind: "make", planned });
+      for (const id of planned.plan_session_ids) actualOf.set(id, { make: planned.key });
+    }
+  }
+  for (const group of groupBy(
+    input.planSessions.filter((s) => s.session_id !== null),
+    (s) => s.session_id!,
+  )) {
+    for (const s of group) actualOf.set(s.id, { session_id: s.session_id! });
+    const session = sessions.get(group[0]!.session_id!);
+    if (session === undefined) continue;
+    const plans = groupBy(group, sessionKey);
+    if (plans.length > 1) {
+      result.push({ kind: "conflict", session, planned: plans.map(plannedOf) });
+      continue;
+    }
+    const fields = SESSION_FIELDS.filter((f) => group[0]![f] !== session[f]).map((field) => ({
+      field,
+      plan: group[0]![field],
+      catalog: session[field],
+    }));
+    if (fields.length > 0) result.push({ kind: "change", session, plan_session_ids: group.map((s) => s.id), fields });
+  }
+  return { sessions: result, actualOf };
+}
+
+/** Each plan activity of `own` with both times, as a catalog activity to add, and those it skips. */
+function addsOf(own: SyncInput["planActivities"]) {
+  const adds: ActivityAdd[] = [];
+  const skipped: { plan_activity_id: Id; date: DateString }[] = [];
+  for (const a of own) {
+    if (a.start_time === null || a.end_time === null) skipped.push({ plan_activity_id: a.id, date: a.date });
+    else
+      adds.push({ plan_activity_id: a.id, date: a.date, start_time: time(a.start_time), end_time: time(a.end_time) });
+  }
+  return { adds, skipped };
+}
+
+const sortByDay = <T extends { date: DateString; start_time?: TimeString }>(rows: T[]) =>
+  rows.sort((a, b) => a.date.localeCompare(b.date) || (a.start_time ?? "").localeCompare(b.start_time ?? ""));
+
+/**
+ * What the frozen Financial Plan in force lacks in the catalog: the catalog sessions and offerings it plans with no
+ * actual yet, to make or link; each linked catalog session's name and dates; each linked catalog offering's capacity
+ * and price, its schedule, and its activities; and the catalog offerings the year's other Financial Plans plan but
+ * this one doesn't. A draft is refused, so the catalog never takes numbers the board didn't approve.
  */
 export function catalogDifference(input: SyncInput): CatalogDifference {
   if (input.financialPlan.status !== "frozen") return { refused: "draft" };
   const offerings = new Map(input.offerings.map((o) => [o.id, o]));
   const planned = new Set(input.planOfferings.map((o) => o.offering_id));
+  const { sessions, actualOf } = sessionDifference(input);
+  const makes: OfferingMake[] = [];
+  const blocked: OfferingBlocked[] = [];
+  const linked = new Set<Id>();
+  for (const po of input.planOfferings) {
+    if (po.offering_id !== null) continue;
+    const session = po.plan_session_id === null ? undefined : actualOf.get(po.plan_session_id);
+    if (po.product_id === null || session === undefined) {
+      blocked.push({ plan_offering_id: po.id, reason: po.product_id === null ? "no product" : "no session" });
+      continue;
+    }
+    if ("session_id" in session) {
+      const live = [...input.offerings, ...(input.sessionOfferings ?? [])].filter(
+        (o) =>
+          o.session_id === session.session_id &&
+          o.product_id === po.product_id &&
+          o.archived_at === null &&
+          !planned.has(o.id),
+      );
+      if (live.length === 1 && !linked.has(live[0]!.id)) {
+        linked.add(live[0]!.id);
+        makes.push({ kind: "link", plan_offering_id: po.id, offering: live[0]! });
+        continue;
+      }
+    }
+    const own = input.planActivities.filter((a) => a.offering_id === po.id);
+    const { adds, skipped } = addsOf(own);
+    makes.push({
+      kind: "make",
+      plan_offering_id: po.id,
+      product_id: po.product_id,
+      session,
+      capacity: po.capacity ?? null,
+      price_cents: po.price_cents ?? null,
+      schedule: scheduleOf(own),
+      adds: sortByDay(adds),
+      skipped: sortByDay(skipped),
+    });
+  }
   const result: OfferingDifference[] = [];
   for (const po of input.planOfferings) {
     const offering = po.offering_id === null ? undefined : offerings.get(po.offering_id);
@@ -211,8 +415,6 @@ export function catalogDifference(input: SyncInput): CatalogDifference {
     const archives = theirs
       .filter((c) => !matched.has(c.id) && c.archived_at === null)
       .map((c) => ({ activity_id: c.id, date: c.date, start_time: time(c.start_time) }));
-    const sortByDay = <T extends { date: DateString; start_time: TimeString }>(rows: T[]) =>
-      rows.sort((a, b) => a.date.localeCompare(b.date) || a.start_time.localeCompare(b.start_time));
     if (fields.length + adds.length + changes.length + archives.length + skipped.length > 0 || schedule !== null) {
       result.push({
         offering,
@@ -222,10 +424,36 @@ export function catalogDifference(input: SyncInput): CatalogDifference {
         adds: sortByDay(adds),
         changes: sortByDay(changes),
         archives: sortByDay(archives),
-        skipped: skipped.sort((a, b) => a.date.localeCompare(b.date)),
+        skipped: sortByDay(skipped),
       });
     }
   }
   const archives = input.offerings.filter((o) => !planned.has(o.id) && o.archived_at === null);
-  return { offerings: result, archives };
+  return { sessions, makes, blocked, offerings: result, archives };
+}
+
+/**
+ * The ids of the planned row `id` and every row that's the same planned row in another Financial Plan: copied from
+ * it, or it from them, through any number of copies. Pass every year's rows, so two plans copied from last year's
+ * match; Sync from plan writes an actual's id back to those in its year's plans.
+ */
+export function samePlannedRows(rows: { id: Id; copied_from_id: Id | null }[], id: Id): Id[] {
+  const next = new Map<Id, Id[]>();
+  const link = (a: Id, b: Id) => next.set(a, [...(next.get(a) ?? []), b]);
+  for (const r of rows) {
+    if (r.copied_from_id === null) continue;
+    link(r.id, r.copied_from_id);
+    link(r.copied_from_id, r.id);
+  }
+  const seen = new Set([id]);
+  const queue = [id];
+  for (let at = queue.pop(); at !== undefined; at = queue.pop()) {
+    for (const n of next.get(at) ?? []) {
+      if (!seen.has(n)) {
+        seen.add(n);
+        queue.push(n);
+      }
+    }
+  }
+  return [...seen];
 }

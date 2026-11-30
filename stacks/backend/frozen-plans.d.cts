@@ -111,6 +111,16 @@ export function holdsPolicy(
  */
 export function copyParent(config: FrozenPlansConfig, db: unknown, setId: string): Promise<boolean>;
 
+/**
+ * A new plan offering's payload with its product and planned session, taken from its catalog offering when it gives
+ * neither. `db` is Directus's knex. Refuses one with no product and no catalog offering.
+ */
+export function withPlanned<T extends Record<string, unknown>>(
+  payload: T,
+  db: unknown,
+): Promise<T & { product_id?: string; plan_session_id?: string }>;
+export const NEEDS_PRODUCT: string;
+
 /** The plans' row tables, each after every table it links to. */
 export function copyOrder(config: FrozenPlansConfig): string[];
 

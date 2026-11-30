@@ -447,7 +447,7 @@ All of an offering's revenue and costs go in its plan's year, and its dates may 
 
 The plan holds its own sessions and offerings, and the catalog holds actuals: what was really sold or run ([cyc-seattle/platform#430](https://github.com/cyc-seattle/platform/issues/430)). A planned session, in `plan_sessions`, is what families pick, such as Week 8 or Tuesdays & Thursdays, with its dates. A plan offering is a product, usually a program, in a planned session, through `product_id` and `plan_session_id`. Its `offering_id` is the catalog offering it became, an actual, and a planned session's `session_id` the catalog session; each is empty until the plan's offering is in the catalog. Deleting a catalog offering or session a plan names is refused. A copy of a planned session or offering records the row it was copied from in `copied_from_id`, a plain id with no foreign key, since that row is in another Financial Plan and may be deleted.
 
-The engine and a Financial Plan's results name a plan offering by its planned session, after its product, and fall back to its catalog offering. Other readers still name it by its catalog offering, and read its own `starts_on` and `ends_on`. A plan offering written without `product_id` takes none, until every writer sets it. Planned once in a Financial Plan, a catalog offering has its plan's numbers there, and the engine warns about one planned twice, since Directus can't make the pair unique.
+The engine and a Financial Plan's results name a plan offering by its planned session, after its product, and fall back to its catalog offering. Other readers still name it by its catalog offering, and read its own `starts_on` and `ends_on`. A plan offering written with only its `offering_id` takes its catalog offering's product, and the plan's planned session with its name and dates, made if there's none: named by the catalog offering's session, else by the catalog offering without its program's name. One written with neither a product nor a catalog offering is refused. Planned once in a Financial Plan, a catalog offering has its plan's numbers there, and the engine warns about one planned twice, since Directus can't make the pair unique.
 
 An offering can be in one of its Financial Plan's terms, by `term_id`, or in none, such as Adult Learn to Sail (cyc-seattle/platform#251).
 
@@ -730,8 +730,21 @@ with their own access.
 
 - It reads the Financial Plan in force for a year, the whole of it, and refuses a draft, so the catalog never
   takes numbers the board didn't approve.
-- For each catalog offering a plan offering plans, it shows each of `starts_on`, `ends_on`, `capacity` and
-  `price_cents` the plan gives another value.
+- It makes the actuals the plan has none of yet ([cyc-seattle/platform#430](https://github.com/cyc-seattle/platform/issues/430)).
+  Planned sessions with no `session_id` and the same name and dates, one in each Program Plan, make one catalog
+  session, on the registration form the person applying picks. If the catalog already has one live session with
+  that name and those dates, such as one the Clubspot sync made, they link to it instead.
+- Each plan offering with no `offering_id` makes a catalog offering of its product in its planned session's catalog
+  session, with the plan's capacity, price, schedule and activities. If that session already has one live catalog
+  offering of the product that no plan offering in force plans, it links to it instead. One with no product or no
+  planned session can't be made, and is listed.
+- Applying a make or link writes the actual's id back to the planned row, and to the same planned row in every
+  Financial Plan for the year: `samePlannedRows` follows `copied_from_id` both ways, through any number of copies.
+- For each catalog session a planned session links to, it shows its `name`, `starts_on` and `ends_on` the plan gives
+  another value. If the planned sessions that link to one catalog session disagree, it shows them all, and nothing
+  can be applied to that session until the plans agree.
+- For each catalog offering a plan offering plans, it shows its `capacity` and `price_cents` the plan gives another
+  value.
 - It shows the offering's schedule, compared whole: each weekday with a plan activity in at least half the weeks
   that have any, at the start and end most of them share there, the earlier on a tie. Travel days and activities
   without both times don't count.

@@ -48,6 +48,7 @@ const ARCHIVED_NOT_ACTIVE = "An archived Financial Plan can't be made active. Br
 const ACTIVE_STAYS = "An active Financial Plan can't be deleted. Clear the date it's active from first.";
 const BONUS_IN_OPERATIONS = "A bonus goes in the Operations Plan.";
 const SHORT_NOTES = "Each note is one line of at most 280 characters.";
+const NEEDS_PRODUCT = "A planned offering needs a program or product, or a catalog offering to take one from.";
 
 /**
  * The one field each plan row lets change in a frozen Financial Plan: the actual it became, which Sync from plan
@@ -189,6 +190,54 @@ async function guard({ collection, event, payload, keys = [], user, now }, confi
     if (event !== "delete" || !(await lookup.deletesFrozen(user))) throw refuse(REFUSED);
   }
   return payload;
+}
+
+/**
+ * A new plan offering with its product and planned session, when it gives only its catalog offering, as Sail Team
+ * and the allocate-plan skill did before plan_sessions (cyc-seattle/platform#430). The product is the catalog
+ * offering's. The planned session is the plan's one with its name and dates, else a new one: named, like cyc0038
+ * names them, by the catalog offering's session, else by the offering without a leading program name.
+ */
+async function withPlanned(payload, db) {
+  const has = (field) => payload[field] != null;
+  if (has("product_id") && has("plan_session_id")) return payload;
+  const offeringId = keyOf(payload.offering_id) ?? null;
+  if (offeringId === null) {
+    if (!has("product_id")) throw refuse(NEEDS_PRODUCT, 400);
+    return payload;
+  }
+  const offering = await db(CATALOG_OFFERINGS).where("id", offeringId).first();
+  // A catalog offering that isn't there is refused by its foreign key.
+  if (!offering) return payload;
+  const filled = { ...payload };
+  if (!has("product_id")) filled.product_id = offering.product_id;
+  const planId = keyOf(payload.plan_id);
+  const session = offering.session_id ? await db("sessions").where("id", offering.session_id).first() : undefined;
+  const starts_on = payload.starts_on ?? session?.starts_on ?? offering.starts_on;
+  const ends_on = payload.ends_on ?? session?.ends_on ?? offering.ends_on ?? starts_on;
+  if (has("plan_session_id") || !planId || !starts_on) return filled;
+  const product = (await db("products").where("id", offering.product_id).first())?.name ?? "";
+  const own = offering.name?.toLowerCase().startsWith(`${product.toLowerCase()} `)
+    ? offering.name.slice(product.length + 1).trim()
+    : "";
+  const name = session?.name || own || offering.name || product;
+  const found = await db(PLAN_SESSIONS)
+    .where("plan_id", planId)
+    .where("name", name)
+    .where("starts_on", starts_on)
+    .where("ends_on", ends_on)
+    .first();
+  if (found) return { ...filled, plan_session_id: found.id };
+  const id = crypto.randomUUID();
+  await db(PLAN_SESSIONS).insert({
+    id,
+    plan_id: planId,
+    name,
+    starts_on,
+    ends_on,
+    session_id: offering.session_id ?? null,
+  });
+  return { ...filled, plan_session_id: id };
 }
 
 /** Directus's error for a write a trigger refused, with what it found, such as which area. */
@@ -1371,7 +1420,7 @@ function register({ filter, action, init }, { services, env, database, getSchema
     filter(`items.${event}`, async (payload, meta, { database, accountability }) => {
       if (!watched.has(meta.collection)) return payload;
       const keys = event === "delete" ? payload : (meta.keys ?? []);
-      return guard(
+      const checked = await guard(
         {
           collection: meta.collection,
           event,
@@ -1384,6 +1433,7 @@ function register({ filter, action, init }, { services, env, database, getSchema
         config,
         lookupIn(database),
       );
+      return event === "create" && meta.collection === OFFERINGS ? withPlanned(checked, database) : checked;
     });
   }
 }
@@ -1404,6 +1454,8 @@ module.exports.draftsChangedBy = draftsChangedBy;
 module.exports.draftQueue = draftQueue;
 module.exports.engineWorker = engineWorker;
 module.exports.copyParent = copyParent;
+module.exports.withPlanned = withPlanned;
+module.exports.NEEDS_PRODUCT = NEEDS_PRODUCT;
 module.exports.copyOrder = copyOrder;
 module.exports.REFUSED = REFUSED;
 module.exports.RESULTS_BY_HOOK = RESULTS_BY_HOOK;
