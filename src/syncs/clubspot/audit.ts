@@ -7,13 +7,14 @@ import { type DuplicatePersonGroup, type MergePerson } from "./merge.ts";
  * other sync raised - `class_without_program`, also tagged `source: "clubspot-sync"`, is owned and
  * reconciled by gsuite-sync's own audit pass instead. */
 export type AuditFindingKind =
-  "duplicate_person" | "unlinked_participant" | "offering_differs" | "class_without_offering";
+  "duplicate_person" | "unlinked_participant" | "offering_differs" | "class_without_offering" | "session_to_name";
 
 export const AUDIT_FINDING_KINDS: readonly AuditFindingKind[] = [
   "duplicate_person",
   "unlinked_participant",
   "offering_differs",
   "class_without_offering",
+  "session_to_name",
 ];
 
 export type ClubspotSyncAuditFinding = AuditFindingInput & { kind: AuditFindingKind };

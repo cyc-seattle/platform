@@ -1302,7 +1302,7 @@ async function detectAuditFindings(
   const existingRows = await directus.readItems<AuditFindingRow>("audit_findings", { limit: -1 });
   const kinds =
     offeringFindings === undefined
-      ? AUDIT_FINDING_KINDS.filter((kind) => kind !== "offering_differs")
+      ? AUDIT_FINDING_KINDS.filter((kind) => kind !== "offering_differs" && kind !== "session_to_name")
       : AUDIT_FINDING_KINDS;
   const { toCreate, toResolve, toReopen } = planAuditFindingWrites(findings, existingRows, kinds);
 

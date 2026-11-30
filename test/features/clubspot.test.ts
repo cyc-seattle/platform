@@ -9,8 +9,8 @@ import { runClubspotSync } from "./syncs.ts";
 // read the result through Directus's REST API.
 
 /**
- * A catalog offering of a new program, linked to the run's class and session, as staff would link it. It
- * ends `daysLate` days after the session does.
+ * A catalog offering of a new program, linked to the run's class and session, as staff would link it, with no
+ * catalog session yet, so the sync makes one. It ends `daysLate` days after the session does.
  */
 async function linkOffering({ runId, id }: ClubspotRun, daysLate: number): Promise<string> {
   const program = await adminCreate("programs", await newRow("programs", { name: `Program ${runId}` }));
@@ -24,6 +24,7 @@ async function linkOffering({ runId, id }: ClubspotRun, daysLate: number): Promi
     ends_on: ends.toISOString().slice(0, 10),
     clubspot_class_id: id("cls"),
     clubspot_session_id: id("ses"),
+    session_id: null,
   });
   return offering.id;
 }
@@ -110,6 +111,19 @@ describeAccessFeature("clubspot.feature", {
       const offering = await asAdmin("GET", `/items/offerings/${offeringId}?fields=confirmed_count`);
       expect(offering.confirmed_count).toBe(1);
     });
+
+    And(
+      "the offering is in a catalog session the sync made for the class's session, with the offering's dates",
+      async () => {
+        const fields = "starts_on,ends_on,session_id.clubspot_session_id,session_id.starts_on,session_id.ends_on";
+        const offering = await asAdmin("GET", `/items/offerings/${offeringId}?fields=${fields}`);
+        expect(offering.session_id).toEqual({
+          clubspot_session_id: id("ses"),
+          starts_on: offering.starts_on,
+          ends_on: offering.ends_on,
+        });
+      },
+    );
   },
 
   "A class with sailors and no offering is reported": ({ Given, When, Then }) => {
