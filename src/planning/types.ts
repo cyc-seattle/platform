@@ -31,11 +31,11 @@ export interface Product {
   program_area_id: Id | null;
 }
 
-/** What the organization sells: one product for one dated period, such as Guppies week 3 of summer 2027. */
+/** What the organization sells: one product in one session, such as Guppies week 3 of summer 2027. */
 export interface Offering {
   id: Id;
   product_id: Id;
-  /** Which period, such as "Week 3", shown after the product's name. */
+  /** Its session's name, such as "Week 3", shown after the product's name. */
   name: string | null;
 }
 

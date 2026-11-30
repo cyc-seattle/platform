@@ -35,28 +35,30 @@ export const fixture: Record<string, Row> = {};
 export let guardianPersonId: string;
 
 /**
- * An offering's session, made from the offering's own name, dates and form when a step gives none, so the steps that
- * predate sessions still describe one offering (cyc-seattle/platform#430).
+ * An offering in a session, made from the name, dates and form a step gives the offering, which are its session's
+ * (cyc-seattle/platform#430), so the steps that predate sessions still describe one offering.
  */
 async function withSession(collection: string, data: Row): Promise<Row> {
-  if (collection !== "offerings" || data["session_id"] !== undefined) return data;
-  const clubspot = (data["clubspot_session_id"] as string | null | undefined) ?? null;
+  if (collection !== "offerings") return data;
+  const { name, starts_on, ends_on, registration_form_id, clubspot_session_id, ...offering } = data;
+  if (offering["session_id"] !== undefined) return offering;
+  const clubspot = (clubspot_session_id as string | null | undefined) ?? null;
   // A Clubspot session is one session here, so offerings of several classes in it share one.
   if (clubspot !== null) {
     const filter = encodeURIComponent(JSON.stringify({ clubspot_session_id: { _eq: clubspot } }));
     const [found]: Item[] = await (await admin()).ok("GET", `/items/sessions?fields=id&filter=${filter}`);
-    if (found !== undefined) return { ...data, session_id: found.id };
+    if (found !== undefined) return { ...offering, session_id: found.id };
   }
   const today = new Date().toISOString().slice(0, 10);
-  const starts = (data["starts_on"] as string | null | undefined) ?? today;
+  const starts = (starts_on as string | null | undefined) ?? today;
   const session = await adminCreate("sessions", {
-    name: (data["name"] as string | undefined) ?? "Session",
+    name: (name as string | undefined) ?? "Session",
     starts_on: starts,
-    ends_on: (data["ends_on"] as string | null | undefined) ?? starts,
-    registration_form_id: data["registration_form_id"] ?? null,
+    ends_on: (ends_on as string | null | undefined) ?? starts,
+    registration_form_id: registration_form_id ?? null,
     clubspot_session_id: clubspot,
   });
-  return { ...data, session_id: session.id };
+  return { ...offering, session_id: session.id };
 }
 
 export async function adminCreate(collection: string, data: Row): Promise<Item> {

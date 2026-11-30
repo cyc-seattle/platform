@@ -4,12 +4,13 @@ Feature: Registrations from Clubspot
   registration, with the sailor's answers to the sign-up questions and their payments. Staff change them in Clubspot, not in the CRM, because the next copy from Clubspot would
   undo a change made in the CRM. In the CRM, staff only link them to the rest of the club's data:
   which person in the CRM a sailor is. Clubspot's camps are built from the catalog's offerings, and
-  each offering is one Clubspot class in one session, linked to both.
+  each offering is one Clubspot class in one session: staff link the offering to its class, and its catalog
+  session to the Clubspot session.
 
   The Clubspot sync copies the sessions, classes, and registrations into the CRM. It registers each
   sailor in the offering their class and session are linked to, and keeps count of each offering's
-  confirmed sailors. An offering linked to a Clubspot session that has no catalog session yet gets one,
-  named by the catalog's naming rules. A sailor in a class no offering is linked to waits until one is, and the sync
+  confirmed sailors. It reports a catalog session linked to Clubspot that the catalog's naming rules can't
+  name, so staff can rename it. A sailor in a class no offering is linked to waits until one is, and the sync
   reports the class, so staff can link it. A sailor's registration stays when a link is cleared or
   changed, and goes only with their sign-up in Clubspot. It adds each
   sailor and parent on a registration to the CRM as a person, with their details and medical
@@ -42,11 +43,10 @@ Feature: Registrations from Clubspot
     Example: A sailor waits until their class is linked to an offering
       Given a sailor registered for a class running today in Clubspot
       And the Clubspot sync has copied them into the CRM
-      When staff link an offering to the class's session
+      When staff put an offering of the class in a catalog session linked to the class's session
       And the Clubspot sync runs again
       Then the sailor is registered in that offering
       And the offering counts one confirmed sailor
-      And the offering is in a catalog session the sync made for the class's session, with the offering's dates
 
     Example: A class with sailors and no offering is reported
       Given a sailor registered for a class running today in Clubspot
@@ -57,7 +57,7 @@ Feature: Registrations from Clubspot
 
     Example: An offering that ends a day later than its Clubspot session
       Given a sailor registered for a class running today in Clubspot
-      When staff link an offering that ends a day after the class's session
+      When staff put an offering of the class in a catalog session that ends a day after the class's session
       And the Clubspot sync runs
       Then the sync reports that the offering differs from Clubspot
 

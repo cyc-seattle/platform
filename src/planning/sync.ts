@@ -13,7 +13,7 @@ export interface SyncSession {
   archived_at: string | null;
 }
 
-/** A catalog offering, as the sync reads it. Its name, form and dates are its session's, from step 7 on. */
+/** A catalog offering, as the sync reads it, with its session's name, form and dates as its own. */
 export interface SyncOffering {
   id: Id;
   product_id: Id;

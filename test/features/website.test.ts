@@ -285,7 +285,7 @@ Step("it can see the offering's form, and whether its camp takes registrations",
   });
 });
 Step("it can't see who registered, or the offering's link to Clubspot", async () => {
-  for (const fields of ["clubspot_class_id", "clubspot_session_id", "session_id.clubspot_session_id"]) {
+  for (const fields of ["clubspot_class_id", "session_id.clubspot_session_id"]) {
     const { status } = await read(`/items/offerings/${sale!.offeringId}?fields=${fields}`);
     expect(status, fields).toBe(403);
   }

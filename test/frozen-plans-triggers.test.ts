@@ -118,7 +118,12 @@ async function plans(db: PGlite, year = 2027) {
   await w.insert("plan_rates", { plan_id: operations });
   const frozen = await w.insert("plans", { financial_plan_id: set, kind: "program_area", program_area_id: area });
   // The catalog offering both Financial Plans' offerings plan.
-  const catalog = await w.insert("offerings", { product_id: product, name: "Offering" });
+  const session = await w.insert("sessions", {
+    name: "Offering",
+    starts_on: `${year}-07-05`,
+    ends_on: `${year}-07-09`,
+  });
+  const catalog = await w.insert("offerings", { product_id: product, session_id: session });
   const offering = async (plan: string) => w.insert("plan_offerings", { plan_id: plan, offering_id: catalog });
   const frozenOffering = await offering(frozen);
   const block = await w.insert("plan_activity_blocks", {
@@ -1095,11 +1100,7 @@ describe("a plan offering made with only its catalog offering", { timeout: 30_00
     const w = writer(db);
     const { product, draft } = await plans(db);
     const session = await w.insert("sessions", { name: "Week 3", starts_on: "2027-07-05", ends_on: "2027-07-09" });
-    const catalog = await w.insert("offerings", {
-      product_id: product,
-      name: "Test product Week 3",
-      session_id: session,
-    });
+    const catalog = await w.insert("offerings", { product_id: product, session_id: session });
     const payload = { plan_id: draft, offering_id: catalog };
     const first = await withPlanned(payload, knexOver(db));
     expect(first).toEqual({ ...payload, product_id: product, plan_session_id: expect.any(String) });
@@ -1107,20 +1108,6 @@ describe("a plan offering made with only its catalog offering", { timeout: 30_00
     expect(planned).toMatchObject({ plan_id: draft, name: "Week 3", session_id: session });
     // Another program's Week 3 in the plan is in the same planned session.
     expect((await withPlanned(payload, knexOver(db))).plan_session_id).toBe(first.plan_session_id);
-  });
-
-  it("names its planned session by its catalog offering without its program's name, on its dates", async () => {
-    const db = await database(config(false));
-    const w = writer(db);
-    const { catalog, product, draft } = await plans(db);
-    await w.update("offerings", catalog, {
-      name: "Test product Week 4",
-      starts_on: "2027-07-12",
-      ends_on: "2027-07-16",
-    });
-    const filled = await withPlanned({ plan_id: draft, offering_id: catalog }, knexOver(db));
-    expect(filled.product_id).toBe(product);
-    expect(await w.read("plan_sessions", filled.plan_session_id!)).toMatchObject({ name: "Week 4", session_id: null });
   });
 
   it("leaves one that gives its product and planned session as it is", async () => {
@@ -1348,6 +1335,7 @@ describe("working out a Financial Plan's results", { timeout: 30_000 }, () => {
     expect((await changes("products", [product])).sort()).toEqual(
       expect.arrayContaining([draftSet, other.draftSet].sort()),
     );
+    expect(await changes("sessions", [randomUUID()])).toEqual(expect.arrayContaining([draftSet, other.draftSet]));
     expect(await changes("directus_users", [randomUUID()])).toEqual([]);
   });
 });

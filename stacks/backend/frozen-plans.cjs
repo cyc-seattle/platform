@@ -238,8 +238,7 @@ async function checkActual(collection, payload, keys, lookup) {
 /**
  * A new plan offering with its product and planned session, when it gives only its catalog offering, as Sail Team
  * and the allocate-plan skill did before plan_sessions (cyc-seattle/platform#430). The product is the catalog
- * offering's. The planned session is the plan's one with its name and dates, else a new one: named, like cyc0038
- * names them, by the catalog offering's session, else by the offering without a leading program name.
+ * offering's. The planned session is the plan's one with its catalog session's name and dates, else a new one.
  */
 async function withPlanned(payload, db) {
   const has = (field) => payload[field] != null;
@@ -255,15 +254,8 @@ async function withPlanned(payload, db) {
   const filled = { ...payload };
   if (!has("product_id")) filled.product_id = offering.product_id;
   const planId = keyOf(payload.plan_id);
-  const session = offering.session_id ? await db("sessions").where("id", offering.session_id).first() : undefined;
-  const starts_on = session?.starts_on ?? offering.starts_on;
-  const ends_on = session?.ends_on ?? offering.ends_on ?? starts_on;
-  if (has("plan_session_id") || !planId || !starts_on) return filled;
-  const product = (await db("products").where("id", offering.product_id).first())?.name ?? "";
-  const own = offering.name?.toLowerCase().startsWith(`${product.toLowerCase()} `)
-    ? offering.name.slice(product.length + 1).trim()
-    : "";
-  const name = session?.name || own || offering.name || product;
+  if (has("plan_session_id") || !planId) return filled;
+  const { name, starts_on, ends_on } = await db("sessions").where("id", offering.session_id).first();
   const found = await db(PLAN_SESSIONS)
     .where("plan_id", planId)
     .where("name", name)
@@ -278,7 +270,7 @@ async function withPlanned(payload, db) {
     name,
     starts_on,
     ends_on,
-    session_id: offering.session_id ?? null,
+    session_id: offering.session_id,
   });
   return { ...filled, plan_session_id: id };
 }
@@ -751,6 +743,9 @@ function engineRows(config, table, rows) {
 async function loadPlan(config, db, set, plans) {
   const read = async (table, query = (q) => q) => engineRows(config, table, await query(db(table).select("*")));
   const data = Object.fromEntries(await Promise.all(CATALOG.map(async (table) => [table, await read(table)])));
+  // A catalog offering's name is its session's (cyc-seattle/platform#430).
+  const sessions = new Map((await read("sessions")).map((s) => [s.id, s.name]));
+  data.offerings = data.offerings.map((o) => ({ ...o, name: sessions.get(o.session_id) ?? null }));
   const ids = plans.map((plan) => plan.id);
   for (const table of config.rows) data[table] = await read(table, (q) => q.whereIn("plan_id", ids));
   const [organization] = await read("organizations", (q) => q.where("id", set.organization_id));
@@ -1042,7 +1037,8 @@ async function workOutAgain(config, db, setId, engine, mayEdit) {
 }
 
 /** What a draft's results are worked out from apart from its plans' rows, so a change to it changes every draft's. */
-const INPUTS = [...CATALOG, "organizations", "organization_cost_accounts"];
+// A session names its catalog offerings.
+const INPUTS = [...CATALOG, "sessions", "organizations", "organization_cost_accounts"];
 
 /** How long the drafts a write to `collection` changes wait: the queue's own timing, or the catalog's. */
 const timingFor = (collection) => (INPUTS.includes(collection) ? CATALOG_TIMING : undefined);

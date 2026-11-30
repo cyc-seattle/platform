@@ -56,7 +56,7 @@ From each Program Plan:
 - `plan_offerings` with their most sailors (`capacity`, or the expected enrollment when it's empty)
   and their expected enrollment (`target_enrollment`), and each one's product and planned session
   (`product_id.name`, `plan_session_id.name`); one with neither yet has them through its catalog
-  offering (`offering_id.product_id`, `offering_id.name`),
+  offering (`offering_id.product_id`, `offering_id.session_id.name`),
   `plan_activities` with their dates and times, `plan_trips`, and any blocks already there:
   `plan_activity_blocks`, `plan_block_staff`, `plan_block_boats`.
 
