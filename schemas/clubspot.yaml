@@ -5043,51 +5043,6 @@ fields:
       has_auto_increment: false
       foreign_key_table: clubspot_classes
       foreign_key_column: id
-  - collection: offerings
-    field: clubspot_session_id
-    type: string
-    meta:
-      collection: offerings
-      conditions: null
-      display: related-values
-      display_options:
-        template: "{{name}} ({{camp_id.name}})"
-      field: clubspot_session_id
-      group: null
-      hidden: false
-      interface: select-dropdown-m2o
-      note: Its session in Clubspot. An offering is its class in one session, so it links both or neither.
-      options:
-        template: "{{name}} ({{camp_id.name}})"
-      readonly: false
-      required: false
-      searchable: true
-      sort: 10
-      special:
-        - m2o
-      translations:
-        - language: en-US
-          translation: Clubspot session
-      validation: null
-      validation_message: null
-      width: full
-    schema:
-      name: clubspot_session_id
-      table: offerings
-      data_type: character varying
-      default_value: null
-      max_length: 255
-      numeric_precision: null
-      numeric_scale: null
-      is_nullable: true
-      is_unique: false
-      is_indexed: false
-      is_primary_key: false
-      is_generated: false
-      generation_expression: null
-      has_auto_increment: false
-      foreign_key_table: clubspot_sessions
-      foreign_key_column: id
   - collection: registration_forms
     field: clubspot_camp_id
     type: string
@@ -5619,27 +5574,6 @@ relations:
       foreign_key_table: clubspot_classes
       foreign_key_column: id
       constraint_name: offerings_clubspot_class_id_foreign
-      on_update: NO ACTION
-      on_delete: SET NULL
-  - collection: offerings
-    field: clubspot_session_id
-    related_collection: clubspot_sessions
-    meta:
-      junction_field: null
-      many_collection: offerings
-      many_field: clubspot_session_id
-      one_allowed_collections: null
-      one_collection: clubspot_sessions
-      one_collection_field: null
-      one_deselect_action: nullify
-      one_field: null
-      sort_field: null
-    schema:
-      table: offerings
-      column: clubspot_session_id
-      foreign_key_table: clubspot_sessions
-      foreign_key_column: id
-      constraint_name: offerings_clubspot_session_id_foreign
       on_update: NO ACTION
       on_delete: SET NULL
   - collection: registration_forms

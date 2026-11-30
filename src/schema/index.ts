@@ -738,18 +738,8 @@ export interface OfferingSchedule {
 export interface Offerings {
   /** Its class in Clubspot. Set once the class is made in Clubspot. */
   clubspot_class_id: string | ClubspotClasses | null;
-  /** Its session in Clubspot. An offering is its class in one session, so it links both or neither. */
-  clubspot_session_id: string | ClubspotSessions | null;
   id: string;
   product_id: string | Products;
-  /** Which period, such as "Week 3" or "Fall". Shown after the product's name. */
-  name: string | null;
-  /** The form families sign up on. */
-  registration_form_id: string | RegistrationForms | null;
-  /** Its first day. */
-  starts_on: string | null;
-  /** Its last day. */
-  ends_on: string | null;
   /** What one sailor pays. In cents: 12500 is $125.00. */
   price_cents: number | null;
   /** How many sailors it takes. Empty means no limit. */
@@ -759,7 +749,7 @@ export interface Offerings {
   /** The days and times it meets each week, one row a day, such as Tuesday and Thursday 4:15–7:30 pm. */
   schedule: (string | OfferingSchedule)[];
   /** The session it's sold in, which gives it its name and dates. */
-  session_id: string | Sessions | null;
+  session_id: string | Sessions;
   /** How many sailors are confirmed. Counted from Clubspot each hour. */
   confirmed_count: number;
   registrations: (string | Registrations)[];
@@ -1508,7 +1498,6 @@ export interface RegistrationForms {
   name: string;
   /** When families can sign up. The website shows it until registration opens. */
   opens_on: string | null;
-  offerings: (string | Offerings)[];
   /** Set when it's no longer used. */
   archived_at: string | null;
   /** What families can sign up for on it. */
