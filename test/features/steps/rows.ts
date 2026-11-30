@@ -428,8 +428,6 @@ export const builders: Record<string, (fixed: Row) => Promise<Row>> = {
   plan_offerings: async (fixed) =>
     inPlan(fixed, {
       offering_id: row["offerings"],
-      starts_on: "2027-06-01",
-      ends_on: "2027-08-31",
       capacity: 12,
       price_cents: 50_000,
     }),

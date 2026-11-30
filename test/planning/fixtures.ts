@@ -215,11 +215,14 @@ export function charge(overrides: Partial<PlanRevenueCharge> = {}): PlanRevenueC
   };
 }
 
+/** A plan offering with the dates of the planned session it's in, which the tests make its activities from. */
+export type DatedOffering = OfferingInPlan & { starts_on: string; ends_on: string };
+
 /**
  * A plan offering, with the product and name its catalog offering would give it, which `computePlan` makes the
  * catalog offering from.
  */
-export function offering(productId: string, overrides: Partial<OfferingInPlan> = {}): OfferingInPlan {
+export function offering(productId: string, overrides: Partial<DatedOffering> = {}): DatedOffering {
   const row = versioned("offering");
   return {
     ...row,

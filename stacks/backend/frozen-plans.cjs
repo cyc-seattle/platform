@@ -256,8 +256,8 @@ async function withPlanned(payload, db) {
   if (!has("product_id")) filled.product_id = offering.product_id;
   const planId = keyOf(payload.plan_id);
   const session = offering.session_id ? await db("sessions").where("id", offering.session_id).first() : undefined;
-  const starts_on = payload.starts_on ?? session?.starts_on ?? offering.starts_on;
-  const ends_on = payload.ends_on ?? session?.ends_on ?? offering.ends_on ?? starts_on;
+  const starts_on = session?.starts_on ?? offering.starts_on;
+  const ends_on = session?.ends_on ?? offering.ends_on ?? starts_on;
   if (has("plan_session_id") || !planId || !starts_on) return filled;
   const product = (await db("products").where("id", offering.product_id).first())?.name ?? "";
   const own = offering.name?.toLowerCase().startsWith(`${product.toLowerCase()} `)
@@ -1171,10 +1171,9 @@ function isCampWeek(starts, ends) {
 /**
  * Moves a copied row's dates `years` on, for a copy from another year (cyc-seattle/platform#430, decision 7). A camp
  * week, and every activity and block, moves 52 weeks a year, so it keeps its weekday; until camp weeks follow the
- * school calendar, that's the nearest week. Everything else moves by whole years. A plan offering takes its planned
- * session's new dates. `moved` maps each copied planned session's old id to its new dates.
+ * school calendar, that's the nearest week. Everything else moves by whole years.
  */
-function moveDates(table, copy, years, moved) {
+function moveDates(table, copy, years) {
   const byYears = (date) => addYears(date, years);
   const byWeeks = (date) => addDays(date, 364 * years);
   const move = (field, by) => {
@@ -1184,13 +1183,6 @@ function moveDates(table, copy, years, moved) {
     const by = isCampWeek(dateString(copy.starts_on), dateString(copy.ends_on)) ? byWeeks : byYears;
     move("starts_on", by);
     move("ends_on", by);
-  } else if (table === OFFERINGS) {
-    const session = moved.get(copy.plan_session_id);
-    if (session) Object.assign(copy, session);
-    else {
-      move("starts_on", byYears);
-      move("ends_on", byYears);
-    }
   } else if (table === "plan_activities" || table === "plan_activity_blocks") move("date", byWeeks);
   else if (table === "plan_terms") {
     move("starts_on", byYears);
@@ -1221,7 +1213,6 @@ async function copyParent(config, db, setId) {
     const copied = [];
     const parent = await trx(SETS).where("id", set.parent_id).first();
     const years = set.fiscal_year - parent.fiscal_year;
-    const moved = new Map();
     for (const table of copyOrder(config)) {
       const links = Object.entries(config.links[table] ?? {});
       const rows = ids.length === 0 ? [] : await trx(table).whereIn("plan_id", ids).select("*");
@@ -1247,9 +1238,7 @@ async function copyParent(config, db, setId) {
         }
       }
       if (years !== 0) {
-        for (const copy of copies) moveDates(table, copy, years, moved);
-        if (table === PLAN_SESSIONS)
-          rows.forEach((row, i) => moved.set(row.id, { starts_on: copies[i].starts_on, ends_on: copies[i].ends_on }));
+        for (const copy of copies) moveDates(table, copy, years);
       }
       for (const copy of copies) {
         for (const [field, linked] of links) {

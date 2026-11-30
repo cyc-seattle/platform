@@ -1013,8 +1013,6 @@ export interface PlanOfferings {
   offering_id: string | Offerings | null;
   /** The term it runs in, from the Operations Plan. Leave it empty for an offering in no term. */
   term_id: string | PlanTerms | null;
-  starts_on: string;
-  ends_on: string;
   capacity: number | null;
   /** Whole kids. Or set Fill rate instead. */
   target_enrollment: number | null;

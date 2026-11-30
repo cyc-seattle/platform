@@ -76,8 +76,6 @@ async function inNewSession(name: string, starts: string, ends: string): Promise
       plan_id: plan,
       product_id: await p.product("program", area),
       plan_session_id: session.id,
-      starts_on: starts,
-      ends_on: ends,
       capacity: 12,
       price_cents: 39_500,
     }),
@@ -118,8 +116,6 @@ Step(
       offering_id: catalog.id,
       product_id: product,
       plan_session_id: session.id,
-      starts_on: june(from),
-      ends_on: june(to),
     });
     await p.frozenSet();
   },
@@ -204,8 +200,6 @@ Step("another of the year's Financial Plans plans another offering", async () =>
     id: randomUUID(),
     plan_id: plan.id,
     offering_id: other.id,
-    starts_on: day("07-01"),
-    ends_on: day("07-05"),
   });
   others.push(other.id);
 });
