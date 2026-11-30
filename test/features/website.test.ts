@@ -93,6 +93,7 @@ Step(
       "program_groups",
       "race_teams",
       "offerings",
+      "sessions",
       "offering_schedule",
       "activities",
       "registration_forms",
