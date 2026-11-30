@@ -1,4 +1,4 @@
-import { Camp, Club, LoggedQuery, queryCampRegistrationRules } from "@cyc-seattle/clubspot-sdk";
+import { Camp, CampClass, Club, LoggedQuery, queryCampRegistrationRules } from "@cyc-seattle/clubspot-sdk";
 import { findAll } from "./parse-paging.ts";
 import { type ClubspotWindows } from "./registration-windows.ts";
 
@@ -15,11 +15,37 @@ export async function discoverCamps(clubId: string): Promise<Camp[]> {
   );
 }
 
-/** The club's camps that aren't archived, and their registration windows that aren't (`registration-windows.ts`). */
+/** One of Clubspot's entry fees, which the SDK leaves untyped. */
+interface EntryFeeFields {
+  fee?: number;
+  campSessionObject?: { id: string };
+  archived?: boolean;
+}
+
+/**
+ * The club's camps that aren't archived, their registration windows that aren't, and their classes' live entry fees
+ * (`registration-windows.ts`).
+ */
 export async function discoverRegistrationWindows(clubId: string): Promise<ClubspotWindows> {
   const club = await new LoggedQuery(Club).get(clubId);
   const [camps, rules] = await Promise.all([discoverCamps(clubId), findAll(queryCampRegistrationRules(club))]);
+  const classes = await findAll(new LoggedQuery(CampClass).containedIn("campObject", camps).include("entryFeesArray"));
   return {
+    classIds: classes.map((campClass) => campClass.id),
+    fees: classes.flatMap((campClass) =>
+      (campClass.get("entryFeesArray") ?? []).flatMap((entryFee) => {
+        const fields = entryFee.attributes as EntryFeeFields;
+        if (fields.archived) return [];
+        return [
+          {
+            classId: campClass.id,
+            sessionId: fields.campSessionObject?.id ?? null,
+            feeCents: fields.fee ?? null,
+            createdAt: entryFee.createdAt?.toISOString() ?? "",
+          },
+        ];
+      }),
+    ),
     camps: camps.map((camp) => ({
       id: camp.id,
       registration_status: camp.get("registration_status") ?? null,

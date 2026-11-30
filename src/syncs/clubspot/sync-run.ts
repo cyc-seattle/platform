@@ -75,7 +75,6 @@ import {
   planClasses,
   planEntryCaps,
   planSessionClasses,
-  classFees,
   planSessions,
   type SessionClassPlan,
 } from "./schedule.ts";
@@ -356,7 +355,6 @@ async function applyPlan<Row extends { id: string }>(
 interface ApplySessionClassResult {
   rows: SessionClassRow[];
   created: number;
-  updated: number;
   removed: number;
 }
 
@@ -371,23 +369,14 @@ async function applySessionClassPlan(
       ? await directus.createItems<SessionClassRow>("clubspot_session_classes", plan.toCreate)
       : [];
 
-  for (const update of plan.toUpdate) {
-    await directus.updateItem<SessionClassRow>("clubspot_session_classes", update.id, update.patch);
-  }
   for (const row of plan.toRemove) {
     await directus.deleteItem("clubspot_session_classes", row.id);
   }
 
   const removedIds = new Set(plan.toRemove.map((row) => row.id));
-  const patchById = new Map(plan.toUpdate.map((update) => [update.id, update.patch]));
-  const rows = existing.filter((row) => !removedIds.has(row.id)).map((row) => ({ ...row, ...patchById.get(row.id) }));
+  const rows = existing.filter((row) => !removedIds.has(row.id));
 
-  return {
-    rows: [...rows, ...createdRows],
-    created: createdRows.length,
-    updated: plan.toUpdate.length,
-    removed: plan.toRemove.length,
-  };
+  return { rows: [...rows, ...createdRows], created: createdRows.length, removed: plan.toRemove.length };
 }
 
 interface ApplyRegistrationBillingResult {
@@ -480,17 +469,11 @@ async function syncSchedule(
   updated += classResult.updated;
 
   const campClassIds = data.classes.map((campClass) => campClass.id);
-  const sessionClassPlan = planSessionClasses(
-    data.sessions,
-    campClassIds,
-    tables.sessionClasses,
-    classFees(data.classes),
-  );
+  const sessionClassPlan = planSessionClasses(data.sessions, campClassIds, tables.sessionClasses);
   const sessionClassResult = await applySessionClassPlan(directus, sessionClassPlan, tables.sessionClasses);
   tables.sessionClasses = sessionClassResult.rows;
   created += sessionClassResult.created;
-  // A removal is a modification to the schedule, same bucket as an update.
-  updated += sessionClassResult.updated + sessionClassResult.removed;
+  updated += sessionClassResult.removed; // A removal is a modification to the schedule, same bucket as an update.
 
   const knownSessionIds = new Set(tables.sessions.map((row) => row.id));
   const entryCapPlan = planEntryCaps(data.entryCaps, knownSessionIds, tables.entryCaps);
@@ -1438,7 +1421,10 @@ export interface RunSyncResult {
   contactPointsCreated: number;
   contactPointsTouched: number;
   peoplePromoted: number;
-  /** `clubspot_camps` and `clubspot_classes` rows whose registration window or state this run changed. */
+  /**
+   * `clubspot_camps` and `clubspot_classes` rows whose registration window or state this run changed, and
+   * `clubspot_session_classes` rows whose price did.
+   */
   registrationWindowsWritten: number;
   /** `offerings` and `registrations` rows this run created, changed, or deleted. */
   offeringsWritten: number;

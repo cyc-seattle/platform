@@ -5,6 +5,7 @@ import {
   type RegistrationRule,
   type WindowCamp,
   planRegistrationWindows,
+  planSessionClassFees,
 } from "../../../src/syncs/clubspot/registration-windows.ts";
 
 // Clubspot's scheduled registration (cyc-seattle/platform#430), as clubspot-sync works out each camp's and class's
@@ -172,5 +173,52 @@ describe("registration windows", () => {
     );
     expect(classes[0]!.patch).toMatchObject({ registration_opens_at: "2027-02-01T00:00:00.000Z" });
     expect(conflicts).toEqual([{ classId: "guppies", ruleIds: ["old", "new"] }]);
+  });
+});
+
+describe("prices", () => {
+  const fee = (classId: string, sessionId: string | null, feeCents: number, createdAt = "2026-01-01T00:00:00Z") => ({
+    classId,
+    sessionId,
+    feeCents,
+    createdAt,
+  });
+  const row = (id: string, class_id: string, session_id: string, fee_cents: number | null = null) => ({
+    id,
+    class_id,
+    session_id,
+    fee_cents,
+  });
+
+  it("gives a class in a session its fee for the session, else its fee with no session", () => {
+    expect(
+      planSessionClassFees(
+        ["teen", "guppies"],
+        [fee("teen", "week-1", 65000), fee("teen", null, 55000)],
+        [row("a", "teen", "week-1", 62500), row("b", "teen", "week-2"), row("c", "guppies", "week-1")],
+      ),
+    ).toEqual({
+      updates: [
+        { id: "a", fee_cents: 65000 },
+        { id: "b", fee_cents: 55000 },
+      ],
+      conflicts: [],
+    });
+  });
+
+  it("clears the price of a class with no live fee left, and keeps one discovery didn't find", () => {
+    expect(
+      planSessionClassFees(["teen"], [], [row("a", "teen", "week-1", 65000), row("b", "old", "week-1", 40000)]),
+    ).toEqual({ updates: [{ id: "a", fee_cents: null }], conflicts: [] });
+  });
+
+  it("takes the newest of two live fees for one session, and reports it", () => {
+    expect(
+      planSessionClassFees(
+        ["teen"],
+        [fee("teen", "week-1", 65000, "2026-02-01T00:00:00Z"), fee("teen", "week-1", 62500)],
+        [row("a", "teen", "week-1")],
+      ),
+    ).toEqual({ updates: [{ id: "a", fee_cents: 65000 }], conflicts: [{ classId: "teen", sessionId: "week-1" }] });
   });
 });

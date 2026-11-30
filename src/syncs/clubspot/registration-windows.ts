@@ -6,7 +6,9 @@ import { type DirectusClient } from "../runtime/index.ts";
  * takes registrations only between a rule's open and close times. Its default rule is the camp's window, and a rule
  * that lists classes is theirs. This works out, for each camp and class, its window and whether it takes
  * registrations now, so Sail Team and the website read one field instead of the rules. The pass runs every hour, on
- * every camp, whatever the camp's backoff, so a window opening or shutting shows within the hour.
+ * every camp, whatever the camp's backoff, so a window opening or shutting shows within the hour. It writes each class's
+ * price in each session too, which Clubspot's entry fees hold, for the same reason: a quiet camp's schedule pass can be
+ * days away.
  */
 
 /** A Clubspot camp as the pass reads it. Discovery finds only camps that aren't archived. */
@@ -157,10 +159,55 @@ export function planRegistrationWindows(input: {
   return plan;
 }
 
-/** What the pass reads from Clubspot: the camps discovery finds, and their live rules. */
+/** One of a class's live entry fees: its price in one session, or in every session with none of its own. */
+export interface EntryFee {
+  classId: string;
+  sessionId: string | null;
+  feeCents: number | null;
+  createdAt: string;
+}
+
+export interface SessionClassFeeRow {
+  id: string;
+  session_id: string;
+  class_id: string;
+  fee_cents: number | null;
+}
+
+/** What the pass reads from Clubspot: the camps discovery finds, their live rules, their classes and live fees. */
 export interface ClubspotWindows {
   camps: WindowCamp[];
   rules: RegistrationRule[];
+  /** Every class in those camps, so a class whose fees are all gone loses its price. */
+  classIds: string[];
+  fees: EntryFee[];
+}
+
+/**
+ * Plans each class's price in each session (cyc-seattle/platform#430): its live entry fee for that session, else its
+ * live entry fee with no session, the class's default. Edited prices leave the old fee archived, so a class with two
+ * live fees for one session takes the newer, and is reported. A class discovery didn't find keeps its price.
+ */
+export function planSessionClassFees(
+  classIds: readonly string[],
+  fees: readonly EntryFee[],
+  existing: readonly SessionClassFeeRow[],
+): { updates: { id: string; fee_cents: number | null }[]; conflicts: { classId: string; sessionId: string | null }[] } {
+  const chosen = new Map<string, EntryFee>();
+  const conflicts: { classId: string; sessionId: string | null }[] = [];
+  for (const fee of fees) {
+    const key = `${fee.classId}:${fee.sessionId ?? ""}`;
+    const kept = chosen.get(key);
+    if (kept !== undefined) conflicts.push({ classId: fee.classId, sessionId: fee.sessionId });
+    if (kept === undefined || fee.createdAt > kept.createdAt) chosen.set(key, fee);
+  }
+  const found = new Set(classIds);
+  const updates = existing.flatMap((row) => {
+    if (!found.has(row.class_id)) return [];
+    const fee = (chosen.get(`${row.class_id}:${row.session_id}`) ?? chosen.get(`${row.class_id}:`))?.feeCents ?? null;
+    return (row.fee_cents ?? null) === fee ? [] : [{ id: row.id, fee_cents: fee }];
+  });
+  return { updates, conflicts };
 }
 
 /** Writes every camp's and class's registration fields that changed, and returns how many rows it wrote. */
@@ -170,12 +217,16 @@ export async function syncRegistrationWindows(
   now: Date,
 ): Promise<number> {
   const fields = ["registration_opens_at", "registration_closes_at", "registration_open"];
-  const [existingCamps, existingClasses] = await Promise.all([
+  const [existingCamps, existingClasses, existingSessionClasses] = await Promise.all([
     directus.readItems<CampWindowRow>("clubspot_camps", {
       limit: -1,
       fields: ["id", "registration_status", ...fields],
     }),
     directus.readItems<ClassWindowRow>("clubspot_classes", { limit: -1, fields: ["id", "camp_id", ...fields] }),
+    directus.readItems<SessionClassFeeRow>("clubspot_session_classes", {
+      limit: -1,
+      fields: ["id", "session_id", "class_id", "fee_cents"],
+    }),
   ]);
   const plan = planRegistrationWindows({ ...windows, existingCamps, existingClasses, now });
   for (const { classId, ruleIds } of plan.conflicts)
@@ -190,5 +241,10 @@ export async function syncRegistrationWindows(
       "clubspot_classes",
       plan.classes.map(({ id, patch }) => ({ id, ...patch })),
     );
-  return plan.camps.length + plan.classes.length;
+  const prices = planSessionClassFees(windows.classIds, windows.fees, existingSessionClasses);
+  for (const conflict of prices.conflicts)
+    winston.warn("A Clubspot class has more than one live entry fee for one session; it takes the newest", conflict);
+  if (prices.updates.length > 0)
+    await directus.updateItems<SessionClassFeeRow>("clubspot_session_classes", prices.updates);
+  return plan.camps.length + plan.classes.length + prices.updates.length;
 }
