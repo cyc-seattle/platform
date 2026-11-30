@@ -36,7 +36,7 @@ export async function discoverRegistrationWindows(clubId: string): Promise<Clubs
           classIds: (rule.get("campClassObjects") ?? []).map((campClass) => campClass.id),
           startsAt: rule.get("startDate")?.toISOString() ?? null,
           endsAt: rule.get("endDate")?.toISOString() ?? null,
-          createdAt: rule.createdAt.toISOString(),
+          createdAt: rule.createdAt?.toISOString() ?? "",
         },
       ];
     }),

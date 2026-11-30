@@ -1708,6 +1708,7 @@ describe("runSync", () => {
     const unchangedResult = await runSync({
       ...runOptions(unchangedDirectus, now, {
         discoverCamps: vi.fn(async () => [camp("camp-a")]),
+        discoverRegistrationWindows: vi.fn(async () => ({ camps: [], rules: [] })),
         getCamp: vi.fn(async (id: string) => camp(id)),
         fetchCampData: vi.fn(async (forCamp: Camp) => ({
           ...emptyCampData(forCamp),
@@ -1737,6 +1738,7 @@ describe("runSync", () => {
     const changedResult = await runSync({
       ...runOptions(changedDirectus, now, {
         discoverCamps: vi.fn(async () => [camp("camp-a")]),
+        discoverRegistrationWindows: vi.fn(async () => ({ camps: [], rules: [] })),
         getCamp: vi.fn(async (id: string) => camp(id)),
         fetchCampData: vi.fn(async (forCamp: Camp) => ({
           ...emptyCampData(forCamp),
@@ -1766,6 +1768,7 @@ describe("runSync", () => {
     const blankResult = await runSync({
       ...runOptions(blankDirectus, now, {
         discoverCamps: vi.fn(async () => [camp("camp-a")]),
+        discoverRegistrationWindows: vi.fn(async () => ({ camps: [], rules: [] })),
         getCamp: vi.fn(async (id: string) => camp(id)),
         fetchCampData: vi.fn(async (forCamp: Camp) => ({
           ...emptyCampData(forCamp),
