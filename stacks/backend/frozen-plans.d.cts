@@ -31,6 +31,9 @@ export interface Lookup {
   plans(ids: string[]): Promise<Plan[]>;
   sets(ids: string[]): Promise<FinancialPlan[]>;
   deletesFrozen(user: string | null | undefined): Promise<boolean>;
+  holds(user: string | null | undefined, name: string): Promise<boolean>;
+  rows(collection: string, keys: string[]): Promise<Record<string, unknown>[]>;
+  actual(collection: string, id: string): Promise<Record<string, unknown> | undefined>;
 }
 
 /** Runs SQL inside the transaction the caller opened. */
@@ -120,6 +123,10 @@ export function withPlanned<T extends Record<string, unknown>>(
   db: unknown,
 ): Promise<T & { product_id?: string; plan_session_id?: string }>;
 export const NEEDS_PRODUCT: string;
+export const WRITE_BACK_ADMIN: string;
+export const NOT_PLAN_WRITER: string;
+export const ACTUAL_PRODUCT: string;
+export const ACTUAL_DATES: string;
 
 /** The plans' row tables, each after every table it links to. */
 export function copyOrder(config: FrozenPlansConfig): string[];

@@ -14,6 +14,10 @@ import {
   REFUSED,
   RESULTS_BY_HOOK,
   SET_STAYS,
+  ACTUAL_DATES,
+  ACTUAL_PRODUCT,
+  NOT_PLAN_WRITER,
+  WRITE_BACK_ADMIN,
   type FinancialPlan,
   type Lookup,
   type Plan,
@@ -42,19 +46,29 @@ const config = {
   decimals: {},
 };
 
-// Each offering is named for the plan it belongs to.
-function lookup(deletesFrozen = false): Lookup {
+// Each offering is named for the plan it belongs to. Every planned offering is Guppies, and every planned session
+// Week 1; the catalog's are named for what they are.
+const actuals: Record<string, Record<string, unknown>> = {
+  actual: { product_id: "guppies", starts_on: "2027-06-21", ends_on: "2027-06-25" },
+  opti: { product_id: "opti" },
+  "week-2": { starts_on: "2027-06-28", ends_on: "2027-07-02" },
+};
+function lookup(deletesFrozen = false, policies = ["Plan Writer", "Plan Admin"]): Lookup {
   return {
     planIds: async (_, keys) => keys,
     plans: async (ids) => ids.map((id) => plans[id]!).filter(Boolean),
     sets: async (ids) => ids.map((id) => sets[id]!).filter(Boolean),
     deletesFrozen: async () => deletesFrozen,
+    holds: async (_, name) => policies.includes(name),
+    rows: async (_, keys) =>
+      keys.map(() => ({ product_id: "guppies", starts_on: "2027-06-21", ends_on: "2027-06-25" })),
+    actual: async (_, id) => actuals[id],
   };
 }
 
 const now = "2027-01-01T00:00:00.000Z";
-const check = (write: Omit<Write, "now">, deletesFrozen = false) =>
-  guard({ user: "planner", ...write, now }, config, lookup(deletesFrozen));
+const check = (write: Omit<Write, "now">, deletesFrozen = false, policies?: string[]) =>
+  guard({ user: "planner", ...write, now }, config, lookup(deletesFrozen, policies));
 
 describe("the frozen-plans hook", () => {
   describe("a Financial Plan's results", () => {
@@ -265,10 +279,56 @@ describe("the frozen-plans hook", () => {
       await expect(check({ ...session, payload: { name: "Week 9" } })).rejects.toThrow(REFUSED);
     });
 
+    it("let only a Plan Admin, or an admin, write the actual back", async () => {
+      const offering = { collection: "plan_offerings", event: "update" as const, keys: ["frozen"] };
+      await expect(check({ ...offering, payload: { offering_id: "actual" } }, false, ["Plan Writer"])).rejects.toThrow(
+        WRITE_BACK_ADMIN,
+      );
+      await expect(check({ ...offering, payload: { offering_id: "actual" }, admin: true }, false, [])).resolves.toEqual(
+        {
+          offering_id: "actual",
+        },
+      );
+    });
+
     it("can't take a draft's row moved into them", async () => {
       await expect(
         check({ collection: "plan_offerings", event: "update", payload: { plan_id: "frozen" }, keys: ["draft"] }),
       ).rejects.toThrow(REFUSED);
+    });
+  });
+
+  describe("a planned row's actual", () => {
+    it("is a catalog offering of the planned offering's program", async () => {
+      const write = { collection: "plan_offerings", event: "update" as const, keys: ["area"] };
+      await expect(check({ ...write, payload: { offering_id: "opti" } })).rejects.toThrow(ACTUAL_PRODUCT);
+      await expect(
+        check({
+          ...write,
+          event: "create",
+          keys: [],
+          payload: { plan_id: "area", product_id: "opti", offering_id: "opti" },
+        }),
+      ).resolves.toMatchObject({ offering_id: "opti" });
+    });
+
+    it("is a catalog session whose dates overlap the planned session's", async () => {
+      const write = { collection: "plan_sessions", event: "update" as const, keys: ["area"] };
+      await expect(check({ ...write, payload: { session_id: "week-2" } })).rejects.toThrow(ACTUAL_DATES);
+      await expect(check({ ...write, payload: { session_id: "actual" } })).resolves.toEqual({ session_id: "actual" });
+    });
+
+    it("is all a Plan Admin who isn't a Plan Writer can change in a Program Plan", async () => {
+      const write = { collection: "plan_offerings", event: "update" as const, keys: ["area"] };
+      await expect(check({ ...write, payload: { offering_id: "actual" } }, false, ["Plan Admin"])).resolves.toEqual({
+        offering_id: "actual",
+      });
+      await expect(check({ ...write, payload: { capacity: 3 } }, false, ["Plan Admin"])).rejects.toThrow(
+        NOT_PLAN_WRITER,
+      );
+      await expect(
+        check({ ...write, keys: ["operations"], payload: { capacity: 3 } }, false, ["Plan Admin"]),
+      ).resolves.toEqual({ capacity: 3 });
     });
   });
 

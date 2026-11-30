@@ -49,6 +49,11 @@ const ACTIVE_STAYS = "An active Financial Plan can't be deleted. Clear the date 
 const BONUS_IN_OPERATIONS = "A bonus goes in the Operations Plan.";
 const SHORT_NOTES = "Each note is one line of at most 280 characters.";
 const NEEDS_PRODUCT = "A planned offering needs a program or product, or a catalog offering to take one from.";
+const WRITE_BACK_ADMIN = "Only a Plan Admin can link a frozen plan to the catalog.";
+const NOT_PLAN_WRITER =
+  "Only a Plan Writer can change a Program Plan's rows, apart from the catalog row Sync from plan links them to.";
+const ACTUAL_PRODUCT = "A planned offering can only link to a catalog offering of its own program.";
+const ACTUAL_DATES = "A planned session can only link to a catalog session whose dates overlap its own.";
 
 /**
  * The one field each plan row lets change in a frozen Financial Plan: the actual it became, which Sync from plan
@@ -121,8 +126,11 @@ function unstamped(payload, fields) {
  * - `plans(ids)`: each plan's `id`, `financial_plan_id`, `kind`, and `program_area_id`
  * - `sets(ids)`: each Financial Plan's `id`, `status`, and `archived_at`
  * - `deletesFrozen(user)`: whether this user may delete a frozen Financial Plan, which only dev allows
+ * - `holds(user, name)`: whether this user holds the policy named `name`
+ * - `rows(collection, keys)`: each planned offering's `product_id`, or each planned session's dates
+ * - `actual(collection, id)`: the catalog offering's `product_id`, or the catalog session's dates
  */
-async function guard({ collection, event, payload, keys = [], user, now }, config, lookup) {
+async function guard({ collection, event, payload, keys = [], user, admin = false, now }, config, lookup) {
   const frozenSet = async (ids) => ids.length > 0 && (await lookup.sets(ids)).some((set) => isFrozen(set.status));
   const frozenPlan = async (ids) =>
     ids.length > 0 && frozenSet([...new Set((await lookup.plans(ids)).map((plan) => plan.financial_plan_id))]);
@@ -184,12 +192,47 @@ async function guard({ collection, event, payload, keys = [], user, now }, confi
   if (!config.rows.includes(collection)) return payload;
   const ids = event === "create" ? [] : await lookup.planIds(collection, keys);
   if (event !== "delete" && payload.plan_id !== undefined) ids.push(keyOf(payload.plan_id));
+  const actual = ACTUAL_LINKS[collection];
+  const holds = async (name) => admin || (await lookup.holds(user, name));
+  if (actual && event !== "delete") {
+    // Plan Admin's update of these covers every plan, for the write-back (cyc-seattle/platform#430), but outside the
+    // Operations Plan only a Plan Writer changes the rest.
+    const onlyActual = Object.keys(payload).every((field) => field === actual);
+    const outsideOperations = (await lookup.plans([...new Set(ids.filter(Boolean))])).some(
+      (p) => p.kind !== "operations",
+    );
+    if (event === "update" && !onlyActual && outsideOperations && !(await holds("Plan Writer")))
+      throw refuse(NOT_PLAN_WRITER);
+    if (payload[actual] != null) await checkActual(collection, payload, event === "create" ? [] : keys, lookup);
+  }
   if (await frozenPlan([...new Set(ids.filter(Boolean))])) {
-    const actual = ACTUAL_LINKS[collection];
-    if (event === "update" && actual && Object.keys(payload).every((field) => field === actual)) return payload;
+    if (event === "update" && actual && Object.keys(payload).every((field) => field === actual)) {
+      if (!(await holds("Plan Admin"))) throw refuse(WRITE_BACK_ADMIN);
+      return payload;
+    }
     if (event !== "delete" || !(await lookup.deletesFrozen(user))) throw refuse(REFUSED);
   }
   return payload;
+}
+
+/**
+ * Refuses linking a planned row to a catalog row that can't be what it became: a catalog offering of another
+ * program, or a catalog session whose dates don't overlap the planned session's.
+ */
+async function checkActual(collection, payload, keys, lookup) {
+  const linked = await lookup.actual(collection, keyOf(payload[ACTUAL_LINKS[collection]]));
+  if (!linked) return;
+  const planned = [...(await lookup.rows(collection, keys)).map((row) => ({ ...row, ...payload }))];
+  if (keys.length === 0) planned.push(payload);
+  for (const row of planned) {
+    if (collection === OFFERINGS) {
+      const product = keyOf(row.product_id);
+      if (product != null && linked.product_id !== product) throw refuse(ACTUAL_PRODUCT, 400);
+    } else if (row.starts_on && row.ends_on && linked.starts_on && linked.ends_on) {
+      const [starts, ends] = [dateString(row.starts_on), dateString(row.ends_on)];
+      if (dateString(linked.ends_on) < starts || dateString(linked.starts_on) > ends) throw refuse(ACTUAL_DATES, 400);
+    }
+  }
 }
 
 /**
@@ -311,8 +354,12 @@ BEGIN
   SELECT s.status INTO set_status FROM ${PLANS} p JOIN ${SETS} s ON s.id = p.financial_plan_id
     WHERE p.id = CASE WHEN TG_OP = 'INSERT' THEN NEW.plan_id ELSE OLD.plan_id END
     FOR SHARE;
-  IF set_status = 'frozen' AND TG_OP = 'UPDATE' AND TG_TABLE_NAME IN (${Object.keys(ACTUAL_LINKS).map(literal).join(", ")})
-    AND to_jsonb(NEW) - ${Object.values(ACTUAL_LINKS).map(literal).join(" - ")} = to_jsonb(OLD) - ${Object.values(ACTUAL_LINKS).map(literal).join(" - ")} THEN
+  IF set_status = 'frozen' AND TG_OP = 'UPDATE' AND (${Object.entries(ACTUAL_LINKS)
+    .map(
+      ([table, field]) =>
+        `(TG_TABLE_NAME = ${literal(table)} AND to_jsonb(NEW) - ${literal(field)} = to_jsonb(OLD) - ${literal(field)})`,
+    )
+    .join(" OR ")}) THEN
     RETURN NEW;
   END IF;
   IF set_status = 'frozen' AND NOT (TG_OP = 'DELETE' AND ${deletable}) THEN
@@ -1408,6 +1455,17 @@ function register({ filter, action, init }, { services, env, database, getSchema
         : database(PLANS).select("id", "financial_plan_id", "kind", "program_area_id").whereIn("id", ids),
     sets: async (ids) =>
       ids.length === 0 ? [] : database(SETS).select("id", "status", "archived_at").whereIn("id", ids),
+    holds: (user, name) => holdsPolicy(async (sql, bindings) => (await database.raw(sql, bindings)).rows, user, name),
+    rows: async (collection, keys) =>
+      keys.length === 0
+        ? []
+        : database(collection)
+            .select(collection === OFFERINGS ? ["product_id"] : ["starts_on", "ends_on"])
+            .whereIn("id", keys),
+    actual: async (collection, id) =>
+      collection === OFFERINGS
+        ? database(CATALOG_OFFERINGS).select("product_id").where("id", id).first()
+        : database("sessions").select("starts_on", "ends_on").where("id", id).first(),
     // Only so the tests can clean up after themselves (`backend:frozenPlansDeletable`).
     deletesFrozen: async (user) => {
       if (!config.deletable || !user || !bootstrapAdmin) return false;
@@ -1456,6 +1514,10 @@ module.exports.engineWorker = engineWorker;
 module.exports.copyParent = copyParent;
 module.exports.withPlanned = withPlanned;
 module.exports.NEEDS_PRODUCT = NEEDS_PRODUCT;
+module.exports.WRITE_BACK_ADMIN = WRITE_BACK_ADMIN;
+module.exports.NOT_PLAN_WRITER = NOT_PLAN_WRITER;
+module.exports.ACTUAL_PRODUCT = ACTUAL_PRODUCT;
+module.exports.ACTUAL_DATES = ACTUAL_DATES;
 module.exports.copyOrder = copyOrder;
 module.exports.REFUSED = REFUSED;
 module.exports.RESULTS_BY_HOOK = RESULTS_BY_HOOK;

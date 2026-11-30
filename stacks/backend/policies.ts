@@ -702,7 +702,8 @@ export function groupPolicies(schemas: LoadedSchema[]): PolicyData[] {
         ...(["create", "update", "delete"] as const).map((action) => ({ collection: PLANS, action })),
         // A Program Plan's admin-only fields too, and the actual Sync from plan writes back to a planned row, which
         // whoever applies it, with Catalog Writer too, writes (cyc-seattle/platform#430). Directus keeps one rule per
-        // collection and action, so such a collection's update covers every plan; Plan Writer already changes the rest.
+        // collection and action, so such a collection's update covers every plan, and the frozen-plans hook lets a Plan
+        // Admin who isn't a Plan Writer change only the actual outside the Operations Plan.
         ...rowsIn(plans, schemas).flatMap((collection) =>
           (["create", "update", "delete"] as const).map((action) =>
             action === "update" && (collection in ADMIN_ONLY_FIELDS || collection in WRITTEN_BACK)
