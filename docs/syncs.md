@@ -208,11 +208,11 @@ its offering until the entry is linked again, and goes only when its Clubspot en
 pass writes each offering's `confirmed_count`, sets each class's `program_id` to the program of its
 offerings' product for gsuite-sync, and raises `offering_differs` for an offering, not archived or over, whose
 dates, cap or price aren't Clubspot's. A class's price in a session is its live entry fee for the session, else its
-entry fee with no session; the schedule pass writes it as `clubspot_session_classes.fee_cents`, and a class in a session
-with no price isn't compared. The catalog is right, so the fix is in Clubspot or the link. If the
+entry fee with no session. The hourly registration pass below writes it as `clubspot_session_classes.fee_cents` on
+every camp, whatever its backoff, and a class in a session with no price isn't compared. The catalog is right, so the fix is in Clubspot or the link. If the
 pass fails, its open findings are left alone (`src/syncs/clubspot/offerings.ts`).
 
-**Every run works out when each camp and class takes registrations**, whatever the camp's backoff
+**Every run works out when each camp and class takes registrations, and each class's price in each session**, whatever the camp's backoff
 (cyc-seattle/platform#430, `src/syncs/clubspot/registration-windows.ts`). A camp's registration in Clubspot is open,
 closed, or scheduled; a camp from before Clubspot had the setting has only `registration_closed`. A scheduled camp takes
 registrations only within its windows, Clubspot's `rule_engine` rows: its default rule, whose close is the camp's entry
