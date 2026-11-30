@@ -14,6 +14,7 @@ import {
   isNotFound,
   isForbidden,
   describeProviderError,
+  waitForCatalogRules,
   waitForFrozenPlans,
 } from "./client.ts";
 
@@ -162,6 +163,58 @@ export interface FrozenPlansCheckArgs extends DirectusAuthArgs {
 export class FrozenPlansCheck extends pulumi.dynamic.Resource {
   constructor(name: string, args: FrozenPlansCheckArgs, opts?: pulumi.CustomResourceOptions) {
     super(frozenPlansCheckProvider, name, { ...args }, withSecretOutputs(["adminPassword"], opts));
+  }
+}
+
+// --- CatalogRulesCheck: fails the deploy unless the catalog-rules hook reports every rule in place, such as a catalog
+// session's camp (stacks/backend/catalog-rules.cjs). A migration can drop a rule for the hook to put back, and the hook
+// only logs a failed install. Its inputs change with the rules and the schema, so an unchanged stack shows no change.
+
+interface CatalogRulesCheckInputs extends DirectusAuthProps {
+  /** The rules' fingerprint, from catalog-rules.cjs. */
+  fingerprint: string;
+  /** A hash of the schema the check follows. */
+  schemaHash: string;
+  timeoutMs?: number;
+  intervalMs?: number;
+}
+
+async function checkCatalogRules(inputs: CatalogRulesCheckInputs): Promise<void> {
+  await waitForReachable(inputs.baseUrl);
+  const token = await login(inputs.baseUrl, inputs.adminEmail, inputs.adminPassword);
+  await waitForCatalogRules(inputs.baseUrl, token, inputs.fingerprint, {
+    ...(inputs.timeoutMs !== undefined && { timeoutMs: inputs.timeoutMs }),
+    ...(inputs.intervalMs !== undefined && { intervalMs: inputs.intervalMs }),
+  });
+}
+
+export const catalogRulesCheckProvider: pulumi.dynamic.ResourceProvider = {
+  create: reportErrors("CatalogRulesCheck", "create", async (inputs: CatalogRulesCheckInputs) => {
+    await checkCatalogRules(inputs);
+    return { id: "catalog-rules", outs: inputs };
+  }),
+
+  update: reportErrors(
+    "CatalogRulesCheck",
+    "update",
+    async (_id: string, _olds: CatalogRulesCheckInputs, news: CatalogRulesCheckInputs) => {
+      await checkCatalogRules(news);
+      return { outs: news };
+    },
+  ),
+
+  delete: reportErrors("CatalogRulesCheck", "delete", async () => {}),
+};
+
+export interface CatalogRulesCheckArgs extends DirectusAuthArgs {
+  fingerprint: pulumi.Input<string>;
+  schemaHash: pulumi.Input<string>;
+}
+
+/** Checks that the catalog-rules hook's rules are in place, after the schema they follow applies. */
+export class CatalogRulesCheck extends pulumi.dynamic.Resource {
+  constructor(name: string, args: CatalogRulesCheckArgs, opts?: pulumi.CustomResourceOptions) {
+    super(catalogRulesCheckProvider, name, { ...args }, withSecretOutputs(["adminPassword"], opts));
   }
 }
 

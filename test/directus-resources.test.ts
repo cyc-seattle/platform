@@ -8,6 +8,7 @@ import {
   directusRoleProvider,
   directusSettingsProvider,
   directusUserProvider,
+  catalogRulesCheckProvider,
   frozenPlansCheckProvider,
 } from "../src/directus/resources.ts";
 import { describeProviderError, DirectusHttpError } from "../src/directus/client.ts";
@@ -344,6 +345,31 @@ describe("FrozenPlansCheck", () => {
     await expect(frozenPlansCheckProvider.create!({ ...inputs, timeoutMs: 50, intervalMs: 10 })).rejects.toThrow(
       /FrozenPlansCheck.create failed: .*plans has no trigger/,
     );
+  });
+});
+
+describe("CatalogRulesCheck", () => {
+  const inputs = { ...auth, fingerprint: "abc", schemaHash: "def" };
+
+  it("fails the deploy, naming the provider, when a rule is missing", async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce(jsonResponse(200, "pong")); // GET /server/ping
+    stubLogin(fetchMock);
+    fetchMock.mockResolvedValue(jsonResponse(200, { fingerprint: "abc", rules: { cyc_session_camp: false } }));
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(catalogRulesCheckProvider.create!({ ...inputs, timeoutMs: 50, intervalMs: 10 })).rejects.toThrow(
+      /CatalogRulesCheck.create failed: .*cyc_session_camp is missing/,
+    );
+    expect(fetchMock).toHaveBeenLastCalledWith(`${baseUrl}/catalog-rules/status`, expect.anything());
+  });
+
+  it("passes once every rule is in place", async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce(jsonResponse(200, "pong"));
+    stubLogin(fetchMock);
+    fetchMock.mockResolvedValueOnce(jsonResponse(200, { fingerprint: "abc", rules: { cyc_session_camp: true } }));
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(catalogRulesCheckProvider.update!("catalog-rules", inputs, inputs)).resolves.toMatchObject({
+      outs: inputs,
+    });
   });
 });
 

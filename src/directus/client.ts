@@ -73,44 +73,90 @@ function frozenPlansProblems(status: FrozenPlansStatus, fingerprint: string): st
   ];
 }
 
+/** What `catalog-rules`'s status route answers: each rule by name, and the installed rules' fingerprint. */
+export interface CatalogRulesStatus {
+  fingerprint: string | null;
+  rules: Record<string, boolean>;
+}
+
+function catalogRulesProblems(status: CatalogRulesStatus, fingerprint: string): string[] {
+  return [
+    ...(status.fingerprint === fingerprint ? [] : ["the installed rules aren't the ones this deploy installs"]),
+    ...Object.entries(status.rules)
+      .filter(([, ok]) => !ok)
+      .map(([rule]) => `${rule} is missing`),
+  ];
+}
+
 /**
- * Waits until the frozen-plans hook reports every planning table's trigger, installed from
- * `fingerprint`'s config. A restart answers 503, or 404 before the hook
- * loads, and the hook installs a moment after a schema apply, so each of those waits.
+ * Waits until a hook's status route reports nothing wrong. A restart answers 503, or 404 before the hook loads, and a
+ * hook installs a moment after a schema apply, so each of those waits.
  */
-export async function waitForFrozenPlans(
+async function waitForHook<Status>(
   baseUrl: string,
   token: string,
-  fingerprint: string,
+  route: string,
+  problems: (status: Status) => string[],
+  what: string,
   { timeoutMs = 180_000, intervalMs = 5_000 } = {},
 ): Promise<void> {
   const deadline = Date.now() + timeoutMs;
   let last = "no answer";
   for (;;) {
     try {
-      const res = await httpFetch(`${baseUrl}/frozen-plans/status`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      const res = await httpFetch(`${baseUrl}${route}`, { headers: { Authorization: `Bearer ${token}` } });
       if (res.ok) {
-        const problems = frozenPlansProblems((await res.json()) as FrozenPlansStatus, fingerprint);
-        if (problems.length === 0) return;
-        last = problems.join("; ");
+        const found = problems((await res.json()) as Status);
+        if (found.length === 0) return;
+        last = found.join("; ");
       } else if (res.status === 503 || res.status === 404) {
-        last = `GET /frozen-plans/status -> ${res.status}`;
+        last = `GET ${route} -> ${res.status}`;
       } else {
-        throw new DirectusHttpError(res.status, `GET /frozen-plans/status -> ${res.status}: ${await res.text()}`);
+        throw new DirectusHttpError(res.status, `GET ${route} -> ${res.status}: ${await res.text()}`);
       }
     } catch (error) {
       if (error instanceof DirectusHttpError) throw error;
       last = String(error);
     }
     if (Date.now() >= deadline) {
-      throw new Error(
-        `The frozen-plans triggers aren't all in place after ${timeoutMs}ms: ${last}. Directus's log says why.`,
-      );
+      throw new Error(`The ${what} aren't all in place after ${timeoutMs}ms: ${last}. Directus's log says why.`);
     }
     await new Promise((resolve) => setTimeout(resolve, intervalMs));
   }
+}
+
+/** Waits until the frozen-plans hook reports every planning table's trigger, installed from `fingerprint`'s config. */
+export function waitForFrozenPlans(
+  baseUrl: string,
+  token: string,
+  fingerprint: string,
+  options: { timeoutMs?: number; intervalMs?: number } = {},
+): Promise<void> {
+  return waitForHook<FrozenPlansStatus>(
+    baseUrl,
+    token,
+    "/frozen-plans/status",
+    (status) => frozenPlansProblems(status, fingerprint),
+    "frozen-plans triggers",
+    options,
+  );
+}
+
+/** Waits until the catalog-rules hook reports every rule in place, installed from this deploy's rules. */
+export function waitForCatalogRules(
+  baseUrl: string,
+  token: string,
+  fingerprint: string,
+  options: { timeoutMs?: number; intervalMs?: number } = {},
+): Promise<void> {
+  return waitForHook<CatalogRulesStatus>(
+    baseUrl,
+    token,
+    "/catalog-rules/status",
+    (status) => catalogRulesProblems(status, fingerprint),
+    "catalog rules",
+    options,
+  );
 }
 
 export async function login(baseUrl: string, email: string, password: string): Promise<string> {

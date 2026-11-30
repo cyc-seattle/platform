@@ -9,7 +9,7 @@ const migrate = (db: PGlite) => up({ raw: (sql: string) => db.exec(sql) });
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const [SUMMER, WINTER] = [id(1), id(2)];
-const [WEEK1, LATE, MOVED, NONE] = [id(11), id(12), id(13), id(14)];
+const [WEEK1, LATE, MOVED, NONE, LINKED] = [id(11), id(12), id(13), id(14), id(16)];
 
 async function before() {
   const db = await PGlite.create();
@@ -24,16 +24,18 @@ async function before() {
     CREATE TABLE registration_forms (id uuid PRIMARY KEY, opens_on date,
       clubspot_camp_id varchar(255) REFERENCES clubspot_camps (id) ON DELETE SET NULL);
     CREATE TABLE sessions (id uuid PRIMARY KEY, registration_form_id uuid REFERENCES registration_forms (id),
-      clubspot_camp_id varchar(255) REFERENCES clubspot_camps (id) ON DELETE SET NULL);
+      clubspot_camp_id varchar(255) REFERENCES clubspot_camps (id) ON DELETE SET NULL, clubspot_session_id varchar);
     INSERT INTO clubspot_camps VALUES ('summer'), ('winter');
     INSERT INTO registration_forms VALUES ('${SUMMER}', NULL, 'summer'), ('${WINTER}', NULL, 'winter');
     INSERT INTO sessions VALUES
-      ('${WEEK1}', '${SUMMER}', 'summer'),
+      ('${WEEK1}', '${SUMMER}', 'summer', 'w1'),
       -- Given a form after cyc0041, by a reader that didn't know the camp yet.
-      ('${LATE}', '${WINTER}', NULL),
+      ('${LATE}', '${WINTER}', NULL, NULL),
       -- Moved to another camp by staff: its camp stands.
-      ('${MOVED}', '${SUMMER}', 'winter'),
-      ('${NONE}', NULL, NULL);
+      ('${MOVED}', '${SUMMER}', 'winter', NULL),
+      -- Linked to a Clubspot session, whose camp the catalog rules give it, not its form's.
+      ('${LINKED}', '${SUMMER}', NULL, 'x1'),
+      ('${NONE}', NULL, NULL, NULL);
     -- The catalog rules' trigger as cyc0041's release installs it, which reads the form.
     CREATE FUNCTION cyc_session_camp() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
       IF NEW.registration_form_id IS NOT NULL THEN NULL; END IF; RETURN NEW; END $$;
@@ -64,11 +66,12 @@ describe("the drop registration forms migration", { timeout: 30_000 }, () => {
       { id: LATE, clubspot_camp_id: "winter" },
       { id: MOVED, clubspot_camp_id: "winter" },
       { id: NONE, clubspot_camp_id: null },
+      { id: LINKED, clubspot_camp_id: null },
     ]);
     expect(await rows(db, "SELECT to_regclass('registration_forms') AS t")).toEqual([{ t: null }]);
     expect(
       await rows(db, "SELECT column_name FROM information_schema.columns WHERE table_name = 'sessions' ORDER BY 1"),
-    ).toEqual([{ column_name: "clubspot_camp_id" }, { column_name: "id" }]);
+    ).toEqual([{ column_name: "clubspot_camp_id" }, { column_name: "clubspot_session_id" }, { column_name: "id" }]);
     expect(await rows(db, "SELECT collection, field FROM directus_fields")).toEqual([
       { collection: "sessions", field: "clubspot_camp_id" },
     ]);
@@ -76,7 +79,7 @@ describe("the drop registration forms migration", { timeout: 30_000 }, () => {
     for (const table of ["directus_collections", "directus_permissions", "directus_presets"])
       expect(await rows(db, `SELECT collection FROM ${table}`)).toEqual([{ collection: "sessions" }]);
     expect(await rows(db, "SELECT tgname FROM pg_trigger WHERE NOT tgisinternal")).toEqual([]);
-    await db.exec(`INSERT INTO sessions VALUES ('${id(15)}', 'summer')`);
+    await db.exec(`INSERT INTO sessions (id, clubspot_camp_id) VALUES ('${id(15)}', 'summer')`);
     // Again, as at the next start.
     await migrate(db);
   });

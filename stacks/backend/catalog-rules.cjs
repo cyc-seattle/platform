@@ -3,7 +3,11 @@
 // registration entry finds by them, a catalog session linked to a Clubspot session is in that session's camp, and
 // deleting or changing a Clubspot link unlinks the offerings that hung on it (cyc-seattle/platform#395, #430). The migrations that first made them return early on a new database, before the
 // schema apply makes the tables, so this installs them at start, and again after each schema change, once the
-// tables are there. CommonJS, with no imports.
+// tables are there. The deploy fails unless every rule is in place (`CatalogRulesCheck`). CommonJS, with only Node's
+// own modules.
+
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- Directus loads this file as CommonJS.
+const crypto = require("node:crypto");
 
 // Long enough for a write in flight to commit, short enough not to hold up Directus's start.
 const LOCK_TIMEOUT = "5s";
@@ -128,10 +132,9 @@ async function installCatalogRules(db) {
   if (missing.length > 0) return { missing, installed: [] };
 
   const installed = [];
-  for (const { name, offerings, row } of TRIGGERS) await db.exec(unlink(name, offerings, row));
-  await db.exec(OFFERING_CLASS);
-  await db.exec(SESSION_CAMP);
-  await db.exec(FOLLOW_CAMP);
+  for (const sql of FUNCTIONS) await db.exec(sql);
+  // Marks which rules these are, so the deploy can tell an older install from this one.
+  await db.exec(`COMMENT ON FUNCTION cyc_session_camp() IS '${fingerprint()}'`);
   const triggers = new Set(
     (await db.query("SELECT tgname FROM pg_trigger WHERE NOT tgisinternal")).map((row) => row.tgname),
   );
@@ -167,6 +170,40 @@ async function installCatalogRules(db) {
     installed.push("offerings_clubspot_class_in_session_unique");
   }
   return { missing: [], installed };
+}
+
+const FUNCTIONS = [
+  ...TRIGGERS.map(({ name, offerings, row }) => unlink(name, offerings, row)),
+  OFFERING_CLASS,
+  SESSION_CAMP,
+  FOLLOW_CAMP,
+];
+const INDEX = "offerings_clubspot_class_in_session_unique";
+const RULES = [
+  ...TRIGGERS.map(({ name }) => name),
+  "cyc_offering_class",
+  "cyc_session_camp",
+  "cyc_follow_clubspot_camp",
+  INDEX,
+];
+
+/** A hash of the rules' functions, which an install records, so the deploy knows they're this version's. */
+function fingerprint() {
+  return crypto.createHash("sha256").update(FUNCTIONS.join(";\n")).digest("hex");
+}
+
+/** Which rules are in place, by name, and the installed functions' fingerprint. */
+async function catalogRulesStatus(db) {
+  const [{ fingerprint: installed }] = await db.query(
+    "SELECT obj_description(to_regproc('cyc_session_camp'), 'pg_proc') AS fingerprint",
+  );
+  const present = new Set([
+    ...(await db.query("SELECT tgname AS name FROM pg_trigger WHERE NOT tgisinternal")).map((row) => row.name),
+    ...(await db.query("SELECT indexname AS name FROM pg_indexes WHERE schemaname = current_schema()")).map(
+      (row) => row.name,
+    ),
+  ]);
+  return { fingerprint: installed ?? null, rules: Object.fromEntries(RULES.map((name) => [name, present.has(name)])) };
 }
 
 // Applying a schema emits these once it commits. A table it made may need the rules.
@@ -213,8 +250,25 @@ function register({ action, filter, init }, { database, logger }) {
   for (const event of SCHEMA_EVENTS) action(event, reinstall);
   init("app.after", install);
   filter("database.error", (error) => databaseError(error));
+  // The deploy asks this whether every rule is in place. It answers with names and yes or no, never data.
+  init("routes.custom.before", ({ app }) => {
+    app.get("/catalog-rules/status", async (req, res) => {
+      if (req.accountability?.admin !== true) {
+        res.status(403).json({ errors: [{ message: "Only an admin can do this." }] });
+        return;
+      }
+      try {
+        res.json(await database.transaction((trx) => catalogRulesStatus(connect(trx))));
+      } catch (error) {
+        logger.error(error, "catalog-rules: couldn't read the catalog's rules");
+        res.status(500).json({ errors: [{ message: "Couldn't read the catalog's rules." }] });
+      }
+    });
+  });
 }
 
 module.exports = register;
 module.exports.installCatalogRules = installCatalogRules;
 module.exports.databaseError = databaseError;
+module.exports.catalogRulesStatus = catalogRulesStatus;
+module.exports.fingerprint = fingerprint;

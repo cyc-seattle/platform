@@ -1,6 +1,11 @@
 import { PGlite } from "@electric-sql/pglite";
 import { describe, expect, it } from "vitest";
-import { databaseError, installCatalogRules } from "../stacks/backend/catalog-rules.cjs";
+import {
+  catalogRulesStatus,
+  databaseError,
+  fingerprint,
+  installCatalogRules,
+} from "../stacks/backend/catalog-rules.cjs";
 
 // The catalog's rules, which the catalog-rules hook installs once the schema apply has made the tables
 // (cyc-seattle/platform#395, #430), in a real Postgres (PGlite).
@@ -156,6 +161,24 @@ describe("the catalog's rules", { timeout: 30_000 }, () => {
     expect(await rows(db, "SELECT clubspot_class_id FROM offerings WHERE id = 1")).toEqual([
       { clubspot_class_id: "guppies" },
     ]);
+  });
+
+  it("report which rules are in place, and that they're this version's", async () => {
+    const db = await before();
+    const status = (tx: PGlite) =>
+      catalogRulesStatus({
+        query: async (sql) => (await tx.query<Record<string, unknown>>(sql)).rows,
+        exec: (sql) => tx.exec(sql),
+      });
+    const missing = await status(db);
+    expect(missing.fingerprint).toBeNull();
+    expect(missing.rules).toMatchObject({ cyc_session_camp: false, offerings_clubspot_class_in_session_unique: false });
+    await install(db);
+    const installed = await status(db);
+    expect(installed.fingerprint).toBe(fingerprint());
+    expect(Object.values(installed.rules).every(Boolean)).toBe(true);
+    await db.exec("DROP TRIGGER cyc_session_camp ON sessions");
+    expect((await status(db)).rules).toMatchObject({ cyc_session_camp: false });
   });
 
   it("install once, adding nothing the second time", async () => {

@@ -4,9 +4,10 @@
 // A session is in a Clubspot camp, which replaced its registration form (cyc-seattle/platform#430, step 9), and
 // nothing reads the forms any more, so this drops registration_forms, with its opening dates, and
 // sessions.registration_form_id. The schema apply never deletes a collection, so this does, with Directus's records
-// of them. A session given a form but no camp since cyc0041 first takes its form's camp, so none loses its camp. It
-// drops the catalog rules' session camp trigger, which read the form until now; the catalog-rules hook puts it back
-// without it at start.
+// of them. A session with no Clubspot session, given a form but no camp since cyc0041, first takes its form's camp, as
+// the catalog rules gave it until now, so none loses its camp. It drops the rules' session camp trigger, which read the
+// form; the catalog-rules hook puts it back without it at start, and the deploy's catalog-rules check fails if it
+// doesn't.
 //
 // It's one statement, so Postgres runs it in one transaction. It does nothing once registration_forms is gone, or on
 // a new database.
@@ -23,8 +24,15 @@ BEGIN
       WHERE table_schema = current_schema() AND table_name = 'sessions' AND column_name = 'registration_form_id'
   ) THEN
     DROP TRIGGER IF EXISTS cyc_session_camp ON sessions;
-    UPDATE sessions s SET clubspot_camp_id = f.clubspot_camp_id FROM registration_forms f
-      WHERE f.id = s.registration_form_id AND s.clubspot_camp_id IS NULL AND f.clubspot_camp_id IS NOT NULL;
+    -- Nested, for the same reason as Directus's tables below: a database cyc0041 skipped has no camp column.
+    IF EXISTS (
+      SELECT 1 FROM information_schema.columns
+        WHERE table_schema = current_schema() AND table_name = 'sessions' AND column_name = 'clubspot_camp_id'
+    ) THEN
+      UPDATE sessions s SET clubspot_camp_id = f.clubspot_camp_id FROM registration_forms f
+        WHERE f.id = s.registration_form_id AND s.clubspot_session_id IS NULL AND s.clubspot_camp_id IS NULL
+          AND f.clubspot_camp_id IS NOT NULL;
+    END IF;
     ALTER TABLE sessions DROP COLUMN registration_form_id;
   END IF;
 

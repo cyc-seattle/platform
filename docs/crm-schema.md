@@ -51,8 +51,10 @@ collection in one namespace and Clubspot's terms are ours only at the sync bound
   has a class only in a catalog session linked to a Clubspot session; a write that breaks that is refused. When
   Clubspot deletes the class, or the Clubspot session of an offering's catalog session, or staff change or clear
   that catalog session's Clubspot session, a trigger clears the offering's class, and doesn't delete the offering.
-  The `catalog-rules` hook installs the triggers, and the index that keeps one offering to a class in each
-  catalog session.
+  A catalog session linked to a Clubspot session is in that session's Clubspot camp: linking one with no camp
+  gives it the camp, and another camp is refused. The `catalog-rules` hook installs the triggers, and the index that
+  keeps one offering to a class in each catalog session. The `catalog-rules-check` step of the `backend` deploy fails
+  the deploy if one is missing, or isn't the version it deploys.
 - A **registration** is one person in one offering, from one `clubspot_registration_entries` row,
   with its status. An entry waits until its participant is matched to a person, and until an offering
   is linked to its class and session. A cleared or changed link never deletes a registration.
