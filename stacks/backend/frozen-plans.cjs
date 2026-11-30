@@ -24,6 +24,7 @@ const RESULTS = "plan_results";
 const SETS = "financial_plans";
 const OFFERINGS = "plan_offerings";
 const CATALOG_OFFERINGS = "offerings";
+const PLAN_SESSIONS = "plan_sessions";
 
 const REFUSED = "A frozen plan can't be changed. Start a new Financial Plan from the one it's in.";
 const NOT_EDITOR = "Only someone who can edit this Financial Plan can do this.";
@@ -1080,6 +1081,10 @@ async function copyParent(config, db, setId) {
       const self = links.filter(([, linked]) => linked === table);
       const copies = rows.map((row) => {
         const copy = { ...asWritten(row), id: crypto.randomUUID(), plan_id: copyOf.get(row.plan_id) };
+        // So Sync from plan finds the same planned row in each of a year's Financial Plans (cyc-seattle/platform#430).
+        if ("copied_from_id" in row) copy.copied_from_id = row.id;
+        // Next year's planned session isn't this year's catalog session.
+        if (table === PLAN_SESSIONS && parent.fiscal_year !== set.fiscal_year) copy.session_id = null;
         copyOf.set(row.id, copy.id);
         return copy;
       });

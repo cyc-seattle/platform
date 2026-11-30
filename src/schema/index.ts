@@ -73,6 +73,7 @@ export interface Schema {
   plan_revenue_charges: PlanRevenueCharges[];
   plan_salaried_bookings: PlanSalariedBookings[];
   plan_salaried_positions: PlanSalariedPositions[];
+  plan_sessions: PlanSessions[];
   plan_staff_levels: PlanStaffLevels[];
   plan_terms: PlanTerms[];
   plan_trips: PlanTrips[];
@@ -1008,8 +1009,8 @@ export interface PlanOfferings {
   id: string;
   /** The plan this row belongs to. */
   plan_id: string | Plans;
-  /** The catalog offering it plans. A Catalog Writer makes it first. */
-  offering_id: string | Offerings;
+  /** The catalog offering it became, an actual. Sync from plan sets it; empty for an offering not yet in the catalog. */
+  offering_id: string | Offerings | null;
   /** The term it runs in, from the Operations Plan. Leave it empty for an offering in no term. */
   term_id: string | PlanTerms | null;
   starts_on: string;
@@ -1023,6 +1024,12 @@ export interface PlanOfferings {
   cogs_rate: string | null;
   /** Up to 280 characters. Bold, italic, code and links work. */
   note: string | null;
+  /** The program it runs, or the product it sells. Its catalog offering's, until every plan offering has its own. */
+  product_id: string | Products | null;
+  /** The planned session it runs in, which gives its name and dates. */
+  plan_session_id: string | PlanSessions | null;
+  /** The row in the Financial Plan this one was copied from, so Sync from plan finds the same planned row in each of a year's Financial Plans. It may be gone. */
+  copied_from_id: string | null;
 }
 
 /** Each tax the organization pays on its staff this year, such as Social Security or L&I, charged the way it's collected. */
@@ -1292,6 +1299,24 @@ export interface PlanSalariedPositions {
   hourly_coaching_rate_cents: number | null;
   /** The person in the position, if it's filled. */
   person_id: string | People | null;
+}
+
+/** A planned session, such as Week 8 or Tuesdays & Thursdays, with its dates. Its plan's offerings run in it. Sync from plan makes the catalog's session from it. */
+export interface PlanSessions {
+  id: string;
+  /** The plan this row belongs to. */
+  plan_id: string | Plans;
+  /** What families pick, such as Week 8, Tuesdays & Thursdays, or Fall. No program and no year. */
+  name: string;
+  /** Its first day. */
+  starts_on: string;
+  /** Its last day. */
+  ends_on: string;
+  sort: number | null;
+  /** The catalog session it became. Sync from plan sets it; empty until then. */
+  session_id: string | Sessions | null;
+  /** The row in the Financial Plan this one was copied from, so Sync from plan finds the same planned row in each of a year's Financial Plans. It may be gone. */
+  copied_from_id: string | null;
 }
 
 /** What each staff level is paid an hour this year, such as a Senior Instructor's rate. */
