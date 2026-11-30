@@ -1248,7 +1248,7 @@ const plansOf = async (set: string) => (await copied(set)).map((plan) => plan["i
 async function copyOf(offering: Item, set: string): Promise<Row> {
   const [copy] = await read("plan_offerings", {
     plan_id: { _in: await plansOf(set) },
-    offering_id: { _eq: offering["offering_id"] },
+    copied_from_id: { _eq: offering["id"] },
   });
   expect(copy, "the offering's copy").toBeDefined();
   return copy!;
