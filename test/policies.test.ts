@@ -604,27 +604,16 @@ describe("the csc-website build's rules", () => {
   });
 
   it("read a crew member's website fields only while they're on it, and only their current terms", () => {
-    expect(
-      rules.filter(
-        (rule) =>
-          rule.collection.startsWith("crew_") ||
-          rule.collection === "people" ||
-          rule.collection === "website_program_group_crew",
-      ),
-    ).toEqual(WEBSITE_CREW_RULES);
+    expect(rules.filter((rule) => rule.collection.startsWith("crew_") || rule.collection === "people")).toEqual(
+      WEBSITE_CREW_RULES,
+    );
     const onWebsite = { website_lists: { id: { _nnull: true } } };
-    const [members, terms, positions, groupCrew, people] = WEBSITE_CREW_RULES;
+    const [members, terms, positions, people] = WEBSITE_CREW_RULES;
     expect(members!.fields).toEqual(["id", "person_id", "show_full_name", "website_bio", "website_photo"]);
     expect(members!.permissions).toEqual(onWebsite);
     expect(terms!.fields).not.toEqual(expect.arrayContaining(CREW_PAY_FIELDS));
     expect(JSON.stringify(terms!.permissions)).toContain("website_lists");
     expect(positions!.fields).toEqual(["id", "name"]);
-    expect(groupCrew).toEqual({
-      collection: "website_program_group_crew",
-      action: "read",
-      permissions: { crew_member_id: onWebsite },
-      fields: ["id", "program_group_id", "crew_member_id"],
-    });
     expect(people).toEqual({
       collection: "people",
       action: "read",

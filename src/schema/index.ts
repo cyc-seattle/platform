@@ -99,7 +99,6 @@ export interface Schema {
   venues: Venues[];
   website_crew: WebsiteCrew[];
   website_crew_sections: WebsiteCrewSections[];
-  website_crew_sections_positions: WebsiteCrewSectionsPositions[];
   website_faq_topics: WebsiteFaqTopics[];
   website_faqs: WebsiteFaqs[];
   website_page_sections: WebsitePageSections[];
@@ -109,7 +108,6 @@ export interface Schema {
   website_policy_versions: WebsitePolicyVersions[];
   website_program_faq_topics: WebsiteProgramFaqTopics[];
   website_program_gallery: WebsiteProgramGallery[];
-  website_program_group_crew: WebsiteProgramGroupCrew[];
   website_program_group_faq_topics: WebsiteProgramGroupFaqTopics[];
   website_program_group_gallery: WebsiteProgramGroupGallery[];
   website_settings: WebsiteSettings;
@@ -515,8 +513,6 @@ export interface CrewMembers {
   website_bio: string | null;
   /** Kept in the Website folder, so anyone can see it. */
   website_photo: string | null;
-  /** No longer used. On the website lists where the website shows them. */
-  on_website: boolean;
   /** Shows their first and last name on the website. Off shows their first name only. */
   show_full_name: boolean;
   terms: (string | CrewTerms)[];
@@ -1672,17 +1668,8 @@ export interface WebsiteCrewSections {
   /** Such as Our Board of Directors. */
   title: string;
   sort: number | null;
-  /** The positions whose holders it lists. */
-  positions: (string | WebsiteCrewSectionsPositions)[];
   /** Who it shows, by name, while they hold a position. */
   crew: (string | WebsiteCrew)[];
-}
-
-export interface WebsiteCrewSectionsPositions {
-  id: string;
-  section_id: string | WebsiteCrewSections | null;
-  position_id: string | CrewPositions | null;
-  sort: number | null;
 }
 
 /** Sets of questions and answers, which pages and program categories show. */
@@ -1778,12 +1765,6 @@ export interface WebsiteProgramGallery {
   program_id: string | Programs | null;
   file_id: string | null;
   sort: number | null;
-}
-
-export interface WebsiteProgramGroupCrew {
-  id: string;
-  program_group_id: string | ProgramGroups | null;
-  crew_member_id: string | CrewMembers | null;
 }
 
 export interface WebsiteProgramGroupFaqTopics {
