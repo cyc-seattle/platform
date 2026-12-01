@@ -200,8 +200,8 @@ export type OfferingMake =
       session: { session_id: Id } | { make: string };
       capacity: number | null;
       price_cents: number | null;
-      /** Its plan offering's term's catalog term, or none when it has no term. */
-      term: TermRef | null;
+      /** Its plan offering's term's catalog term, or the plan term whose make makes it. */
+      term: TermRef;
       schedule: ScheduleDay[];
       adds: ActivityAdd[];
       skipped: { plan_activity_id: Id; date: DateString }[];
@@ -211,7 +211,7 @@ export type OfferingMake =
 /** A planned offering with no actual that the sync can't make, and why. */
 export interface OfferingBlocked {
   plan_offering_id: Id;
-  reason: "no product" | "no session";
+  reason: "no product" | "no session" | "no term";
 }
 
 export interface ActivityAdd {
@@ -242,7 +242,10 @@ export interface OfferingDifference {
   offering: SyncOffering;
   plan_offering_id: Id;
   fields: FieldChange[];
-  /** Its plan offering's term's catalog term, and its own, when they differ; otherwise null. */
+  /**
+   * Its plan offering's term's catalog term, and its own, when they differ; otherwise null, as for a plan offering
+   * whose term isn't in the plan in force's Operations Plan.
+   */
   term: { plan: TermRef; catalog: Id | null } | null;
   /** The plan's schedule, and the catalog's, when they differ; otherwise null. */
   schedule: { plan: ScheduleDay[]; catalog: ScheduleDay[] } | null;
@@ -498,8 +501,11 @@ export function catalogDifference(input: SyncInput): CatalogDifference {
   for (const po of input.planOfferings) {
     if (po.offering_id !== null) continue;
     const session = po.plan_session_id === null ? undefined : actualOf.get(po.plan_session_id);
-    if (po.product_id === null || session === undefined) {
-      blocked.push({ plan_offering_id: po.id, reason: po.product_id === null ? "no product" : "no session" });
+    // A term that isn't in the Operations Plan has no catalog term to make the offering in.
+    const term = planTerm(po);
+    if (po.product_id === null || session === undefined || term === null) {
+      const reason = po.product_id === null ? "no product" : session === undefined ? "no session" : "no term";
+      blocked.push({ plan_offering_id: po.id, reason });
       continue;
     }
     if ("session_id" in session) {
@@ -525,7 +531,7 @@ export function catalogDifference(input: SyncInput): CatalogDifference {
       session,
       capacity: po.capacity ?? null,
       price_cents: po.price_cents ?? null,
-      term: planTerm(po),
+      term,
       schedule: scheduleOf(own),
       adds: sortByDay(adds),
       skipped: sortByDay(skipped),

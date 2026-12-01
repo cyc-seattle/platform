@@ -47,11 +47,21 @@ describe("the required terms migration", { timeout: 30_000 }, () => {
     const db = await before(
       "INSERT INTO plan_offerings VALUES (1, NULL), (2, 1); INSERT INTO offerings VALUES (1, NULL), (2, NULL);",
     );
-    await expect(migrate(db)).rejects.toThrow("1 plan offerings and 2 catalog offerings are in no term");
+    await expect(migrate(db)).rejects.toThrow(
+      "1 plan offerings and 2 catalog offerings are in no term (cyc-seattle/platform#457)",
+    );
     expect(await nullable(db)).toEqual([
       { table_name: "offerings", is_nullable: "YES" },
       { table_name: "plan_offerings", is_nullable: "YES" },
     ]);
+  });
+
+  it("stops on offerings with no term_id yet, so it runs again once they have one", async () => {
+    const db = await PGlite.create();
+    await db.exec(
+      "CREATE TABLE plan_offerings (id integer PRIMARY KEY); CREATE TABLE offerings (id integer PRIMARY KEY);",
+    );
+    await expect(migrate(db)).rejects.toThrow("offerings have no term yet");
   });
 
   it("does nothing on a new database", async () => {

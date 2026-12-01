@@ -1401,7 +1401,7 @@ async function draftWithTerm(name: string, inTerm: boolean): Promise<void> {
 Step("a draft Financial Plan whose Operations Plan has a term named {string}, with an offering", (_, name: string) =>
   draftWithTerm(name, false),
 );
-Step("a draft Financial Plan whose offering is in a term", () => draftWithTerm(`Summer ${PLAN_YEAR}`, true));
+Step("a draft Financial Plan whose offering is in a term", () => draftWithTerm("Summer", true));
 Step("they put the offering in {string}", async () => {
   expectOk(await theyWrite("PATCH", itemPath("plan_offerings", offering!["id"]), { term_id: term }));
 });

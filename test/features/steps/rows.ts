@@ -118,7 +118,7 @@ export async function adminCreate(collection: string, data: Row): Promise<Item> 
 
 /** Creates rows as the admin in one request, in order. */
 export async function adminCreateMany(collection: string, data: Row[]): Promise<Item[]> {
-  data = await Promise.all(data.map((row) => withSession(collection, row)));
+  data = await Promise.all(data.map(async (row) => withTerm(collection, await withSession(collection, row))));
   const items: Item[] = await (await admin()).ok("POST", `/items/${collection}`, data);
   created.push(...items.map((item) => ({ collection, id: item.id })));
   return items;

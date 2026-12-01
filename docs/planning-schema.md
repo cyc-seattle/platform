@@ -749,8 +749,8 @@ with their own access.
   that name and those dates, such as one the Clubspot sync made, they link to it instead.
 - Each plan offering with no `offering_id` makes a catalog offering of its product in its planned session's catalog
   session, in its plan offering's term's catalog term, with the plan's capacity, price, schedule and activities. If that session already has one live catalog
-  offering of the product that no plan offering in force plans, it links to it instead. One with no product or no
-  planned session can't be made, and is listed.
+  offering of the product that no plan offering in force plans, it links to it instead. One with no product, no
+  planned session, or a term the plan in force's Operations Plan doesn't have can't be made, and is listed.
 - Applying a make or link writes the actual's id back to the planned row, and to the same planned row in every
   Financial Plan for the year: `samePlannedRows` follows `copied_from_id` both ways, through any number of copies.
 - For each catalog session a planned session links to, it shows its `name`, `starts_on` and `ends_on` the plan gives
