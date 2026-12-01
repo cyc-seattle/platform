@@ -49,7 +49,7 @@ export interface SyncOffering {
   archived_at: string | null;
   confirmed_count: number;
   /** Its catalog term. */
-  term_id?: Id | null;
+  term_id: Id;
 }
 
 /** One day of the week a catalog offering meets: 1 is Monday, 7 Sunday. */
@@ -87,16 +87,16 @@ export interface SyncBlock {
 
 export interface SyncInput {
   /** The Financial Plan in force for the year, whose plans hold `planOfferings` and `planActivities`. */
-  financialPlan: { id: Id; status: "draft" | "frozen"; fiscal_year?: number };
+  financialPlan: { id: Id; status: "draft" | "frozen"; fiscal_year: number };
   /** Its Operations Plan's terms, which Sync from plan makes first. */
-  planTerms?: (Pick<PlanTerm, "id" | "name" | "starts_on" | "ends_on"> & { term_id: Id | null })[];
+  planTerms: (Pick<PlanTerm, "id" | "name" | "starts_on" | "ends_on"> & { term_id: Id | null })[];
   /** The catalog's terms for the year, archived ones included. */
-  terms?: SyncTerm[];
+  terms: SyncTerm[];
   planSessions: (Pick<PlanSession, "id" | "name" | "starts_on" | "ends_on"> & { session_id: Id | null })[];
   planOfferings: (Pick<PlanOffering, "id" | "offering_id" | "capacity" | "price_cents"> & {
     product_id: Id | null;
     plan_session_id: Id | null;
-    term_id?: Id | null;
+    term_id: Id;
   })[];
   planActivities: (Pick<PlanActivity, "id" | "offering_id" | "date" | "start_time" | "end_time" | "kind"> & {
     block_id?: Id | null;
@@ -200,8 +200,8 @@ export type OfferingMake =
       session: { session_id: Id } | { make: string };
       capacity: number | null;
       price_cents: number | null;
-      /** Its plan offering's term's catalog term, or none when it has no term. */
-      term: TermRef | null;
+      /** Its plan offering's term's catalog term, or the plan term whose make makes it. */
+      term: TermRef;
       schedule: ScheduleDay[];
       adds: ActivityAdd[];
       skipped: { plan_activity_id: Id; date: DateString }[];
@@ -211,7 +211,7 @@ export type OfferingMake =
 /** A planned offering with no actual that the sync can't make, and why. */
 export interface OfferingBlocked {
   plan_offering_id: Id;
-  reason: "no product" | "no session";
+  reason: "no product" | "no session" | "no term";
 }
 
 export interface ActivityAdd {
@@ -242,7 +242,10 @@ export interface OfferingDifference {
   offering: SyncOffering;
   plan_offering_id: Id;
   fields: FieldChange[];
-  /** Its plan offering's term's catalog term, and its own, when they differ; otherwise null. */
+  /**
+   * Its plan offering's term's catalog term, and its own, when they differ; otherwise null, as for a plan offering
+   * whose term isn't in the plan in force's Operations Plan.
+   */
   term: { plan: TermRef; catalog: Id | null } | null;
   /** The plan's schedule, and the catalog's, when they differ; otherwise null. */
   schedule: { plan: ScheduleDay[]; catalog: ScheduleDay[] } | null;
@@ -439,10 +442,9 @@ function termDifference(input: SyncInput) {
   const result: TermDifference[] = [];
   const actualOf = new Map<Id, TermRef>();
   const year = input.financialPlan.fiscal_year;
-  const terms = input.terms ?? [];
-  if (year === undefined) return { terms: result, actualOf };
+  const terms = input.terms;
   const byName = (name: string | null) => terms.find((t) => t.year === year && (t.name || null) === (name || null));
-  for (const pt of input.planTerms ?? []) {
+  for (const pt of input.planTerms) {
     const planned = { plan_term_id: pt.id, year, name: pt.name || null, starts_on: pt.starts_on, ends_on: pt.ends_on };
     const linked = terms.find((t) => t.id === pt.term_id && t.year === year && (t.name || null) === planned.name);
     const term = linked ?? byName(planned.name);
@@ -491,8 +493,7 @@ export function catalogDifference(input: SyncInput): CatalogDifference {
   const offerings = new Map(input.offerings.map((o) => [o.id, o]));
   const planned = new Set(input.planOfferings.map((o) => o.offering_id));
   const { terms, actualOf: termOf } = termDifference(input);
-  const planTerm = (po: SyncInput["planOfferings"][number]) =>
-    po.term_id == null ? null : (termOf.get(po.term_id) ?? null);
+  const planTerm = (po: SyncInput["planOfferings"][number]) => termOf.get(po.term_id) ?? null;
   const { sessions, actualOf } = sessionDifference(input);
   const makes: OfferingMake[] = [];
   const blocked: OfferingBlocked[] = [];
@@ -500,8 +501,11 @@ export function catalogDifference(input: SyncInput): CatalogDifference {
   for (const po of input.planOfferings) {
     if (po.offering_id !== null) continue;
     const session = po.plan_session_id === null ? undefined : actualOf.get(po.plan_session_id);
-    if (po.product_id === null || session === undefined) {
-      blocked.push({ plan_offering_id: po.id, reason: po.product_id === null ? "no product" : "no session" });
+    // A term that isn't in the Operations Plan has no catalog term to make the offering in.
+    const term = planTerm(po);
+    if (po.product_id === null || session === undefined || term === null) {
+      const reason = po.product_id === null ? "no product" : session === undefined ? "no session" : "no term";
+      blocked.push({ plan_offering_id: po.id, reason });
       continue;
     }
     if ("session_id" in session) {
@@ -527,7 +531,7 @@ export function catalogDifference(input: SyncInput): CatalogDifference {
       session,
       capacity: po.capacity ?? null,
       price_cents: po.price_cents ?? null,
-      term: planTerm(po),
+      term,
       schedule: scheduleOf(own),
       adds: sortByDay(adds),
       skipped: sortByDay(skipped),
@@ -546,9 +550,7 @@ export function catalogDifference(input: SyncInput): CatalogDifference {
     }));
     const planned = planTerm(po);
     const term =
-      planned === null || sameTerm(planned, offering.term_id ?? null)
-        ? null
-        : { plan: planned, catalog: offering.term_id ?? null };
+      planned === null || sameTerm(planned, offering.term_id) ? null : { plan: planned, catalog: offering.term_id };
     const own = input.planActivities.filter((a) => a.offering_id === po.id);
     const plan = scheduleOf(own);
     const catalog = input.schedule

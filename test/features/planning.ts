@@ -100,19 +100,19 @@ Step("its costs include the {money} of storage", async (_, money: string) => {
   expect(pnl?.by_account.find((a) => a.account_id === storage)?.amount_cents).toBe(cents(money));
 });
 // A program area's P&L for each term, one of the Operations Plan's, made the first time a step names it. The
-// features say "no term" for an offering in none.
+// features say "the whole year" for the term with no name.
 let terms = new Map<string, string>();
 onEachScenario(() => {
   terms = new Map();
 });
 /** Summer comes before fall, so the terms are in the order the features list them. */
 const TERM_DATES: Record<string, [string, string]> = { Summer: ["06-01", "08-31"], Fall: ["09-01", "11-30"] };
-async function termKey(name: string | null): Promise<string | null> {
-  if (name === null || name === "no term") return null;
+const WHOLE_YEAR = "the whole year";
+async function termKey(name: string): Promise<string> {
   if (!terms.has(name)) {
     const [starts, ends] = TERM_DATES[name.split(" ")[0]!] ?? ["01-01", "12-31"];
     const key = await p.operationsRow("plan_terms", {
-      name,
+      name: name === WHOLE_YEAR ? null : name,
       starts_on: `${PLAN_YEAR}-${starts}`,
       ends_on: `${PLAN_YEAR}-${ends}`,
     });
@@ -120,13 +120,12 @@ async function termKey(name: string | null): Promise<string | null> {
   }
   return terms.get(name)!;
 }
-const termNamed = (key: string | null | undefined) =>
-  key == null ? "no term" : ([...terms].find(([, k]) => k === key)?.[0] ?? key);
+const termNamed = (key: string | null | undefined) => [...terms].find(([, k]) => k === key)?.[0] ?? key;
 const areaTerm = async (name: string) => {
   const key = await termKey(name);
   return p.out.pnl.find((x) => x.level === "program_area_term" && x.subject_id === p.areas[0] && x.term_id === key);
 };
-async function termOffering(term: string | null, price: number, costs = 0): Promise<Item> {
+async function termOffering(term: string, price: number, costs = 0): Promise<Item> {
   const area = p.areas[0] ?? (await p.area());
   const extra = { term_id: await termKey(term) };
   return p.offering(p.areaPlan(area), await p.product("program", area), price, 1, costs, extra);
@@ -137,7 +136,9 @@ Step("a program area with an offering in {string} that takes in {money}", (_, te
 Step("an offering in {string} that takes in {money}", (_, term: string, money: string) =>
   termOffering(term, cents(money)),
 );
-Step("an offering in no term that takes in {money}", (_, money: string) => termOffering(null, cents(money)));
+Step("an offering in the whole year's term that takes in {money}", (_, money: string) =>
+  termOffering(WHOLE_YEAR, cents(money)),
+);
 Step("the program area's P&L for each term is:", (_, table: { term: string; "takes in": string }[]) => {
   const rows = p.out.pnl.filter((x) => x.level === "program_area_term" && x.subject_id === p.areas[0]);
   expect(rows.map((r) => ({ term: termNamed(r.term_id), "takes in": r.revenue_cents }))).toEqual(
@@ -377,7 +378,7 @@ Step("the director's bonus is {money}", (_, money: string) => {
 });
 
 // Bonuses by term.
-const byNet = async (term: string | null, net: number) => {
+const byNet = async (term: string, net: number) => {
   const extra = { term_id: await termKey(term) };
   return net < 0 ? bonusProgram(0, -net, extra) : bonusProgram(net, 0, extra);
 };
@@ -389,10 +390,10 @@ Step(
   },
 );
 Step(
-  "its programs make {money} in {string} and {money} in no term",
-  async (_, made: string, term: string, none: string) => {
+  "its programs make {money} in {string} and {money} in the whole year's term",
+  async (_, made: string, term: string, year: string) => {
     await byNet(term, cents(made));
-    await byNet(null, cents(none));
+    await byNet(WHOLE_YEAR, cents(year));
   },
 );
 Step(
@@ -1400,18 +1401,19 @@ async function draftWithTerm(name: string, inTerm: boolean): Promise<void> {
 Step("a draft Financial Plan whose Operations Plan has a term named {string}, with an offering", (_, name: string) =>
   draftWithTerm(name, false),
 );
-Step("a draft Financial Plan whose offering is in a term", () => draftWithTerm(`Summer ${PLAN_YEAR}`, true));
+Step("a draft Financial Plan whose offering is in a term", () => draftWithTerm("Summer", true));
 Step("they put the offering in {string}", async () => {
   expectOk(await theyWrite("PATCH", itemPath("plan_offerings", offering!["id"]), { term_id: term }));
 });
 Step("they take the offering out of its term", async () => {
-  expectOk(await theyWrite("PATCH", itemPath("plan_offerings", offering!["id"]), { term_id: null }));
+  await theyWrite("PATCH", itemPath("plan_offerings", offering!["id"]), { term_id: null });
 });
 Step("the offering is in {string}", async () => {
   expect(await one("plan_offerings", offering!["id"], "term_id")).toEqual({ term_id: term });
 });
-Step("the offering is in no term", async () => {
-  expect(await one("plan_offerings", offering!["id"], "term_id")).toEqual({ term_id: null });
+Step("the offering is still in its term", async () => {
+  expect(attempt?.status, JSON.stringify(attempt?.body)).toBe(400);
+  expect(await one("plan_offerings", offering!["id"], "term_id")).toEqual({ term_id: term });
 });
 
 // Each term name once in an Operations Plan (cyc-seattle/platform#457).

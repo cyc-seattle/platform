@@ -766,7 +766,7 @@ export interface Offerings {
   /** The session it's sold in, which gives it its name and dates. */
   session_id: string | Sessions;
   /** The term it's in, such as 2026 Spring. */
-  term_id: string | Terms | null;
+  term_id: string | Terms;
   /** How many sailors are confirmed. Counted from Clubspot each hour. */
   confirmed_count: number;
   registrations: (string | Registrations)[];
@@ -1019,7 +1019,7 @@ export interface PlanOfferings {
   /** The catalog offering it became, an actual. Sync from plan sets it; empty for an offering not yet in the catalog. */
   offering_id: string | Offerings | null;
   /** The term it runs in, from the Operations Plan. */
-  term_id: string | PlanTerms | null;
+  term_id: string | PlanTerms;
   capacity: number | null;
   /** Whole kids. Or set Fill rate instead. */
   target_enrollment: number | null;

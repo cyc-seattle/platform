@@ -121,7 +121,7 @@ erDiagram
         uuid id PK
         uuid product_id FK "required"
         uuid session_id FK "required: its name, dates and camp"
-        uuid term_id FK "its term; required once every offering has one"
+        uuid term_id FK "required: its term"
         int price_cents
         int capacity
         timestamp archived_at
@@ -594,9 +594,9 @@ A bonus owner's bonus is `bonus_rate` × the net of its products for the year, a
 
 `plan_capital_items` is the ranked list of what the organization means to buy, such as a coach boat, with the most needed first. Planners drag the rows into order in the Data Studio. Each is capital on the organization, and the engine says how far down the list the year's money goes.
 
-`plan_terms` lists the year's terms, such as Spring, each with its first and last day. A term's name never holds the year, which is its Financial Plan's, and the year term, which covers the whole year, has none. An Operations Plan has each name once, and one term with no name, which the database enforces. A plan offering names its term by `term_id`. Terms are in the Operations Plan, so every Program Plan shares them. A term's dates don't limit its offerings' dates, but the engine warns about a planned session that starts outside its offering's term, unless it's the year term ([Terms](planning-engine.md#terms)). `term_id` on a plan term is the catalog term it became, which Sync from plan writes back. A plan frozen before terms (cyc-seattle/platform#251) has none.
+`plan_terms` lists the year's terms, such as Spring, each with its first and last day. A term's name never holds the year, which is its Financial Plan's, and the year term, which covers the whole year, has none. An Operations Plan has each name once, and one term with no name, which the database enforces. A plan offering names its term by `term_id`, which it must have. Terms are in the Operations Plan, so every Program Plan shares them. A term's dates don't limit its offerings' dates, but the engine warns about a planned session that starts outside its offering's term, unless it's the year term ([Terms](planning-engine.md#terms)). `term_id` on a plan term is the catalog term it became, which Sync from plan writes back. A plan frozen before terms (cyc-seattle/platform#251) has none.
 
-`terms` is the catalog's: a year, a name, empty for the year term, and a first and last day. A catalog rule refuses a second term with the same year and name, archived ones included, since Directus can't make two fields unique together. Each catalog offering is in one by `term_id`, and a term with offerings can't be deleted. The website doesn't read terms ([cyc-seattle/platform#457](https://github.com/cyc-seattle/platform/issues/457)). Crew's `crew_terms`, who holds a position and when, is unrelated.
+`terms` is the catalog's: a year, a name, empty for the year term, and a first and last day. A catalog rule refuses a second term with the same year and name, archived ones included, since Directus can't make two fields unique together. Each catalog offering is in one by `term_id`, which it must have, and a term with offerings can't be deleted. The website doesn't read terms ([cyc-seattle/platform#457](https://github.com/cyc-seattle/platform/issues/457)). Crew's `crew_terms`, who holds a position and when, is unrelated.
 
 `plan_closed_dates` lists the days the organization is closed, such as Labor Day. Agents read them when they write activities, and the engine warns about an activity on one.
 
@@ -749,8 +749,8 @@ with their own access.
   that name and those dates, such as one the Clubspot sync made, they link to it instead.
 - Each plan offering with no `offering_id` makes a catalog offering of its product in its planned session's catalog
   session, in its plan offering's term's catalog term, with the plan's capacity, price, schedule and activities. If that session already has one live catalog
-  offering of the product that no plan offering in force plans, it links to it instead. One with no product or no
-  planned session can't be made, and is listed.
+  offering of the product that no plan offering in force plans, it links to it instead. One with no product, no
+  planned session, or a term the plan in force's Operations Plan doesn't have can't be made, and is listed.
 - Applying a make or link writes the actual's id back to the planned row, and to the same planned row in every
   Financial Plan for the year: `samePlannedRows` follows `copied_from_id` both ways, through any number of copies.
 - For each catalog session a planned session links to, it shows its `name`, `starts_on` and `ends_on` the plan gives

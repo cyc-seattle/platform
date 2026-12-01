@@ -5379,7 +5379,7 @@ fields:
       options:
         template: "{{year}} {{name}}"
       readonly: false
-      required: false
+      required: true
       searchable: true
       sort: 15
       special:
@@ -5398,7 +5398,7 @@ fields:
       max_length: null
       numeric_precision: null
       numeric_scale: null
-      is_nullable: true
+      is_nullable: false
       is_unique: false
       is_indexed: false
       is_primary_key: false
