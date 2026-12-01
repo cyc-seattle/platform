@@ -27,8 +27,8 @@ import {
 
 // Each Financial Plan is named for its status.
 const sets: Record<string, FinancialPlan> = {
-  draft: { id: "draft", status: "draft" },
-  frozen: { id: "frozen", status: "frozen" },
+  draft: { id: "draft", status: "draft", fiscal_year: 2027 },
+  frozen: { id: "frozen", status: "frozen", fiscal_year: 2027 },
   archived: { id: "archived", status: "frozen", archived_at: "2027-01-01T00:00:00.000Z" },
 };
 // Each plan is named for its kind and the status of the Financial Plan it's in.
@@ -334,6 +334,16 @@ describe("the frozen-plans hook", () => {
         await expect(check({ ...write, payload: { term_id: other } }), other).rejects.toThrow(ACTUAL_TERM);
       }
       await expect(check({ ...write, payload: { term_id: "2027-fall" } })).resolves.toEqual({ term_id: "2027-fall" });
+    });
+
+    it("is checked on a new plan term too, where no name and an empty one are the same", async () => {
+      const write = { collection: "plan_terms", event: "create" as const, keys: [] };
+      await expect(
+        check({ ...write, payload: { plan_id: "draft", name: "Spring", term_id: "2027-fall" } }),
+      ).rejects.toThrow(ACTUAL_TERM);
+      await expect(
+        check({ ...write, payload: { plan_id: "draft", name: "", term_id: "2027" } }),
+      ).resolves.toMatchObject({ term_id: "2027" });
     });
 
     it("is all a Plan Admin who isn't a Plan Writer can change in a Program Plan", async () => {

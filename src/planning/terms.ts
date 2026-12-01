@@ -1,5 +1,6 @@
 import type { Context } from "./context.ts";
 import { dayOf } from "./dates.ts";
+import { termName } from "./names.ts";
 import type { Id, PlanTerm } from "./types.ts";
 
 /** Each offering's term, by offering id, in no particular order. Null for an offering in none. */
@@ -23,7 +24,7 @@ export function offeringTerms(ctx: Context): OfferingTerms {
     if (term?.name && starts !== undefined && (starts < term.starts_on || starts > term.ends_on)) {
       ctx.warn(
         "outside_term",
-        `${ctx.offeringName(o)} starts on ${dayOf(starts)}, outside ${term.name}, ${dayOf(term.starts_on)} to ${dayOf(term.ends_on)}.`,
+        `${ctx.offeringName(o)} starts on ${dayOf(starts)}, outside ${termName(ctx.data.fiscal_year, term.name)}, ${dayOf(term.starts_on)} to ${dayOf(term.ends_on)}.`,
         o.id,
       );
     }

@@ -124,7 +124,7 @@ Financial Plan's status, the date it's active from, and whether it's archived. E
 and writes every program area: there's no per-area access. A
 frozen Financial Plan never changes, even for an admin, until a Plan Admin turns it back into a draft
 to correct it, so the `frozen-plans` hook enforces that rather than a policy (`docs/planning-schema.md`). A Medical policy is given with a CRM policy.
-Programs and offerings belong to the catalog, so only a Catalog Writer changes them, the links from
+Programs, offerings and their terms belong to the catalog, so only a Catalog Writer changes them, the links from
 offerings to Clubspot's classes included. A CRM policy reads them, and so do Crew and the Google sync,
 but none of them changes them. The Clubspot sync reads offerings, and writes only each one's count of
 confirmed sailors, which no one else writes. It reads programs too, to set a Clubspot class's program,

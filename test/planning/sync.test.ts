@@ -436,6 +436,18 @@ describe("the plan's terms", () => {
     ).toEqual([]);
   });
 
+  it("links a plan term renamed since it was linked again, to the catalog term with its new name, or a new one", () => {
+    const fall = catalogTerm("fall");
+    const autumn = catalogTerm("autumn", { name: "Autumn" });
+    const renamed = planTerm("plan-fall", { name: "Autumn", term_id: "fall" });
+    expect(withTerms({ planTerms: [renamed], terms: [fall, autumn] }).terms).toEqual([
+      { kind: "link", planned: planned({ name: "Autumn" }), term: autumn, fields: [] },
+    ]);
+    expect(withTerms({ planTerms: [renamed], terms: [fall] }).terms).toEqual([
+      { kind: "make", planned: planned({ name: "Autumn" }) },
+    ]);
+  });
+
   it("gives an offering it makes its plan term's catalog term, or the one a term make makes", () => {
     const out = withTerms({
       planTerms: [planTerm("plan-fall", { term_id: "fall" }), planTerm("plan-winter", { name: "Winter" })],

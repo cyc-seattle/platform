@@ -24,6 +24,7 @@ export interface FinancialPlan {
   status: "draft" | "frozen";
   /** When it was archived, or none. */
   archived_at?: string | null;
+  fiscal_year?: number;
 }
 
 export interface Lookup {

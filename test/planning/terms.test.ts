@@ -43,7 +43,7 @@ const outside = (data: ReturnType<typeof plan>) =>
 describe("terms", () => {
   it("warn about a planned session that starts outside its offering's term", () => {
     expect(outside(plan([{ term_id: "fall", starts_on: "2027-08-31" }]))).toEqual([
-      "2027 Fall J Pod starts on August 31, outside Fall, September 1 to November 30.",
+      "2027 Fall J Pod starts on August 31, outside 2027 Fall, September 1 to November 30.",
     ]);
     expect(outside(plan([{ term_id: "fall", starts_on: "2027-12-01" }]))).toHaveLength(1);
   });

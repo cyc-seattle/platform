@@ -31,10 +31,12 @@ export interface LoadedSchema {
 export function crmCollections(schemas: LoadedSchema[]): string[] {
   return [
     ...schemas.filter(({ name }) => CRM_DOMAINS.has(name)).flatMap(({ schema }) => collectionsInSchema(schema)),
-    // `programs` and `offerings` moved from crm to core, and keep the access they had. An offering's session goes with it.
+    // `programs` and `offerings` moved from crm to core, and keep the access they had. An offering's session and term
+    // go with it.
     "programs",
     "offerings",
     "sessions",
+    "terms",
   ];
 }
 
@@ -567,11 +569,11 @@ export function groupPolicies(schemas: LoadedSchema[]): PolicyData[] {
       name: "CRM Writer",
       icon: "person_edit",
       description: "Changes people and their details. Clubspot's own records stay read-only. No medical information.",
-      // Programs and offerings belong to the catalog, so only a Catalog Writer changes them.
+      // Programs, offerings and terms belong to the catalog, so only a Catalog Writer changes them.
       rules: [
         ...writerRules(
           collections,
-          [...clubspotCollections(schemas), ...DERIVED_FROM_CLUBSPOT, "programs", "offerings"],
+          [...clubspotCollections(schemas), ...DERIVED_FROM_CLUBSPOT, "programs", "offerings", "terms"],
           (collection) => fieldsIn(schemas, collection),
         ),
         ...readPositionHolders,
@@ -831,6 +833,7 @@ export const crewRules: PermissionRuleInput[] = [
     "clubspot_classes",
     "offerings",
     "sessions",
+    "terms",
     ...DERIVED_FROM_CLUBSPOT,
   ].map((collection) => ({
     collection,

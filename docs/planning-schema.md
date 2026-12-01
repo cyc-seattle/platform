@@ -740,7 +740,8 @@ with their own access.
   takes numbers the board didn't approve.
 - Terms come first ([cyc-seattle/platform#457](https://github.com/cyc-seattle/platform/issues/457)). A plan term finds
   its catalog term by `term_id`, else by its year and name. One the catalog lacks is a make, with its dates. A found
-  one is a link, if the plan term has no `term_id` yet, and shows each date the plan changes. Applying a make or link
+  one is a link, if the plan term has no `term_id` yet, or one to a term of another year or name, such as after a
+  rename, and shows each date the plan changes. Applying a make or link
   writes the catalog term's id back to the term with that name in every Financial Plan for the year.
 - It makes the actuals the plan has none of yet ([cyc-seattle/platform#430](https://github.com/cyc-seattle/platform/issues/430)).
   Planned sessions with no `session_id` and the same name and dates, one in each Program Plan, make one catalog

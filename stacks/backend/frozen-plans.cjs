@@ -129,7 +129,7 @@ function unstamped(payload, fields) {
  * `keys` are the rows an update or delete touches. `lookup` reads the database:
  * - `planIds(collection, keys)`: the `plan_id` of each row
  * - `plans(ids)`: each plan's `id`, `financial_plan_id`, `kind`, and `program_area_id`
- * - `sets(ids)`: each Financial Plan's `id`, `status`, and `archived_at`
+ * - `sets(ids)`: each Financial Plan's `id`, `status`, `archived_at`, and `fiscal_year`
  * - `deletesFrozen(user)`: whether this user may delete a frozen Financial Plan, which only dev allows
  * - `holds(user, name)`: whether this user holds the policy named `name`
  * - `rows(collection, keys)`: each planned offering's `product_id`, each planned session's dates, or each plan
@@ -237,11 +237,13 @@ async function checkActual(collection, payload, keys, lookup) {
       const product = keyOf(row.product_id);
       if (product != null && linked.product_id !== product) throw refuse(ACTUAL_PRODUCT, 400);
     } else if (collection === PLAN_TERMS) {
-      // A new plan term's year is its plan's, which the write-back never makes, so only a stored one is checked.
-      if (row.fiscal_year == null) continue;
-      if (linked.year !== row.fiscal_year || (linked.name ?? null) !== (row.name ?? null)) {
-        throw refuse(ACTUAL_TERM, 400);
+      // A new plan term's year is its plan's Financial Plan's.
+      let year = row.fiscal_year;
+      if (year == null && row.plan_id != null) {
+        const [plan] = await lookup.plans([keyOf(row.plan_id)]);
+        year = plan ? (await lookup.sets([plan.financial_plan_id]))[0]?.fiscal_year : undefined;
       }
+      if (linked.year !== year || (linked.name || null) !== (row.name || null)) throw refuse(ACTUAL_TERM, 400);
     } else if (row.starts_on && row.ends_on && linked.starts_on && linked.ends_on) {
       const [starts, ends] = [dateString(row.starts_on), dateString(row.ends_on)];
       if (dateString(linked.ends_on) < starts || dateString(linked.starts_on) > ends) throw refuse(ACTUAL_DATES, 400);
@@ -1518,7 +1520,7 @@ function register({ filter, action, init }, { services, env, database, getSchema
         ? []
         : database(PLANS).select("id", "financial_plan_id", "kind", "program_area_id").whereIn("id", ids),
     sets: async (ids) =>
-      ids.length === 0 ? [] : database(SETS).select("id", "status", "archived_at").whereIn("id", ids),
+      ids.length === 0 ? [] : database(SETS).select("id", "status", "archived_at", "fiscal_year").whereIn("id", ids),
     holds: (user, name) => holdsPolicy(async (sql, bindings) => (await database.raw(sql, bindings)).rows, user, name),
     rows: async (collection, keys) => {
       if (keys.length === 0) return [];

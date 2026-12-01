@@ -362,7 +362,8 @@ const TERM_FIELDS = ["starts_on", "ends_on"] as const;
 
 /**
  * The plan's terms against the catalog's: a plan term finds its catalog term by its link, else by its year and name
- * (cyc-seattle/platform#457), and takes the plan's dates. Returns them, and each plan term's catalog term or make.
+ * (cyc-seattle/platform#457), and takes the plan's dates. A link to a term of another year or name, such as one
+ * renamed since, counts as none, so the term links again. Returns them, and each plan term's catalog term or make.
  */
 function termDifference(input: SyncInput) {
   const result: TermDifference[] = [];
@@ -373,7 +374,7 @@ function termDifference(input: SyncInput) {
   const byName = (name: string | null) => terms.find((t) => t.year === year && (t.name || null) === (name || null));
   for (const pt of input.planTerms ?? []) {
     const planned = { plan_term_id: pt.id, year, name: pt.name || null, starts_on: pt.starts_on, ends_on: pt.ends_on };
-    const linked = pt.term_id === null ? undefined : terms.find((t) => t.id === pt.term_id);
+    const linked = terms.find((t) => t.id === pt.term_id && t.year === year && (t.name || null) === planned.name);
     const term = linked ?? byName(planned.name);
     if (term === undefined) {
       result.push({ kind: "make", planned });
