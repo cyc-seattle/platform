@@ -4,6 +4,7 @@ import {
   samePlannedRows,
   scheduleOf,
   type SyncActivity,
+  type SyncBlock,
   type SyncInput,
   type SyncOffering,
   type SyncSession,
@@ -102,7 +103,15 @@ describe("the plan-to-catalog sync", () => {
   });
 
   it("shows nothing when the catalog has what the plan plans", () => {
-    expect(differenceOf({})).toEqual({ sessions: [], makes: [], blocked: [], offerings: [], archives: [] });
+    expect(differenceOf({})).toEqual({
+      sessions: [],
+      makes: [],
+      blocked: [],
+      offerings: [],
+      archives: [],
+      blocks: [],
+      blockWarnings: [],
+    });
   });
 
   it("shows each of an offering's capacity and price the plan gives another value", () => {
@@ -339,6 +348,131 @@ describe("the plan's offerings with no actual", () => {
       { plan_offering_id: "no-session", reason: "no session" },
     ]);
     expect(out.makes).toEqual([]);
+  });
+});
+
+describe("the plan's activity blocks", () => {
+  const block = (id: string, fields: Partial<SyncBlock> = {}): SyncBlock => ({
+    id,
+    date: "2027-06-22",
+    name: "Doublehanded Tuesday",
+    archived_at: null,
+    ...fields,
+  });
+  const planBlock = { id: "plan-tuesday", date: "2027-06-22", name: "Doublehanded Tuesday" };
+  const inBlock = (date: string, block_id: string | null = "plan-tuesday") => ({ ...practice(date), block_id });
+  const entry = (date: string) => ({
+    activity_id: `activity-${date}`,
+    offering_id: "week-1",
+    date,
+    start_time: "09:00:00",
+  });
+
+  it("makes a catalog block holding the catalog activities of its plan activities", () => {
+    const out = differenceOf({
+      planBlocks: [planBlock],
+      planActivities: [inBlock("2027-06-22")],
+      activities: [catalogActivity("2027-06-22")],
+    });
+    expect(out.blocks).toEqual([
+      {
+        kind: "make",
+        plan_block_id: "plan-tuesday",
+        date: "2027-06-22",
+        name: "Doublehanded Tuesday",
+        activities: [entry("2027-06-22")],
+      },
+    ]);
+  });
+
+  it("leaves out a plan activity whose catalog activity isn't made yet, until it is", () => {
+    const out = differenceOf({ planBlocks: [planBlock], planActivities: [inBlock("2027-06-22")] });
+    expect(out.blocks).toEqual([]);
+    expect(out.offerings[0]!.adds.map((a) => a.date)).toEqual(["2027-06-22"]);
+  });
+
+  it("shows nothing when the catalog block holds the same activities under the same name", () => {
+    const out = differenceOf({
+      planBlocks: [planBlock],
+      planActivities: [inBlock("2027-06-22")],
+      activities: [catalogActivity("2027-06-22", { block_id: "tuesday" })],
+      blocks: [block("tuesday")],
+    });
+    expect(out.blocks).toEqual([]);
+  });
+
+  it("renames the catalog block on its date holding most of its activities, and moves activities in and out", () => {
+    const morning = { ...catalogActivity("2027-06-22"), id: "activity-morning", start_time: "08:00:00" };
+    const out = differenceOf({
+      planBlocks: [planBlock],
+      planActivities: [inBlock("2027-06-22"), { ...inBlock("2027-06-22"), id: "afternoon", start_time: "13:00" }],
+      activities: [
+        catalogActivity("2027-06-22", { block_id: "tuesday" }),
+        { ...catalogActivity("2027-06-22"), id: "activity-afternoon", start_time: "13:00:00", block_id: "other" },
+        { ...morning, block_id: "tuesday" },
+      ],
+      blocks: [block("tuesday", { name: "Tuesday" }), block("other")],
+    });
+    expect(out.blocks).toEqual([
+      {
+        kind: "change",
+        plan_block_id: "plan-tuesday",
+        block: block("tuesday", { name: "Tuesday" }),
+        name: "Doublehanded Tuesday",
+        restore: false,
+        joins: [{ ...entry("2027-06-22"), activity_id: "activity-afternoon", start_time: "13:00:00" }],
+        leaves: [{ ...entry("2027-06-22"), activity_id: "activity-morning", start_time: "08:00:00" }],
+      },
+      // It held one of the plan block's activities, which moves to the other, so nothing in the plan matches it.
+      { kind: "archive", block: block("other") },
+    ]);
+  });
+
+  it("brings back an archived catalog block the plan still has", () => {
+    const out = differenceOf({
+      planBlocks: [planBlock],
+      planActivities: [inBlock("2027-06-22")],
+      activities: [catalogActivity("2027-06-22", { block_id: "tuesday" })],
+      blocks: [block("tuesday", { archived_at: "2027-01-01T00:00:00Z" })],
+    });
+    expect(out.blocks).toMatchObject([{ kind: "change", restore: true, name: null, joins: [], leaves: [] }]);
+  });
+
+  it("matches only a catalog block on the plan block's date", () => {
+    const out = differenceOf({
+      planBlocks: [{ ...planBlock, date: "2027-06-23" }],
+      planActivities: [inBlock("2027-06-23")],
+      activities: [catalogActivity("2027-06-23", { block_id: "tuesday" })],
+      blocks: [block("tuesday")],
+    });
+    expect(out.blocks.map((b) => b.kind)).toEqual(["make", "archive"]);
+  });
+
+  it("archives a catalog block no plan block matches, and leaves an archived one", () => {
+    const out = differenceOf({
+      planActivities: [inBlock("2027-06-22", null)],
+      activities: [
+        catalogActivity("2027-06-22", { block_id: "tuesday" }),
+        catalogActivity("2027-06-23", { block_id: "gone" }),
+      ],
+      blocks: [block("tuesday"), block("gone", { archived_at: "x" })],
+    });
+    expect(out.blocks).toEqual([{ kind: "archive", block: block("tuesday") }]);
+  });
+
+  it("warns of a plan block with activities on another day", () => {
+    const out = differenceOf({
+      planBlocks: [planBlock],
+      planActivities: [inBlock("2027-06-22"), inBlock("2027-06-24")],
+    });
+    expect(out.blockWarnings).toEqual([
+      {
+        plan_block_id: "plan-tuesday",
+        date: "2027-06-22",
+        name: "Doublehanded Tuesday",
+        activities: [{ plan_activity_id: "practice-2027-06-24-09:00", date: "2027-06-24" }],
+      },
+    ]);
   });
 });
 

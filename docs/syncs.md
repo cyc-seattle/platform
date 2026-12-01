@@ -210,7 +210,9 @@ offerings' product for gsuite-sync, and raises `offering_differs` for an offerin
 dates, cap or price aren't Clubspot's. A class's price in a session is its live entry fee for the session, else its
 entry fee with no session. The hourly registration pass below writes it as `clubspot_session_classes.fee_cents` on
 every camp, whatever its backoff, and a class in a session with no price isn't compared. The catalog is right, so the fix is in Clubspot or the link. If the
-pass fails, its open findings are left alone (`src/syncs/clubspot/offerings.ts`).
+pass fails, its open findings are left alone (`src/syncs/clubspot/offerings.ts`). Every run also raises
+`block_date_mismatch` for a live catalog activity block with a live activity on another day, which Directus can't
+refuse (`findBlockDateMismatches` in `src/syncs/clubspot/audit.ts`).
 
 **Every run works out when each camp and class takes registrations, and each class's price in each session**, whatever the camp's backoff
 (cyc-seattle/platform#430, `src/syncs/clubspot/registration-windows.ts`). A camp's registration in Clubspot is open,

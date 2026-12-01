@@ -1,7 +1,15 @@
 // The plan-to-catalog sync's difference (cyc-seattle/platform#395): what the frozen Financial Plan in force for
 // a year plans that the catalog doesn't have yet, including the actuals it hasn't made (cyc-seattle/platform#430).
 // A person reviews it and applies what they choose, so it shows every difference every time, with no stored base.
-import type { DateString, Id, PlanActivity, PlanOffering, PlanSession, TimeString } from "./types.ts";
+import type {
+  DateString,
+  Id,
+  PlanActivity,
+  PlanActivityBlock,
+  PlanOffering,
+  PlanSession,
+  TimeString,
+} from "./types.ts";
 
 /** A catalog session, as the sync reads it. */
 export interface SyncSession {
@@ -51,6 +59,16 @@ export interface SyncActivity {
   start_time: TimeString;
   end_time: TimeString;
   archived_at: string | null;
+  /** The catalog block it's in, if any. */
+  block_id?: Id | null;
+}
+
+/** A catalog activity block: catalog activities on one day that share their coaches and boats. */
+export interface SyncBlock {
+  id: Id;
+  date: DateString;
+  name: string | null;
+  archived_at: string | null;
 }
 
 export interface SyncInput {
@@ -61,7 +79,11 @@ export interface SyncInput {
     product_id: Id | null;
     plan_session_id: Id | null;
   })[];
-  planActivities: Pick<PlanActivity, "id" | "offering_id" | "date" | "start_time" | "end_time" | "kind">[];
+  planActivities: (Pick<PlanActivity, "id" | "offering_id" | "date" | "start_time" | "end_time" | "kind"> & {
+    block_id?: Id | null;
+  })[];
+  /** The activity blocks of the plan in force. */
+  planBlocks?: Pick<PlanActivityBlock, "id" | "date" | "name">[];
   /**
    * The catalog sessions `planSessions` link to, and the year's others, which a planned session with no actual
    * links to when one has its name and dates.
@@ -78,6 +100,8 @@ export interface SyncInput {
   schedule: SyncScheduleRow[];
   /** Those offerings' activities. */
   activities: SyncActivity[];
+  /** The catalog blocks those activities are in, archived ones' included. */
+  blocks?: SyncBlock[];
 }
 
 /** A catalog offering's field the plan gives another value. Its dates are its session's (`SessionChange`). */
@@ -178,6 +202,44 @@ export interface OfferingDifference {
   skipped: { plan_activity_id: Id; date: DateString }[];
 }
 
+/** A catalog activity a block difference moves in or out of a block. */
+export interface BlockActivity {
+  activity_id: Id;
+  offering_id: Id;
+  date: DateString;
+  start_time: TimeString;
+}
+
+/**
+ * A plan block's catalog block to make, with the catalog activities its plan activities have; one to change, the
+ * catalog block on its date that holds the most of them, whose name, archive or activities differ; or a catalog block
+ * that holds activities of the year's planned offerings and that no plan block matches, to archive.
+ */
+export type BlockDifference =
+  | { kind: "make"; plan_block_id: Id; date: DateString; name: string; activities: BlockActivity[] }
+  | {
+      kind: "change";
+      plan_block_id: Id;
+      block: SyncBlock;
+      /** Its name in the plan, when the catalog's differs; otherwise null. */
+      name: string | null;
+      /** Whether it's archived in the catalog, so applying it brings it back. */
+      restore: boolean;
+      /** Its activities that go in it, from another block or none. */
+      joins: BlockActivity[];
+      /** The activities in it that its plan block doesn't have, which go in no block. */
+      leaves: BlockActivity[];
+    }
+  | { kind: "archive"; block: SyncBlock };
+
+/** A plan block with activities on another day, which its catalog block would hold too. */
+export interface BlockWarning {
+  plan_block_id: Id;
+  date: DateString;
+  name: string;
+  activities: { plan_activity_id: Id; date: DateString }[];
+}
+
 export type CatalogDifference =
   | { refused: "draft" }
   | {
@@ -192,6 +254,13 @@ export type CatalogDifference =
       offerings: OfferingDifference[];
       /** Catalog offerings a Financial Plan for the year plans, but the plan in force doesn't. */
       archives: SyncOffering[];
+      /**
+       * Each catalog block to make, change or archive. A plan activity whose catalog activity isn't made yet is left
+       * out, and shows once it is.
+       */
+      blocks: BlockDifference[];
+      /** Plan blocks with activities on another day. */
+      blockWarnings: BlockWarning[];
     };
 
 const time = (t: TimeString): TimeString => (t.length === 5 ? `${t}:00` : t);
@@ -371,6 +440,8 @@ export function catalogDifference(input: SyncInput): CatalogDifference {
     });
   }
   const result: OfferingDifference[] = [];
+  /** Each plan activity's catalog activity, which block differences move. */
+  const actualActivity = new Map<Id, SyncActivity>();
   for (const po of input.planOfferings) {
     const offering = po.offering_id === null ? undefined : offerings.get(po.offering_id);
     if (offering === undefined) continue;
@@ -403,6 +474,7 @@ export function catalogDifference(input: SyncInput): CatalogDifference {
         continue;
       }
       matched.add(match.id);
+      actualActivity.set(a.id, match);
       const restore = match.archived_at !== null;
       if (restore || !sameTime(match.end_time, a.end_time)) {
         changes.push({
@@ -431,7 +503,92 @@ export function catalogDifference(input: SyncInput): CatalogDifference {
     }
   }
   const archives = input.offerings.filter((o) => !planned.has(o.id) && o.archived_at === null);
-  return { sessions, makes, blocked, offerings: result, archives };
+  return {
+    sessions,
+    makes,
+    blocked,
+    offerings: result,
+    archives,
+    ...blockDifference(input, actualActivity),
+  };
+}
+
+const blockActivity = (a: SyncActivity): BlockActivity => ({
+  activity_id: a.id,
+  offering_id: a.offering_id,
+  date: a.date,
+  start_time: time(a.start_time),
+});
+
+/**
+ * The plan's blocks against the catalog's (cyc-seattle/platform#430), matched by date and the catalog activities they
+ * hold: each plan block takes the catalog block on its date that holds the most of its activities, one each.
+ */
+function blockDifference(input: SyncInput, actualActivity: Map<Id, SyncActivity>) {
+  const planBlocks = [...(input.planBlocks ?? [])].sort(
+    (a, b) => a.date.localeCompare(b.date) || a.name.localeCompare(b.name) || a.id.localeCompare(b.id),
+  );
+  const blocks = input.blocks ?? [];
+  const activitiesOf = new Map<Id, SyncActivity[]>();
+  const blockWarnings: BlockWarning[] = [];
+  for (const pb of planBlocks) {
+    const own = input.planActivities.filter((a) => a.block_id === pb.id);
+    const away = own.filter((a) => a.date !== pb.date);
+    if (away.length > 0)
+      blockWarnings.push({
+        plan_block_id: pb.id,
+        date: pb.date,
+        name: pb.name,
+        activities: sortByDay(away.map((a) => ({ plan_activity_id: a.id, date: a.date }))),
+      });
+    activitiesOf.set(
+      pb.id,
+      own.flatMap((a) => actualActivity.get(a.id) ?? []),
+    );
+  }
+  const joined = new Set([...activitiesOf.values()].flat().map((a) => a.id));
+  const taken = new Set<Id>();
+  const result: BlockDifference[] = [];
+  for (const pb of planBlocks) {
+    const theirs = activitiesOf.get(pb.id)!;
+    if (theirs.length === 0) continue;
+    const held = (b: SyncBlock) => theirs.filter((a) => a.block_id === b.id).length;
+    const [block] = blocks
+      .filter((b) => b.date === pb.date && !taken.has(b.id) && held(b) > 0)
+      .sort((a, b) => held(b) - held(a) || (a.archived_at === null ? -1 : 1) - (b.archived_at === null ? -1 : 1));
+    if (block === undefined) {
+      result.push({
+        kind: "make",
+        plan_block_id: pb.id,
+        date: pb.date,
+        name: pb.name,
+        activities: sortByDay(theirs.map(blockActivity)),
+      });
+      continue;
+    }
+    taken.add(block.id);
+    const joins = theirs.filter((a) => a.block_id !== block.id).map(blockActivity);
+    const leaves = input.activities
+      .filter((a) => a.block_id === block.id && a.archived_at === null && !joined.has(a.id))
+      .map(blockActivity);
+    const name = block.name === pb.name ? null : pb.name;
+    const restore = block.archived_at !== null;
+    if (name !== null || restore || joins.length + leaves.length > 0)
+      result.push({
+        kind: "change",
+        plan_block_id: pb.id,
+        block,
+        name,
+        restore,
+        joins: sortByDay(joins),
+        leaves: sortByDay(leaves),
+      });
+  }
+  for (const block of blocks) {
+    if (taken.has(block.id) || block.archived_at !== null) continue;
+    if (input.activities.some((a) => a.block_id === block.id)) result.push({ kind: "archive", block });
+  }
+  return { blocks: result, blockWarnings };
 }
 
 /**

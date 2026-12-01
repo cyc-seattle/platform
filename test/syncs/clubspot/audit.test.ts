@@ -3,6 +3,7 @@ import { type AuditFindingRow, fingerprintFinding, planAuditFindingWrites } from
 import { type DuplicatePersonGroup, findDuplicatePeople, type MergePerson } from "../../../src/syncs/clubspot/merge.ts";
 import {
   AUDIT_FINDING_KINDS,
+  findBlockDateMismatches,
   findDuplicatePersonFindings,
   findUnlinkedParticipantFindings,
 } from "../../../src/syncs/clubspot/audit.ts";
@@ -138,5 +139,37 @@ describe("reconciling a partly-merged duplicate_person finding", () => {
         detail: "Jane Doe: person-1 (dob unknown), person-3 (dob unknown)",
       }),
     ]);
+  });
+});
+
+describe("findBlockDateMismatches", () => {
+  it("reports a block with activities on another day, and only those activities", () => {
+    const findings = findBlockDateMismatches(
+      [
+        { id: "tuesday", date: "2027-06-22", name: "Doublehanded Tuesday" },
+        { id: "fine", date: "2027-06-23", name: null },
+      ],
+      [
+        { id: "a1", date: "2027-06-22", block_id: "tuesday" },
+        { id: "a2", date: "2027-06-24", block_id: "tuesday" },
+        { id: "a3", date: "2027-06-23", block_id: "fine" },
+      ],
+    );
+    expect(findings).toEqual([
+      {
+        source: "clubspot-sync",
+        kind: "block_date_mismatch",
+        subject: "tuesday",
+        detail: "Doublehanded Tuesday, 2027-06-22: activities on another day: a2 (2027-06-24)",
+      },
+    ]);
+  });
+
+  it("names an unnamed block by its date", () => {
+    const [finding] = findBlockDateMismatches(
+      [{ id: "b", date: "2027-06-22", name: null }],
+      [{ id: "a", date: "2027-06-21", block_id: "b" }],
+    );
+    expect(finding?.detail).toBe("2027-06-22: activities on another day: a (2027-06-21)");
   });
 });

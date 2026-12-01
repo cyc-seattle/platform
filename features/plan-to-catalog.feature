@@ -9,8 +9,12 @@ Feature: The plan-to-catalog sync
   sessions, such as Week 9, so two Program Plans that both run in Week 9 each plan one.
 
   An offering's schedule is the days of the week it meets, worked out from the plan's activities: each weekday with
-  an activity in at least half the weeks that have any, at the times most of them share. Every figure here is made
-  up.
+  an activity in at least half the weeks that have any, at the times most of them share.
+
+  A block is activities on one day that share their coaches and boats, such as two teams' Tuesday practice. The sync
+  puts the catalog's activities in the same blocks as the plan's. It matches a block in the plan with the catalog's
+  block on the same day that has the most of its activities. A block's activities that aren't in the catalog yet
+  show once the sync has added them. Every figure here is made up.
 
   Rule: The sync makes one catalog session for the plan's sessions that have the same name and dates
 
@@ -75,3 +79,31 @@ Feature: The plan-to-catalog sync
       And another of the year's Financial Plans plans another offering
       When the sync compares the plan with the catalog
       Then it archives the other offering
+
+  Rule: The sync puts the catalog's activities in the same blocks as the plan's
+
+    Example: A practice that shares its coaches and boats
+      Given a Financial Plan that plans an offering with practices on June 21 and June 23
+      And the plan has a block, Doublehanded practice, on June 23, with the practice on June 23
+      And the board has approved the plan
+      And its catalog offering has practices on June 21 and June 23
+      When the sync compares the plan with the catalog
+      Then it makes a catalog block, Doublehanded practice, on June 23, with the practice on June 23
+
+  Rule: A catalog block that no block in the plan matches is archived
+
+    Example: A block the plan dropped
+      Given a frozen Financial Plan that plans an offering with practices on June 21 and June 23
+      And its catalog offering has practices on June 21 and June 23
+      And the catalog has a block on June 23 with the practice on June 23
+      When the sync compares the plan with the catalog
+      Then it archives the catalog block on June 23
+
+  Rule: The sync warns when a block in the plan has an activity on another day
+
+    Example: A block with a practice two days before it
+      Given a Financial Plan that plans an offering with practices on June 21 and June 23
+      And the plan has a block, Doublehanded practice, on June 23, with both practices
+      And the board has approved the plan
+      When the sync compares the plan with the catalog
+      Then it warns that the block on June 23 has a practice on June 21
