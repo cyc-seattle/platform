@@ -8,7 +8,7 @@ import {
 } from "../stacks/backend/catalog-rules.cjs";
 
 // The catalog's rules, which the catalog-rules hook installs once the schema apply has made the tables
-// (cyc-seattle/platform#395, #430), in a real Postgres (PGlite).
+// (cyc-seattle/platform#395, #430, #457), in a real Postgres (PGlite).
 
 const install = (db: PGlite) =>
   db.transaction((tx) =>
@@ -41,6 +41,8 @@ async function before() {
     INSERT INTO sessions VALUES ('${WEEK1}', 'Week 1', 'w1', 'summer'), ('${WEEK2}', 'Week 2', 'w2', 'summer'),
       ('${PLANNED}', 'Week 3', NULL, NULL);
     INSERT INTO offerings VALUES (1, 'guppies', '${WEEK1}'), (2, 'opti', '${WEEK1}'), (3, 'guppies', '${WEEK2}');
+    CREATE TABLE terms (id integer PRIMARY KEY, year integer NOT NULL, name varchar,
+      archived_at timestamptz);
   `);
   return db;
 }
@@ -53,7 +55,7 @@ describe("the catalog's rules", { timeout: 30_000 }, () => {
     const db = await PGlite.create();
     await db.exec("CREATE TABLE offerings (id integer PRIMARY KEY)");
     expect(await install(db)).toEqual({
-      missing: ["offerings", "clubspot_sessions", "clubspot_classes", "sessions", "clubspot_camps"],
+      missing: ["offerings", "clubspot_sessions", "clubspot_classes", "sessions", "clubspot_camps", "terms"],
       installed: [],
     });
   });
@@ -132,12 +134,38 @@ describe("the catalog's rules", { timeout: 30_000 }, () => {
     ]);
   });
 
+  it("give a year each term name once, and one term with no name, archived ones included", async () => {
+    const db = await before();
+    await install(db);
+    await db.exec(
+      "INSERT INTO terms VALUES (1, 2026, 'Spring', NULL), (2, 2026, NULL, NULL), (3, 2025, 'Fall', now())",
+    );
+    // Another year's, or another name, is no clash.
+    await db.exec("INSERT INTO terms VALUES (4, 2025, 'Spring', NULL), (5, 2025, NULL, NULL), (6, 2026, 'Fall', NULL)");
+    for (const clash of [
+      "(7, 2026, 'Spring', NULL)",
+      "(7, 2026, NULL, NULL)",
+      "(7, 2026, '', NULL)",
+      "(7, 2025, 'Fall', NULL)",
+    ]) {
+      await expect(db.exec(`INSERT INTO terms VALUES ${clash}`), clash).rejects.toMatchObject({ code: "CY004" });
+    }
+    await expect(db.exec("UPDATE terms SET name = 'Spring' WHERE id = 6")).rejects.toMatchObject({ code: "CY004" });
+    await expect(db.exec("UPDATE terms SET year = 2026 WHERE id = 4")).rejects.toMatchObject({ code: "CY004" });
+    // Saving a term with its own year and name is no clash.
+    await db.exec("UPDATE terms SET name = 'Spring' WHERE id = 1");
+  });
+
   it("say why it refused, in words staff read", async () => {
     const error = databaseError(Object.assign(new Error("raw"), { code: "CY002" }));
     expect(error).toMatchObject({ code: "INVALID_PAYLOAD", status: 400, message: expect.stringContaining("Clubspot") });
     expect(databaseError(Object.assign(new Error("raw"), { code: "CY003" }))).toMatchObject({
       status: 400,
       message: expect.stringContaining("different Clubspot camp"),
+    });
+    expect(databaseError(Object.assign(new Error("raw"), { code: "CY004" }))).toMatchObject({
+      status: 400,
+      message: expect.stringContaining("already a term with this year and name"),
     });
     const other = new Error("other");
     expect(databaseError(other)).toBe(other);

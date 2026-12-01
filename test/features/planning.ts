@@ -1414,6 +1414,64 @@ Step("the offering is in no term", async () => {
   expect(await one("plan_offerings", offering!["id"], "term_id")).toEqual({ term_id: null });
 });
 
+// Each term name once in an Operations Plan (cyc-seattle/platform#457).
+const ONE_TERM_NAME =
+  "An Operations Plan has each term name once, and one term with no name, which covers the whole year.";
+const yearTerm = (name: string | null) => ({ name, starts_on: `${PLAN_YEAR}-01-01`, ends_on: `${PLAN_YEAR}-12-31` });
+for (const [text, name] of [
+  ["a draft Financial Plan whose Operations Plan has a term named {string}", undefined],
+  ["a draft Financial Plan whose Operations Plan has a term with no name", null],
+] as const) {
+  Step(text, async (_, given?: string) => {
+    term = await p.operationsRow("plan_terms", yearTerm(name === null ? null : given!));
+    financialPlan = await p.draftSet();
+  });
+}
+for (const [text, name] of [
+  ["they add another term named {string} to the Operations Plan", undefined],
+  ["they add another term with no name to the Operations Plan", null],
+] as const) {
+  Step(text, async (_, given?: string) => {
+    await theyWrite("POST", "/items/plan_terms", {
+      id: randomUUID(),
+      plan_id: await p.operationsPlan(),
+      ...yearTerm(name === null ? null : given!),
+    });
+  });
+}
+Step("they're told that an Operations Plan has each term name once", () => expectTold(ONE_TERM_NAME));
+
+// An offering whose session starts outside its term.
+Step("the Operations Plan has a term named {string}, from September 1 to November 30", async (_, name: string) => {
+  term = await p.operationsRow("plan_terms", {
+    name,
+    starts_on: `${PLAN_YEAR}-09-01`,
+    ends_on: `${PLAN_YEAR}-11-30`,
+  });
+});
+Step("the Operations Plan has a term with no name, from January 1 to December 31", async () => {
+  term = await p.operationsRow("plan_terms", yearTerm(null));
+});
+for (const text of [
+  "an offering in {string} whose session starts on August 25",
+  "an offering in that term whose session starts on August 25",
+]) {
+  Step(text, async () => {
+    const area = await p.area();
+    await p.offering(p.areaPlan(area), await p.product("program", area), 0, 1, 0, {
+      term_id: term,
+      starts_on: `${PLAN_YEAR}-08-25`,
+      ends_on: `${PLAN_YEAR}-10-31`,
+    });
+  });
+}
+Step("the planner is warned that the offering starts outside its term", () => {
+  expect(p.warned("outside_term")).toBe(true);
+});
+Step("the planner isn't warned that the offering starts outside its term", () => {
+  expect(p.warned("outside_term")).toBe(false);
+});
+
 // An offering's activities, in a Financial Plan started from it.
 let practice: Item | undefined;
 onEachScenario(() => {

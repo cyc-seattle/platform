@@ -8,8 +8,20 @@ import type {
   PlanActivityBlock,
   PlanOffering,
   PlanSession,
+  PlanTerm,
   TimeString,
 } from "./types.ts";
+
+/** A catalog term, as the sync reads it (cyc-seattle/platform#457). */
+export interface SyncTerm {
+  id: Id;
+  year: number;
+  /** None for the year term. */
+  name: string | null;
+  starts_on: DateString;
+  ends_on: DateString;
+  archived_at: string | null;
+}
 
 /** A catalog session, as the sync reads it. */
 export interface SyncSession {
@@ -36,6 +48,8 @@ export interface SyncOffering {
   price_cents: number | null;
   archived_at: string | null;
   confirmed_count: number;
+  /** Its catalog term. */
+  term_id?: Id | null;
 }
 
 /** One day of the week a catalog offering meets: 1 is Monday, 7 Sunday. */
@@ -73,11 +87,16 @@ export interface SyncBlock {
 
 export interface SyncInput {
   /** The Financial Plan in force for the year, whose plans hold `planOfferings` and `planActivities`. */
-  financialPlan: { id: Id; status: "draft" | "frozen" };
+  financialPlan: { id: Id; status: "draft" | "frozen"; fiscal_year?: number };
+  /** Its Operations Plan's terms, which Sync from plan makes first. */
+  planTerms?: (Pick<PlanTerm, "id" | "name" | "starts_on" | "ends_on"> & { term_id: Id | null })[];
+  /** The catalog's terms for the year, archived ones included. */
+  terms?: SyncTerm[];
   planSessions: (Pick<PlanSession, "id" | "name" | "starts_on" | "ends_on"> & { session_id: Id | null })[];
   planOfferings: (Pick<PlanOffering, "id" | "offering_id" | "capacity" | "price_cents"> & {
     product_id: Id | null;
     plan_session_id: Id | null;
+    term_id?: Id | null;
   })[];
   planActivities: (Pick<PlanActivity, "id" | "offering_id" | "date" | "start_time" | "end_time" | "kind"> & {
     block_id?: Id | null;
@@ -103,6 +122,34 @@ export interface SyncInput {
   /** The catalog blocks those activities are in, archived ones' included. */
   blocks?: SyncBlock[];
 }
+
+/** A plan term, as the year's catalog term it's to be. */
+export interface PlannedTerm {
+  plan_term_id: Id;
+  year: number;
+  name: string | null;
+  starts_on: DateString;
+  ends_on: DateString;
+}
+
+/** A catalog term's date its plan term gives another value. */
+export interface TermFieldChange {
+  field: "starts_on" | "ends_on";
+  plan: DateString;
+  catalog: DateString;
+}
+
+/**
+ * What the catalog lacks of the plan's terms: a catalog term to make; one with the plan term's year and name to link
+ * the plan term to; or one already linked whose dates the plan changes. A link shows the dates it changes too.
+ */
+export type TermDifference =
+  | { kind: "make"; planned: PlannedTerm }
+  | { kind: "link"; planned: PlannedTerm; term: SyncTerm; fields: TermFieldChange[] }
+  | { kind: "change"; planned: PlannedTerm; term: SyncTerm; fields: TermFieldChange[] };
+
+/** A catalog term, or the plan term whose make makes it. */
+export type TermRef = { term_id: Id } | { make: Id };
 
 /** A catalog offering's field the plan gives another value. Its dates are its session's (`SessionChange`). */
 export interface FieldChange {
@@ -153,6 +200,8 @@ export type OfferingMake =
       session: { session_id: Id } | { make: string };
       capacity: number | null;
       price_cents: number | null;
+      /** Its plan offering's term's catalog term, or none when it has no term. */
+      term: TermRef | null;
       schedule: ScheduleDay[];
       adds: ActivityAdd[];
       skipped: { plan_activity_id: Id; date: DateString }[];
@@ -193,6 +242,8 @@ export interface OfferingDifference {
   offering: SyncOffering;
   plan_offering_id: Id;
   fields: FieldChange[];
+  /** Its plan offering's term's catalog term, and its own, when they differ; otherwise null. */
+  term: { plan: TermRef; catalog: Id | null } | null;
   /** The plan's schedule, and the catalog's, when they differ; otherwise null. */
   schedule: { plan: ScheduleDay[]; catalog: ScheduleDay[] } | null;
   adds: ActivityAdd[];
@@ -244,6 +295,8 @@ export type CatalogDifference =
   | { refused: "draft" }
   | {
       refused?: undefined;
+      /** Each catalog term to make, link or change, which come first. */
+      terms: TermDifference[];
       /** Each catalog session to make, link or change, or whose planned sessions disagree. */
       sessions: SessionDifference[];
       /** Each planned offering's actual to make or link. */
@@ -375,6 +428,43 @@ function sessionDifference(input: SyncInput) {
   return { sessions: result, actualOf };
 }
 
+const TERM_FIELDS = ["starts_on", "ends_on"] as const;
+
+/**
+ * The plan's terms against the catalog's: a plan term finds its catalog term by its link, else by its year and name
+ * (cyc-seattle/platform#457), and takes the plan's dates. A link to a term of another year or name, such as one
+ * renamed since, counts as none, so the term links again. Returns them, and each plan term's catalog term or make.
+ */
+function termDifference(input: SyncInput) {
+  const result: TermDifference[] = [];
+  const actualOf = new Map<Id, TermRef>();
+  const year = input.financialPlan.fiscal_year;
+  const terms = input.terms ?? [];
+  if (year === undefined) return { terms: result, actualOf };
+  const byName = (name: string | null) => terms.find((t) => t.year === year && (t.name || null) === (name || null));
+  for (const pt of input.planTerms ?? []) {
+    const planned = { plan_term_id: pt.id, year, name: pt.name || null, starts_on: pt.starts_on, ends_on: pt.ends_on };
+    const linked = terms.find((t) => t.id === pt.term_id && t.year === year && (t.name || null) === planned.name);
+    const term = linked ?? byName(planned.name);
+    if (term === undefined) {
+      result.push({ kind: "make", planned });
+      actualOf.set(pt.id, { make: pt.id });
+      continue;
+    }
+    actualOf.set(pt.id, { term_id: term.id });
+    const fields = TERM_FIELDS.filter((f) => planned[f] !== term[f]).map((field) => ({
+      field,
+      plan: planned[field],
+      catalog: term[field],
+    }));
+    if (linked === undefined) result.push({ kind: "link", planned, term, fields });
+    else if (fields.length > 0) result.push({ kind: "change", planned, term, fields });
+  }
+  return { terms: result, actualOf };
+}
+
+const sameTerm = (a: TermRef, b: Id | null) => "term_id" in a && a.term_id === b;
+
 /** Each plan activity of `own` with both times, as a catalog activity to add, and those it skips. */
 function addsOf(own: SyncInput["planActivities"]) {
   const adds: ActivityAdd[] = [];
@@ -391,8 +481,8 @@ const sortByDay = <T extends { date: DateString; start_time?: TimeString }>(rows
   rows.sort((a, b) => a.date.localeCompare(b.date) || (a.start_time ?? "").localeCompare(b.start_time ?? ""));
 
 /**
- * What the frozen Financial Plan in force lacks in the catalog: the catalog sessions and offerings it plans with no
- * actual yet, to make or link; each linked catalog session's name and dates; each linked catalog offering's capacity
+ * What the frozen Financial Plan in force lacks in the catalog: its terms, first; the catalog sessions and offerings
+ * it plans with no actual yet, to make or link, each offering in its term; each linked catalog session's name and dates; each linked catalog offering's capacity
  * and price, its schedule, and its activities; and the catalog offerings the year's other Financial Plans plan but
  * this one doesn't. A draft is refused, so the catalog never takes numbers the board didn't approve.
  */
@@ -400,6 +490,9 @@ export function catalogDifference(input: SyncInput): CatalogDifference {
   if (input.financialPlan.status !== "frozen") return { refused: "draft" };
   const offerings = new Map(input.offerings.map((o) => [o.id, o]));
   const planned = new Set(input.planOfferings.map((o) => o.offering_id));
+  const { terms, actualOf: termOf } = termDifference(input);
+  const planTerm = (po: SyncInput["planOfferings"][number]) =>
+    po.term_id == null ? null : (termOf.get(po.term_id) ?? null);
   const { sessions, actualOf } = sessionDifference(input);
   const makes: OfferingMake[] = [];
   const blocked: OfferingBlocked[] = [];
@@ -434,6 +527,7 @@ export function catalogDifference(input: SyncInput): CatalogDifference {
       session,
       capacity: po.capacity ?? null,
       price_cents: po.price_cents ?? null,
+      term: planTerm(po),
       schedule: scheduleOf(own),
       adds: sortByDay(adds),
       skipped: sortByDay(skipped),
@@ -450,6 +544,11 @@ export function catalogDifference(input: SyncInput): CatalogDifference {
       plan: po[field] ?? null,
       catalog: offering[field] ?? null,
     }));
+    const planned = planTerm(po);
+    const term =
+      planned === null || sameTerm(planned, offering.term_id ?? null)
+        ? null
+        : { plan: planned, catalog: offering.term_id ?? null };
     const own = input.planActivities.filter((a) => a.offering_id === po.id);
     const plan = scheduleOf(own);
     const catalog = input.schedule
@@ -489,11 +588,16 @@ export function catalogDifference(input: SyncInput): CatalogDifference {
     const archives = theirs
       .filter((c) => !matched.has(c.id) && c.archived_at === null)
       .map((c) => ({ activity_id: c.id, date: c.date, start_time: time(c.start_time) }));
-    if (fields.length + adds.length + changes.length + archives.length + skipped.length > 0 || schedule !== null) {
+    if (
+      fields.length + adds.length + changes.length + archives.length + skipped.length > 0 ||
+      schedule !== null ||
+      term !== null
+    ) {
       result.push({
         offering,
         plan_offering_id: po.id,
         fields,
+        term,
         schedule,
         adds: sortByDay(adds),
         changes: sortByDay(changes),
@@ -504,6 +608,7 @@ export function catalogDifference(input: SyncInput): CatalogDifference {
   }
   const archives = input.offerings.filter((o) => !planned.has(o.id) && o.archived_at === null);
   return {
+    terms,
     sessions,
     makes,
     blocked,

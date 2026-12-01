@@ -31,10 +31,12 @@ export interface LoadedSchema {
 export function crmCollections(schemas: LoadedSchema[]): string[] {
   return [
     ...schemas.filter(({ name }) => CRM_DOMAINS.has(name)).flatMap(({ schema }) => collectionsInSchema(schema)),
-    // `programs` and `offerings` moved from crm to core, and keep the access they had. An offering's session goes with it.
+    // `programs` and `offerings` moved from crm to core, and keep the access they had. An offering's session and term
+    // go with it.
     "programs",
     "offerings",
     "sessions",
+    "terms",
   ];
 }
 
@@ -444,7 +446,11 @@ export const OPERATIONS_ONLY = [
  */
 export const ADMIN_ONLY_FIELDS: Record<string, string[]> = { plan_programs: ["indirect_cost_rate"] };
 /** Each plan row's actual, which Sync from plan writes back in every plan, frozen ones included. */
-export const WRITTEN_BACK: Record<string, string> = { plan_offerings: "offering_id", plan_sessions: "session_id" };
+export const WRITTEN_BACK: Record<string, string> = {
+  plan_offerings: "offering_id",
+  plan_sessions: "session_id",
+  plan_terms: "term_id",
+};
 
 /** A plan's rows, of one kind of plan. */
 const inPlan = (kind: "program_area" | "operations") => ({ plan_id: { kind: { _eq: kind } } });
@@ -563,11 +569,11 @@ export function groupPolicies(schemas: LoadedSchema[]): PolicyData[] {
       name: "CRM Writer",
       icon: "person_edit",
       description: "Changes people and their details. Clubspot's own records stay read-only. No medical information.",
-      // Programs and offerings belong to the catalog, so only a Catalog Writer changes them.
+      // Programs, offerings, their sessions and terms belong to the catalog, so only a Catalog Writer changes them.
       rules: [
         ...writerRules(
           collections,
-          [...clubspotCollections(schemas), ...DERIVED_FROM_CLUBSPOT, "programs", "offerings"],
+          [...clubspotCollections(schemas), ...DERIVED_FROM_CLUBSPOT, "programs", "offerings", "sessions", "terms"],
           (collection) => fieldsIn(schemas, collection),
         ),
         ...readPositionHolders,
@@ -827,6 +833,7 @@ export const crewRules: PermissionRuleInput[] = [
     "clubspot_classes",
     "offerings",
     "sessions",
+    "terms",
     ...DERIVED_FROM_CLUBSPOT,
   ].map((collection) => ({
     collection,

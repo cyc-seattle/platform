@@ -44,7 +44,7 @@ describe("a plan offering's catalog offering", () => {
       }),
     );
     expect(out.warnings.filter((w) => w.code === "offering_planned_twice").map((w) => w.message)).toEqual([
-      "Guppies Week 3 is planned 2 times. Plan it once.",
+      "2027 Guppies · Week 3 is planned 2 times. Plan it once.",
     ]);
   });
 
@@ -88,7 +88,7 @@ describe("a plan offering's own product and planned session", () => {
       }),
     );
     expect(out.warnings.find((w) => w.code === "offering_planned_twice")?.message).toBe(
-      "Guppies Week 3 is planned 2 times. Plan it once.",
+      "2027 Guppies · Week 3 is planned 2 times. Plan it once.",
     );
   });
 

@@ -13,8 +13,11 @@ let others: string[] = [];
 /** The plan offerings a scenario plans with no catalog offering yet, and the planned sessions they're in. */
 let unmade: Item[] = [];
 let planSessions: Item[] = [];
+/** The scenario's plan term, named with a key so no other scenario's catalog term has its year and name. */
+let planTerm: string | undefined;
 let difference: CatalogDifference | undefined;
 onEachScenario(() => {
+  planTerm = undefined;
   p = new PnlPlan();
   offering = undefined;
   others = [];
@@ -59,7 +62,7 @@ async function practices(dates: string[], times: [string | null, string | null] 
 }
 
 /** An offering in a new Program Plan, in its own planned session `name`, with no catalog offering yet. */
-async function inNewSession(name: string, starts: string, ends: string): Promise<void> {
+async function inNewSession(name: string, starts: string, ends: string, extra: Row = {}): Promise<void> {
   const area = await p.area();
   const plan = p.areaPlan(area);
   const session = await adminCreate("plan_sessions", {
@@ -78,9 +81,47 @@ async function inNewSession(name: string, starts: string, ends: string): Promise
       plan_session_id: session.id,
       capacity: 12,
       price_cents: 39_500,
+      ...extra,
     }),
   );
 }
+
+const fall = (term: Row = {}) =>
+  p.operationsRow("plan_terms", {
+    name: `Fall ${key("term")}`,
+    starts_on: day("09-01"),
+    ends_on: day("11-30"),
+    ...term,
+  });
+const november = (date: number) => day(`11-${String(date).padStart(2, "0")}`);
+
+Step(
+  "a frozen Financial Plan whose Operations Plan has a new term, Fall, from September 1 to November 30",
+  async () => {
+    planTerm = await fall();
+  },
+);
+Step("an offering in Fall, in a new session", async () => {
+  await inNewSession(`Week ${key("week")}`, day("09-07"), day("09-11"), { term_id: planTerm });
+  await p.frozenSet();
+});
+Step("a frozen Financial Plan whose Operations Plan has a term, Fall, from September 1 to November 30", async () => {
+  const name = `Fall ${key("term")}`;
+  const catalog = await adminCreate("terms", {
+    id: randomUUID(),
+    year: PLAN_YEAR,
+    name,
+    starts_on: day("09-01"),
+    ends_on: day("11-30"),
+  });
+  planTerm = await fall({ name, term_id: catalog.id });
+  await planned(39_500);
+  await p.frozenSet();
+});
+Step("its catalog term ends on November {int}", async (_, date: number) => {
+  const [term] = await read("plan_terms", { id: { _eq: planTerm } });
+  await (await admin()).ok("PATCH", `/items/terms/${term!["term_id"]}`, { ends_on: november(date) });
+});
 
 Step(
   "a frozen Financial Plan with an offering in a new session, Week {int}, from August {int} to August {int}",
@@ -270,13 +311,20 @@ Step("the sync compares the plan with the catalog", async () => {
   const offeringIds = [...new Set(allPlanOfferings.flatMap((o) => (o["offering_id"] ? [o["offering_id"]] : [])))];
   const activities = await read("activities", { offering_id: { _in: [...offeringIds, randomUUID()] } });
   const ownSessions = await read("plan_sessions", { plan_id: { _in: inForce } });
+  const planTerms = await read("plan_terms", { plan_id: { _in: inForce } });
   const sessionIds = ownSessions.flatMap((s) => (s["session_id"] ? [s["session_id"]] : []));
   // The catalog sessions the plan links to, and any it could link to by name and dates.
   const sessions = await read("sessions", {
     _or: [{ id: { _in: [...sessionIds, randomUUID()] } }, { name: { _in: ownSessions.map((s) => s["name"]) } }],
   });
   difference = catalogDifference({
-    financialPlan: { id: set!["id"] as string, status: set!["status"] as "draft" | "frozen" },
+    financialPlan: {
+      id: set!["id"] as string,
+      status: set!["status"] as "draft" | "frozen",
+      fiscal_year: set!["fiscal_year"] as number,
+    },
+    planTerms: planTerms as never,
+    terms: (await read("terms", { year: { _eq: PLAN_YEAR } })) as never,
     planSessions: ownSessions as never,
     planOfferings: allPlanOfferings.filter((o) => inForce.includes(o["plan_id"])) as never,
     planActivities: (await read("plan_activities", { plan_id: { _in: inForce } })) as never,
@@ -361,6 +409,24 @@ Step("it makes a catalog offering in that session for each of the two offerings"
 Step("it shows the session's last day changing from June {int} to June {int}", (_, was: number, now: number) => {
   const change = ready().sessions.find((s) => s.kind === "change" && s.session.id === planSessions[0]!["session_id"]);
   expect(change).toMatchObject({ fields: [{ field: "ends_on", plan: june(now), catalog: june(was) }] });
+});
+
+Step("it makes the catalog term Fall, from September 1 to November 30", () => {
+  const make = ready().terms.find((t) => t.planned.plan_term_id === planTerm);
+  expect(make).toMatchObject({
+    kind: "make",
+    planned: { year: PLAN_YEAR, starts_on: day("09-01"), ends_on: day("11-30") },
+  });
+});
+Step("it makes the offering in that term", () => {
+  expect(ready().makes).toEqual([expect.objectContaining({ kind: "make", term: { make: planTerm } })]);
+});
+Step("it shows the term's last day changing from November {int} to November {int}", (_, was: number, now: number) => {
+  const change = ready().terms.find((t) => t.planned.plan_term_id === planTerm);
+  expect(change).toMatchObject({
+    kind: "change",
+    fields: [{ field: "ends_on", plan: november(now), catalog: november(was) }],
+  });
 });
 
 Step(

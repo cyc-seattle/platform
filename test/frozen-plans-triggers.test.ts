@@ -23,6 +23,7 @@ import {
   NEEDS_OPERATIONS,
   ONE_PER_AREA,
   ONE_PER_DATE,
+  ONE_TERM_NAME,
   PLAN_STAYS,
   PLANS_FIXED,
   REFUSED,
@@ -318,6 +319,27 @@ describe("the frozen-plans triggers", { timeout: 30_000 }, () => {
       expect((await w.read("plan_offerings", frozenOffering))?.["offering_id"]).toBe(catalog);
     });
 
+    it("let Sync from plan write back the catalog term a plan term became", async () => {
+      const { operations } = await plans(db, 2126);
+      await db.exec("ALTER TABLE plan_terms DISABLE TRIGGER cyc_frozen_plans");
+      const fall = await w.insert("plan_terms", {
+        plan_id: operations,
+        name: "Fall",
+        starts_on: "2126-09-01",
+        ends_on: "2126-11-30",
+      });
+      await db.exec("ALTER TABLE plan_terms ENABLE TRIGGER cyc_frozen_plans");
+      const catalogFall = await w.insert("terms", {
+        year: 2126,
+        name: "Fall",
+        starts_on: "2126-09-01",
+        ends_on: "2126-11-30",
+      });
+      expect(await w.update("plan_terms", fall, { term_id: catalogFall })).toBeUndefined();
+      expect(await w.update("plan_terms", fall, { name: "Autumn" })).toEqual(refusal(REFUSED));
+      expect((await w.read("plan_terms", fall))?.["term_id"]).toBe(catalogFall);
+    });
+
     it("lock the Financial Plan inside the write's transaction, so freezing it waits for the write", async () => {
       const { draft, draftSet, catalog } = await plans(db, 2102);
       // A row lock lives in the Financial Plan's tuple: its xmax, and these bits of its infomask.
@@ -410,6 +432,35 @@ describe("the frozen-plans triggers", { timeout: 30_000 }, () => {
   });
 
   describe("on a draft plan's rows", () => {
+    it("let an Operations Plan have each term name once, and one term with no name", async () => {
+      const { draftSet } = await plans(db, 2127);
+      const operations = await w.insert("plans", { financial_plan_id: draftSet, kind: "operations" });
+      const term = (name: string | null) => ({
+        plan_id: operations,
+        name,
+        starts_on: "2127-01-01",
+        ends_on: "2127-12-31",
+      });
+      const fall = await w.insert("plan_terms", term("Fall"));
+      await w.insert("plan_terms", term(null));
+      expect(await w.refusedInsert("plan_terms", term("Fall"))).toEqual(refusal(ONE_TERM_NAME));
+      expect(await w.refusedInsert("plan_terms", term(null))).toEqual(refusal(ONE_TERM_NAME));
+      expect(await w.refusedInsert("plan_terms", term(""))).toEqual(refusal(ONE_TERM_NAME));
+      const spring = await w.insert("plan_terms", term("Spring"));
+      expect(await w.update("plan_terms", spring, { name: "Fall" })).toEqual(refusal(ONE_TERM_NAME));
+      // Saving a term again, with its own name, is no clash.
+      expect(await w.update("plan_terms", fall, { name: "Fall", ends_on: "2127-11-30" })).toBeUndefined();
+      // Another Financial Plan's Operations Plan has its own.
+      const other = await w.insert("financial_plans", {
+        organization_id: (await w.read("financial_plans", draftSet))!["organization_id"],
+        fiscal_year: 2127,
+        name: "Other",
+        status: "draft",
+      });
+      const otherOperations = await w.insert("plans", { financial_plan_id: other, kind: "operations" });
+      await w.insert("plan_terms", { ...term("Fall"), plan_id: otherOperations });
+    });
+
     it("let them be added, changed, and deleted", async () => {
       const { draft, draftOffering, catalog } = await plans(db, 2104);
       const added = await w.insert("plan_offerings", { plan_id: draft, offering_id: catalog });
@@ -902,7 +953,16 @@ describe("starting a Financial Plan from another", { timeout: 30_000 }, () => {
     // An offering in the Operations Plan's term, and lines charged to the offering and to a pool.
     const [term, pool] = [randomUUID(), randomUUID()];
     await db.exec("SET session_replication_role = replica");
-    await db.query("INSERT INTO plan_terms (id, plan_id, name) VALUES ($1, $2, 'Summer')", [term, operations]);
+    const catalogTerm = randomUUID();
+    await db.query(
+      "INSERT INTO terms (id, year, name, starts_on, ends_on) VALUES ($1, 2601, 'Summer', '2601-06-01', '2601-08-31')",
+      [catalogTerm],
+    );
+    await db.query("INSERT INTO plan_terms (id, plan_id, name, term_id) VALUES ($1, $2, 'Summer', $3)", [
+      term,
+      operations,
+      catalogTerm,
+    ]);
     await db.query("INSERT INTO plan_pools (id, plan_id, name) VALUES ($1, $2, 'G&A')", [pool, operations]);
     await db.query("UPDATE plan_offerings SET term_id = $2 WHERE id = $1", [frozenOffering, term]);
     // And in a planned session.
@@ -944,6 +1004,8 @@ describe("starting a Financial Plan from another", { timeout: 30_000 }, () => {
     const [termCopy] = (await db.query<Values>(`SELECT * FROM plan_terms WHERE plan_id = $1`, [operationsCopy["id"]]))
       .rows;
     expect(offering!["term_id"]).toBe(termCopy!["id"]);
+    // A copy for the same year is in the same catalog term.
+    expect(termCopy!["term_id"]).toBe(catalogTerm);
     const [poolCopy] = (await db.query<Values>(`SELECT * FROM plan_pools WHERE plan_id = $1`, [operationsCopy["id"]]))
       .rows;
     const lines = (
@@ -974,7 +1036,7 @@ describe("starting a Financial Plan from another", { timeout: 30_000 }, () => {
   it("copies a Financial Plan from another year with no actuals, and makes no catalog rows", async () => {
     const db = await database(config(false));
     const w = writer(db);
-    const { catalog, organization, set, product, frozen } = await plans(db, 2603);
+    const { catalog, organization, set, product, frozen, operations } = await plans(db, 2603);
     // A planned session that became a catalog session this year.
     const actual = randomUUID();
     await db.exec("SET session_replication_role = replica");
@@ -986,6 +1048,17 @@ describe("starting a Financial Plan from another", { timeout: 30_000 }, () => {
       `INSERT INTO plan_sessions (id, plan_id, name, starts_on, ends_on, session_id)
         VALUES ($1, $2, 'Week 1', '2603-06-22', '2603-06-26', $3)`,
       [randomUUID(), frozen, actual],
+    );
+    // And a term that became a catalog term.
+    const catalogTerm = randomUUID();
+    await db.query(
+      "INSERT INTO terms (id, year, name, starts_on, ends_on) VALUES ($1, 2603, 'Summer', '2603-06-01', '2603-08-31')",
+      [catalogTerm],
+    );
+    await db.query(
+      `INSERT INTO plan_terms (id, plan_id, name, starts_on, ends_on, term_id)
+        VALUES ($1, $2, 'Summer', '2603-06-01', '2603-08-31', $3)`,
+      [randomUUID(), operations, catalogTerm],
     );
     await db.exec("SET session_replication_role = DEFAULT");
     const child = await w.insert("financial_plans", {
@@ -1013,6 +1086,14 @@ describe("starting a Financial Plan from another", { timeout: 30_000 }, () => {
       )
     ).rows;
     expect(planned).toEqual({ session_id: null });
+    // Nor is its term this year's catalog term: Sync from plan makes next year's.
+    const [term] = (
+      await db.query<Values>(
+        `SELECT t.name, t.term_id FROM plan_terms t JOIN plans p ON p.id = t.plan_id WHERE p.financial_plan_id = $1`,
+        [child],
+      )
+    ).rows;
+    expect(term).toEqual({ name: "Summer", term_id: null });
     const { rows } = await db.query<Values>("SELECT id FROM offerings");
     expect(rows).toEqual([{ id: catalog }]);
   });

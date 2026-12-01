@@ -69,6 +69,13 @@ Feature: The catalog
       When an admin adds another revenue account with the same number
       Then the catalog doesn't allow it
 
+  Rule: A year has each term name once, and one term with no name, which covers the whole year
+
+    Example: A second 2027 Fall isn't allowed
+      Given the term "Fall" for a year in the catalog
+      When an admin adds another term named "Fall" for that year
+      Then the catalog doesn't allow it
+
   Rule: A Catalog Reader can see the catalog, but can't change it
 
     Example: A Catalog Reader looks up the catalog

@@ -112,7 +112,7 @@ export const defaultViews: DefaultView[] = [
   {
     collection: "offerings",
     sort: ["-session_id.starts_on", "product_id.name"],
-    fields: ["product_id", "session_id", "price_cents", "capacity"],
+    fields: ["product_id", "session_id", "term_id", "price_cents", "capacity"],
   },
   {
     collection: "activities",
@@ -124,6 +124,12 @@ export const defaultViews: DefaultView[] = [
     collection: "sessions",
     sort: ["-starts_on", "sort", "name"],
     fields: ["name", "starts_on", "ends_on", "clubspot_camp_id", "clubspot_session_id"],
+    filter: { archived_at: { _null: true } },
+  },
+  {
+    collection: "terms",
+    sort: ["-year", "starts_on", "name"],
+    fields: ["year", "name", "starts_on", "ends_on"],
     filter: { archived_at: { _null: true } },
   },
   {
@@ -318,7 +324,7 @@ export const defaultViews: DefaultView[] = [
   {
     collection: "plan_terms",
     sort: ["plan_id.financial_plan_id.name", "starts_on"],
-    fields: ["name", "starts_on", "ends_on", "plan_id"],
+    fields: ["name", "starts_on", "ends_on", "plan_id", "term_id"],
   },
   {
     collection: "plan_closed_dates",

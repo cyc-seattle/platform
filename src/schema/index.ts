@@ -95,6 +95,7 @@ export interface Schema {
   sync_leases: SyncLeases[];
   sync_runs: SyncRuns[];
   sync_tasks: SyncTasks[];
+  terms: Terms[];
   venues: Venues[];
   website_crew_sections: WebsiteCrewSections[];
   website_crew_sections_positions: WebsiteCrewSectionsPositions[];
@@ -765,6 +766,8 @@ export interface Offerings {
   schedule: (string | OfferingSchedule)[];
   /** The session it's sold in, which gives it its name and dates. */
   session_id: string | Sessions;
+  /** The term it's in, such as 2026 Spring. */
+  term_id: string | Terms | null;
   /** How many sailors are confirmed. Counted from Clubspot each hour. */
   confirmed_count: number;
   registrations: (string | Registrations)[];
@@ -1016,7 +1019,7 @@ export interface PlanOfferings {
   plan_id: string | Plans;
   /** The catalog offering it became, an actual. Sync from plan sets it; empty for an offering not yet in the catalog. */
   offering_id: string | Offerings | null;
-  /** The term it runs in, from the Operations Plan. Leave it empty for an offering in no term. */
+  /** The term it runs in, from the Operations Plan. */
   term_id: string | PlanTerms | null;
   capacity: number | null;
   /** Whole kids. Or set Fill rate instead. */
@@ -1332,17 +1335,19 @@ export interface PlanStaffLevels {
   hourly_rate_cents: number;
 }
 
-/** A planning period, such as Summer 2027, with its start and end dates. An offering in a Program Plan can be in one of its Financial Plan's terms. */
+/** A part of the plan's year, such as Spring, or the whole year, with its first and last days. Every planned offering is in one of its Financial Plan's terms. */
 export interface PlanTerms {
   id: string;
   /** The plan this row belongs to. */
   plan_id: string | Plans;
-  /** What it's called, such as Summer 2027. */
-  name: string;
+  /** Such as Spring or Fall, without the year. Leave it empty for the term that covers the whole year. Each name once in an Operations Plan. */
+  name: string | null;
   /** Its first day. */
   starts_on: string;
   /** Its last day. */
   ends_on: string;
+  /** The catalog term it became. Sync from plan sets it; empty until then. */
+  term_id: string | Terms | null;
 }
 
 /** A trip an offering travels for, such as an away regatta. */
@@ -1617,6 +1622,23 @@ export interface SyncTasks {
   finished_at: string | null;
   /** Set once the task has failed too many times. It keeps retrying; this flags it for staff. */
   needs_attention: boolean;
+}
+
+/** A part of a year, such as 2026 Spring, or a whole year, such as 2026. Every offering is in one. Sync from plan makes them from the year's Operations Plan. */
+export interface Terms {
+  id: string;
+  /** The year it's in, such as 2026. A winter that runs into the next year is in the year it starts. */
+  year: number;
+  /** Such as Spring or Fall, without the year. Leave it empty for the term that covers the whole year. */
+  name: string | null;
+  /** Its first day. */
+  starts_on: string;
+  /** Its last day. */
+  ends_on: string;
+  /** The offerings in it. */
+  offerings: (string | Offerings)[];
+  /** Set when it's no longer used. */
+  archived_at: string | null;
 }
 
 /** Where events are sailed, and who runs each place. Only an admin changes them. */

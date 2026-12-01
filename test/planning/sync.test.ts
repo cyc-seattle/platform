@@ -8,6 +8,8 @@ import {
   type SyncInput,
   type SyncOffering,
   type SyncSession,
+  type SyncTerm,
+  type PlannedTerm,
 } from "../../src/planning/index.ts";
 
 // The plan-to-catalog sync's difference (cyc-seattle/platform#395). Every figure is made up.
@@ -104,6 +106,7 @@ describe("the plan-to-catalog sync", () => {
 
   it("shows nothing when the catalog has what the plan plans", () => {
     expect(differenceOf({})).toEqual({
+      terms: [],
       sessions: [],
       makes: [],
       blocked: [],
@@ -297,6 +300,7 @@ describe("the plan's offerings with no actual", () => {
         session: { make: "Week 1|2027-06-21|2027-06-25" },
         capacity: 12,
         price_cents: 39_500,
+        term: null,
         schedule: [
           { weekday: 1, start_time: "09:00:00", end_time: "12:00:00" },
           { weekday: 2, start_time: "09:00:00", end_time: "12:00:00" },
@@ -473,6 +477,142 @@ describe("the plan's activity blocks", () => {
         activities: [{ plan_activity_id: "practice-2027-06-24-09:00", date: "2027-06-24" }],
       },
     ]);
+  });
+});
+
+// Terms come first (cyc-seattle/platform#457).
+describe("the plan's terms", () => {
+  const catalogTerm = (id: string, fields: Partial<SyncTerm> = {}): SyncTerm => ({
+    id,
+    year: 2027,
+    name: "Fall",
+    starts_on: "2027-09-01",
+    ends_on: "2027-11-30",
+    archived_at: null,
+    ...fields,
+  });
+  type PlanTermRow = NonNullable<SyncInput["planTerms"]>[number];
+  const planTerm = (id: string, fields: Partial<PlanTermRow> = {}): PlanTermRow => ({
+    id,
+    name: "Fall",
+    starts_on: "2027-09-01",
+    ends_on: "2027-11-30",
+    term_id: null,
+    ...fields,
+  });
+  const withTerms = (fields: Partial<SyncInput>) =>
+    differenceOf({ financialPlan: { id: "budget", status: "frozen", fiscal_year: 2027 }, ...fields });
+  const planned = (fields: Partial<PlannedTerm> = {}): PlannedTerm => ({
+    plan_term_id: "plan-fall",
+    year: 2027,
+    name: "Fall",
+    starts_on: "2027-09-01",
+    ends_on: "2027-11-30",
+    ...fields,
+  });
+
+  it("makes a term the catalog lacks for the year, the year term too", () => {
+    const out = withTerms({
+      planTerms: [
+        planTerm("plan-fall"),
+        planTerm("plan-year", { name: null, starts_on: "2027-01-01", ends_on: "2027-12-31" }),
+      ],
+      // Last year's Fall is another term.
+      terms: [catalogTerm("fall-2026", { year: 2026 })],
+    });
+    expect(out.terms).toEqual([
+      { kind: "make", planned: planned() },
+      {
+        kind: "make",
+        planned: planned({ plan_term_id: "plan-year", name: null, starts_on: "2027-01-01", ends_on: "2027-12-31" }),
+      },
+    ]);
+  });
+
+  it("links a plan term to the catalog term with its year and name, and shows the dates it changes", () => {
+    const fall = catalogTerm("fall", { ends_on: "2027-11-22" });
+    const year = catalogTerm("year", { name: null, starts_on: "2027-01-01", ends_on: "2027-12-31" });
+    const out = withTerms({
+      planTerms: [
+        planTerm("plan-fall"),
+        planTerm("plan-year", { name: "", starts_on: "2027-01-01", ends_on: "2027-12-31" }),
+      ],
+      terms: [fall, year],
+    });
+    expect(out.terms).toEqual([
+      {
+        kind: "link",
+        planned: planned(),
+        term: fall,
+        fields: [{ field: "ends_on", plan: "2027-11-30", catalog: "2027-11-22" }],
+      },
+      {
+        kind: "link",
+        planned: planned({ plan_term_id: "plan-year", name: null, starts_on: "2027-01-01", ends_on: "2027-12-31" }),
+        term: year,
+        fields: [],
+      },
+    ]);
+  });
+
+  it("changes a linked catalog term's dates to its plan term's, and shows nothing when they agree", () => {
+    const fall = catalogTerm("fall", { starts_on: "2027-08-25" });
+    const out = withTerms({ planTerms: [planTerm("plan-fall", { term_id: "fall" })], terms: [fall] });
+    expect(out.terms).toEqual([
+      {
+        kind: "change",
+        planned: planned(),
+        term: fall,
+        fields: [{ field: "starts_on", plan: "2027-09-01", catalog: "2027-08-25" }],
+      },
+    ]);
+    expect(
+      withTerms({ planTerms: [planTerm("plan-fall", { term_id: "fall" })], terms: [catalogTerm("fall")] }).terms,
+    ).toEqual([]);
+  });
+
+  it("links a plan term renamed since it was linked again, to the catalog term with its new name, or a new one", () => {
+    const fall = catalogTerm("fall");
+    const autumn = catalogTerm("autumn", { name: "Autumn" });
+    const renamed = planTerm("plan-fall", { name: "Autumn", term_id: "fall" });
+    expect(withTerms({ planTerms: [renamed], terms: [fall, autumn] }).terms).toEqual([
+      { kind: "link", planned: planned({ name: "Autumn" }), term: autumn, fields: [] },
+    ]);
+    expect(withTerms({ planTerms: [renamed], terms: [fall] }).terms).toEqual([
+      { kind: "make", planned: planned({ name: "Autumn" }) },
+    ]);
+  });
+
+  it("gives an offering it makes its plan term's catalog term, or the one a term make makes", () => {
+    const out = withTerms({
+      planTerms: [planTerm("plan-fall", { term_id: "fall" }), planTerm("plan-winter", { name: "Winter" })],
+      terms: [catalogTerm("fall")],
+      planOfferings: [
+        plannedOffering("plan-fall-offering", { term_id: "plan-fall" }),
+        plannedOffering("plan-winter-offering", { term_id: "plan-winter", product_id: "opti" }),
+      ],
+      offerings: [],
+    });
+    expect(out.makes.map((m) => m.kind === "make" && m.term)).toEqual([{ term_id: "fall" }, { make: "plan-winter" }]);
+  });
+
+  it("shows an offering whose catalog term isn't its plan term's", () => {
+    const out = withTerms({
+      planTerms: [planTerm("plan-fall", { term_id: "fall" })],
+      terms: [catalogTerm("fall")],
+      planOfferings: [plannedOffering("plan-week-1", { offering_id: "week-1", term_id: "plan-fall" })],
+      offerings: [offering("week-1", { term_id: "summer" })],
+    });
+    expect(out.offerings).toEqual([
+      expect.objectContaining({ term: { plan: { term_id: "fall" }, catalog: "summer" } }),
+    ]);
+    const same = withTerms({
+      planTerms: [planTerm("plan-fall", { term_id: "fall" })],
+      terms: [catalogTerm("fall")],
+      planOfferings: [plannedOffering("plan-week-1", { offering_id: "week-1", term_id: "plan-fall" })],
+      offerings: [offering("week-1", { term_id: "fall" })],
+    });
+    expect(same.offerings).toEqual([]);
   });
 });
 

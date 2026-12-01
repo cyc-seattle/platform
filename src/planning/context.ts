@@ -16,6 +16,7 @@ import type {
   WarningCategory,
   WarningSeverity,
 } from "./types.ts";
+import { offeringNames, type OfferingNames } from "./names.ts";
 
 /** The warnings about what the blocks are given, or when they run. The rest are about the data. */
 const ALLOCATION_WARNINGS = new Set([
@@ -95,15 +96,24 @@ export class Context {
 
   readonly data: CalcData;
 
+  private names: Map<Id, OfferingNames> | undefined;
+
   /**
-   * An offering as people name it: its program, then its own name, such as "Guppies Week 3". An offering's own name is
-   * only what it adds to its program, but one named before that already starts with it, and keeps its name.
+   * An offering's full name, such as "2026 Summer Guppies Sailing · Week 3" (`offeringNames`). Its own name is its
+   * session's, but one named before that may start with its program's, which it leaves out.
    */
   offeringName(offering: OfferingInPlan): string {
-    const program = this.products.get(offering.product_id)?.name;
-    if (program === undefined || offering.name === program || offering.name.startsWith(`${program} `))
-      return offering.name;
-    return `${program} ${offering.name}`;
+    this.names ??= offeringNames(
+      this.data.fiscal_year,
+      this.data.plan_offerings.map((o) => {
+        const program = this.products.get(o.product_id)?.name ?? "";
+        const session =
+          o.name === program ? "" : o.name.startsWith(`${program} `) ? o.name.slice(program.length + 1) : o.name;
+        return { id: o.id, product_id: o.product_id, program, session, term_id: o.term_id ?? null };
+      }),
+      this.data.plan_terms ?? [],
+    );
+    return this.names.get(offering.id)?.full ?? offering.name;
   }
 
   constructor(data: CalcData) {

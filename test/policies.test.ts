@@ -141,6 +141,14 @@ describe("the policies a group can give", () => {
     expect(collections("CRM Writer", "update").has("clubspot_registrations")).toBe(false);
     expect(collections("CRM Reader", "read")).toEqual(collections("CRM Writer", "read"));
   });
+
+  it("let a CRM Writer see programs, offerings, their sessions and terms, but not change them", () => {
+    for (const collection of ["programs", "offerings", "sessions", "terms"]) {
+      expect(collections("CRM Writer", "read").has(collection), collection).toBe(true);
+      for (const action of ["create", "update", "delete"])
+        expect(collections("CRM Writer", action).has(collection), `${action} ${collection}`).toBe(false);
+    }
+  });
 });
 
 describe("the Crew policies", () => {
@@ -249,6 +257,7 @@ describe("the Catalog policies", () => {
     "activities",
     "activity_blocks",
     "sessions",
+    "terms",
     "organization_cost_accounts",
     "staff_roles",
     "staff_levels",

@@ -230,6 +230,34 @@ Feature: Plans
       When they take the offering out of its term
       Then the offering is in no term
 
+  Rule: An Operations Plan has each term name once, and one term with no name, which covers the whole year
+
+    Example: A second Fall term
+      Given a user with the Plan Admin policy
+      And a draft Financial Plan whose Operations Plan has a term named "Fall"
+      When they add another term named "Fall" to the Operations Plan
+      Then they're told that an Operations Plan has each term name once
+
+    Example: A second term with no name
+      Given a user with the Plan Admin policy
+      And a draft Financial Plan whose Operations Plan has a term with no name
+      When they add another term with no name to the Operations Plan
+      Then they're told that an Operations Plan has each term name once
+
+  Rule: A planner is warned about an offering whose session starts outside its term, unless its term has no name
+
+    Example: A fall offering that starts in August gets a warning
+      Given the Operations Plan has a term named "Fall", from September 1 to November 30
+      And an offering in "Fall" whose session starts on August 25
+      When a planner calculates the P&L
+      Then the planner is warned that the offering starts outside its term
+
+    Example: An offering in the term with no name never gets one
+      Given the Operations Plan has a term with no name, from January 1 to December 31
+      And an offering in that term whose session starts on August 25
+      When a planner calculates the P&L
+      Then the planner isn't warned that the offering starts outside its term
+
   Rule: The plan in force on a day is the active one with the latest date on or before it
 
     Example: A re-plan for the fall takes over on its date

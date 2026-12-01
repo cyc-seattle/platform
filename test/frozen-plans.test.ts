@@ -16,6 +16,7 @@ import {
   SET_STAYS,
   ACTUAL_DATES,
   ACTUAL_PRODUCT,
+  ACTUAL_TERM,
   NOT_PLAN_WRITER,
   WRITE_BACK_ADMIN,
   type FinancialPlan,
@@ -26,8 +27,8 @@ import {
 
 // Each Financial Plan is named for its status.
 const sets: Record<string, FinancialPlan> = {
-  draft: { id: "draft", status: "draft" },
-  frozen: { id: "frozen", status: "frozen" },
+  draft: { id: "draft", status: "draft", fiscal_year: 2027 },
+  frozen: { id: "frozen", status: "frozen", fiscal_year: 2027 },
   archived: { id: "archived", status: "frozen", archived_at: "2027-01-01T00:00:00.000Z" },
 };
 // Each plan is named for its kind and the status of the Financial Plan it's in.
@@ -38,7 +39,7 @@ const plans: Record<string, Plan> = {
   frozen: { id: "frozen", financial_plan_id: "frozen", kind: "operations", program_area_id: null },
 };
 const config = {
-  rows: ["plan_offerings", "plan_sessions"],
+  rows: ["plan_offerings", "plan_sessions", "plan_terms"],
   results: ["plan_result_lines"],
   links: {},
   deletable: false,
@@ -52,6 +53,11 @@ const actuals: Record<string, Record<string, unknown>> = {
   actual: { product_id: "guppies", starts_on: "2027-06-21", ends_on: "2027-06-25" },
   opti: { product_id: "opti" },
   "week-2": { starts_on: "2027-06-28", ends_on: "2027-07-02" },
+  // Every plan term is 2027's Fall.
+  "2027-fall": { year: 2027, name: "Fall" },
+  "2028-fall": { year: 2028, name: "Fall" },
+  "2027-spring": { year: 2027, name: "Spring" },
+  "2027": { year: 2027, name: null },
 };
 function lookup(deletesFrozen = false, policies = ["Plan Writer", "Plan Admin"]): Lookup {
   return {
@@ -60,8 +66,12 @@ function lookup(deletesFrozen = false, policies = ["Plan Writer", "Plan Admin"])
     sets: async (ids) => ids.map((id) => sets[id]!).filter(Boolean),
     deletesFrozen: async () => deletesFrozen,
     holds: async (_, name) => policies.includes(name),
-    rows: async (_, keys) =>
-      keys.map(() => ({ product_id: "guppies", starts_on: "2027-06-21", ends_on: "2027-06-25" })),
+    rows: async (collection, keys) =>
+      keys.map(() =>
+        collection === "plan_terms"
+          ? { name: "Fall", fiscal_year: 2027 }
+          : { product_id: "guppies", starts_on: "2027-06-21", ends_on: "2027-06-25" },
+      ),
     actual: async (_, id) => actuals[id],
   };
 }
@@ -316,6 +326,24 @@ describe("the frozen-plans hook", () => {
       const write = { collection: "plan_sessions", event: "update" as const, keys: ["area"] };
       await expect(check({ ...write, payload: { session_id: "week-2" } })).rejects.toThrow(ACTUAL_DATES);
       await expect(check({ ...write, payload: { session_id: "actual" } })).resolves.toEqual({ session_id: "actual" });
+    });
+
+    it("is the catalog term with the plan term's year and name", async () => {
+      const write = { collection: "plan_terms", event: "update" as const, keys: ["frozen"] };
+      for (const other of ["2028-fall", "2027-spring", "2027"]) {
+        await expect(check({ ...write, payload: { term_id: other } }), other).rejects.toThrow(ACTUAL_TERM);
+      }
+      await expect(check({ ...write, payload: { term_id: "2027-fall" } })).resolves.toEqual({ term_id: "2027-fall" });
+    });
+
+    it("is checked on a new plan term too, where no name and an empty one are the same", async () => {
+      const write = { collection: "plan_terms", event: "create" as const, keys: [] };
+      await expect(
+        check({ ...write, payload: { plan_id: "draft", name: "Spring", term_id: "2027-fall" } }),
+      ).rejects.toThrow(ACTUAL_TERM);
+      await expect(
+        check({ ...write, payload: { plan_id: "draft", name: "", term_id: "2027" } }),
+      ).resolves.toMatchObject({ term_id: "2027" });
     });
 
     it("is all a Plan Admin who isn't a Plan Writer can change in a Program Plan", async () => {
