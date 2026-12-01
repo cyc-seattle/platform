@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { propose, review, type Snapshot } from "../scripts/terms.ts";
+import { propose, review, seasonIn, type Snapshot } from "../scripts/terms.ts";
 
 // The one-off script that puts every offering in a term (cyc-seattle/platform#457).
 
@@ -54,6 +54,14 @@ function snapshot(overrides: Partial<Snapshot> = {}): Snapshot {
         term_id: null,
       },
       { id: "fall26", plan_id: "ops26", name: "Fall", starts_on: "2026-09-01", ends_on: "2026-11-30", term_id: null },
+      {
+        id: "winter26",
+        plan_id: "ops26",
+        name: "Winter",
+        starts_on: "2026-12-01",
+        ends_on: "2027-02-28",
+        term_id: null,
+      },
       {
         id: "fall26-old",
         plan_id: "ops26-old",
@@ -126,12 +134,46 @@ function snapshot(overrides: Partial<Snapshot> = {}): Snapshot {
       { id: "c-jpod-fall", product_id: "jpod", session_id: "s-fall", term_id: null },
       { id: "c-adult-may", product_id: "adult", session_id: "s-may", term_id: null },
       { id: "c-2025", product_id: "jpod", session_id: "s-2025", term_id: null },
+      // No plan links to these: their camps' names set their terms.
+      { id: "c-winter", product_id: "opti", session_id: "s-winter", term_id: null },
+      { id: "c-boating", product_id: "boating", session_id: "s-boating", term_id: null },
     ],
     sessions: [
-      { id: "s-spring", name: "Spring Doublehanded", starts_on: "2026-03-09" },
-      { id: "s-fall", name: "Fall Doublehanded", starts_on: "2026-09-08" },
-      { id: "s-may", name: "Weekdays, May 12th - 28th", starts_on: "2026-05-12" },
-      { id: "s-2025", name: "Fall Doublehanded", starts_on: "2025-09-08" },
+      {
+        id: "s-spring",
+        name: "Spring Doublehanded",
+        starts_on: "2026-03-09",
+        ends_on: "2026-05-21",
+        clubspot_camp_id: null,
+      },
+      {
+        id: "s-fall",
+        name: "Fall Doublehanded",
+        starts_on: "2026-09-08",
+        ends_on: "2026-11-01",
+        clubspot_camp_id: null,
+      },
+      {
+        id: "s-may",
+        name: "Weekdays, May 12th - 28th",
+        starts_on: "2026-05-12",
+        ends_on: "2026-05-28",
+        clubspot_camp_id: null,
+      },
+      {
+        id: "s-2025",
+        name: "Fall Doublehanded",
+        starts_on: "2025-09-08",
+        ends_on: "2025-11-02",
+        clubspot_camp_id: "fall-2025",
+      },
+      { id: "s-winter", name: "January", starts_on: "2027-01-09", ends_on: "2027-01-31", clubspot_camp_id: "winter" },
+      { id: "s-boating", name: "Summer", starts_on: "2026-05-12", ends_on: "2026-10-04", clubspot_camp_id: "boating" },
+    ],
+    camps: [
+      { id: "fall-2025", name: "2025 Fall Doublehanded Race Team", start_date: "2025-09-07", end_date: "2025-11-09" },
+      { id: "winter", name: "2027 Winter Singlehanded Race Teams", start_date: "2026-12-01", end_date: "2027-02-28" },
+      { id: "boating", name: "2026 Open Boating", start_date: "2026-05-12", end_date: "2026-10-04" },
     ],
     terms: [],
     ...overrides,
@@ -167,13 +209,15 @@ describe("the terms script", () => {
       [2026, null, "2026-01-01", "2026-12-31"],
       [2026, "Spring", "2026-03-01", "2026-06-30"],
       [2026, "Fall", "2026-09-01", "2026-11-30"],
-      // For the 2025 offering no plan links to.
-      [2025, null, "2025-01-01", "2025-12-31"],
+      [2026, "Winter", "2026-12-01", "2027-02-28"],
+      // For the 2025 offering no plan links to, over its camp's dates.
+      [2025, "Fall", "2025-09-07", "2025-11-09"],
     ]);
     // The old draft's Fall keeps its own dates, but is the same catalog term.
     expect(p.writtenBack.map((w) => [w.planTerm.id, w.term_id])).toEqual([
       ["spring26", "new-5"],
       ["fall26", "new-6"],
+      ["winter26", "new-7"],
       ["fall26-old", "new-6"],
     ]);
   });
@@ -182,10 +226,10 @@ describe("the terms script", () => {
     const fall = { id: "fall", year: 2026, name: "Fall", starts_on: "2026-09-01", ends_on: "2026-11-22" };
     const p = propose(snapshot({ terms: [fall] }), TODAY, ids());
     expect(p.redated).toEqual([{ term: fall, starts_on: "2026-09-01", ends_on: "2026-11-30" }]);
-    expect(p.made.map((t) => t.name)).not.toContain("Fall");
+    expect(p.made.filter((t) => t.year === 2026).map((t) => t.name)).not.toContain("Fall");
   });
 
-  it("puts each catalog offering in its plan in force's term, else its session's year's", () => {
+  it("puts each catalog offering in its plan in force's term, else the season its camp names, else the whole year", () => {
     const p = propose(snapshot(), TODAY, ids());
     expect(
       Object.fromEntries(p.placed.map((x) => [x.offering.id, [x.term.year, x.term.name, x.from?.id ?? null]])),
@@ -193,7 +237,16 @@ describe("the terms script", () => {
       "c-jpod-spring": [2026, "Spring", "fy26"],
       "c-jpod-fall": [2026, "Fall", "fy26"],
       "c-adult-may": [2026, null, "fy26"],
-      "c-2025": [2025, null, null],
+      "c-2025": [2025, "Fall", null],
+      // "2027 Winter" starts in December 2026, so it's 2026's Winter.
+      "c-winter": [2026, "Winter", null],
+      "c-boating": [2026, null, null],
+    });
+    expect(Object.fromEntries(p.placed.map((x) => [x.offering.id, x.rule]))).toMatchObject({
+      "c-jpod-spring": "plan",
+      "c-2025": "camp season",
+      "c-winter": "camp season",
+      "c-boating": "whole year",
     });
   });
 
@@ -213,7 +266,7 @@ describe("the terms script", () => {
     expect(p.operations).toContainEqual({
       op: "updateMany",
       collection: "offerings",
-      ids: ["c-adult-may"],
+      ids: ["c-adult-may", "c-boating"],
       patch: { term_id: "new-4" },
     });
   });
@@ -231,6 +284,13 @@ describe("the terms script", () => {
       ids(),
     );
     expect(again.operations).toEqual([]);
+  });
+
+  it("finds a season in a camp's name", () => {
+    expect(seasonIn("2027 Winter Singlehanded Race Teams")).toBe("Winter");
+    expect(seasonIn("2026 Summer Sailing Camps")).toBe("Summer");
+    expect(seasonIn("2026 Adult Learn to Sail")).toBeNull();
+    expect(seasonIn("Summerville Regatta")).toBeNull();
   });
 
   it("stops on two terms with one name in an Operations Plan", () => {

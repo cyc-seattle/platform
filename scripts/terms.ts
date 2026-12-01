@@ -2,13 +2,16 @@
 // no term with no name gets one for its whole year, and every plan offering in no term moves into it, as do 2026's
 // Adult Learn to Sail offerings. Each year with a plan in force gets catalog terms from that plan's terms, written back
 // to the terms with their names in every Financial Plan for the year. Each catalog offering takes its term from the
-// plan offering that links to it, the plan in force's first; one no plan links to goes in its session's year's term
-// with no name, made for the whole year where no plan in force has one. Run once, by hand.
+// plan offering that links to it, the plan in force's first. One no plan links to takes its term from its Clubspot
+// camp's name, as the maintainer decided on cyc-seattle/platform#457: a season named in it, for the year the camp
+// starts in, a winter that starts in January or February being the year before's; else that year's term with no
+// name. A term no plan in force has is made: a season over its camps' dates, a whole year over the year. Run once, by
+// hand.
 //
 // The dry run only reads (every request is a GET). It writes a review for the maintainer, with each changed Financial
 // Plan's totals as stored, as the engine works them out now, and after the change, and a plan of the writes:
 //
-//   DIRECTUS_URL=https://directus.<domain> DIRECTUS_TOKEN=<a token that reads the catalog and every plan> \
+//   DIRECTUS_URL=https://directus.<domain> DIRECTUS_TOKEN=<a token that reads the catalog, Clubspot camps and every plan> \
 //     node scripts/terms.ts --review <review>.md --plan <plan>.json
 //
 // Apply it only once the release that adds catalog terms has deployed. A frozen Financial Plan that changes is turned
@@ -71,7 +74,8 @@ export interface Snapshot {
   planSessions: { id: string; name: string; starts_on: string }[];
   products: { id: string; name: string }[];
   offerings: CatalogOffering[];
-  sessions: { id: string; name: string; starts_on: string }[];
+  sessions: { id: string; name: string; starts_on: string; ends_on: string; clubspot_camp_id: string | null }[];
+  camps: { id: string; name: string; start_date: string | null; end_date: string | null }[];
   terms: CatalogTerm[];
 }
 
@@ -87,8 +91,12 @@ export interface Move {
 export interface Placed {
   offering: CatalogOffering;
   term: CatalogTerm;
-  /** The Financial Plan whose plan offering gave it, or none for its session's year's term. */
+  /** The Financial Plan whose plan offering gave it, or none when its camp did. */
   from: FinancialPlan | null;
+  /** Which rule set its term: a plan offering's, the season in its camp's name, or the whole year. */
+  rule: "plan" | "camp season" | "whole year";
+  /** Its Clubspot camp's name, if it has one. */
+  camp: string | null;
   /** Other terms the year's Financial Plans give it. */
   others: string[];
 }
@@ -109,6 +117,12 @@ export interface Proposal {
 
 const nameOf = (name: string | null | undefined) => name || null;
 export const termLabel = (year: number, name: string | null) => (name ? `${year} ${name}` : String(year));
+
+const SEASONS = ["Spring", "Summer", "Fall", "Winter"] as const;
+/** The season a camp's name names, such as Winter in "2027 Winter Singlehanded Race Teams", or none. */
+export function seasonIn(name: string): (typeof SEASONS)[number] | null {
+  return SEASONS.find((season) => new RegExp(`\\b${season}\\b`, "i").test(name)) ?? null;
+}
 
 /** Stops on what the script can't decide: two terms with one name in a plan, or a catalog offering with no date. */
 function check(s: Snapshot): void {
@@ -229,6 +243,13 @@ export function propose(s: Snapshot, today: string, id: () => string = randomUUI
   // Each catalog offering's term: from the plan offerings that link to it, the plan in force's first, then the
   // latest active Financial Plan's; else its session's year's year term.
   const sessions = new Map(s.sessions.map((x) => [x.id, x]));
+  const camps = new Map(s.camps.map((c) => [c.id, c]));
+  const campOf = (o: CatalogOffering) => {
+    const id = sessions.get(o.session_id)?.clubspot_camp_id;
+    return id ? camps.get(id) : undefined;
+  };
+  // The catalog's terms and the plans in force's, whose dates the camps don't change.
+  const planned = new Set(terms.map((t) => t.id));
   const linking = new Map<string, PlanOffering[]>();
   for (const po of planOfferings)
     if (po.offering_id !== null) linking.set(po.offering_id, [...(linking.get(po.offering_id) ?? []), po]);
@@ -247,11 +268,28 @@ export function propose(s: Snapshot, today: string, id: () => string = randomUUI
       const others = [
         ...new Set(candidates.map((c) => termOf(c.po, c.set)).filter((t) => t !== undefined && t.id !== term.id)),
       ].map((t) => termLabel(t!.year, t!.name));
-      placed.push({ offering: o, term, from: best.set, others });
+      placed.push({ offering: o, term, from: best.set, others, rule: "plan", camp: campOf(o)?.name ?? null });
       continue;
     }
-    const year = Number(sessions.get(o.session_id)!.starts_on.slice(0, 4));
-    placed.push({ offering: o, term: ensure(year, null, `${year}-01-01`, `${year}-12-31`), from: null, others: [] });
+    const session = sessions.get(o.session_id)!;
+    const camp = campOf(o);
+    const season = seasonIn(camp?.name ?? "");
+    const first = (camp?.start_date ?? session.starts_on).slice(0, 10);
+    const last = (camp?.end_date ?? session.ends_on ?? session.starts_on).slice(0, 10);
+    // A winter that starts in the new year is the one that began the December before.
+    const year = Number(first.slice(0, 4)) - (season === "Winter" && Number(first.slice(5, 7)) <= 2 ? 1 : 0);
+    if (season === null) {
+      const term = ensure(year, null, `${year}-01-01`, `${year}-12-31`);
+      placed.push({ offering: o, term, from: null, others: [], rule: "whole year", camp: camp?.name ?? null });
+      continue;
+    }
+    const term = ensure(year, season, first, last);
+    // A season no plan in force has spans the camps that name it.
+    if (!planned.has(term.id)) {
+      if (first < term.starts_on) term.starts_on = first;
+      if (last > term.ends_on) term.ends_on = last;
+    }
+    placed.push({ offering: o, term, from: null, others: [], rule: "camp season", camp: camp?.name ?? null });
   }
 
   // Frozen Financial Plans whose rows change, other than a term's catalog term, are turned back into drafts first.
@@ -400,18 +438,37 @@ export function review(
     "",
     "## Catalog offerings' terms",
     "",
-    "| Term | From a plan | By its session's year |",
-    "| --- | --- | --- |",
+    "Each catalog offering's term, and the rule that set it: a plan offering that links to it, the season its Clubspot",
+    "camp's name gives, or the whole year when its camp names none.",
+    "",
+    "| Term | By a plan | By its camp's season | Whole year |",
+    "| --- | --- | --- | --- |",
   );
-  const counts = new Map<string, { label: string; planned: number; dated: number }>();
+  const counts = new Map<string, { label: string; plan: number; season: number; year: number }>();
   for (const x of p.placed) {
-    const c = counts.get(x.term.id) ?? { label: termLabel(x.term.year, x.term.name), planned: 0, dated: 0 };
-    if (x.from === null) c.dated++;
-    else c.planned++;
+    const c = counts.get(x.term.id) ?? { label: termLabel(x.term.year, x.term.name), plan: 0, season: 0, year: 0 };
+    if (x.rule === "plan") c.plan++;
+    else if (x.rule === "camp season") c.season++;
+    else c.year++;
     counts.set(x.term.id, c);
   }
   for (const c of [...counts.values()].sort((a, b) => a.label.localeCompare(b.label)))
-    out.push(`| ${c.label} | ${c.planned} | ${c.dated} |`);
+    out.push(`| ${c.label} | ${c.plan} | ${c.season} | ${c.year} |`);
+  const RULES = { plan: "Plan", "camp season": "Camp's season", "whole year": "Whole year" };
+  out.push("", "| Term | Program | Session | Starts | Camp | Rule |", "| --- | --- | --- | --- | --- | --- |");
+  const label = (x: Placed) => termLabel(x.term.year, x.term.name);
+  const startOf = (x: Placed) => s.sessions.find((y) => y.id === x.offering.session_id)?.starts_on ?? "";
+  for (const x of [...p.placed].sort(
+    (a, b) =>
+      label(a).localeCompare(label(b)) ||
+      (products.get(a.offering.product_id) ?? "").localeCompare(products.get(b.offering.product_id) ?? "") ||
+      startOf(a).localeCompare(startOf(b)),
+  )) {
+    const rule = x.rule === "plan" ? `${RULES.plan}: ${x.from!.name}` : RULES[x.rule];
+    out.push(
+      `| ${label(x)} | ${products.get(x.offering.product_id) ?? "–"} | ${sessions.get(x.offering.session_id)?.name ?? "–"} | ${startOf(x)} | ${x.camp ?? "–"} | ${rule} |`,
+    );
+  }
   const split = p.placed.filter((x) => x.others.length > 0);
   if (split.length > 0) {
     out.push("", "Catalog offerings the year's Financial Plans put in different terms, which take the first's:", "");
@@ -469,10 +526,11 @@ async function read(): Promise<Snapshot> {
       get<Snapshot["planSessions"][number]>("plan_sessions", ["id", "name", "starts_on"]),
       get<Snapshot["products"][number]>("products", ["id", "name"]),
       get<CatalogOffering>("offerings", ["id", "product_id", "session_id", "term_id"]),
-      get<Snapshot["sessions"][number]>("sessions", ["id", "name", "starts_on"]),
+      get<Snapshot["sessions"][number]>("sessions", ["id", "name", "starts_on", "ends_on", "clubspot_camp_id"]),
       get<CatalogTerm>("terms", ["id", "year", "name", "starts_on", "ends_on"]),
     ]);
-  return { financialPlans, plans, planTerms, planOfferings, planSessions, products, offerings, sessions, terms };
+  const camps = await get<Snapshot["camps"][number]>("clubspot_camps", ["id", "name", "start_date", "end_date"]);
+  return { financialPlans, plans, planTerms, planOfferings, planSessions, products, offerings, sessions, camps, terms };
 }
 
 /** A Financial Plan's engine input as the hook loads it, but read over REST. */
