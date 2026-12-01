@@ -148,12 +148,6 @@ export const WEBSITE_CREW_RULES: PermissionRuleInput[] = [
     fields: ["id", "crew_member_id", "position_id", "starts_on", "ends_on"],
   },
   { collection: "crew_positions", action: "read", fields: ["id", "name"] },
-  {
-    collection: "website_program_group_crew",
-    action: "read",
-    permissions: { crew_member_id: ON_WEBSITE },
-    fields: ["id", "program_group_id", "crew_member_id"],
-  },
   // The site applies show_full_name itself. A person's other fields stay out of reach.
   {
     collection: "people",
@@ -746,7 +740,7 @@ export function groupPolicies(schemas: LoadedSchema[]): PolicyData[] {
       description:
         "Changes Crew: crew members, positions, terms and pay, qualifications held, and what the website shows of each.",
       rules: [
-        ...[...crew, "website_crew", "website_program_group_crew"].flatMap((collection) =>
+        ...[...crew, "website_crew"].flatMap((collection) =>
           (["create", "read", "update", "delete"] as const).map((action) => ({ collection, action })),
         ),
         // A group's crew are picked on the group, so its Crew list is the one field of it they change.

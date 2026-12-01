@@ -332,48 +332,6 @@ fields:
       foreign_key_table: directus_files
       foreign_key_column: id
   - collection: crew_members
-    field: on_website
-    type: boolean
-    meta:
-      collection: crew_members
-      conditions: null
-      display: null
-      display_options: null
-      field: on_website
-      group: null
-      hidden: true
-      interface: boolean
-      note: No longer used. On the website lists where the website shows them.
-      options: null
-      readonly: false
-      required: false
-      searchable: true
-      sort: 6
-      special: null
-      translations:
-        - language: en-US
-          translation: On the website
-      validation: null
-      validation_message: null
-      width: full
-    schema:
-      name: on_website
-      table: crew_members
-      data_type: boolean
-      default_value: false
-      max_length: null
-      numeric_precision: null
-      numeric_scale: null
-      is_nullable: false
-      is_unique: false
-      is_indexed: false
-      is_primary_key: false
-      is_generated: false
-      generation_expression: null
-      has_auto_increment: false
-      foreign_key_table: null
-      foreign_key_column: null
-  - collection: crew_members
     field: show_full_name
     type: boolean
     meta:

@@ -9,7 +9,6 @@ export interface CrewMemberRow {
   person_id: string;
   website_bio: string | null;
   website_photo: string | null;
-  on_website: boolean;
 }
 
 /** A job, such as Treasurer or Parent Coordinator. */

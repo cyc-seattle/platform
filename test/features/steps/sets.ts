@@ -163,7 +163,6 @@ const sets: Record<string, Target[]> = {
     "website_page_sections",
     "website_pages_faq_topics",
     "website_crew_sections",
-    "website_crew_sections_positions",
     "website_crew",
     "website_program_gallery",
     "website_program_faq_topics",

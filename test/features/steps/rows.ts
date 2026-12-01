@@ -342,7 +342,6 @@ export const builders: Record<string, (fixed: Row) => Promise<Row>> = {
   crew_members: async () => ({
     id: randomUUID(),
     person_id: (await adminCreate("people", await newRow("people", { first_name: "Casey" }))).id,
-    on_website: false,
   }),
   crew_positions: async () => ({ id: randomUUID(), name: `Position ${key("position")}` }),
   crew_terms: async () => ({
@@ -366,22 +365,12 @@ export const builders: Record<string, (fixed: Row) => Promise<Row>> = {
     position_id: row["crew_positions"],
     qualification_id: row["qualifications"],
   }),
-  website_program_group_crew: async () => ({
-    id: randomUUID(),
-    program_group_id: row["program_groups"],
-    crew_member_id: row["crew_members"],
-  }),
   website_crew: async () => ({
     id: randomUUID(),
     crew_member_id: row["crew_members"],
     section_id: (await adminCreate("website_crew_sections", await newRow("website_crew_sections"))).id,
   }),
   website_crew_sections: async () => ({ id: randomUUID(), title: `Crew list ${key("section")}` }),
-  website_crew_sections_positions: async () => ({
-    id: randomUUID(),
-    section_id: (await adminCreate("website_crew_sections", await newRow("website_crew_sections"))).id,
-    position_id: row["crew_positions"],
-  }),
   // A queue no worker reads, so no sync picks the task up.
   sync_tasks: async () => {
     const queue = `test-${runId}`;
@@ -619,10 +608,8 @@ export const changes: Record<string, () => Row> = {
   crew_terms: () => ({ ends_on: daysFromNow(30) }),
   crew_qualifications: () => ({ expires_on: daysFromNow(300) }),
   crew_position_qualifications: () => ({ qualification_id: row["qualifications"] }),
-  website_program_group_crew: () => ({ crew_member_id: row["crew_members"] }),
   website_crew: () => ({ crew_member_id: row["crew_members"] }),
   website_crew_sections: () => ({ title: `Crew list ${key("section")}` }),
-  website_crew_sections_positions: () => ({ sort: 2 }),
   sync_tasks: () => ({ last_error: "Changed." }),
   sync_runs: () => ({ error: "Changed." }),
   audit_findings: () => ({ detail: "A changed test finding." }),
