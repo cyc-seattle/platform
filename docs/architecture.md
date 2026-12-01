@@ -141,6 +141,8 @@ Light; you're already in GCP.
   calendar-import, twice a day, emails when a run fails 3 times, or after 23.5 hours with no success. [backend.md](backend.md#the-syncs) lists them.
 - **Uptime checks**, from the `infra` stack: each public address, every 5 minutes from 3 regions. An address that
   fails from 2 of them for 5 minutes, or a certificate with under 14 days left, emails the maintainer.
+- **Website errors**: Firebase Hosting logs the public website's requests, and a path that answers more than 10
+  errors in an hour emails the maintainer ([website.md](website.md#errors)).
 
 ### Deploy model
 

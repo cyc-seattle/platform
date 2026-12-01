@@ -21,17 +21,21 @@ console.log(JSON.stringify(sizes));
 // The providers serialize to 12–17 KB, while an inlined npm package adds tens of KB or more.
 const MAX_BYTES = 24_000;
 
+function serializedSizes(file: string): Record<string, number> {
+  const module = pathToFileURL(path.join(import.meta.dirname, "..", file)).href;
+  // On stdin, not `-e`, which makes every builtin a global and hides a named import.
+  const output = execFileSync(process.execPath, ["--input-type=module", "-", module], {
+    cwd: path.join(import.meta.dirname, ".."),
+    input: script,
+    stdio: "pipe",
+    encoding: "utf8",
+  });
+  return JSON.parse(output) as Record<string, number>;
+}
+
 describe("Directus providers", () => {
   it("serialize without inlining a package", () => {
-    const resources = pathToFileURL(path.join(import.meta.dirname, "../src/directus/resources.ts")).href;
-    // On stdin, not `-e`, which makes every builtin a global and hides a named import.
-    const output = execFileSync(process.execPath, ["--input-type=module", "-", resources], {
-      cwd: path.join(import.meta.dirname, ".."),
-      input: script,
-      stdio: "pipe",
-      encoding: "utf8",
-    });
-    const sizes = JSON.parse(output) as Record<string, number>;
+    const sizes = serializedSizes("src/directus/resources.ts");
 
     expect(Object.keys(sizes).sort()).toEqual([
       "catalogRulesCheckProvider",
@@ -48,5 +52,13 @@ describe("Directus providers", () => {
     for (const [name, size] of Object.entries(sizes)) {
       expect(size, name).toBeLessThan(MAX_BYTES);
     }
+  }, 30_000);
+});
+
+describe("Hosting's Cloud Logging provider", () => {
+  it("serializes without inlining google-auth-library", () => {
+    const sizes = serializedSizes("stacks/infra/hosting-logging.ts");
+    expect(Object.keys(sizes)).toEqual(["hostingLoggingProvider"]);
+    expect(sizes["hostingLoggingProvider"]).toBeLessThan(MAX_BYTES);
   }, 30_000);
 });

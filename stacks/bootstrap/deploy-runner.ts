@@ -69,6 +69,12 @@ export const deployerRole = new gcp.projects.IAMCustomRole("deployer", {
     "logging.exclusions.get",
     "logging.exclusions.list",
     "logging.exclusions.update",
+    // The infra stack's shared saved query of the website's 404s (#211). `share` creates one.
+    "logging.queries.share",
+    "logging.queries.getShared",
+    "logging.queries.listShared",
+    "logging.queries.updateShared",
+    "logging.queries.deleteShared",
   ],
 });
 
