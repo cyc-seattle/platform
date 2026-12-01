@@ -569,11 +569,11 @@ export function groupPolicies(schemas: LoadedSchema[]): PolicyData[] {
       name: "CRM Writer",
       icon: "person_edit",
       description: "Changes people and their details. Clubspot's own records stay read-only. No medical information.",
-      // Programs, offerings and terms belong to the catalog, so only a Catalog Writer changes them.
+      // Programs, offerings, their sessions and terms belong to the catalog, so only a Catalog Writer changes them.
       rules: [
         ...writerRules(
           collections,
-          [...clubspotCollections(schemas), ...DERIVED_FROM_CLUBSPOT, "programs", "offerings", "terms"],
+          [...clubspotCollections(schemas), ...DERIVED_FROM_CLUBSPOT, "programs", "offerings", "sessions", "terms"],
           (collection) => fieldsIn(schemas, collection),
         ),
         ...readPositionHolders,
