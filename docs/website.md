@@ -13,7 +13,8 @@ Directus's API and MCP, as an admin, so every text field is Markdown.
 | `website_settings`                            | One row: the menu, the footer's contact details and social links, the logo, and an announcement banner |
 | `website_pages`, `website_page_sections`      | The fixed pages, by slug, and the blocks below a page's body                                           |
 | `website_faq_topics`, `website_faqs`          | Sets of questions, one question per row                                                                |
-| `website_crew_sections`                       | The lists on Our Crew, each of Crew's positions                                                        |
+| `website_crew_sections`                       | The lists on Our Crew                                                                                  |
+| `website_crew`                                | Who's on each list on Our Crew and each program group's page                                           |
 | `website_policies`, `website_policy_versions` | Policies and their dated versions. The site shows the latest version that has taken effect             |
 | `website_sponsor_levels`, `website_sponsors`  | Sponsorship levels, in cents, and sponsors                                                             |
 
@@ -22,10 +23,12 @@ on the catalog's row, declared in `schemas/website.yaml` ([Program and group pag
 the `cyc0007` migration makes with a fixed ID. Directus keeps files in the environment's Cloud
 Storage bucket ([backend.md](backend.md)).
 
-The site's crew come from Crew ([crew-schema.md](crew-schema.md)). A list on Our Crew shows the crew members
-who hold one of its positions today and are on the website, by name. Staff pick a program group's crew on the
-group, in `website_program_group_crew`, since a camp's instructors aren't a race team's coaches. A group's Meet
-Our Crew shows the crew picked on it who are on the website, by name, or, when it has none, those of the nearest
+The site's crew come from Crew ([crew-schema.md](crew-schema.md)). Staff put each crew member on the lists that
+show them, in `website_crew` ([cyc-seattle/platform#464](https://github.com/cyc-seattle/platform/issues/464)):
+a list on Our Crew, such as the doublehanded coaches, or a program group's page, since a camp's instructors
+aren't a race team's coaches. Each row is on one list, and a crew member is on a list once. A crew member is on
+the website while they're on a list, and a list shows them, by name, while they hold a position, titled by the
+positions they hold. A group's Meet Our Crew shows the crew on it or, when it has none, those of the nearest
 group above it that has some. A program's page shows its group's. The build reads a crew member's bio, photo, and first and last
 name, and shows the first name alone unless staff chose to show their full name
 ([crew-schema.md](crew-schema.md)). It reads nothing else about them in the CRM.

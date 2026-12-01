@@ -97,6 +97,7 @@ export interface Schema {
   sync_tasks: SyncTasks[];
   terms: Terms[];
   venues: Venues[];
+  website_crew: WebsiteCrew[];
   website_crew_sections: WebsiteCrewSections[];
   website_crew_sections_positions: WebsiteCrewSectionsPositions[];
   website_faq_topics: WebsiteFaqTopics[];
@@ -514,12 +515,14 @@ export interface CrewMembers {
   website_bio: string | null;
   /** Kept in the Website folder, so anyone can see it. */
   website_photo: string | null;
-  /** Shows them on the program pages they're picked for, and on Our Crew's lists while they hold a position listed there. */
+  /** No longer used. On the website lists where the website shows them. */
   on_website: boolean;
   /** Shows their first and last name on the website. Off shows their first name only. */
   show_full_name: boolean;
   terms: (string | CrewTerms)[];
   qualifications: (string | CrewQualifications)[];
+  /** Where the website shows them, while they hold a position. With none, it doesn't show them. */
+  website_lists: (string | WebsiteCrew)[];
 }
 
 export interface CrewPositionQualifications {
@@ -1441,7 +1444,7 @@ export interface ProgramGroups {
   website_gallery: (string | WebsiteProgramGroupGallery)[];
   website_faq_topics: (string | WebsiteProgramGroupFaqTopics)[];
   /** Who its page shows under Meet Our Crew, by name. A group with none shows the crew of the group it's part of. */
-  website_crew: (string | WebsiteProgramGroupCrew)[];
+  website_crew: (string | WebsiteCrew)[];
 }
 
 /** A lasting program, such as Youth Camp, that staff link each Clubspot class to. Not the same as a Clubspot camp. */
@@ -1653,7 +1656,17 @@ export interface Venues {
   aliases: string[] | null;
 }
 
-/** A list on Our Crew, such as the board. It shows, by name, whoever holds its positions today and is on the website. */
+/** Where a crew member shows on the website, on an Our Crew list or a program group's page. */
+export interface WebsiteCrew {
+  id: string;
+  crew_member_id: string | CrewMembers;
+  /** The list on Our Crew that shows them. Pick this or a program group, not both. */
+  section_id: string | WebsiteCrewSections | null;
+  /** The program group whose page shows them under Meet Our Crew. Pick this or an Our Crew list, not both. */
+  program_group_id: string | ProgramGroups | null;
+}
+
+/** A list on Our Crew, such as the board. It shows, by name, the crew put on it who hold a position today. */
 export interface WebsiteCrewSections {
   id: string;
   /** Such as Our Board of Directors. */
@@ -1661,6 +1674,8 @@ export interface WebsiteCrewSections {
   sort: number | null;
   /** The positions whose holders it lists. */
   positions: (string | WebsiteCrewSectionsPositions)[];
+  /** Who it shows, by name, while they hold a position. */
+  crew: (string | WebsiteCrew)[];
 }
 
 export interface WebsiteCrewSectionsPositions {

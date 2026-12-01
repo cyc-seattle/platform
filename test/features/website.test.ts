@@ -343,9 +343,22 @@ onEachScenario(() => {
 });
 const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10);
 
-async function aCrewMember(onWebsite: boolean, position: string, ends_on: string | null): Promise<void> {
+let groupListing: string | undefined;
+onEachScenario(() => {
+  groupListing = undefined;
+});
+
+/** A crew member with a term, on an Our Crew list, a group's page, or neither. */
+async function aCrewMember(on: "list" | "group" | "nowhere", position: string, ends_on: string | null): Promise<void> {
   await runRows();
-  const member = await adminCreate("crew_members", await newRow("crew_members", { on_website: onWebsite }));
+  const member = await adminCreate("crew_members", await newRow("crew_members"));
+  if (on === "list") {
+    await adminCreate("website_crew", await newRow("website_crew", { crew_member_id: member.id }));
+  } else if (on === "group") {
+    const group = await adminCreate("program_groups", await newRow("program_groups"));
+    const fixed = { crew_member_id: member.id, section_id: null, program_group_id: group.id };
+    groupListing = (await adminCreate("website_crew", await newRow("website_crew", fixed))).id;
+  }
   const positionId = (await adminCreate("crew_positions", { id: randomUUID(), name: `${position} ${runId}` })).id;
   const term = await adminCreate(
     "crew_terms",
@@ -357,12 +370,15 @@ async function aCrewMember(onWebsite: boolean, position: string, ends_on: string
   );
   crew = { memberId: member.id, termId: term.id, qualificationId: held.id, personId: member["person_id"] as string };
 }
-Step("a crew member on the website, with a current term as Head Coach", () => aCrewMember(true, "Head Coach", null));
+Step("a crew member on the website, with a current term as Head Coach", () => aCrewMember("list", "Head Coach", null));
+Step("a crew member on a program group's page, with a current term as Head Coach", () =>
+  aCrewMember("group", "Head Coach", null),
+);
 Step("a crew member who isn't on the website, with a current term as Head Coach", () =>
-  aCrewMember(false, "Head Coach", null),
+  aCrewMember("nowhere", "Head Coach", null),
 );
 Step("a crew member on the website whose term as Treasurer ended yesterday", () =>
-  aCrewMember(true, "Treasurer", daysAgo(1)),
+  aCrewMember("list", "Treasurer", daysAgo(1)),
 );
 
 const read = async (path: string) => (await theirSession()).request("GET", path);
@@ -422,28 +438,13 @@ Step("it can't see them or their terms", async () => {
 });
 Step("it can't see that term", () => seesNothing(byId("crew_terms", crew!.termId)));
 
-let picks: { shown: string; hidden: string } | undefined;
-onEachScenario(() => {
-  picks = undefined;
-});
-Step("a program group with two crew members picked for its page, one on the website and one not", async () => {
-  await runRows();
-  const group = await adminCreate("program_groups", await newRow("program_groups"));
-  const pick = async (onWebsite: boolean) => {
-    const member = await adminCreate("crew_members", await newRow("crew_members", { on_website: onWebsite }));
-    const fixed = { program_group_id: group.id, crew_member_id: member.id };
-    return (await adminCreate("website_program_group_crew", await newRow("website_program_group_crew", fixed))).id;
-  };
-  picks = { shown: await pick(true), hidden: await pick(false) };
-});
-Step("it can see that the one on the website is picked for the group", async () => {
-  const { status, body } = await read(
-    byId("website_program_group_crew", picks!.shown, "id,program_group_id,crew_member_id"),
-  );
+Step("it can see that they're on the group's page", async () => {
+  const { status, body } = await read(byId("website_crew", groupListing!, "id,program_group_id,crew_member_id"));
   expect(status, JSON.stringify(body)).toBe(200);
-  expect(body.data.map((item: { id: string }) => item.id)).toEqual([picks!.shown]);
+  expect(body.data).toEqual([
+    { id: groupListing, program_group_id: expect.any(String), crew_member_id: crew!.memberId },
+  ]);
 });
-Step("it can't see that the other is", () => seesNothing(byId("website_program_group_crew", picks!.hidden)));
 Step("it searches crew members by their person's email", async () => {
   const filter = encodeURIComponent(JSON.stringify({ person_id: { email: { _nnull: true } } }));
   refused = await read(`/items/crew_members?filter=${filter}`);

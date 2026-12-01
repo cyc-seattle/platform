@@ -3,9 +3,10 @@ Feature: The public website
   The center's public website, cyccommunitysailing.org, is built from content kept here: its pages,
   the pages of program groups and programs, questions and answers, policies, and sponsors. A program
   group, such as Summer Camps or Opti Race Team, and a program, each have a page only when it's turned on. Staff
-  pick the crew a group's page shows, since a camp's instructors aren't a race team's coaches. Our
-  Crew's lists show whoever holds the positions each lists. Either shows a crew member's public
-  profile only while they're on the website. A profile is their name, a bio, and a photo. The pictures the website shows are kept in a Website
+  put each crew member on the website's lists that show them: a list on Our Crew, such as the
+  doublehanded coaches, or a group's page, since a camp's instructors aren't a race team's coaches.
+  A crew member is on the website while they're on one of its lists, and a list shows their public
+  profile while they hold a position. A profile is their name, a bio, and a photo. The pictures the website shows are kept in a Website
   folder of their own.
 
   The website is built outside the club's systems, by a service account of its own: the website
@@ -65,11 +66,11 @@ Feature: The public website
       And a person in the CRM who isn't on Crew
       Then it can't see their name
 
-    Example: The website build sees who's picked for a group's page only while they're on the website
+    Example: A crew member on a program group's page is on the website
       Given the website build's service account
-      And a program group with two crew members picked for its page, one on the website and one not
-      Then it can see that the one on the website is picked for the group
-      But it can't see that the other is
+      And a crew member on a program group's page, with a current term as Head Coach
+      Then it can see that they're on the group's page
+      And it can see their first and last name, whether to show both, and their bio and photo
 
     Example: The website build can't see a term that has ended
       Given the website build's service account
