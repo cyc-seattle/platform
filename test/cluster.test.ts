@@ -7,6 +7,18 @@ vi.mock("../src/web-service.ts", async (importOriginal) => ({
   publicHostnames: { "example.team": ["mail.example.org"] },
 }));
 
+// Vitest's module transform rewrites the provider's `await import()` into a function Pulumi can't
+// serialize, so this stands in for it. test/directus-serialize.test.ts serializes the real one in Node.
+vi.mock("../stacks/infra/hosting-logging.ts", async () => {
+  const pulumi = await import("@pulumi/pulumi");
+  class HostingCloudLogging extends pulumi.CustomResource {
+    constructor(name: string, args: pulumi.Inputs, opts?: pulumi.CustomResourceOptions) {
+      super("test:hosting:CloudLogging", name, args, opts);
+    }
+  }
+  return { HostingCloudLogging };
+});
+
 interface Created {
   type: string;
   name: string;
@@ -478,6 +490,56 @@ describe("uptime checks", () => {
     const { conditionThreshold } = policy("certificate-expiring").conditions[0];
     expect(conditionThreshold.filter).toContain("uptime_check/time_until_ssl_cert_expires");
     expect(conditionThreshold).toMatchObject({ comparison: "COMPARISON_LT", thresholdValue: 14 });
+  });
+});
+
+describe("website errors", () => {
+  const siteRequests = `logName="projects/example-project/logs/firebasehosting.googleapis.com%2Fwebrequests"
+resource.type="firebase_domain"
+resource.labels.site_name="csc-website"`;
+
+  it("turn on Hosting's Cloud Logging for the site", () => {
+    expect(byName("test:hosting:CloudLogging", "website-logging")).toMatchObject({
+      project: "example-project",
+      site: "csc-website",
+    });
+  });
+
+  it("count the site's responses of 400 or more, by path and status", () => {
+    const metric = byName("gcp:logging/metric:Metric", "website-errors");
+    expect(metric.filter).toBe(`${siteRequests}\nhttpRequest.status>=400`);
+    expect(metric.labelExtractors).toEqual({
+      path: 'REGEXP_EXTRACT(httpRequest.requestUrl, "^https?://[^/]+([^?#]*)")',
+      status: "EXTRACT(httpRequest.status)",
+    });
+  });
+
+  it("email the alert addresses after more than 10 at one path in an hour", () => {
+    const policy = byName("gcp:monitoring/alertPolicy:AlertPolicy", "website-errors");
+    expect(policy.notificationChannels).toEqual(["alerts-0_name"]);
+    expect(policy.alertStrategy).toEqual({ autoClose: "86400s" });
+    expect(policy.conditions[0].conditionThreshold).toMatchObject({
+      filter: 'metric.type="logging.googleapis.com/user/website-errors" AND resource.type="firebase_domain"',
+      comparison: "COMPARISON_GT",
+      thresholdValue: 10,
+      aggregations: [
+        {
+          alignmentPeriod: "3600s",
+          perSeriesAligner: "ALIGN_DELTA",
+          crossSeriesReducer: "REDUCE_SUM",
+          groupByFields: ["metric.label.path"],
+        },
+      ],
+    });
+  });
+
+  it("save a shared query of the site's 404s", () => {
+    expect(byName("gcp:logging/savedQuery:SavedQuery", "website-not-found")).toMatchObject({
+      parent: "projects/example-project",
+      location: "global",
+      visibility: "SHARED",
+      loggingQuery: { filter: `${siteRequests}\nhttpRequest.status=404` },
+    });
   });
 });
 

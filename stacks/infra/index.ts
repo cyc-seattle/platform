@@ -11,6 +11,7 @@ import "./alerts.ts";
 import "./backups.ts";
 import "./directus-alerts.ts";
 import "./uptime.ts";
+import "./website-errors.ts";
 import "./logs.ts";
 import { sesSetup } from "./ses.ts";
 import { enableService } from "../../src/services.ts";

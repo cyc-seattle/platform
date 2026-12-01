@@ -89,6 +89,20 @@ publishes anything a failed start missed, and a term that starts or ends that da
 The hook signs in to GitHub as a GitHub App installed only on csc-website, which can only start that
 repo's workflows ([manual-setup.md](manual-setup.md#6-directus-directusdomain)).
 
+## Errors
+
+Firebase Hosting writes each of the site's requests to Cloud Logging. The `infra` stack turns that on
+(`stacks/infra/hosting-logging.ts`) and counts the responses with a status of 400 or more in the
+`website-errors` metric, by path and status (cyc-seattle/platform#211). When one path answers more than 10
+errors in an hour, the alert emails the same people as every other alert. The uptime check
+([architecture.md](architecture.md#monitoring)) sees the site down, and this sees an address that's gone.
+
+The Logs Explorer's shared query **Website: addresses that aren't found** lists every 404, by address and
+the page that linked to it:
+[open it in the Logs Explorer](https://console.cloud.google.com/logs/query;query=logName%3D%22projects%2Fcyc-admin-scripts%2Flogs%2Ffirebasehosting.googleapis.com%252Fwebrequests%22%0Aresource.type%3D%22firebase_domain%22%0Aresource.labels.site_name%3D%22csc-website%22%0AhttpRequest.status%3D404?project=cyc-admin-scripts).
+Its **Log fields** pane counts them by `httpRequest.requestUrl`, the top addresses first. An old Wix
+address there needs a redirect in cyc-seattle/csc-website's `firebase.json`.
+
 ## Loading the proof of concept
 
 The proof of concept copied Wix's content into JSON and pictures. `mise run load-website` loads it

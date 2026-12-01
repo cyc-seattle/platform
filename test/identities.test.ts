@@ -75,7 +75,7 @@ describe("deploy-runner", () => {
     );
   });
 
-  it("edits alert policies and notification channels, and log metrics and exclusions through its custom role", () => {
+  it("edits alert policies and notification channels, and log metrics, exclusions and shared queries through its custom role", () => {
     expect(projectMembers(member)).toEqual(
       expect.arrayContaining(["roles/monitoring.alertPolicyEditor", "roles/monitoring.notificationChannelEditor"]),
     );
@@ -87,6 +87,9 @@ describe("deploy-runner", () => {
         "logging.exclusions.create",
         "logging.exclusions.update",
         "logging.exclusions.delete",
+        "logging.queries.share",
+        "logging.queries.updateShared",
+        "logging.queries.deleteShared",
       ]),
     );
     expect(projectMembers(member)).not.toContain("roles/logging.configWriter");
