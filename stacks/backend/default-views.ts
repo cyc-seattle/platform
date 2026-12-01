@@ -163,7 +163,7 @@ export const defaultViews: DefaultView[] = [
   {
     collection: "crew_members",
     sort: ["person_id.last_name", "person_id.first_name"],
-    fields: ["person_id", "terms", "on_website"],
+    fields: ["person_id", "terms", "website_lists"],
   },
   { collection: "crew_positions", sort: ["name"], fields: ["name", "description", "qualifications"] },
   {

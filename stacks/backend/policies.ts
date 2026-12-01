@@ -120,15 +120,18 @@ export function crewCollections(schemas: LoadedSchema[]): string[] {
 /** A term's pay, which only Crew Writers and the planners read (cyc-seattle/platform#125). */
 export const CREW_PAY_FIELDS = ["staff_level_id", "hourly_rate_cents", "profit_share"];
 
+/** A crew member on at least one of the website's lists (cyc-seattle/platform#464). */
+const ON_WEBSITE = { website_lists: { id: { _nnull: true } } };
+
 /**
- * What the website reads of Crew: a profile only while it's on the website, only current terms, and
- * only the first and last name of a person on the website.
+ * What the website reads of Crew: a profile only while it's on one of the website's lists, only current terms,
+ * and only the first and last name of a person on the website.
  */
 export const WEBSITE_CREW_RULES: PermissionRuleInput[] = [
   {
     collection: "crew_members",
     action: "read",
-    permissions: { on_website: { _eq: true } },
+    permissions: ON_WEBSITE,
     fields: ["id", "person_id", "show_full_name", "website_bio", "website_photo"],
   },
   {
@@ -137,7 +140,7 @@ export const WEBSITE_CREW_RULES: PermissionRuleInput[] = [
     // Directus compares a date with $NOW's date, in UTC, so a term is current all of its last day.
     permissions: {
       _and: [
-        { crew_member_id: { on_website: { _eq: true } } },
+        { crew_member_id: ON_WEBSITE },
         { _or: [{ starts_on: { _null: true } }, { starts_on: { _lte: "$NOW" } }] },
         { _or: [{ ends_on: { _null: true } }, { ends_on: { _gte: "$NOW" } }] },
       ],
@@ -148,14 +151,14 @@ export const WEBSITE_CREW_RULES: PermissionRuleInput[] = [
   {
     collection: "website_program_group_crew",
     action: "read",
-    permissions: { crew_member_id: { on_website: { _eq: true } } },
+    permissions: { crew_member_id: ON_WEBSITE },
     fields: ["id", "program_group_id", "crew_member_id"],
   },
   // The site applies show_full_name itself. A person's other fields stay out of reach.
   {
     collection: "people",
     action: "read",
-    permissions: { crew_members: { on_website: { _eq: true } } },
+    permissions: { crew_members: ON_WEBSITE },
     fields: ["id", "first_name", "last_name"],
   },
 ];
@@ -545,8 +548,11 @@ export function groupPolicies(schemas: LoadedSchema[]): PolicyData[] {
     { collection: "people", action: "read", fields: ["id", "first_name", "last_name", "email"] },
     { collection: "programs", action: "read", fields: ["id", "name"] },
     { collection: "program_areas", action: "read", fields: ["id", "name"] },
-    { collection: "program_groups", action: "read", fields: ["id", "name"] },
+    { collection: "program_groups", action: "read", fields: ["id", "name", "website_slug"] },
     { collection: "race_teams", action: "read", fields: ["id", "program_group_id"] },
+    // Where each crew member shows on the website.
+    { collection: "website_crew", action: "read" },
+    { collection: "website_crew_sections", action: "read", fields: ["id", "title", "sort"] },
     { collection: "qualifications", action: "read" },
     { collection: "qualification_covers", action: "read" },
     { collection: "staff_levels", action: "read", fields: ["id", "name", "archived_at"] },
@@ -740,13 +746,17 @@ export function groupPolicies(schemas: LoadedSchema[]): PolicyData[] {
       description:
         "Changes Crew: crew members, positions, terms and pay, qualifications held, and what the website shows of each.",
       rules: [
-        ...[...crew, "website_program_group_crew"].flatMap((collection) =>
+        ...[...crew, "website_crew", "website_program_group_crew"].flatMap((collection) =>
           (["create", "read", "update", "delete"] as const).map((action) => ({ collection, action })),
         ),
         // A group's crew are picked on the group, so its Crew list is the one field of it they change.
-        ...crewReads.map((rule) =>
-          rule.collection === "program_groups" ? { ...rule, fields: ["id", "name", "website_crew"] } : rule,
-        ),
+        ...crewReads
+          .filter((rule) => rule.collection !== "website_crew")
+          .map((rule) =>
+            rule.collection === "program_groups"
+              ? { ...rule, fields: ["id", "name", "website_slug", "website_crew"] }
+              : rule,
+          ),
         { collection: "program_groups", action: "update", fields: ["website_crew"] },
         { collection: "directus_files", action: "create", permissions: websiteFolder },
         { collection: "directus_files", action: "read", permissions: websiteFolder, fields: WEBSITE_FILE_FIELDS },

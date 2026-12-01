@@ -341,9 +341,9 @@ fields:
       display_options: null
       field: on_website
       group: null
-      hidden: false
+      hidden: true
       interface: boolean
-      note: Shows them on the program pages they're picked for, and on Our Crew's lists while they hold a position listed there.
+      note: No longer used. On the website lists where the website shows them.
       options: null
       readonly: false
       required: false

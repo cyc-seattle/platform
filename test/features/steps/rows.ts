@@ -371,6 +371,11 @@ export const builders: Record<string, (fixed: Row) => Promise<Row>> = {
     program_group_id: row["program_groups"],
     crew_member_id: row["crew_members"],
   }),
+  website_crew: async () => ({
+    id: randomUUID(),
+    crew_member_id: row["crew_members"],
+    section_id: (await adminCreate("website_crew_sections", await newRow("website_crew_sections"))).id,
+  }),
   website_crew_sections: async () => ({ id: randomUUID(), title: `Crew list ${key("section")}` }),
   website_crew_sections_positions: async () => ({
     id: randomUUID(),
@@ -615,6 +620,7 @@ export const changes: Record<string, () => Row> = {
   crew_qualifications: () => ({ expires_on: daysFromNow(300) }),
   crew_position_qualifications: () => ({ qualification_id: row["qualifications"] }),
   website_program_group_crew: () => ({ crew_member_id: row["crew_members"] }),
+  website_crew: () => ({ crew_member_id: row["crew_members"] }),
   website_crew_sections: () => ({ title: `Crew list ${key("section")}` }),
   website_crew_sections_positions: () => ({ sort: 2 }),
   sync_tasks: () => ({ last_error: "Changed." }),
