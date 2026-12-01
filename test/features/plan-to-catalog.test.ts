@@ -165,6 +165,60 @@ Step("its catalog session ends on June {int}", async (_, date: number) => {
   await (await admin()).ok("PATCH", `/items/sessions/${planSessions[0]!["session_id"]}`, { ends_on: june(date) });
 });
 
+Step(
+  "a Financial Plan that plans an offering with practices on June {int} and June {int}",
+  async (_, d1: number, d2: number) => {
+    await planned(39_500);
+    await practices([june(d1), june(d2)]);
+  },
+);
+/** Puts the plan's practice on `only`, or all its practices, in a new block, Doublehanded practice, on `date`. */
+async function planBlock(date: number, only?: number) {
+  const block = await adminCreate("plan_activity_blocks", {
+    id: randomUUID(),
+    plan_id: offering!["plan_id"],
+    date: june(date),
+    name: "Doublehanded practice",
+  });
+  const ours = await read("plan_activities", {
+    offering_id: { _eq: offering!["id"] },
+    ...(only !== undefined && { date: { _eq: june(only) } }),
+  });
+  for (const a of ours) await (await admin()).ok("PATCH", `/items/plan_activities/${a["id"]}`, { block_id: block.id });
+}
+Step(
+  "the plan has a block, Doublehanded practice, on June {int}, with the practice on June {int}",
+  (_, date: number, practice: number) => planBlock(date, practice),
+);
+Step("the plan has a block, Doublehanded practice, on June {int}, with both practices", (_, date: number) =>
+  planBlock(date),
+);
+Step("the board has approved the plan", async () => {
+  await p.frozenSet();
+});
+Step("its catalog offering has practices on June {int} and June {int}", async (_, d1: number, d2: number) => {
+  for (const date of [d1, d2]) {
+    await adminCreate("activities", {
+      id: randomUUID(),
+      offering_id: offering!["offering_id"],
+      date: june(date),
+      start_time: "09:00",
+      end_time: "12:00",
+    });
+  }
+});
+Step(
+  "the catalog has a block on June {int} with the practice on June {int}",
+  async (_, date: number, practice: number) => {
+    const block = await adminCreate("activity_blocks", { date: june(date) });
+    const [activity] = await read("activities", {
+      offering_id: { _eq: offering!["offering_id"] },
+      date: { _eq: june(practice) },
+    });
+    await (await admin()).ok("PATCH", `/items/activities/${activity!["id"]}`, { block_id: block.id });
+  },
+);
+
 Step("a frozen Financial Plan that plans an offering at {money} a sailor", async (_, money: string) => {
   await planned(cents(money));
   await p.frozenSet();
@@ -255,6 +309,7 @@ Step("the sync compares the plan with the catalog", async () => {
   const inForce = plans.filter((plan) => plan["financial_plan_id"] === set!["id"]).map((plan) => plan["id"]);
   const allPlanOfferings = await read("plan_offerings", { plan_id: { _in: plans.map((plan) => plan["id"]) } });
   const offeringIds = [...new Set(allPlanOfferings.flatMap((o) => (o["offering_id"] ? [o["offering_id"]] : [])))];
+  const activities = await read("activities", { offering_id: { _in: [...offeringIds, randomUUID()] } });
   const ownSessions = await read("plan_sessions", { plan_id: { _in: inForce } });
   const planTerms = await read("plan_terms", { plan_id: { _in: inForce } });
   const sessionIds = ownSessions.flatMap((s) => (s["session_id"] ? [s["session_id"]] : []));
@@ -276,7 +331,11 @@ Step("the sync compares the plan with the catalog", async () => {
     sessions: sessions as never,
     offerings: (await read("offerings", { id: { _in: [...offeringIds, randomUUID()] } })) as never,
     schedule: (await read("offering_schedule", { offering_id: { _in: [...offeringIds, randomUUID()] } })) as never,
-    activities: (await read("activities", { offering_id: { _in: [...offeringIds, randomUUID()] } })) as never,
+    activities: activities as never,
+    planBlocks: (await read("plan_activity_blocks", { plan_id: { _in: inForce } })) as never,
+    blocks: (await read("activity_blocks", {
+      id: { _in: [...activities.flatMap((a) => (a["block_id"] ? [a["block_id"]] : [])), randomUUID()] },
+    })) as never,
   });
 });
 async function setOf(): Promise<string> {
@@ -368,6 +427,21 @@ Step("it shows the term's last day changing from November {int} to November {int
     kind: "change",
     fields: [{ field: "ends_on", plan: november(now), catalog: november(was) }],
   });
+});
+
+Step(
+  "it makes a catalog block, Doublehanded practice, on June {int}, with the practice on June {int}",
+  (_, date: number, practice: number) => {
+    expect(ready().blocks).toMatchObject([
+      { kind: "make", date: june(date), name: "Doublehanded practice", activities: [{ date: june(practice) }] },
+    ]);
+  },
+);
+Step("it archives the catalog block on June {int}", (_, date: number) => {
+  expect(ready().blocks).toMatchObject([{ kind: "archive", block: { date: june(date) } }]);
+});
+Step("it warns that the block on June {int} has a practice on June {int}", (_, date: number, practice: number) => {
+  expect(ready().blockWarnings).toMatchObject([{ date: june(date), activities: [{ date: june(practice) }] }]);
 });
 
 describeAccessFeature("plan-to-catalog.feature");

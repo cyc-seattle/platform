@@ -43,6 +43,7 @@ import {
 import {
   AUDIT_FINDING_KINDS,
   type ClubspotSyncAuditFinding,
+  findBlockDateMismatches,
   findDuplicatePersonFindings,
   findUnlinkedParticipantFindings,
 } from "./audit.ts";
@@ -1275,7 +1276,7 @@ const OFFERING_PASS_KINDS = new Set<string>([
 ]);
 
 /**
- * Raises `duplicate_person` and `unlinked_participant` findings, once per run after the camp
+ * Raises `duplicate_person`, `unlinked_participant` and `block_date_mismatch` findings, once per run after the camp
  * loop, with the registrations pass's `offering_differs` and `class_without_offering`, and reconciles `audit_findings` against
  * them (see `planAuditFindingWrites`). Scoped to the kinds this pass owns (`AUDIT_FINDING_KINDS`), so a
  * finding some other sync raised - such as gsuite-sync's own `class_without_program`, also tagged
@@ -1286,10 +1287,20 @@ async function detectAuditFindings(
   directus: DirectusClient,
   offeringFindings: readonly ClubspotSyncAuditFinding[] | undefined,
 ): Promise<AuditDetectionResult> {
-  const [people, participants] = await Promise.all([
+  const [people, participants, blocks, blockActivities] = await Promise.all([
     directus.readItems<MergePerson>("people", { fields: [...MERGE_PERSON_FIELDS], limit: -1 }),
     directus.readItems<Pick<ParticipantRow, "id" | "person_id" | "first_name" | "last_name">>("clubspot_participants", {
       fields: ["id", "person_id", "first_name", "last_name"],
+      limit: -1,
+    }),
+    directus.readItems<{ id: string; date: string; name: string | null }>("activity_blocks", {
+      fields: ["id", "date", "name"],
+      filter: { archived_at: { _null: true } },
+      limit: -1,
+    }),
+    directus.readItems<{ id: string; date: string; block_id: string | null }>("activities", {
+      fields: ["id", "date", "block_id"],
+      filter: { _and: [{ archived_at: { _null: true } }, { block_id: { _nnull: true } }] },
       limit: -1,
     }),
   ]);
@@ -1307,6 +1318,7 @@ async function detectAuditFindings(
   const findings = [
     ...findDuplicatePersonFindings(groups, people),
     ...findUnlinkedParticipantFindings(participants),
+    ...findBlockDateMismatches(blocks, blockActivities),
     ...(offeringFindings ?? []),
   ];
 

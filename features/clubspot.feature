@@ -11,7 +11,8 @@ Feature: Registrations from Clubspot
   sailor in the offering their class and session are linked to, and keeps count of each offering's
   confirmed sailors. It reports a catalog session linked to Clubspot that the catalog's naming rules can't
   name, so staff can rename it. A sailor in a class no offering is linked to waits until one is, and the sync
-  reports the class, so staff can link it. It works out, every time it runs, when each camp and class takes
+  reports the class, so staff can link it. A block in the catalog is activities on one day that share their
+  coaches and boats, and the sync reports a block with an activity on another day. It works out, every time it runs, when each camp and class takes
   registrations: Clubspot can open a camp's registration, close it, or schedule it to open and close at set
   times, for the whole camp and for some of its classes. A sailor's registration stays when a link is cleared or
   changed, and goes only with their sign-up in Clubspot. It adds each
@@ -62,6 +63,14 @@ Feature: Registrations from Clubspot
       When staff put an offering of the class in a catalog session that ends a day after the class's session
       And the Clubspot sync runs
       Then the sync reports that the offering differs from Clubspot
+
+  Rule: The Clubspot sync reports a block with an activity on another day
+
+    Example: A block with a practice the day after it
+      Given a class running today in Clubspot
+      And a block in the catalog with a practice on the day after it
+      When the Clubspot sync runs
+      Then the sync reports that the block has an activity on another day
 
   Rule: The Clubspot sync works out when each camp and class takes registrations
 

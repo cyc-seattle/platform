@@ -448,6 +448,9 @@ permissionRule(
 for (const [collection, fields] of [
   ["products", ["id", "name"]],
   ["race_teams", ["id", "program_group_id"]],
+  // It audits that a catalog block's activities are on its date (cyc-seattle/platform#430).
+  ["activity_blocks", ["id", "date", "name", "archived_at"]],
+  ["activities", ["id", "date", "block_id", "archived_at"]],
 ] as const) {
   permissionRule(
     `crm-clubspot-sync-${collection}-read`,

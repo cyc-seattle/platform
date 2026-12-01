@@ -766,6 +766,13 @@ with their own access.
   activity the plan still has comes back. A plan activity without both times is skipped, and listed.
 - A catalog offering some Financial Plan for the year plans, archived ones included, but the plan in force
   doesn't, is an archive. One with registrations shows how many.
+- It puts the catalog's activities in the same `activity_blocks` as the plan's `plan_activity_blocks`
+  ([cyc-seattle/platform#430](https://github.com/cyc-seattle/platform/issues/430)). A plan block's catalog activities
+  are its plan activities' matches above, so one whose catalog activity isn't made yet is left out until it is. Each
+  plan block takes the catalog block on its date that holds the most of them, one each, and shows its name, an
+  archived one coming back, and the activities to move in or out. With none, it makes one. A live catalog block that
+  holds an activity of an offering a Financial Plan for the year plans, and that no plan block takes, is an archive. A
+  plan block with an activity on another day is a warning. Staff and boat counts stay in the plan.
 - Nothing is kept between syncs: a difference shows every time until the plan and the catalog agree.
 
 ### Actuals

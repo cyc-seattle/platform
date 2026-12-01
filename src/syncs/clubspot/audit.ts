@@ -12,7 +12,8 @@ export type AuditFindingKind =
   | "offering_differs"
   | "class_without_offering"
   | "session_to_name"
-  | "offering_without_session";
+  | "offering_without_session"
+  | "block_date_mismatch";
 
 export const AUDIT_FINDING_KINDS: readonly AuditFindingKind[] = [
   "duplicate_person",
@@ -22,6 +23,7 @@ export const AUDIT_FINDING_KINDS: readonly AuditFindingKind[] = [
   "session_to_name",
   // Raised no more, since every offering has a session (cyc-seattle/platform#430), and listed so open ones resolve.
   "offering_without_session",
+  "block_date_mismatch",
 ];
 
 export type ClubspotSyncAuditFinding = AuditFindingInput & { kind: AuditFindingKind };
@@ -81,4 +83,30 @@ export function findUnlinkedParticipantFindings(
         detail: name.length > 0 ? `${participant.id} (${name})` : participant.id,
       };
     });
+}
+
+/**
+ * `block_date_mismatch` findings: a catalog activity block with activities on another day, which Directus can't
+ * refuse (cyc-seattle/platform#430). Only live blocks and activities count.
+ */
+export function findBlockDateMismatches(
+  blocks: readonly { id: string; date: string; name: string | null }[],
+  activities: readonly { id: string; date: string; block_id: string | null }[],
+): ClubspotSyncAuditFinding[] {
+  return blocks.flatMap((block) => {
+    const away = activities
+      .filter((a) => a.block_id === block.id && a.date !== block.date)
+      .map((a) => `${a.id} (${a.date})`)
+      .sort();
+    if (away.length === 0) return [];
+    const name = block.name === null ? block.date : `${block.name}, ${block.date}`;
+    return [
+      {
+        source: SOURCE,
+        kind: "block_date_mismatch" as const,
+        subject: block.id,
+        detail: `${name}: activities on another day: ${away.join(", ")}`,
+      },
+    ];
+  });
 }

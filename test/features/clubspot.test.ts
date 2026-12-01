@@ -164,6 +164,42 @@ describeAccessFeature("clubspot.feature", {
     });
   },
 
+  "A block with a practice the day after it": ({ Given, And, When, Then }) => {
+    const run = clubspotRun();
+    const { runId, id } = run;
+    let blockId: string;
+
+    Given("a class running today in Clubspot", () => seedClass(run));
+
+    And("a block in the catalog with a practice on the day after it", async () => {
+      const program = await adminCreate("programs", await newRow("programs", { name: `Program ${runId}` }));
+      const session = await adminCreate("sessions", {
+        name: `Session ${runId}`,
+        starts_on: "2027-06-21",
+        ends_on: "2027-06-25",
+      });
+      const offering = await adminCreate("offerings", { product_id: program["product_id"], session_id: session.id });
+      blockId = (await adminCreate("activity_blocks", { date: "2027-06-22", name: `Block ${runId}` })).id;
+      await adminCreate("activities", {
+        offering_id: offering.id,
+        date: "2027-06-23",
+        start_time: "09:00",
+        end_time: "12:00",
+        block_id: blockId,
+      });
+    });
+
+    When("the Clubspot sync runs", () => runClubspotSync(id("cmp")));
+
+    Then("the sync reports that the block has an activity on another day", async () => {
+      const findings: Row[] = await asAdmin(
+        "GET",
+        `/items/audit_findings?filter[kind][_eq]=block_date_mismatch&filter[subject][_eq]=${blockId}&fields=status,detail`,
+      );
+      expect(findings).toEqual([{ status: "open", detail: expect.stringContaining("2027-06-23") }]);
+    });
+  },
+
   "A class with its own window takes registrations before its scheduled camp opens": ({ Given, And, When, Then }) => {
     const run = clubspotRun();
     const { id } = run;
