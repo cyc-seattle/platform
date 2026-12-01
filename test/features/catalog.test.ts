@@ -54,6 +54,32 @@ const account = (number: string) => ({
   retired: false,
 });
 
+// Each term name once in a year (cyc-seattle/platform#457). A year of its own, so no other run's terms clash.
+let termYear: number | undefined;
+onEachScenario(() => {
+  termYear = undefined;
+});
+const catalogTerm = (name: string) => ({
+  id: randomUUID(),
+  year: termYear,
+  name,
+  starts_on: `${termYear}-09-01`,
+  ends_on: `${termYear}-11-30`,
+});
+Step("the term {string} for a year in the catalog", async (_, name: string) => {
+  termYear = 3000 + Math.floor(Math.random() * 6000);
+  await adminCreate("terms", catalogTerm(name));
+});
+Step("an admin adds another term named {string} for that year", async (_, name: string) => {
+  const second = catalogTerm(name);
+  const { status, body } = await (await admin()).request("POST", "/items/terms", second);
+  if (status < 300) created.push({ collection: "terms", id: second.id });
+  expectRefusal(() => {
+    expect(status, JSON.stringify(body)).toBe(400);
+    expect(JSON.stringify(body)).toContain("already a term with this year and name");
+  });
+});
+
 Step("a revenue account in the catalog", async () => {
   accountNumber = key("account");
   await adminCreate("accounts", account(accountNumber));

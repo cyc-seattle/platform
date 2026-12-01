@@ -25,6 +25,7 @@ const SETS = "financial_plans";
 const OFFERINGS = "plan_offerings";
 const CATALOG_OFFERINGS = "offerings";
 const PLAN_SESSIONS = "plan_sessions";
+const PLAN_TERMS = "plan_terms";
 
 const REFUSED = "A frozen plan can't be changed. Start a new Financial Plan from the one it's in.";
 const NOT_EDITOR = "Only someone who can edit this Financial Plan can do this.";
@@ -48,18 +49,21 @@ const ARCHIVED_NOT_ACTIVE = "An archived Financial Plan can't be made active. Br
 const ACTIVE_STAYS = "An active Financial Plan can't be deleted. Clear the date it's active from first.";
 const BONUS_IN_OPERATIONS = "A bonus goes in the Operations Plan.";
 const SHORT_NOTES = "Each note is one line of at most 280 characters.";
+const ONE_TERM_NAME =
+  "An Operations Plan has each term name once, and one term with no name, which covers the whole year.";
 const NEEDS_PRODUCT = "A planned offering needs a program or product, or a catalog offering to take one from.";
 const WRITE_BACK_ADMIN = "Only a Plan Admin can link a frozen plan to the catalog.";
 const NOT_PLAN_WRITER =
   "Only a Plan Writer can change a Program Plan's rows, apart from the catalog row Sync from plan links them to.";
 const ACTUAL_PRODUCT = "A planned offering can only link to a catalog offering of its own program.";
 const ACTUAL_DATES = "A planned session can only link to a catalog session whose dates overlap its own.";
+const ACTUAL_TERM = "A plan's term can only link to the catalog term with its year and name.";
 
 /**
  * The one field each plan row lets change in a frozen Financial Plan: the actual it became, which Sync from plan
  * writes back once it makes it (cyc-seattle/platform#430).
  */
-const ACTUAL_LINKS = { [OFFERINGS]: "offering_id", [PLAN_SESSIONS]: "session_id" };
+const ACTUAL_LINKS = { [OFFERINGS]: "offering_id", [PLAN_SESSIONS]: "session_id", [PLAN_TERMS]: "term_id" };
 
 /** What a frozen Financial Plan lets change: its name, its note, the date it's active from, and whether it's archived. */
 const SET_EDITABLE = ["name", "note", "effective_from", "archived_at"];
@@ -88,6 +92,7 @@ const REASONS = {
   [ARCHIVED_NOT_ACTIVE]: 400,
   [BONUS_IN_OPERATIONS]: 400,
   [SHORT_NOTES]: 400,
+  [ONE_TERM_NAME]: 400,
 };
 /** The SQLSTATE every trigger raises, so the hook can tell its refusals from other errors. */
 const SQLSTATE = "CY001";
@@ -127,8 +132,10 @@ function unstamped(payload, fields) {
  * - `sets(ids)`: each Financial Plan's `id`, `status`, and `archived_at`
  * - `deletesFrozen(user)`: whether this user may delete a frozen Financial Plan, which only dev allows
  * - `holds(user, name)`: whether this user holds the policy named `name`
- * - `rows(collection, keys)`: each planned offering's `product_id`, or each planned session's dates
- * - `actual(collection, id)`: the catalog offering's `product_id`, or the catalog session's dates
+ * - `rows(collection, keys)`: each planned offering's `product_id`, each planned session's dates, or each plan
+ *   term's `name` and its Financial Plan's `fiscal_year`
+ * - `actual(collection, id)`: the catalog offering's `product_id`, the catalog session's dates, or the catalog
+ *   term's `year` and `name`
  */
 async function guard({ collection, event, payload, keys = [], user, admin = false, now }, config, lookup) {
   const frozenSet = async (ids) => ids.length > 0 && (await lookup.sets(ids)).some((set) => isFrozen(set.status));
@@ -217,7 +224,8 @@ async function guard({ collection, event, payload, keys = [], user, admin = fals
 
 /**
  * Refuses linking a planned row to a catalog row that can't be what it became: a catalog offering of another
- * program, or a catalog session whose dates don't overlap the planned session's.
+ * program, a catalog session whose dates don't overlap the planned session's, or a catalog term of another year or
+ * name.
  */
 async function checkActual(collection, payload, keys, lookup) {
   const linked = await lookup.actual(collection, keyOf(payload[ACTUAL_LINKS[collection]]));
@@ -228,6 +236,12 @@ async function checkActual(collection, payload, keys, lookup) {
     if (collection === OFFERINGS) {
       const product = keyOf(row.product_id);
       if (product != null && linked.product_id !== product) throw refuse(ACTUAL_PRODUCT, 400);
+    } else if (collection === PLAN_TERMS) {
+      // A new plan term's year is its plan's, which the write-back never makes, so only a stored one is checked.
+      if (row.fiscal_year == null) continue;
+      if (linked.year !== row.fiscal_year || (linked.name ?? null) !== (row.name ?? null)) {
+        throw refuse(ACTUAL_TERM, 400);
+      }
     } else if (row.starts_on && row.ends_on && linked.starts_on && linked.ends_on) {
       const [starts, ends] = [dateString(row.starts_on), dateString(row.ends_on)];
       if (dateString(linked.ends_on) < starts || dateString(linked.starts_on) > ends) throw refuse(ACTUAL_DATES, 400);
@@ -366,6 +380,15 @@ BEGIN
     ${raise(BONUS_IN_OPERATIONS)};
   END IF;
   ${checkNotes("NEW")}
+  IF TG_TABLE_NAME = ${literal(PLAN_TERMS)} THEN
+    PERFORM pg_advisory_xact_lock(hashtextextended('cyc_plan_terms|' || NEW.plan_id, 0));
+    IF EXISTS (
+      SELECT 1 FROM ${PLAN_TERMS} t WHERE t.plan_id = NEW.plan_id AND t.id <> NEW.id
+        AND coalesce(t.name, '') = coalesce(to_jsonb(NEW) ->> 'name', '')
+    ) THEN
+      ${raise(ONE_TERM_NAME)};
+    END IF;
+  END IF;
   -- The trigger's arguments are pairs: a field, then the table it links to.
   FOR i IN 0 .. TG_NARGS - 1 BY 2 LOOP
     linked_id := (to_jsonb(NEW) ->> TG_ARGV[i])::uuid;
@@ -1217,8 +1240,9 @@ async function copyParent(config, db, setId) {
         const copy = { ...asWritten(row), id: crypto.randomUUID(), plan_id: copyOf.get(row.plan_id) };
         // So Sync from plan finds the same planned row in each of a year's Financial Plans (cyc-seattle/platform#430).
         if ("copied_from_id" in row) copy.copied_from_id = row.id;
-        // Next year's planned session isn't this year's catalog session.
+        // Next year's planned session and term aren't this year's catalog session and term.
         if (table === PLAN_SESSIONS && parent.fiscal_year !== set.fiscal_year) copy.session_id = null;
+        if (table === PLAN_TERMS && parent.fiscal_year !== set.fiscal_year) copy.term_id = null;
         copyOf.set(row.id, copy.id);
         return copy;
       });
@@ -1496,16 +1520,24 @@ function register({ filter, action, init }, { services, env, database, getSchema
     sets: async (ids) =>
       ids.length === 0 ? [] : database(SETS).select("id", "status", "archived_at").whereIn("id", ids),
     holds: (user, name) => holdsPolicy(async (sql, bindings) => (await database.raw(sql, bindings)).rows, user, name),
-    rows: async (collection, keys) =>
-      keys.length === 0
-        ? []
-        : database(collection)
-            .select(collection === OFFERINGS ? ["product_id"] : ["starts_on", "ends_on"])
-            .whereIn("id", keys),
-    actual: async (collection, id) =>
-      collection === OFFERINGS
-        ? database(CATALOG_OFFERINGS).select("product_id").where("id", id).first()
-        : database("sessions").select("starts_on", "ends_on").where("id", id).first(),
+    rows: async (collection, keys) => {
+      if (keys.length === 0) return [];
+      if (collection === PLAN_TERMS) {
+        return database(`${PLAN_TERMS} as t`)
+          .join(`${PLANS} as p`, "p.id", "t.plan_id")
+          .join(`${SETS} as s`, "s.id", "p.financial_plan_id")
+          .select("t.name", "s.fiscal_year")
+          .whereIn("t.id", keys);
+      }
+      return database(collection)
+        .select(collection === OFFERINGS ? ["product_id"] : ["starts_on", "ends_on"])
+        .whereIn("id", keys);
+    },
+    actual: async (collection, id) => {
+      if (collection === OFFERINGS) return database(CATALOG_OFFERINGS).select("product_id").where("id", id).first();
+      if (collection === PLAN_TERMS) return database("terms").select("year", "name").where("id", id).first();
+      return database("sessions").select("starts_on", "ends_on").where("id", id).first();
+    },
     // Only so the tests can clean up after themselves (`backend:frozenPlansDeletable`).
     deletesFrozen: async (user) => {
       if (!config.deletable || !user || !bootstrapAdmin) return false;
@@ -1558,6 +1590,8 @@ module.exports.WRITE_BACK_ADMIN = WRITE_BACK_ADMIN;
 module.exports.NOT_PLAN_WRITER = NOT_PLAN_WRITER;
 module.exports.ACTUAL_PRODUCT = ACTUAL_PRODUCT;
 module.exports.ACTUAL_DATES = ACTUAL_DATES;
+module.exports.ACTUAL_TERM = ACTUAL_TERM;
+module.exports.ONE_TERM_NAME = ONE_TERM_NAME;
 module.exports.copyOrder = copyOrder;
 module.exports.REFUSED = REFUSED;
 module.exports.RESULTS_BY_HOOK = RESULTS_BY_HOOK;

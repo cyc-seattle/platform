@@ -12,6 +12,7 @@ import type {
   PlanProgram,
   WarningSeverity,
 } from "./types.ts";
+import { dayOf } from "./dates.ts";
 
 /** Hours a salaried position coached, by offering id, for the salaried rule. */
 export interface SalariedCoaching {
@@ -73,13 +74,6 @@ function countOf(n: number, name: string): string {
 
 function pluralOf(name: string): string {
   return /^\S+$/.test(name) && !/s$/i.test(name) ? `${name}s` : name;
-}
-
-const day = new Intl.DateTimeFormat("en-US", { month: "long", day: "numeric", timeZone: "UTC" });
-
-/** A date as a person says it: "July 13". */
-function dayOf(date: DateString): string {
-  return day.format(new Date(`${date}T00:00:00Z`));
 }
 
 /** Names as a sentence lists them: `a`, `a and b`, or `a, b, and c`. */

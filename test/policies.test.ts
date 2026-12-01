@@ -249,6 +249,7 @@ describe("the Catalog policies", () => {
     "activities",
     "activity_blocks",
     "sessions",
+    "terms",
     "organization_cost_accounts",
     "staff_roles",
     "staff_levels",

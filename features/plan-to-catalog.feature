@@ -1,8 +1,8 @@
 Feature: The plan-to-catalog sync
   After the board approves a Financial Plan, a Catalog Writer brings it into the catalog with a sync. The sync
-  compares the frozen Financial Plan in force for a year with the catalog, and shows each difference: a session or
-  offering the catalog doesn't have yet, a session's name and dates, an offering's capacity and price, its schedule,
-  and its activities. The Catalog Writer reviews the differences in Sail Team and applies the ones they choose. Nothing
+  compares the frozen Financial Plan in force for a year with the catalog, and shows each difference: a term, session or
+  offering the catalog doesn't have yet, a term's dates, a session's name and dates, an offering's term, capacity and
+  price, its schedule, and its activities. Terms come first, since every offering is in one. The Catalog Writer reviews the differences in Sail Team and applies the ones they choose. Nothing
   is kept between syncs, so a difference shows every time until the plan and the catalog agree.
 
   The plan holds what's planned, and the catalog what's really on sale or running. Each Program Plan has its own
@@ -11,6 +11,23 @@ Feature: The plan-to-catalog sync
   An offering's schedule is the days of the week it meets, worked out from the plan's activities: each weekday with
   an activity in at least half the weeks that have any, at the times most of them share. Every figure here is made
   up.
+
+  Rule: The sync makes the plan's terms the catalog doesn't have, and puts each offering it makes in its term
+
+    Example: A new Fall term
+      Given a frozen Financial Plan whose Operations Plan has a new term, Fall, from September 1 to November 30
+      And an offering in Fall, in a new session
+      When the sync compares the plan with the catalog
+      Then it makes the catalog term Fall, from September 1 to November 30
+      And it makes the offering in that term
+
+  Rule: The sync shows each date the plan gives a term that its catalog term doesn't have
+
+    Example: A Fall that ends a week later
+      Given a frozen Financial Plan whose Operations Plan has a term, Fall, from September 1 to November 30
+      And its catalog term ends on November 22
+      When the sync compares the plan with the catalog
+      Then it shows the term's last day changing from November 22 to November 30
 
   Rule: The sync makes one catalog session for the plan's sessions that have the same name and dates
 

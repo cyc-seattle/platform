@@ -444,7 +444,11 @@ export const OPERATIONS_ONLY = [
  */
 export const ADMIN_ONLY_FIELDS: Record<string, string[]> = { plan_programs: ["indirect_cost_rate"] };
 /** Each plan row's actual, which Sync from plan writes back in every plan, frozen ones included. */
-export const WRITTEN_BACK: Record<string, string> = { plan_offerings: "offering_id", plan_sessions: "session_id" };
+export const WRITTEN_BACK: Record<string, string> = {
+  plan_offerings: "offering_id",
+  plan_sessions: "session_id",
+  plan_terms: "term_id",
+};
 
 /** A plan's rows, of one kind of plan. */
 const inPlan = (kind: "program_area" | "operations") => ({ plan_id: { kind: { _eq: kind } } });

@@ -351,7 +351,7 @@ describe("staffing", () => {
           category: "allocation",
           date: "2027-07-13",
           plan_id: "v1",
-          message: "Guppies Week 2 needs 8 Sailqubes when full. A club has 6.",
+          message: "2027 Guppies needs 8 Sailqubes when full. A club has 6.",
         }),
       ]);
       expect(short(guppies({ boats: [{ boat_class_id: "sailqube", count: 5 }] }, sailqubes(8)))).toEqual([]);
@@ -437,7 +437,7 @@ describe("staffing", () => {
       ];
       expect(short(guppies(given, owned(4)))).toEqual([]);
       expect(short(guppies(given, owned(3))).map((w) => w.message)).toEqual([
-        "Guppies Week 2 needs 4 coach boats when full. A club has 3.",
+        "2027 Guppies needs 4 coach boats when full. A club has 3.",
       ]);
     });
 
@@ -458,9 +458,7 @@ describe("staffing", () => {
       expect(codes(data)).not.toContain("over_inventory_boats");
       expect(short(data)).toEqual([]);
       data.boats.pop();
-      expect(short(data).map((w) => w.message)).toEqual([
-        "Guppies Week 2 needs 4 coach boats when full. A club has 3.",
-      ]);
+      expect(short(data).map((w) => w.message)).toEqual(["2027 Guppies needs 4 coach boats when full. A club has 3."]);
     });
 
     /** Lets Guppies sail `ids`, in the catalog. */
@@ -520,7 +518,7 @@ describe("staffing", () => {
       expect(short(data)).toEqual([
         expect.objectContaining({
           severity: "error",
-          message: "Guppies Week 2 needs 5 Sailqubes. A club has 4.",
+          message: "2027 Guppies needs 5 Sailqubes. A club has 4.",
         }),
       ]);
     });
@@ -540,7 +538,7 @@ describe("staffing", () => {
       expect(short(data)).toEqual([]);
       data.boats.pop();
       expect(short(data).map((w) => w.message)).toEqual([
-        "Guppies Week 2 and Minnows Week 2 need 12 Sailqubes when full. A club has 11.",
+        "2027 Guppies and 2027 Minnows need 12 Sailqubes when full. A club has 11.",
       ]);
       a.start_time = "13:00";
       a.end_time = "14:00";
@@ -589,21 +587,21 @@ describe("staffing", () => {
           category: "allocation",
           date: "2027-07-13",
           plan_id: "v1",
-          message: "14 Sailqubes out: 9 for Guppies Week 3 and 5 for Minnows Week 3. A club has 12.",
+          message: "14 Sailqubes out: 9 for 2027 Guppies and 5 for 2027 Minnows. A club has 12.",
         }),
       );
     });
 
     it("names the offerings of the one block that's over", () => {
       const out = computePlan(twoBlocks(14, 0, morning));
-      expect(out.warnings.map((w) => w.message)).toContain("14 Sailqubes out for Guppies Week 3. A club has 12.");
+      expect(out.warnings.map((w) => w.message)).toContain("14 Sailqubes out for 2027 Guppies. A club has 12.");
     });
 
     it("uses a boat class's name as given unless it's one word", () => {
       const data = twoBlocks(9, 5, morning);
       data.boat_classes[0]!.name = "Laser Radial";
       expect(computePlan(data).warnings.map((w) => w.message)).toContain(
-        "14 Laser Radial out: 9 for Guppies Week 3 and 5 for Minnows Week 3. A club has 12.",
+        "14 Laser Radial out: 9 for 2027 Guppies and 5 for 2027 Minnows. A club has 12.",
       );
     });
 
@@ -650,7 +648,7 @@ describe("staffing", () => {
     it("says the organization has none of a boat class with no boats that day", () => {
       const data = Object.assign(twoBlocks(9, 5, morning), assetList([{ boat_class_id: "opti", count: 12 }]));
       expect(computePlan(data).warnings.map((w) => w.message)).toContain(
-        "14 Sailqubes out: 9 for Guppies Week 3 and 5 for Minnows Week 3. A club has 0.",
+        "14 Sailqubes out: 9 for 2027 Guppies and 5 for 2027 Minnows. A club has 0.",
       );
     });
 
@@ -659,7 +657,7 @@ describe("staffing", () => {
       data.boat_classes[0]!.name = "RIB";
       Object.assign(data, assetList([{ boat_class_id: "sailqube", count: 6, kind: "powerboat" }]));
       expect(computePlan(data).warnings.map((w) => w.message)).toContain(
-        "7 RIBs out: 4 for Guppies Week 3 and 3 for Minnows Week 3. A club has 6.",
+        "7 RIBs out: 4 for 2027 Guppies and 3 for 2027 Minnows. A club has 6.",
       );
     });
 

@@ -207,9 +207,10 @@ given.
 
 A message gives only the detail, in a few plain words, since the warning already gives its plan and
 date, and Sail Team names each code: "Guppies Week 2 and Opti Camp Week 2 need 12 Sailqubes when
-full. CSC has 10.", or "9 Sailqubes out for Guppies Week 4. CSC has 8.". One about a block names the
-block's offerings. A message names an offering by its program, then its own name, which is only what it adds to the
-program, such as Week 4; one whose own name already starts with its program keeps it. Each sentence ends with a period.
+full. CSC has 10.", or "9 Sailqubes out for 2026 Summer Guppies Week 4. CSC has 8.". One about a block names the
+block's offerings. A message names an offering by its full name: its term, its program, and its session where the
+program has more than one offering in that term, such as "2026 Summer Guppies · Week 4", "2026 Fall J Pod", or "2026
+Merchandise" (`offeringNames` in `src/planning/names.ts`). Each sentence ends with a period.
 Messages follow the `ui-copy` skill from
 [`cyc-seattle/agent-skills`](https://github.com/cyc-seattle/agent-skills).
 
@@ -413,10 +414,16 @@ the rate at budget time from the year before's shared costs ÷ its programs' MTD
 
 ### Terms
 
+- A term is a part of the plan's year, such as Spring, or the whole year, the year term, which has no name. Its year
+  is the Financial Plan's, so people read it as "2026 Spring" or "2026". A winter from December into the next year
+  is in the year it starts.
 - An offering's term is the `plan_terms` row its `term_id` names. One the plan doesn't have counts
-  as no term, with a warning.
+  as no term, with a warning (`unknown_term`).
+- A term's dates don't limit which offerings it holds, but the engine warns about an offering whose planned session
+  starts outside them (`outside_term`). The year term never warns.
 - Each program area has a P&L, at level `program_area_term`, for each term it has an offering in,
-  in the order the terms start, and one more, with `term_id` null, for its offerings in no term.
+  in the order the terms start, the year term before another that starts the same day, and one more, with `term_id`
+  null, for its offerings in no term.
   Together they add up to the area's P&L.
 - A term's P&L adds up its offerings'. Costs on a product or the area, and indirect costs, already reach
   the offerings, so a term has its share of them.

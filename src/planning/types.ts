@@ -168,7 +168,7 @@ export interface PlanOffering extends PlanRow {
   product_id?: Id | null;
   /** The planned session it runs in, which names it. */
   plan_session_id?: Id | null;
-  /** A `plan_terms` id in the Operations Plan, or none. */
+  /** A `plan_terms` id in the Operations Plan. None only until every offering has one (cyc-seattle/platform#457). */
   term_id: Id | null;
   capacity: number | null;
   target_enrollment: number | null;
@@ -394,11 +394,17 @@ export interface PlanSession extends PlanRow {
   ends_on: DateString;
 }
 
-/** A planning period in the Operations Plan, such as Summer 2027, which an offering can be in. */
+/**
+ * A part of the plan's year in the Operations Plan, such as Spring, or the whole year, which an offering is in
+ * (cyc-seattle/platform#457). Its year is its Financial Plan's.
+ */
 export interface PlanTerm extends PlanRow {
-  name: string;
+  /** Such as "Spring", without the year; none for the year term, which covers the whole year. */
+  name: string | null;
   starts_on: DateString;
   ends_on: DateString;
+  /** The catalog term it became, which Sync from plan writes back. */
+  term_id?: Id | null;
 }
 
 /** The catalog plus every row of the plans being calculated. */

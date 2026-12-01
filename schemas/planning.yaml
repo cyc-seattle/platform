@@ -530,12 +530,12 @@ collections:
       collapse: open
       collection: plan_terms
       color: null
-      display_template: "{{name}}"
+      display_template: "{{plan_id.financial_plan_id.fiscal_year}} {{name}}"
       group: Planning
       hidden: false
       icon: date_range
       item_duplication_fields: null
-      note: A planning period, such as Summer 2027, with its start and end dates. An offering in a Program Plan can be in one of its Financial Plan's terms.
+      note: A part of the plan's year, such as Spring, or the whole year, with its first and last days. Every planned offering is in one of its Financial Plan's terms.
       preview_url: null
       singleton: false
       sort: null
@@ -1091,12 +1091,12 @@ fields:
       conditions: null
       display: related-values
       display_options:
-        template: "{{name}}"
+        template: "{{plan_id.financial_plan_id.fiscal_year}} {{name}}"
       field: term_id
       group: null
       hidden: false
       interface: select-dropdown-m2o
-      note: The term it runs in, from the Operations Plan. Leave it empty for an offering in no term.
+      note: The term it runs in, from the Operations Plan.
       options: null
       readonly: false
       required: false
@@ -5727,7 +5727,7 @@ fields:
       conditions: null
       display: related-values
       display_options:
-        template: "{{name}}"
+        template: "{{plan_id.financial_plan_id.fiscal_year}} {{name}}"
       field: term_id
       group: null
       hidden: false
@@ -6660,10 +6660,10 @@ fields:
       group: null
       hidden: false
       interface: input
-      note: What it's called, such as Summer 2027.
+      note: Such as Spring or Fall, without the year. Leave it empty for the term that covers the whole year. Each name once in an Operations Plan.
       options: null
       readonly: false
-      required: true
+      required: false
       searchable: true
       sort: 4
       special: null
@@ -6679,7 +6679,7 @@ fields:
       max_length: 255
       numeric_precision: null
       numeric_scale: null
-      is_nullable: false
+      is_nullable: true
       is_unique: false
       is_indexed: false
       is_primary_key: false
@@ -6768,6 +6768,51 @@ fields:
       has_auto_increment: false
       foreign_key_table: null
       foreign_key_column: null
+  - collection: plan_terms
+    field: term_id
+    type: uuid
+    meta:
+      collection: plan_terms
+      conditions: null
+      display: related-values
+      display_options:
+        template: "{{year}} {{name}}"
+      field: term_id
+      group: null
+      hidden: false
+      interface: select-dropdown-m2o
+      note: The catalog term it became. Sync from plan sets it; empty until then.
+      options:
+        template: "{{year}} {{name}}"
+      readonly: true
+      required: false
+      searchable: true
+      sort: 7
+      special:
+        - m2o
+      translations:
+        - language: en-US
+          translation: Catalog term
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: term_id
+      table: plan_terms
+      data_type: uuid
+      default_value: null
+      max_length: null
+      numeric_precision: null
+      numeric_scale: null
+      is_nullable: true
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: terms
+      foreign_key_column: id
   - collection: plan_results
     field: id
     type: uuid
@@ -13155,6 +13200,27 @@ relations:
       constraint_name: plan_terms_plan_id_foreign
       on_update: NO ACTION
       on_delete: CASCADE
+  - collection: plan_terms
+    field: term_id
+    related_collection: terms
+    meta:
+      junction_field: null
+      many_collection: plan_terms
+      many_field: term_id
+      one_allowed_collections: null
+      one_collection: terms
+      one_collection_field: null
+      one_deselect_action: nullify
+      one_field: null
+      sort_field: null
+    schema:
+      table: plan_terms
+      column: term_id
+      foreign_key_table: terms
+      foreign_key_column: id
+      constraint_name: plan_terms_term_id_foreign
+      on_update: NO ACTION
+      on_delete: RESTRICT
   - collection: plan_result_lines
     field: account_id
     related_collection: accounts

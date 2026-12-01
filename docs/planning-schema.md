@@ -21,6 +21,7 @@ A Financial Plan holds what planners enter, and the results the [planning engine
 - **Bonus owner:** a role, such as a program area's director. It owns a set of products and earns a bonus on their net. Every bonus is in the Operations Plan.
 - **Catalog offering:** what CSC sells, kept in the catalog: one program in one session, such as Guppies week 3 of summer 2027, with its price and how many sailors it takes. Its session gives its name, dates and Clubspot camp. A plan offering's actual is a catalog offering, which Sync from plan makes once the plan is frozen ([cyc-seattle/platform#430](https://github.com/cyc-seattle/platform/issues/430)). Clubspot's camps are built from the catalog offerings.
 - **Session:** what a family signs up for, with its dates, such as Week 8, Fall or Weekends only. It's one to one with a Clubspot session, choices of days included, and is sold in one Clubspot camp, the one its Clubspot session is in once it's linked. A session planned before its camp exists has none until staff move it in. Each offering is one program in one session ([cyc-seattle/platform#430](https://github.com/cyc-seattle/platform/issues/430)).
+- **Term:** a part of a year, such as Spring, or the whole year, with its first and last day. It reads "2026 Spring", or "2026" for the year term, which has no name. A winter from December 2026 into 2027 is "2026 Winter". Terms are the same for every program. A year's terms are set in its Operations Plan, and Sync from plan makes the catalog's from the plan in force. Every offering is in one term, in the plan and in the catalog ([cyc-seattle/platform#457](https://github.com/cyc-seattle/platform/issues/457)).
 - **Activity block** (catalog): catalog activities on one day that share their coaches and boats, such as the doublehanded teams' Tuesday practice. The plan's blocks are their own rows; the sync will make the catalog's from them.
 - **Plan** (`plans`): one part of a Financial Plan, with every row it holds. A **Program Plan** holds one program area's offerings for the year. The **Operations Plan** holds what the areas share, the charges set as a share of revenue, and the products in no area: merchandise, storage and charters.
 - **Financial Plan** (`financial_plans`): the organization's plan for a year: one Operations Plan and a Program Plan for any of the program areas, with the P&L they make together. Planners change its plans while it's a draft. Freezing it keeps it, and its plans, from changing, apart from its name, its note, its date and whether it's archived. A new one starts as a copy of its parent, so two started from the same parent are options to compare, like branches in git.
@@ -51,6 +52,7 @@ erDiagram
     products ||--o{ offerings : "offerings of"
     clubspot_camps |o--o{ sessions : "sold in"
     sessions ||--o{ offerings : "program in"
+    terms |o--o{ offerings : "in"
     offerings ||--o{ offering_schedule : "meets weekly"
     offerings ||--o{ activities : "meets on"
     activity_blocks |o--o{ activities : "share coaches and boats"
@@ -119,6 +121,7 @@ erDiagram
         uuid id PK
         uuid product_id FK "required"
         uuid session_id FK "required: its name, dates and camp"
+        uuid term_id FK "its term; required once every offering has one"
         int price_cents
         int capacity
         timestamp archived_at
@@ -130,6 +133,14 @@ erDiagram
         date ends_on
         string clubspot_camp_id FK "its Clubspot session's camp"
         string clubspot_session_id FK "unique"
+        timestamp archived_at
+    }
+    terms {
+        uuid id PK
+        int year "such as 2026"
+        string name "such as Spring; empty for the year term"
+        date starts_on
+        date ends_on
         timestamp archived_at
     }
     offering_schedule {
@@ -279,7 +290,7 @@ A plan's `notes` hold what the planner wants that the plan's numbers don't captu
 
 Every `note` a person writes, on a Financial Plan, an offering, a line, a charge, a capital item or an asset, holds at most 280 characters, with inline markdown only: bold, italic, code and links.
 
-A planner starts a Financial Plan by adding a `financial_plans` row. Given a `parent_id`, a Financial Plan for the same organization, from any year, the `frozen-plans` hook copies the parent's plans into it a moment after: a draft copy of each, with every row, and each link pointing at the copy of the row it linked to, a cost center's included. A copy for the same year keeps the same actuals: each plan offering's `offering_id` and planned session's `session_id`. Started from another year's, its dates move to its own year. A camp week, a planned session that starts on a Monday and ends that week, moves 52 weeks a year, so it keeps its weekday, and so do activities and blocks. Other planned sessions, terms and closed dates move by whole years, and a budget line's `fiscal_year` with them. It starts with no actuals: Sync from plan makes them once it's frozen, since 2028's Guppies week 3 isn't 2027's. A copy makes no catalog rows, so any Plan Admin starts one ([cyc-seattle/platform#430](https://github.com/cyc-seattle/platform/issues/430)). Each copied planned session and offering records the row it came from in `copied_from_id`. In a frozen Financial Plan, a Plan Admin can still change a plan offering's `offering_id` and a planned session's `session_id`, so Sync from plan can write back the actuals it makes. A Plan Admin who isn't a Plan Writer can change only those in a Program Plan. Either way, a plan offering links only to a catalog offering of its own program, and a planned session only to a catalog session whose dates overlap its own. A Plan Admin can also add a plan to a draft, or delete one with its rows. Its organization, year, and parent never change. Deleting a draft Financial Plan deletes its plans, their rows and its results.
+A planner starts a Financial Plan by adding a `financial_plans` row. Given a `parent_id`, a Financial Plan for the same organization, from any year, the `frozen-plans` hook copies the parent's plans into it a moment after: a draft copy of each, with every row, and each link pointing at the copy of the row it linked to, a cost center's included. A copy for the same year keeps the same actuals: each plan offering's `offering_id`, planned session's `session_id`, and term's `term_id`. Started from another year's, its dates move to its own year. A camp week, a planned session that starts on a Monday and ends that week, moves 52 weeks a year, so it keeps its weekday, and so do activities and blocks. Other planned sessions, terms and closed dates move by whole years, and a budget line's `fiscal_year` with them. It starts with no actuals, and its terms with no catalog terms: Sync from plan makes them once it's frozen, since 2028's Guppies week 3 isn't 2027's. A term keeps its name, so "2027 Spring" becomes "2028 Spring". A copy makes no catalog rows, so any Plan Admin starts one ([cyc-seattle/platform#430](https://github.com/cyc-seattle/platform/issues/430)). Each copied planned session and offering records the row it came from in `copied_from_id`. In a frozen Financial Plan, a Plan Admin can still change a plan offering's `offering_id`, a planned session's `session_id`, and a term's `term_id`, so Sync from plan can write back the actuals it makes. A Plan Admin who isn't a Plan Writer can change only those in a Program Plan. Either way, a plan offering links only to a catalog offering of its own program, a planned session only to a catalog session whose dates overlap its own, and a term only to the catalog term with its year and name. A Plan Admin can also add a plan to a draft, or delete one with its rows. Its organization, year, and parent never change. Deleting a draft Financial Plan deletes its plans, their rows and its results.
 
 A Plan Admin freezes a Financial Plan by setting its `status` to `frozen`, and the database refuses it without an Operations Plan. To correct a mistake, a Plan Admin turns a frozen one back into a draft by setting its `status` to `draft`, with nothing else in the same change ([cyc-seattle/platform#415](https://github.com/cyc-seattle/platform/issues/415)). That clears `frozen_by` and `frozen_at` and deletes its results, which the hook then works out as a draft's. It's an ordinary draft until it's frozen again, so Sync from plan refuses it meanwhile. No app offers it: it's done through the API. Each time it's frozen, the hook works out the results again ([A Financial Plan's results](#a-financial-plans-results)), and they record the engine that did. A frozen Financial Plan never changes, apart from its `name`, its `note`, such as "Reviewed with the board", the date it's active from, and whether it's archived.
 
@@ -469,6 +480,7 @@ erDiagram
     plans ||--o{ plan_bonus_owners : contains
     plans ||--o{ plan_closed_dates : contains
     plans ||--o{ plan_terms : contains
+    terms |o--o{ plan_terms : "became"
     plans ||--o{ plan_capital_items : contains
     accounts ||--o{ plan_capital_items : "booked to"
     boat_classes ||--o{ plan_boat_rates : "rate for"
@@ -542,9 +554,10 @@ erDiagram
         string name
     }
     plan_terms {
-        string name "such as Summer 2027"
+        string name "such as Spring; empty for the year term"
         date starts_on
         date ends_on
+        uuid term_id FK "the catalog term it became"
     }
     plan_capital_items {
         string name
@@ -581,7 +594,9 @@ A bonus owner's bonus is `bonus_rate` × the net of its products for the year, a
 
 `plan_capital_items` is the ranked list of what the organization means to buy, such as a coach boat, with the most needed first. Planners drag the rows into order in the Data Studio. Each is capital on the organization, and the engine says how far down the list the year's money goes.
 
-`plan_terms` lists the planning periods, such as Summer 2027, each with its first and last day. A Program Plan's offering names one by `term_id`, or none. Terms are in the Operations Plan, so every Program Plan shares them. A term's dates don't limit its offerings' dates. A plan frozen before terms (cyc-seattle/platform#251) has none.
+`plan_terms` lists the year's terms, such as Spring, each with its first and last day. A term's name never holds the year, which is its Financial Plan's, and the year term, which covers the whole year, has none. An Operations Plan has each name once, and one term with no name, which the database enforces. A plan offering names its term by `term_id`. Terms are in the Operations Plan, so every Program Plan shares them. A term's dates don't limit its offerings' dates, but the engine warns about a planned session that starts outside its offering's term, unless it's the year term ([Terms](planning-engine.md#terms)). `term_id` on a plan term is the catalog term it became, which Sync from plan writes back. A plan frozen before terms (cyc-seattle/platform#251) has none.
+
+`terms` is the catalog's: a year, a name, empty for the year term, and a first and last day. A catalog rule refuses a second term with the same year and name, archived ones included, since Directus can't make two fields unique together. Each catalog offering is in one by `term_id`, and a term with offerings can't be deleted. The website doesn't read terms ([cyc-seattle/platform#457](https://github.com/cyc-seattle/platform/issues/457)). Crew's `crew_terms`, who holds a position and when, is unrelated.
 
 `plan_closed_dates` lists the days the organization is closed, such as Labor Day. Agents read them when they write activities, and the engine warns about an activity on one.
 
@@ -723,12 +738,16 @@ with their own access.
 
 - It reads the Financial Plan in force for a year, the whole of it, and refuses a draft, so the catalog never
   takes numbers the board didn't approve.
+- Terms come first ([cyc-seattle/platform#457](https://github.com/cyc-seattle/platform/issues/457)). A plan term finds
+  its catalog term by `term_id`, else by its year and name. One the catalog lacks is a make, with its dates. A found
+  one is a link, if the plan term has no `term_id` yet, and shows each date the plan changes. Applying a make or link
+  writes the catalog term's id back to the term with that name in every Financial Plan for the year.
 - It makes the actuals the plan has none of yet ([cyc-seattle/platform#430](https://github.com/cyc-seattle/platform/issues/430)).
   Planned sessions with no `session_id` and the same name and dates, one in each Program Plan, make one catalog
   session, in the Clubspot camp the person applying picks, or in none. If the catalog already has one live session with
   that name and those dates, such as one the Clubspot sync made, they link to it instead.
 - Each plan offering with no `offering_id` makes a catalog offering of its product in its planned session's catalog
-  session, with the plan's capacity, price, schedule and activities. If that session already has one live catalog
+  session, in its plan offering's term's catalog term, with the plan's capacity, price, schedule and activities. If that session already has one live catalog
   offering of the product that no plan offering in force plans, it links to it instead. One with no product or no
   planned session can't be made, and is listed.
 - Applying a make or link writes the actual's id back to the planned row, and to the same planned row in every
@@ -737,7 +756,7 @@ with their own access.
   another value. If the planned sessions that link to one catalog session disagree, it shows them all, and nothing
   can be applied to that session until the plans agree.
 - For each catalog offering a plan offering plans, it shows its `capacity` and `price_cents` the plan gives another
-  value.
+  value, and its term, when it isn't its plan offering's term's catalog term.
 - It shows the offering's schedule, compared whole: each weekday with a plan activity in at least half the weeks
   that have any, at the start and end most of them share there, the earlier on a tie. Travel days and activities
   without both times don't count.

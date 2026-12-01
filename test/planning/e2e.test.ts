@@ -491,8 +491,8 @@ describe("a realistic plan, end to end", () => {
 
   it("warns only about the programs that don't pay for themselves at their targets", () => {
     expect(out.warnings.map((w) => [w.code, w.subject_id, w.message])).toEqual([
-      ["breakeven_above_target", "camp-week-1", "Summer Camp week 1 breaks even at 29. Target is 27."],
-      ["never_breaks_even", "racing-fall", "Youth Racing Fall loses money even when full."],
+      ["breakeven_above_target", "camp-week-1", "2027 Summer Camp · week 1 breaks even at 29. Target is 27."],
+      ["never_breaks_even", "racing-fall", "2027 Youth Racing · Fall loses money even when full."],
     ]);
   });
 

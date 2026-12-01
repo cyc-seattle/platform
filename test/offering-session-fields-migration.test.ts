@@ -114,6 +114,8 @@ describe("the offering session fields migration", { timeout: 30_000 }, () => {
         RETURN OLD; END $$;
       CREATE TRIGGER cyc_unlink_class_offerings BEFORE DELETE ON clubspot_classes
         FOR EACH ROW EXECUTE FUNCTION cyc_unlink_class_offerings();
+      -- A later schema apply's table, which the rules installed today read too.
+      CREATE TABLE terms (id uuid PRIMARY KEY, year integer NOT NULL, name varchar);
       INSERT INTO clubspot_classes VALUES ('guppies'), ('opti');
       INSERT INTO clubspot_sessions VALUES ('w1'), ('w2');
       INSERT INTO sessions VALUES ('${WEEK1}', 'w1'), ('${WEEK2}', 'w2');
@@ -140,6 +142,7 @@ describe("the offering session fields migration", { timeout: 30_000 }, () => {
         "cyc_unlink_relinked_session",
         "cyc_offering_class",
         "cyc_session_camp",
+        "cyc_one_term",
         "cyc_follow_clubspot_camp",
         "offerings_clubspot_class_in_session_unique",
       ],

@@ -127,6 +127,8 @@ export const WRITE_BACK_ADMIN: string;
 export const NOT_PLAN_WRITER: string;
 export const ACTUAL_PRODUCT: string;
 export const ACTUAL_DATES: string;
+export const ACTUAL_TERM: string;
+export const ONE_TERM_NAME: string;
 
 /** The plans' row tables, each after every table it links to. */
 export function copyOrder(config: FrozenPlansConfig): string[];

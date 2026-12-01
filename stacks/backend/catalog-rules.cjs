@@ -1,7 +1,8 @@
 // A Directus hook. Installs the catalog's rules a schema can't declare: an offering has a Clubspot class only in a
 // catalog session linked to a Clubspot session, one class in one catalog session has one offering, which a Clubspot
-// registration entry finds by them, a catalog session linked to a Clubspot session is in that session's camp, and
-// deleting or changing a Clubspot link unlinks the offerings that hung on it (cyc-seattle/platform#395, #430). The migrations that first made them return early on a new database, before the
+// registration entry finds by them, a catalog session linked to a Clubspot session is in that session's camp,
+// deleting or changing a Clubspot link unlinks the offerings that hung on it, and a year has each term name once
+// (cyc-seattle/platform#395, #430, #457). The migrations that first made them return early on a new database, before the
 // schema apply makes the tables, so this installs them at start, and again after each schema change, once the
 // tables are there. The deploy fails unless every rule is in place (`CatalogRulesCheck`). CommonJS, with only Node's
 // own modules.
@@ -21,7 +22,10 @@ const CAMP_SQLSTATE = "CY003";
 const OTHER_CAMP =
   "This session's Clubspot session is in a different Clubspot camp. Pick that camp, or unlink the Clubspot " +
   "session first.";
-const REFUSALS = { [SQLSTATE]: NO_CLUBSPOT_SESSION, [CAMP_SQLSTATE]: OTHER_CAMP };
+const TERM_SQLSTATE = "CY004";
+const SAME_TERM =
+  "There's already a term with this year and name. A year has each term name once, and one term with no name.";
+const REFUSALS = { [SQLSTATE]: NO_CLUBSPOT_SESSION, [CAMP_SQLSTATE]: OTHER_CAMP, [TERM_SQLSTATE]: SAME_TERM };
 const quoted = (text) => `'${text.replaceAll("'", "''")}'`;
 
 /** The columns the rules read, by table. */
@@ -31,6 +35,7 @@ const NEEDED = {
   clubspot_classes: ["id"],
   sessions: ["id", "clubspot_session_id", "clubspot_camp_id"],
   clubspot_camps: ["id"],
+  terms: ["id", "year", "name"],
 };
 
 /** Unlinks from their class the offerings `offerings` picks out of the row `row` (OLD or NEW). */
@@ -114,6 +119,23 @@ END
 $follow$`;
 
 /**
+ * Refuses a second term with a year and name, archived ones included, where no name is a name too. Directus can't
+ * make two fields unique together.
+ */
+const ONE_TERM = `
+CREATE OR REPLACE FUNCTION cyc_one_term() RETURNS trigger LANGUAGE plpgsql AS $term$
+BEGIN
+  PERFORM pg_advisory_xact_lock(hashtextextended('cyc_terms|' || NEW.year, 0));
+  IF EXISTS (
+    SELECT 1 FROM terms WHERE id <> NEW.id AND year = NEW.year AND coalesce(name, '') = coalesce(NEW.name, '')
+  ) THEN
+    RAISE EXCEPTION USING ERRCODE = '${TERM_SQLSTATE}', MESSAGE = ${quoted(SAME_TERM)};
+  END IF;
+  RETURN NEW;
+END
+$term$`;
+
+/**
  * Installs the rules, inside one transaction the caller opens. `db.query(sql)` returns rows;
  * `db.exec(sql)` runs one statement. Returns the tables whose columns don't all exist yet, and installs
  * nothing unless that's none. Adds only what's missing, so a start with every rule in place locks no table.
@@ -155,6 +177,11 @@ async function installCatalogRules(db) {
       ON sessions FOR EACH ROW EXECUTE FUNCTION cyc_session_camp()`);
     installed.push("cyc_session_camp");
   }
+  if (!triggers.has("cyc_one_term")) {
+    await db.exec(`CREATE TRIGGER cyc_one_term BEFORE INSERT OR UPDATE OF year, name
+      ON terms FOR EACH ROW EXECUTE FUNCTION cyc_one_term()`);
+    installed.push("cyc_one_term");
+  }
   if (!triggers.has("cyc_follow_clubspot_camp")) {
     await db.exec(`CREATE TRIGGER cyc_follow_clubspot_camp AFTER UPDATE OF camp_id ON clubspot_sessions FOR EACH ROW
       WHEN (OLD.camp_id IS DISTINCT FROM NEW.camp_id) EXECUTE FUNCTION cyc_follow_clubspot_camp()`);
@@ -177,6 +204,7 @@ const FUNCTIONS = [
   OFFERING_CLASS,
   SESSION_CAMP,
   FOLLOW_CAMP,
+  ONE_TERM,
 ];
 const INDEX = "offerings_clubspot_class_in_session_unique";
 const RULES = [
@@ -184,6 +212,7 @@ const RULES = [
   "cyc_offering_class",
   "cyc_session_camp",
   "cyc_follow_clubspot_camp",
+  "cyc_one_term",
   INDEX,
 ];
 
