@@ -73,8 +73,44 @@ async function catalogSession(s: {
   return session.id;
 }
 
+let runTerm: Promise<string> | undefined;
+/** The run's catalog term, which every offering a step makes is in unless the step names one (cyc-seattle/platform#457). */
+export const catalogTerm = () =>
+  (runTerm ??= adminCreate("terms", {
+    id: randomUUID(),
+    year: PLAN_YEAR,
+    name: `Term ${key("term")}`,
+    starts_on: `${PLAN_YEAR}-01-01`,
+    ends_on: `${PLAN_YEAR}-12-31`,
+  }).then((term) => term.id));
+
+/** Each plan's term, which a plan offering a step makes is in unless the step names one. */
+const planTerms = new Map<string, Promise<string>>();
+const planTerm = (plan: string) => {
+  let term = planTerms.get(plan);
+  if (term === undefined) {
+    term = adminCreate("plan_terms", {
+      id: randomUUID(),
+      plan_id: plan,
+      name: `Term ${key("term")}`,
+      starts_on: `${PLAN_YEAR}-01-01`,
+      ends_on: `${PLAN_YEAR}-12-31`,
+    }).then((t) => t.id);
+    planTerms.set(plan, term);
+  }
+  return term;
+};
+
+/** An offering, or a plan offering, in a term, since each is in one: the step's, else the run's or its plan's. */
+async function withTerm(collection: string, data: Row): Promise<Row> {
+  if (data["term_id"] !== undefined) return data;
+  if (collection === "offerings") return { ...data, term_id: await catalogTerm() };
+  if (collection === "plan_offerings") return { ...data, term_id: await planTerm(data["plan_id"] as string) };
+  return data;
+}
+
 export async function adminCreate(collection: string, data: Row): Promise<Item> {
-  data = await withSession(collection, data);
+  data = await withTerm(collection, await withSession(collection, data));
   const item = await (await admin()).ok("POST", `/items/${collection}`, data);
   created.push({ collection, id: item.id });
   return item;
@@ -82,7 +118,7 @@ export async function adminCreate(collection: string, data: Row): Promise<Item> 
 
 /** Creates rows as the admin in one request, in order. */
 export async function adminCreateMany(collection: string, data: Row[]): Promise<Item[]> {
-  data = await Promise.all(data.map((row) => withSession(collection, row)));
+  data = await Promise.all(data.map(async (row) => withTerm(collection, await withSession(collection, row))));
   const items: Item[] = await (await admin()).ok("POST", `/items/${collection}`, data);
   created.push(...items.map((item) => ({ collection, id: item.id })));
   return items;
@@ -293,6 +329,7 @@ export const builders: Record<string, (fixed: Row) => Promise<Row>> = {
   // so another offering takes a session of its own.
   offerings: async () => ({
     id: randomUUID(),
+    term_id: await catalogTerm(),
     product_id: fixture["programs"]!["product_id"],
     capacity: 10,
     clubspot_class_id: row["clubspot_classes"],
@@ -436,11 +473,14 @@ export const builders: Record<string, (fixed: Row) => Promise<Row>> = {
     status: "draft",
   }),
   plan_pools: async (fixed) => inPlan(fixed, { name: `Pool ${key("pool")}` }),
+  plan_terms: async (fixed) =>
+    inPlan(fixed, { name: `Term ${key("term")}`, starts_on: `${PLAN_YEAR}-06-01`, ends_on: `${PLAN_YEAR}-08-31` }),
   plan_staff_levels: async (fixed) => inPlan(fixed, { staff_level_id: row["staff_levels"], hourly_rate_cents: 2_500 }),
   // Planning the run's catalog offering.
   plan_offerings: async (fixed) =>
     inPlan(fixed, {
       offering_id: row["offerings"],
+      term_id: samePlanId("plan_terms", fixed),
       capacity: 12,
       price_cents: 50_000,
     }),
@@ -631,6 +671,7 @@ export const changes: Record<string, () => Row> = {
   plan_pools: () => ({ name: `Pool ${key("pool")}` }),
   plan_staff_levels: () => ({ hourly_rate_cents: 2_600 }),
   plan_offerings: () => ({ price_cents: 52_000 }),
+  plan_terms: () => ({ ends_on: `${PLAN_YEAR}-09-07` }),
   plan_programs: () => ({ sailors_per_coach: 8 }),
   plan_activity_blocks: () => ({ name: `Block ${key("block")}` }),
   plan_block_staff: () => ({ count: 3 }),
@@ -765,6 +806,7 @@ export const runRows = () => (rows ??= createRows());
 export const PLAN_ROWS = [
   "plan_pools",
   "plan_staff_levels",
+  "plan_terms",
   "plan_offerings",
   "plan_programs",
   "plan_trips",
@@ -792,6 +834,7 @@ export const PLAN_ROWS = [
 export const OPERATIONS_PLAN_ROWS = [
   "plan_pools",
   "plan_staff_levels",
+  "plan_terms",
   "plan_capital_items",
   "plan_rates",
   "plan_payroll_taxes",

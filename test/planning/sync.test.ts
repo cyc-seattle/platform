@@ -26,6 +26,7 @@ const offering = (id: string, fields: Partial<SyncOffering> = {}): SyncOffering 
   price_cents: 39_500,
   archived_at: null,
   confirmed_count: 0,
+  term_id: "catalog-summer",
   ...fields,
 });
 
@@ -57,6 +58,7 @@ const plannedOffering = (id: string, fields: Partial<PlanOfferingRow> = {}): Pla
   plan_session_id: "plan-session-week-1",
   capacity: 12,
   price_cents: 39_500,
+  term_id: "plan-summer",
   ...fields,
 });
 
@@ -81,7 +83,20 @@ const catalogActivity = (date: string, fields: Partial<SyncActivity> = {}): Sync
 
 function input(fields: Partial<SyncInput> = {}): SyncInput {
   return {
-    financialPlan: { id: "budget", status: "frozen" },
+    financialPlan: { id: "budget", status: "frozen", fiscal_year: 2027 },
+    planTerms: [
+      { id: "plan-summer", name: "Summer", starts_on: "2027-06-01", ends_on: "2027-08-31", term_id: "catalog-summer" },
+    ],
+    terms: [
+      {
+        id: "catalog-summer",
+        year: 2027,
+        name: "Summer",
+        starts_on: "2027-06-01",
+        ends_on: "2027-08-31",
+        archived_at: null,
+      },
+    ],
     planSessions: [plannedSession("plan-session-week-1")],
     planOfferings: [plannedOffering("plan-week-1", { offering_id: "week-1" })],
     planActivities: [],
@@ -101,7 +116,9 @@ const differenceOf = (fields: Partial<SyncInput>) => {
 
 describe("the plan-to-catalog sync", () => {
   it("refuses a draft, so the catalog never takes numbers the board didn't approve", () => {
-    expect(catalogDifference(input({ financialPlan: { id: "draft", status: "draft" } }))).toEqual({ refused: "draft" });
+    expect(catalogDifference(input({ financialPlan: { id: "draft", status: "draft", fiscal_year: 2027 } }))).toEqual({
+      refused: "draft",
+    });
   });
 
   it("shows nothing when the catalog has what the plan plans", () => {
@@ -300,7 +317,7 @@ describe("the plan's offerings with no actual", () => {
         session: { make: "Week 1|2027-06-21|2027-06-25" },
         capacity: 12,
         price_cents: 39_500,
-        term: null,
+        term: { term_id: "catalog-summer" },
         schedule: [
           { weekday: 1, start_time: "09:00:00", end_time: "12:00:00" },
           { weekday: 2, start_time: "09:00:00", end_time: "12:00:00" },
@@ -581,6 +598,17 @@ describe("the plan's terms", () => {
     expect(withTerms({ planTerms: [renamed], terms: [fall] }).terms).toEqual([
       { kind: "make", planned: planned({ name: "Autumn" }) },
     ]);
+  });
+
+  it("can't make an offering whose term isn't in the plan in force's Operations Plan", () => {
+    const out = withTerms({
+      planTerms: [planTerm("plan-fall", { term_id: "fall" })],
+      terms: [catalogTerm("fall")],
+      planOfferings: [plannedOffering("elsewhere", { term_id: "another-plans-term" })],
+      offerings: [],
+    });
+    expect(out.blocked).toEqual([{ plan_offering_id: "elsewhere", reason: "no term" }]);
+    expect(out.makes).toEqual([]);
   });
 
   it("gives an offering it makes its plan term's catalog term, or the one a term make makes", () => {

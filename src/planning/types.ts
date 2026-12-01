@@ -168,7 +168,7 @@ export interface PlanOffering extends PlanRow {
   product_id?: Id | null;
   /** The planned session it runs in, which names it. */
   plan_session_id?: Id | null;
-  /** A `plan_terms` id in the Operations Plan. None only until every offering has one (cyc-seattle/platform#457). */
+  /** A `plan_terms` id in the Operations Plan (cyc-seattle/platform#457). The engine counts one it can't find as none. */
   term_id: Id | null;
   capacity: number | null;
   target_enrollment: number | null;
