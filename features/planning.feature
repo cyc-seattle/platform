@@ -53,9 +53,9 @@ Feature: Plans
   capital is never charged to a program area.
 
   CSC pays program bonuses per term, so the P&L also shows each program area's P&L for each term
-  the Operations Plan lists, such as Summer 2027. Offerings in no term, such as Adult Learn to Sail,
-  are shown on their own, as one more group. A director's bonus is paid on each term's net, and on
-  the net of the offerings in no term for the year.
+  the Operations Plan lists, such as Summer. A term's name leaves out the year, which is the Financial
+  Plan's. The term with no name covers the whole year, and holds offerings such as Adult Learn to Sail
+  and merchandise. A director's bonus is paid on each term's net.
 
   Each Program Plan sets two numbers for each of its programs: the staff level that coaches it, such
   as Instructor, and how many sailors each coach can take. These are the program's
@@ -216,19 +216,19 @@ Feature: Plans
       When they start a new Financial Plan from "Budget"
       Then its practice on June 6 is the same practice as the one in "Budget"
 
-  Rule: An offering can be in one of the terms the Operations Plan lists, or in none
+  Rule: Every offering is in one of the terms the Operations Plan lists
 
     Example: An offering in the summer term
       Given a user with the Plan Writer policy
-      And a draft Financial Plan whose Operations Plan has a term named "Summer 2027", with an offering
-      When they put the offering in "Summer 2027"
-      Then the offering is in "Summer 2027"
+      And a draft Financial Plan whose Operations Plan has a term named "Summer", with an offering
+      When they put the offering in "Summer"
+      Then the offering is in "Summer"
 
-    Example: An offering in no term, such as Adult Learn to Sail
+    Example: Taking an offering out of its term isn't allowed
       Given a user with the Plan Writer policy
       And a draft Financial Plan whose offering is in a term
       When they take the offering out of its term
-      Then the offering is in no term
+      Then the offering is still in its term
 
   Rule: An Operations Plan has each term name once, and one term with no name, which covers the whole year
 
@@ -463,25 +463,25 @@ Feature: Plans
       Then the program area takes in $20,000
       And its costs include the $3,000 of storage
 
-  Rule: A program area's P&L is also shown for each term, with offerings in no term on their own
+  Rule: A program area's P&L is also shown for each term, the whole year's included
 
     Example: A program area's P&L for each term
-      Given a program area with an offering in "Summer 2027" that takes in $10,000
-      And an offering in "Fall 2027" that takes in $4,000
-      And an offering in no term that takes in $2,000
+      Given a program area with an offering in "Summer" that takes in $10,000
+      And an offering in "Fall" that takes in $4,000
+      And an offering in the whole year's term that takes in $2,000
       When a planner calculates the P&L
       Then the program area's P&L for each term is:
-        | term        | takes in |
-        | Summer 2027 | $10,000  |
-        | Fall 2027   | $4,000   |
-        | no term     | $2,000   |
+        | term           | takes in |
+        | the whole year | $2,000   |
+        | Summer         | $10,000  |
+        | Fall           | $4,000   |
 
     Example: Each term pays its own indirect costs
-      Given a program area with an offering in "Summer 2027" and one in "Fall 2027", each costing $1,000
+      Given a program area with an offering in "Summer" and one in "Fall", each costing $1,000
       And $1,000 of office costs shared by every offering
       And every program's indirect cost rate is 50%
       When a planner calculates the P&L
-      Then the program area's P&L for "Summer 2027" includes $500 of the office costs
+      Then the program area's P&L for "Summer" includes $500 of the office costs
 
   Rule: A cost charged to a program area is shared among the area's offerings by their direct costs
 
@@ -591,29 +591,29 @@ Feature: Plans
 
     Example: A director's bonus when the fall term loses money
       Given the Operations Plan pays a program area's director 10% of its programs' net
-      And its programs make $20,000 in "Summer 2027" and lose $5,000 in "Fall 2027"
+      And its programs make $20,000 in "Summer" and lose $5,000 in "Fall"
       When a planner calculates the P&L
       Then the director's bonus is $2,000
       And the director's bonus for each term is:
-        | term        | net     | bonus  |
-        | Summer 2027 | $20,000 | $2,000 |
-        | Fall 2027   | -$5,000 | $0     |
+        | term   | net     | bonus  |
+        | Summer | $20,000 | $2,000 |
+        | Fall   | -$5,000 | $0     |
 
-    Example: The bonus on offerings in no term is worked out on the year
+    Example: The whole year's term has a bonus of its own
       Given the Operations Plan pays a program area's director 10% of its programs' net
-      And its programs make $20,000 in "Summer 2027" and $3,000 in no term
+      And its programs make $20,000 in "Summer" and $3,000 in the whole year's term
       When a planner calculates the P&L
       Then the director's bonus for each term is:
-        | term        | net     | bonus  |
-        | Summer 2027 | $20,000 | $2,000 |
-        | no term     | $3,000  | $300   |
+        | term           | net     | bonus  |
+        | the whole year | $3,000  | $300   |
+        | Summer         | $20,000 | $2,000 |
 
     Example: A term's bonus is a cost of that term
       Given the Operations Plan pays a program area's director 10% of its programs' net
-      And its programs make $20,000 in "Summer 2027" and $10,000 in "Fall 2027"
+      And its programs make $20,000 in "Summer" and $10,000 in "Fall"
       When a planner calculates the P&L
-      Then the program area's P&L for "Summer 2027" includes $2,000 of bonus
-      And the program area's P&L for "Fall 2027" includes $1,000 of bonus
+      Then the program area's P&L for "Summer" includes $2,000 of bonus
+      And the program area's P&L for "Fall" includes $1,000 of bonus
 
   Rule: The organization pays each tax on wages on a bonus, but no L&I, since a bonus pays for no hours
 
@@ -1064,10 +1064,10 @@ Feature: Plans
 
     Example: A frozen Financial Plan keeps each term's P&L and bonus
       Given a user with the Plan Writer and Plan Admin policies
-      And a draft Financial Plan that pays a director 10% of an offering in "Summer 2027" that takes in $10,000
+      And a draft Financial Plan that pays a director 10% of an offering in "Summer" that takes in $10,000
       When they freeze the Financial Plan
-      Then the Financial Plan's P&L shows that the program area takes in $10,000 in "Summer 2027"
-      And the Financial Plan's P&L shows that the director's bonus for "Summer 2027" is $1,000
+      Then the Financial Plan's P&L shows that the program area takes in $10,000 in "Summer"
+      And the Financial Plan's P&L shows that the director's bonus for "Summer" is $1,000
 
   Rule: Each line of a frozen P&L says in plain words what it is
 

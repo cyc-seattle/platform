@@ -26,6 +26,7 @@ const offering = (id: string, fields: Partial<SyncOffering> = {}): SyncOffering 
   price_cents: 39_500,
   archived_at: null,
   confirmed_count: 0,
+  term_id: "catalog-summer",
   ...fields,
 });
 
@@ -57,6 +58,7 @@ const plannedOffering = (id: string, fields: Partial<PlanOfferingRow> = {}): Pla
   plan_session_id: "plan-session-week-1",
   capacity: 12,
   price_cents: 39_500,
+  term_id: "plan-summer",
   ...fields,
 });
 
@@ -81,7 +83,9 @@ const catalogActivity = (date: string, fields: Partial<SyncActivity> = {}): Sync
 
 function input(fields: Partial<SyncInput> = {}): SyncInput {
   return {
-    financialPlan: { id: "budget", status: "frozen" },
+    financialPlan: { id: "budget", status: "frozen", fiscal_year: 2027 },
+    planTerms: [],
+    terms: [],
     planSessions: [plannedSession("plan-session-week-1")],
     planOfferings: [plannedOffering("plan-week-1", { offering_id: "week-1" })],
     planActivities: [],
@@ -101,7 +105,9 @@ const differenceOf = (fields: Partial<SyncInput>) => {
 
 describe("the plan-to-catalog sync", () => {
   it("refuses a draft, so the catalog never takes numbers the board didn't approve", () => {
-    expect(catalogDifference(input({ financialPlan: { id: "draft", status: "draft" } }))).toEqual({ refused: "draft" });
+    expect(catalogDifference(input({ financialPlan: { id: "draft", status: "draft", fiscal_year: 2027 } }))).toEqual({
+      refused: "draft",
+    });
   });
 
   it("shows nothing when the catalog has what the plan plans", () => {

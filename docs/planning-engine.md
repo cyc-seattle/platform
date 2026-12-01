@@ -417,8 +417,8 @@ the rate at budget time from the year before's shared costs ÷ its programs' MTD
 - A term is a part of the plan's year, such as Spring, or the whole year, the year term, which has no name. Its year
   is the Financial Plan's, so people read it as "2026 Spring" or "2026". A winter from December into the next year
   is in the year it starts.
-- An offering's term is the `plan_terms` row its `term_id` names. One the plan doesn't have counts
-  as no term, with a warning (`unknown_term`).
+- An offering's term is the `plan_terms` row its `term_id` names, which every plan offering has. One the plan
+  doesn't have counts as no term, with a warning (`unknown_term`).
 - A term's dates don't limit which offerings it holds, but the engine warns about an offering whose planned session
   starts outside them (`outside_term`). The year term never warns.
 - Each program area has a P&L, at level `program_area_term`, for each term it has an offering in,
