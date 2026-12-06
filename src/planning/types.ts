@@ -159,7 +159,8 @@ export interface Plan {
 
 // Program area plan
 
-export type ActivityKind = "practice" | "regatta" | "clinic" | "travel";
+/** What an activity is. Travel, setup and clean up are the time around the others (`AROUND`). */
+export type ActivityKind = "practice" | "regatta" | "clinic" | "travel" | "setup" | "clean_up";
 
 export interface PlanOffering extends PlanRow {
   /** The catalog offering it became, an actual, or none yet (cyc-seattle/platform#430). */
@@ -210,42 +211,41 @@ export interface PlanTrip extends PlanRow {
 
 /** One dated activity, or a travel day, as the planner or a scheduling tool entered it. */
 export interface PlanActivity extends PlanRow {
-  offering_id: Id;
+  /** Null for an activity its block's offerings share, such as their setup. */
+  offering_id: Id | null;
   /** The trip a travel day belongs to. */
   trip_id: Id | null;
   date: DateString;
   start_time: TimeString | null;
   end_time: TimeString | null;
   on_water_minutes: number | null;
-  setup_minutes: number | null;
-  putaway_minutes: number | null;
   kind: ActivityKind;
   uses_boats: boolean;
-  /** The block it's staffed in, if any. */
+  /** The block whose offerings share its costs, if any. */
   block_id: Id | null;
 }
 
-/** Activities on one date that share their staff and boats. */
+/** Activities on one date whose offerings share the costs of the ones with no offering. */
 export interface PlanActivityBlock extends PlanRow {
   date: DateString;
   name: string;
 }
 
-/** Staff on a block: a number at one staff level, or a salaried position. */
-export interface PlanBlockStaff extends PlanRow {
-  block_id: Id;
+/** Staff on an activity: a number at one staff level, or a salaried position. */
+export interface PlanActivityStaff extends PlanRow {
+  activity_id: Id;
   /** The staff level of hourly or volunteer staff. */
   staff_level_id: Id | null;
   /** A `plan_salaried_positions` id. */
   position_id: Id | null;
   count: number;
-  /** How a salaried position is paid for the block: out of its salary (the default), or by the hour at its own rate. */
+  /** How a salaried position is paid for the activity: out of its salary (the default), or by the hour at its own rate. */
   pay: "salary" | "hourly" | null;
 }
 
-/** Boats of one class on a block: the organization's, the ones it charters, and the ones sailors bring. */
-export interface PlanBlockBoats extends PlanRow {
-  block_id: Id;
+/** Boats of one class on an activity: the organization's, the ones it charters, and the ones participants bring. */
+export interface PlanActivityBoats extends PlanRow {
+  activity_id: Id;
   boat_class_id: Id;
   count: number;
   sailor_owned: number | null;
@@ -442,8 +442,8 @@ export interface PlanData {
   plan_trips: PlanTrip[];
   plan_activities: PlanActivity[];
   plan_activity_blocks: PlanActivityBlock[];
-  plan_block_staff: PlanBlockStaff[];
-  plan_block_boats: PlanBlockBoats[];
+  plan_activity_staff: PlanActivityStaff[];
+  plan_activity_boats: PlanActivityBoats[];
   plan_labor_lines: PlanLaborLine[];
   plan_budget_lines: PlanBudgetLine[];
 
@@ -521,16 +521,17 @@ export interface Pnl extends Totals {
 
 /** An activity with the staffing the engine gave it. */
 export interface ComputedActivity {
-  offering_id: Id;
+  /** Null for an activity its block's offerings share. */
+  offering_id: Id | null;
   trip_id: Id | null;
   activity_id: Id;
   date: DateString;
   kind: ActivityKind;
-  /** Paid minutes: start to end plus setup and put-away. */
+  /** Paid minutes: start to end. */
   paid_minutes: number;
   on_water_minutes: number;
   uses_boats: boolean;
-  /** Its share of its block's staff and boats, the organization's and chartered, by its sailors. */
+  /** Its staff and boats, the organization's and chartered, with its share of those its block's offerings share. */
   coaches: number;
   boats: number;
   block_id: Id | null;

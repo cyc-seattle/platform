@@ -1,11 +1,12 @@
+import { AROUND } from "./activities.ts";
 import type { Context } from "./context.ts";
 import type { ComputedActivity } from "./types.ts";
 
-/** Counts each offering's days: the dates it has an activity other than travel. */
+/** Counts each offering's days: the dates it has an activity other than travel, setup or clean up. */
 export function countDays(ctx: Context, activities: ComputedActivity[]): void {
   const dates = new Map<string, Set<string>>();
   for (const a of activities) {
-    if (a.kind === "travel") continue;
+    if (a.offering_id === null || AROUND.has(a.kind)) continue;
     dates.set(a.offering_id, (dates.get(a.offering_id) ?? new Set()).add(a.date));
   }
   for (const [key, set] of dates) ctx.days.set(key, set.size);

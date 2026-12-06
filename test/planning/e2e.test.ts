@@ -130,8 +130,6 @@ function realisticPlan(): PlanData {
     return weekly(o.id, weekdays, o.starts_on, o.ends_on, {
       start_time: start,
       end_time: end,
-      setup_minutes: 30,
-      putaway_minutes: 30,
       ...overrides,
     }).filter((a) => !skip.includes(a.date));
   };
@@ -172,7 +170,6 @@ function realisticPlan(): PlanData {
       date,
       start_time: "08:00",
       end_time: "12:00",
-      setup_minutes: 60,
       kind: "travel",
       trip_id: "fall-trip",
     }),
@@ -180,11 +177,7 @@ function realisticPlan(): PlanData {
   const springSkip = { on_water_minutes: 120, skip: ["2027-04-13", "2027-04-15"] };
   const springPractices = practice(spring, [2, 4], "16:00", "18:30", springSkip);
   const devPractices = practice(development, [2, 4], "16:00", "18:30", springSkip);
-  const ltsPractices = practice(lts, [6], "09:00", "13:00", {
-    on_water_minutes: 192,
-    setup_minutes: 15,
-    putaway_minutes: 15,
-  });
+  const ltsPractices = practice(lts, [6], "09:00", "13:00", { on_water_minutes: 192 });
   const campDays = campWeeks.flatMap((w) => practice(w, [1, 2, 3, 4, 5], "09:00", "15:00", { on_water_minutes: 216 }));
   const activities = [
     ...fallPractices,
@@ -195,12 +188,16 @@ function realisticPlan(): PlanData {
     ...ltsPractices,
     ...campDays,
   ];
+  // Coaches set up for half an hour before, and clean up for half an hour after.
+  const halfHours = { setup: 30, clean_up: 30 };
   const allocations = blocks(
-    ...fallPractices.map((a) => block([a], fallGiven, { name: "Fall racing" })),
+    ...fallPractices.map((a) => block([a], fallGiven, { name: "Fall racing" }, halfHours)),
     ...regattas.map((a) =>
       block([a], { ...fallGiven, boats: [boats("opti", 12, 2), boats("420", 4, 1), ribs(1, 1)] }, { name: "Regatta" }),
     ),
-    ...travelDays.map((a) => block([a], { staff: [staff(instructor2.staff_level_id, 3)] }, { name: "Travel" })),
+    ...travelDays.map((a) =>
+      block([a], { staff: [staff(instructor2.staff_level_id, 3)] }, { name: "Travel" }, { setup: 60 }),
+    ),
     // Spring racing and development share their coaches, with the director among them.
     ...springPractices.map((a) =>
       block(
@@ -210,6 +207,7 @@ function realisticPlan(): PlanData {
           boats: [boats("opti", 11, 2), boats("420", 3, 1), ribs(2)],
         },
         { name: "Spring youth" },
+        halfHours,
       ),
     ),
     ...ltsPractices.map((a) =>
@@ -217,6 +215,7 @@ function realisticPlan(): PlanData {
         [a],
         { staff: [staff(instructor1.staff_level_id, 2)], boats: [boats("keelboat", 2), ribs(1)] },
         { name: "Adult" },
+        { setup: 15, clean_up: 15 },
       ),
     ),
     ...campDays.map((a) =>
@@ -224,6 +223,7 @@ function realisticPlan(): PlanData {
         [a],
         { staff: [staff(instructor1.staff_level_id, 4)], boats: [boats("opti", 30), ribs(4)] },
         { name: "Camp" },
+        halfHours,
       ),
     ),
   );

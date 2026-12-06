@@ -134,8 +134,8 @@ function breakeven(data: CalcData, offering: OfferingInPlan, planned: number, ra
 }
 
 /**
- * The rows that change with an offering's sailors: it, its activities, trips and lines, and its
- * blocks with the activities that share them. Pools, bonuses and bookings are left out.
+ * The rows that change with an offering's participants: it, its activities, trips and lines, and its
+ * blocks with their activities, and every activity's staff and boats. Pools, bonuses and bookings are left out.
  */
 function sliceOf(data: CalcData, offering: OfferingInPlan): CalcData {
   const own = data.plan_activities.filter((a) => a.offering_id === offering.id);
@@ -143,8 +143,11 @@ function sliceOf(data: CalcData, offering: OfferingInPlan): CalcData {
   const activities = data.plan_activities.filter(
     (a) => a.offering_id === offering.id || (a.block_id != null && blockIds.has(a.block_id)),
   );
-  const offeringIds = new Set(activities.map((a) => a.offering_id).concat(offering.id));
-  const inBlocks = <T extends { block_id: Id }>(rows: T[]) => rows.filter((r) => blockIds.has(r.block_id));
+  const activityIds = new Set(activities.map((a) => a.id));
+  const offeringIds = new Set(
+    activities.flatMap((a) => (a.offering_id == null ? [] : [a.offering_id])).concat(offering.id),
+  );
+  const onActivities = <T extends { activity_id: Id }>(rows: T[]) => rows.filter((r) => activityIds.has(r.activity_id));
   const onOffering = <T extends { cost_center_type: string; cost_center_id: Id | null }>(rows: T[]) =>
     rows.filter((r) => r.cost_center_type === "offering" && r.cost_center_id === offering.id);
   return {
@@ -153,8 +156,8 @@ function sliceOf(data: CalcData, offering: OfferingInPlan): CalcData {
     plan_activities: activities,
     plan_trips: data.plan_trips.filter((t) => t.offering_id === offering.id),
     plan_activity_blocks: data.plan_activity_blocks.filter((b) => blockIds.has(b.id)),
-    plan_block_staff: inBlocks(data.plan_block_staff),
-    plan_block_boats: inBlocks(data.plan_block_boats),
+    plan_activity_staff: onActivities(data.plan_activity_staff),
+    plan_activity_boats: onActivities(data.plan_activity_boats),
     plan_labor_lines: onOffering(data.plan_labor_lines),
     plan_budget_lines: onOffering(data.plan_budget_lines),
     plan_salaried_bookings: [],

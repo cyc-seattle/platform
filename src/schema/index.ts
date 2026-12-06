@@ -49,8 +49,8 @@ export interface Schema {
   people: People[];
   plan_activities: PlanActivities[];
   plan_activity_blocks: PlanActivityBlocks[];
-  plan_block_boats: PlanBlockBoats[];
-  plan_block_staff: PlanBlockStaff[];
+  plan_activity_boats: PlanActivityBoats[];
+  plan_activity_staff: PlanActivityStaff[];
   plan_boat_rates: PlanBoatRates[];
   plan_bonus_owner_products: PlanBonusOwnerProducts[];
   plan_bonus_owners: PlanBonusOwners[];
@@ -848,22 +848,21 @@ export interface PlanActivities {
   id: string;
   /** The plan this row belongs to. */
   plan_id: string | Plans;
-  offering_id: string | PlanOfferings;
+  /** Empty for an activity its block's offerings share, such as their setup or clean up. */
+  offering_id: string | PlanOfferings | null;
   /** The trip a travel day belongs to. */
   trip_id: string | PlanTrips | null;
   date: string;
   start_time: string | null;
   end_time: string | null;
   on_water_minutes: number | null;
-  setup_minutes: number | null;
-  putaway_minutes: number | null;
-  kind: "practice" | "regatta" | "clinic" | "travel";
+  kind: "practice" | "regatta" | "clinic" | "travel" | "setup" | "clean_up";
   uses_boats: boolean;
-  /** The block it's staffed in, with the activities it shares staff and boats with. */
+  /** The block whose offerings share the costs of its activities with no offering, such as their setup. */
   block_id: string | PlanActivityBlocks | null;
 }
 
-/** Activities on one date that share their staff, RIBs and boats, such as Guppies and Minnows on the morning of July 13. */
+/** Activities on one date whose offerings share the costs of the ones with no offering, such as Summer Camp's setup and coach boats on July 13. */
 export interface PlanActivityBlocks {
   id: string;
   /** The plan this row belongs to. */
@@ -873,27 +872,27 @@ export interface PlanActivityBlocks {
   name: string;
 }
 
-/** Boats of one class a block sails: the organization's, and the ones sailors bring. */
-export interface PlanBlockBoats {
+/** Boats of one class an activity uses: the organization's, the ones it charters, and the ones participants bring. */
+export interface PlanActivityBoats {
   id: string;
   /** The plan this row belongs to. */
   plan_id: string | Plans;
-  block_id: string | PlanActivityBlocks;
+  activity_id: string | PlanActivities;
   boat_class_id: string | BoatClasses;
   /** How many of the organization's boats. */
   count: number;
-  /** How many boats sailors bring. They cost nothing and don't count against the organization's. */
+  /** How many boats participants bring. They cost nothing and don't count against the organization's. */
   sailor_owned: number | null;
-  /** How many boats of the class the block charters. They cost the class's charter rate for each day, and don't count against the organization's. */
+  /** How many boats of the class the activity charters. They cost the class's charter rate for each day, and don't count against the organization's. */
   chartered: number | null;
 }
 
-/** Who coaches a block: a number of staff at one staff level, or a salaried position. */
-export interface PlanBlockStaff {
+/** Who works an activity: a number of staff at one staff level, or a salaried position. */
+export interface PlanActivityStaff {
   id: string;
   /** The plan this row belongs to. */
   plan_id: string | Plans;
-  block_id: string | PlanActivityBlocks;
+  activity_id: string | PlanActivities;
   /** For staff at a staff level. Leave it empty for a salaried position. */
   staff_level_id: string | StaffLevels | null;
   /** For a salaried position, from the Operations Plan. Leave it empty for staff at a staff level. */

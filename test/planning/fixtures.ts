@@ -8,8 +8,8 @@ import type {
   Id,
   PlanActivity,
   PlanActivityBlock,
-  PlanBlockBoats,
-  PlanBlockStaff,
+  PlanActivityBoats,
+  PlanActivityStaff,
   PlanBudgetLine,
   PlanData,
   PlanLaborLine,
@@ -169,8 +169,8 @@ export function emptyPlan(overrides: Partial<PlanData> = {}): PlanData {
     plan_trips: [],
     plan_activities: [],
     plan_activity_blocks: [],
-    plan_block_staff: [],
-    plan_block_boats: [],
+    plan_activity_staff: [],
+    plan_activity_boats: [],
     plan_labor_lines: [],
     plan_budget_lines: [],
     plan_rates: [],
@@ -262,8 +262,6 @@ export function activity(offeringId: string, overrides: Partial<PlanActivity> = 
     start_time: "16:00",
     end_time: "18:00",
     on_water_minutes: null,
-    setup_minutes: null,
-    putaway_minutes: null,
     kind: "practice",
     uses_boats: true,
     block_id: null,
@@ -330,42 +328,39 @@ export function allocateAll(data: PlanData): PlanData {
   return withRate(data, computePlan(withRate(data, 0)).organization.indirect.full_recovery_rate ?? 0);
 }
 
-/** What a block is given: staff, and boats of each class, such as RIBs. */
+/** What an activity is given: staff, and boats of each class, such as RIBs. */
 export interface Given {
-  staff?: Partial<PlanBlockStaff>[];
-  boats?: Partial<PlanBlockBoats>[];
+  staff?: Partial<PlanActivityStaff>[];
+  boats?: Partial<PlanActivityBoats>[];
 }
 
-/**
- * A block on the activities' date, holding them, with what it's given. Returns the rows to add to a
- * plan, and puts the activities in it.
- */
-export function block(
-  activities: PlanActivity[],
-  given: Given = {},
-  overrides: Partial<PlanActivityBlock> = {},
-): Pick<PlanData, "plan_activity_blocks" | "plan_block_staff" | "plan_block_boats"> {
-  const row: PlanActivityBlock = {
-    ...versioned("block"),
-    date: activities[0]?.date ?? "2027-06-01",
-    name: "A block",
-    ...overrides,
-  };
-  for (const a of activities) a.block_id = row.id;
+/** For `block`: the minutes of setup before its first start, and of clean up after its last end, which its staff work. */
+export interface Around {
+  setup?: number;
+  clean_up?: number;
+}
+
+type BlockRows = Pick<PlanData, "plan_activity_blocks" | "plan_activity_staff" | "plan_activity_boats"> &
+  Partial<Pick<PlanData, "plan_activities">>;
+
+/** The rows `given` puts on an activity. */
+export function given(
+  activity: PlanActivity,
+  what: Given = {},
+): Pick<PlanData, "plan_activity_staff" | "plan_activity_boats"> {
   return {
-    plan_activity_blocks: [row],
-    plan_block_staff: (given.staff ?? []).map((s) => ({
+    plan_activity_staff: (what.staff ?? []).map((s) => ({
       ...versioned("staff"),
-      block_id: row.id,
+      activity_id: activity.id,
       staff_level_id: null,
       position_id: null,
       count: 1,
       pay: null,
       ...s,
     })),
-    plan_block_boats: (given.boats ?? []).map((b) => ({
+    plan_activity_boats: (what.boats ?? []).map((b) => ({
       ...versioned("boats"),
-      block_id: row.id,
+      activity_id: activity.id,
       boat_class_id: "",
       count: 0,
       sailor_owned: null,
@@ -374,14 +369,96 @@ export function block(
   };
 }
 
+const minutes = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+const time = (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+
+/**
+ * A block on the activities' date, holding them, with what it's given, as a block given staff and boats
+ * was before they went on activities: on its one activity, or else on a shared activity with no offering
+ * over the block's span and its time on the water. `around` adds a setup and a clean up, with copies of
+ * its staff. Returns the rows to add to a plan, with `plan_activities` (the activities and the ones it
+ * adds) only when it adds one, and puts the activities in it.
+ */
+export function block(
+  activities: PlanActivity[],
+  what: Given = {},
+  overrides: Partial<PlanActivityBlock> = {},
+  around: Around = {},
+): BlockRows {
+  const row: PlanActivityBlock = {
+    ...versioned("block"),
+    date: activities[0]?.date ?? "2027-06-01",
+    name: "A block",
+    ...overrides,
+  };
+  for (const a of activities) a.block_id = row.id;
+  const timed = activities.length > 0 && activities.every((a) => a.start_time != null && a.end_time != null);
+  const span = (list: PlanActivity[]) => ({
+    start: Math.min(...list.map((a) => minutes(a.start_time!))),
+    end: Math.max(...list.map((a) => minutes(a.end_time!))),
+  });
+  const one = activities.length === 1 ? activities[0]! : undefined;
+  const added: PlanActivity[] = [];
+  const supporting = (kind: "setup" | "clean_up", from: number, to: number) =>
+    activity("", {
+      offering_id: one?.offering_id ?? null,
+      plan_id: row.plan_id,
+      date: row.date,
+      start_time: time(from),
+      end_time: time(to),
+      kind,
+      uses_boats: false,
+      block_id: row.id,
+    });
+  if (timed && (around.setup ?? 0) > 0) {
+    added.push(supporting("setup", span(activities).start - around.setup!, span(activities).start));
+  }
+  if (timed && (around.clean_up ?? 0) > 0) {
+    added.push(supporting("clean_up", span(activities).end, span(activities).end + around.clean_up!));
+  }
+  const copies = added.map((a) => given(a, { staff: what.staff ?? [] })).flatMap((r) => r.plan_activity_staff);
+  const empty = (what.staff ?? []).length === 0 && (what.boats ?? []).length === 0;
+  let holder = one;
+  if (holder === undefined && !empty) {
+    const sailing = activities.filter((a) => a.uses_boats);
+    const set = sailing.flatMap((a) => (a.on_water_minutes == null ? [] : [a.on_water_minutes]));
+    const onWater =
+      set.length > 0 ? Math.max(...set) : timed && sailing.length > 0 ? span(sailing).end - span(sailing).start : null;
+    holder = activity("", {
+      offering_id: null,
+      plan_id: row.plan_id,
+      date: row.date,
+      start_time: timed ? time(span(activities).start) : null,
+      end_time: timed ? time(span(activities).end) : null,
+      on_water_minutes: onWater,
+      kind: activities.find((a) => a.kind !== "travel")?.kind ?? "travel",
+      uses_boats: sailing.length > 0,
+      block_id: row.id,
+    });
+    added.push(holder);
+  }
+  const rows = holder ? given(holder, what) : { plan_activity_staff: [], plan_activity_boats: [] };
+  const result: BlockRows = {
+    plan_activity_blocks: [row],
+    plan_activity_staff: [...rows.plan_activity_staff, ...copies],
+    plan_activity_boats: rows.plan_activity_boats,
+    ...(added.length > 0 && { plan_activities: [...activities, ...added] }),
+  };
+  inBlock.set(result, activities);
+  return result;
+}
+
+// Each block's own activities, so `blocks` can list them all once one of them adds a shared one.
+const inBlock = new WeakMap<BlockRows, PlanActivity[]>();
+
 /** Several blocks' rows, merged. */
-export function blocks(
-  ...each: ReturnType<typeof block>[]
-): Pick<PlanData, "plan_activity_blocks" | "plan_block_staff" | "plan_block_boats"> {
+export function blocks(...each: BlockRows[]): BlockRows {
+  const added = each.some((b) => b.plan_activities !== undefined);
   return {
     plan_activity_blocks: each.flatMap((b) => b.plan_activity_blocks),
-    plan_block_staff: each.flatMap((b) => b.plan_block_staff),
-    plan_block_boats: each.flatMap((b) => b.plan_block_boats),
+    plan_activity_staff: each.flatMap((b) => b.plan_activity_staff),
+    plan_activity_boats: each.flatMap((b) => b.plan_activity_boats),
+    ...(added && { plan_activities: each.flatMap((b) => b.plan_activities ?? inBlock.get(b) ?? []) }),
   };
 }
 

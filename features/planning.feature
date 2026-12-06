@@ -73,15 +73,19 @@ Feature: Plans
   coaches on Wednesdays". The Operations Plan's notes cover the whole organization, such as "keep
   one coach boat ashore for repairs on summer weekdays". The P&L never reads the notes.
 
-  The schedule is planned in blocks. A block is one or more activities on one date that share
-  their coaches and boats, such as Guppies and Minnows on the morning of July 13. Each block lists
-  its staff (the people who coach it) and its boats of each class, sailboats and powerboats such as
-  coach boats: the organization's own, the ones it charters, and the ones sailors bring. A block runs from its first activity's start to its last activity's end.
+  The schedule is planned in activities. Each activity lists its staff (the people who work it) and
+  its boats of each class, sailboats and powerboats such as coach boats: the organization's own, the
+  ones it charters, and the ones participants bring. Its staff are paid from its start to its end.
+  Setup, clean up and travel are activities of their own, so they show on the calendar and are paid
+  like any other.
+  A block groups the activities on one date that share costs, such as Summer Camp on July 13. An
+  activity in a block can have no offering, such as Summer Camp's setup, clean up, or the coach
+  boats every camp shares, and the block's offerings share its costs.
   Nothing works out how many coaches or boats a program needs. The planner, or their AI, decides that
   from the program settings and the notes.
 
   Each offering has the most sailors it takes, and the number the planner expects to sign up. The
-  P&L costs every coach and boat a block is given, however many sailors sign up: CSC pays a whole
+  P&L costs every coach and boat an activity is given, however many sailors sign up: CSC pays a whole
   coach and RIB for every practice.
   Revenue and the costs per sailor follow the sailors expected.
   A planner sees two numbers for each offering: the most sailors its block can take, and the fewest
@@ -89,25 +93,27 @@ Feature: Plans
 
   A planner is warned when the blocks break a limit: more of the organization's boats of a class out
   at once than it has that day, too few of its sailboats of a class for every offering to fill, too
-  few staff in a block for its sailors, or too few coach boats on the water for the sailboats there.
+  few staff at once for the participants expected, or too few coach boats on the water for the sailboats there.
   An activity with no staff isn't a warning: a program such as open boating runs without one. Each
   warning says which plan and date it's about. A full program needs sailboats enough for all its
   sailors, each boat taking its class's most sailors, and staff enough for its sailors: each coach
   can safely take the program's number of sailors. A program's staff level is what the planner aims
   for, not a hard rule: any coach in the block counts, and so does a salaried coach, such as a
-  director.
+  director. Staff are hired to match enrollment, so too few for every offering full isn't a warning.
 
   Coach boats keep sailors safe, and one can watch only so many sailboats: US Sailing's number
   differs by the sailors' experience, so each program has its own. A coach boat can watch any
-  program's sailboats, so every block on the water at once counts together. Guppies' coaches can
+  program's sailboats, so every activity on the water at once counts together. Guppies' coaches can
   sail with them while the other programs' coach boats watch over them. Any of the organization's
   powerboats can be a coach boat, and a boat of another class a program can sail can stand in for
   one it's given, if it's spare that day. A warning about staff or coach boats names the days and
   the times of day that are short.
 
-  Too few staff or boats if every offering fills is a warning; too few for the sailors expected is
-  an error, since the plan can't run as it is. The boats that sailors bring count, and so do the
-  boats a block charters, since the organization can charter more of a class it doesn't own.
+  Too few staff or boats for the participants expected is an error, since the plan can't run as it
+  is. Too few of the organization's boats if every offering fills is a warning, since a planner can
+  give more as enrollment grows, but only up to what the organization has. The boats that
+  participants bring count, and so do the boats an activity charters, since the organization can
+  charter more of a class it doesn't own.
 
   A planner is also warned about each Program Plan line that moves a cost off the area's programs:
   a line left out of the split of shared costs, a line charged to the shared costs or to the
@@ -725,7 +731,7 @@ Feature: Plans
       When a planner calculates the P&L
       Then the offering pays $400 for boat charters
 
-  Rule: The offerings in a block share its costs by their number of sailors
+  Rule: The offerings in a block share the costs of its activities with no offering by their number of sailors
 
     Example: Two offerings share a coach
       Given two offerings, of 6 sailors and 4 sailors, in one block from 9am to noon with 1 coach paid $20 an hour
@@ -733,13 +739,23 @@ Feature: Plans
       Then the first offering pays $36 of coaches' wages
       And the second offering pays $24 of coaches' wages
 
-  Rule: A block runs from its first activity's start to its last activity's end
+  Rule: Setup and clean up are activities, and a block's offerings share the ones with no offering
 
-    Example: Two practices that overlap in one block
-      Given two offerings in one block with 1 coach paid $20 an hour
-      And one practices from 9am to 11am and the other from 10am to noon
+    Example: Two camps share a setup and a clean up
+      Given two offerings, of 6 participants and 4 participants, each practicing from 9am to noon with 1 coach paid $20 an hour, in one block
+      And the block has a setup from 8am to 9am and a clean up from noon to 1pm, each with 2 coaches paid $20 an hour
       When a planner calculates the P&L
-      Then the two offerings pay $60 of coaches' wages between them
+      Then the first offering pays $108 of coaches' wages
+      And the second offering pays $92 of coaches' wages
+
+  Rule: Coach boats are on the water only for their own activity's time
+
+    Example: Two camps share coach boats, which aren't out during setup
+      Given RIBs that cost $6 an hour in fuel and $4 an hour in upkeep
+      And two offerings practicing from 9am to noon in one block, with a setup from 8am to 9am
+      And the block shares 2 of the organization's RIBs from 9am to noon
+      When a planner calculates the P&L
+      Then the two offerings pay $60 for coach boats between them
 
   Rule: The organization's coach boats cost fuel and upkeep for their time on the water
 
@@ -931,7 +947,7 @@ Feature: Plans
       When a planner calculates the P&L
       Then the planner is shown an error that on July 13 Guppies needs 5 Sailqubes for the sailors expected, but the organization has 4
 
-  Rule: A planner is warned when a block has too few staff for its sailors
+  Rule: A planner is shown an error when there are too few staff for the participants expected
 
     Example: One coach for 16 Guppies, when 10 are expected, is an error
       Given Guppies have a coach for every 5 sailors
@@ -939,11 +955,11 @@ Feature: Plans
       When a planner calculates the P&L
       Then the planner is shown an error that on "Tue June 1, 9:00 am-12:00 pm" Guppies needs 2 staff, but has 1
 
-    Example: Too few coaches for a full program is a warning
+    Example: Too few coaches for a full program isn't a warning
       Given Guppies have a coach for every 10 sailors
       And a Guppies offering for up to 16 sailors that expects 10, in a block with one coach and enough boats for 16
       When a planner calculates the P&L
-      Then the planner is warned that on "Tue June 1, 9:00 am-12:00 pm" Guppies needs 2 staff when it's full, but has 1
+      Then the planner isn't warned about staff
 
   Rule: A planner is warned when too few coach boats are on the water for the sailboats there
 
@@ -962,6 +978,13 @@ Feature: Plans
       And a Guppies block with 6 Optis, and a Minnows block with 8 Optis and 2 RIBs, both on the morning of July 13
       When a planner calculates the P&L
       Then the planner is shown an error that on "Tue July 13, 9:00 am-12:00 pm" 3 coach boats are needed, but 2 are given
+
+    Example: Too few of the organization's coach boats for every offering to fill is a warning
+      Given Guppies have a coach boat for every 3 sailboats
+      And the organization has 2 RIBs
+      And a Guppies offering for up to 9 sailors that expects 3, in a block with 9 Optis and 2 RIBs on the morning of July 13
+      When a planner calculates the P&L
+      Then the planner is warned that on "Tue July 13, 9:00 am-12:00 pm" 3 coach boats are needed when it's full, but the organization has 2
 
     Example: A program with no number of sailboats for each coach boat needs none
       Given the organization has 6 RIBs

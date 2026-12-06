@@ -342,17 +342,17 @@ erDiagram
     sessions |o--o{ plan_sessions : "became"
     offerings |o--o{ plan_offerings : "became"
     plan_terms |o--o{ plan_offerings : "term of, in the Operations Plan"
-    plan_offerings ||--o{ plan_activities : runs
+    plan_offerings |o--o{ plan_activities : runs
     plan_offerings ||--o{ plan_trips : "travels for"
     plan_trips |o--o{ plan_activities : "travel days"
     plans ||--o{ plan_activity_blocks : contains
-    plan_activity_blocks |o--o{ plan_activities : holds
-    plan_activity_blocks ||--o{ plan_block_staff : "staffed by"
-    plan_activity_blocks ||--o{ plan_block_boats : sails
-    boat_classes ||--o{ plan_block_boats : "boat class"
+    plan_activity_blocks |o--o{ plan_activities : "shares the costs of"
+    plan_activities ||--o{ plan_activity_staff : "staffed by"
+    plan_activities ||--o{ plan_activity_boats : uses
+    boat_classes ||--o{ plan_activity_boats : "boat class"
     staff_levels |o--o{ plan_programs : coaches
-    staff_levels |o--o{ plan_block_staff : "staff at"
-    plan_salaried_positions |o--o{ plan_block_staff : "position at, in the Operations Plan"
+    staff_levels |o--o{ plan_activity_staff : "staff at"
+    plan_salaried_positions |o--o{ plan_activity_staff : "position at, in the Operations Plan"
     staff_levels |o--o{ plan_labor_lines : "does the work"
     plan_offerings ||--o{ plan_budget_lines : "direct lines"
     plan_offerings ||--o{ plan_labor_lines : "direct labor"
@@ -388,15 +388,13 @@ erDiagram
         string note "at most 280 characters"
     }
     plan_activities {
-        uuid offering_id FK
+        uuid offering_id FK "none: its block's offerings share it"
         uuid trip_id FK "travel days"
         date date
         time start_time
         time end_time
         int on_water_minutes
-        int setup_minutes
-        int putaway_minutes
-        string kind "practice|regatta|clinic|travel"
+        string kind "practice|regatta|clinic|travel|setup|clean_up"
         boolean uses_boats
         uuid block_id FK
     }
@@ -404,19 +402,19 @@ erDiagram
         date date
         string name
     }
-    plan_block_staff {
-        uuid block_id FK
+    plan_activity_staff {
+        uuid activity_id FK
         uuid staff_level_id FK "or"
         uuid position_id FK "in the Operations Plan"
         int count
         string pay "salary|hourly, for a position"
     }
-    plan_block_boats {
-        uuid block_id FK
+    plan_activity_boats {
+        uuid activity_id FK
         uuid boat_class_id FK
         int count "the organization's"
         int chartered "costs the charter rate a day"
-        int sailor_owned "sailors bring"
+        int sailor_owned "participants bring"
     }
     plan_trips {
         uuid offering_id FK
@@ -456,11 +454,13 @@ The engine and a Financial Plan's results name a plan offering by its planned se
 
 An offering can be in one of its Financial Plan's terms, by `term_id`, or in none, such as Adult Learn to Sail (cyc-seattle/platform#251).
 
-Each activity is a dated row. The planner enters them, or a tool such as a scheduler or an agent writes them; nothing creates them automatically. A travel day is an activity of kind `travel`, linked to its trip.
+Each activity is a dated row. The planner enters them, or a tool such as a scheduler or an agent writes them; nothing creates them automatically. Setup, clean up and travel are activities of their own, of kinds `setup`, `clean_up` and `travel`, so they show on the calendar and their staff are paid for them ([cyc-seattle/platform#471](https://github.com/cyc-seattle/platform/issues/471)). A travel day is linked to its trip.
 
 Each program has one `plan_programs` row in its area's Program Plan: the staff level that coaches it, how many sailors one coach at that level can take, how many of its sailboats one coach boat can watch (US Sailing's number differs by the sailors' experience), its indirect cost rate, and its `notes`. The indirect cost rate is the share of the program's direct costs (MTDC) it pays toward the shared costs, fixed for the year ([docs/planning-engine.md](planning-engine.md#indirect-costs)). A director's bonus counts it, so only a Plan Admin sets it. Like a plan's own `notes`, a program's are the planner's short notes for their AI, and the engine never reads them ([cyc-seattle/platform#149](https://github.com/cyc-seattle/platform/issues/149)). Being in a plan, they're copied with it, so two drafts can try different settings. Directus can't make a pair of columns unique, so nothing stops a second row for a program, and the engine then uses whichever it reads last.
 
-A block, in `plan_activity_blocks`, is one or more activities on one date that share their staff and boats, such as Guppies and Minnows on the morning of July 13. Each activity is in at most one block, through `block_id`. A block's rows say what it's given: `plan_block_staff`, a number at a staff level or one salaried position, paid out of the salary or by the hour; and `plan_block_boats`, its boats of a class, sailboats or powerboats such as coach boats: the organization's own, the ones it charters, and the ones sailors bring. The planner, or their AI, writes them. Nothing derives them, and nothing records which rule made them. Every foreign key restricts delete, so a block's rows, and its activities' `block_id`, go before the block does.
+Each activity's rows say what it's given: `plan_activity_staff`, a number at a staff level or one salaried position, paid out of the salary or by the hour; and `plan_activity_boats`, its boats of a class, sailboats or powerboats such as coach boats: the organization's own, the ones it charters, and the ones participants bring. The planner, or their AI, writes them. Nothing derives them, and nothing records which rule made them.
+
+A block, in `plan_activity_blocks`, is the activities on one date whose offerings share the costs of the ones with no offering, such as Summer Camp on July 13: its setup, its clean up, and a shared activity holding the coach boats every camp uses, beside each camp's own activity with its own staff and sailboats. Each activity is in at most one block, through `block_id`. An activity with no offering belongs to its block. Every foreign key restricts delete, so an activity's rows go before the activity, and its `block_id` before the block.
 
 A program area's plan holds only offerings of that area's programs, and the engine warns about any other.
 
@@ -574,9 +574,9 @@ erDiagram
     }
 ```
 
-`plan_rates` holds the year's rates, in at most one row per version. `plan_payroll_taxes` lists each payroll tax, its own line on the P&L: a share of wages, such as Social Security, or an amount for each paid hour, such as L&I. A row sets one of the two. Plan Admins edit them in the Data Studio. Each staff level, salaried position and boat class also has one rate for the year, so each has a single row. The staff levels themselves are in the [catalog](hr-schema.md): a `plan_staff_levels` row is one level's hourly rate, $0 for a volunteer, and a Program Plan's program, block staff, or labor line picks its level from the catalog. The engine prices it at the rate in the same Financial Plan's Operations Plan, and warns when there's none. A boat class's rates are its fuel and upkeep for each hour one of the organization's boats is on the water, and what one costs to charter for a day.
+`plan_rates` holds the year's rates, in at most one row per version. `plan_payroll_taxes` lists each payroll tax, its own line on the P&L: a share of wages, such as Social Security, or an amount for each paid hour, such as L&I. A row sets one of the two. Plan Admins edit them in the Data Studio. Each staff level, salaried position and boat class also has one rate for the year, so each has a single row. The staff levels themselves are in the [catalog](hr-schema.md): a `plan_staff_levels` row is one level's hourly rate, $0 for a volunteer, and a Program Plan's program, activity staff, or labor line picks its level from the catalog. The engine prices it at the rate in the same Financial Plan's Operations Plan, and warns when there's none. A boat class's rates are its fuel and upkeep for each hour one of the organization's boats is on the water, and what one costs to charter for a day.
 
-The plans don't say how many boats the organization has: the [asset list](#core-catalog) does, the same for every plan. The engine warns when the blocks give out more of the organization's boats of a class at once than it has that day; chartered boats don't count.
+The plans don't say how many boats the organization has: the [asset list](#core-catalog) does, the same for every plan. The engine warns when the activities give out more of the organization's boats of a class at once than it has that day; chartered boats don't count.
 
 `plan_revenue_charges` lists the charges set as a share of revenue, such as scholarships, the program buffer, B&O tax, and card fees. Each applies to every offering of the product kinds it names, at its rate × the offering's revenue. A charge on a revenue account adds revenue, such as the card fees families pay; on an expense account, it adds a cost. Clearing `in_mtdc` leaves it out of MTDC, as for scholarships, which are participant support.
 

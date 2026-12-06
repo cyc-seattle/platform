@@ -675,16 +675,16 @@ describe("the frozen-plans triggers", { timeout: 30_000 }, () => {
       // Rows that link to each other, which a cascade deletes together.
       const offering = await w.insert("plan_offerings", { plan_id: draft, offering_id: catalog });
       const block = await w.insert("plan_activity_blocks", { plan_id: draft, date: "2312-06-06" });
-      await w.insert("plan_activities", {
+      const activity = await w.insert("plan_activities", {
         plan_id: draft,
         offering_id: offering,
         block_id: block,
         date: "2312-06-06",
       });
-      await w.insert("plan_block_staff", { plan_id: draft, block_id: block, count: 1 });
+      await w.insert("plan_activity_staff", { plan_id: draft, activity_id: activity, count: 1 });
       expect(await w.remove("financial_plans", draftSet)).toBeUndefined();
       expect(await w.read("plans", draft)).toBeUndefined();
-      for (const table of ["plan_offerings", "plan_activities", "plan_activity_blocks", "plan_block_staff"]) {
+      for (const table of ["plan_offerings", "plan_activities", "plan_activity_blocks", "plan_activity_staff"]) {
         expect((await db.query(`SELECT 1 FROM "${table}" WHERE plan_id = $1`, [draft])).rows, table).toEqual([]);
       }
     });

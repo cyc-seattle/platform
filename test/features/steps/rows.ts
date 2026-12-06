@@ -498,15 +498,15 @@ export const builders: Record<string, (fixed: Row) => Promise<Row>> = {
       uses_boats: true,
       block_id: samePlanId("plan_activity_blocks", fixed),
     }),
-  plan_block_staff: async (fixed) =>
+  plan_activity_staff: async (fixed) =>
     inPlan(fixed, {
-      block_id: samePlanId("plan_activity_blocks", fixed),
+      activity_id: samePlanId("plan_activities", fixed),
       staff_level_id: row["staff_levels"],
       count: 2,
     }),
-  plan_block_boats: async (fixed) =>
+  plan_activity_boats: async (fixed) =>
     inPlan(fixed, {
-      block_id: samePlanId("plan_activity_blocks", fixed),
+      activity_id: samePlanId("plan_activities", fixed),
       boat_class_id: row["boat_classes"],
       count: 4,
       sailor_owned: 1,
@@ -667,8 +667,8 @@ export const changes: Record<string, () => Row> = {
   plan_terms: () => ({ ends_on: `${PLAN_YEAR}-09-07` }),
   plan_programs: () => ({ sailors_per_coach: 8 }),
   plan_activity_blocks: () => ({ name: `Block ${key("block")}` }),
-  plan_block_staff: () => ({ count: 3 }),
-  plan_block_boats: () => ({ count: 5 }),
+  plan_activity_staff: () => ({ count: 3 }),
+  plan_activity_boats: () => ({ count: 5 }),
   plan_trips: () => ({ nights: 3 }),
   plan_activities: () => ({ end_time: "13:00:00" }),
   plan_labor_lines: () => ({ hours: 12 }),
@@ -805,8 +805,8 @@ export const PLAN_ROWS = [
   "plan_trips",
   "plan_activity_blocks",
   "plan_activities",
-  "plan_block_staff",
-  "plan_block_boats",
+  "plan_activity_staff",
+  "plan_activity_boats",
   "plan_labor_lines",
   "plan_budget_lines",
   "plan_capital_items",

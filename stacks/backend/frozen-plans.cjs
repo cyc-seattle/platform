@@ -657,7 +657,7 @@ async function installTriggers(config, db) {
 /** Where the staff levels migration (cyc0018) lists the levels, and the rows that name one. */
 const STAFF_LEVELS_SEED = "cyc_seed_staff_levels";
 const STAFF_LEVEL_ROWS_SEED = "cyc_seed_staff_level_rows";
-const STAFF_LEVEL_TABLES = ["plan_staff_levels", "plan_programs", "plan_block_staff", "plan_labor_lines"];
+const STAFF_LEVEL_TABLES = ["plan_staff_levels", "plan_programs", "plan_activity_staff", "plan_labor_lines"];
 
 /**
  * Adds the roles and levels the staff levels migration listed, and points each row it listed at its

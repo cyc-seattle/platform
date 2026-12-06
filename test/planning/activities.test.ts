@@ -8,17 +8,15 @@ function setup(activities: (offeringId: string) => ReturnType<typeof activity>[]
 }
 
 describe("activities", () => {
-  it("pays start to end plus setup and put-away, and puts the given minutes on the water", () => {
+  it("pays start to end, and puts the given minutes on the water", () => {
     const { out } = setup((id) => [
       activity(id, {
         start_time: "16:00",
         end_time: "18:00",
-        setup_minutes: 30,
-        putaway_minutes: 15,
         on_water_minutes: 90,
       }),
     ]);
-    expect(out.activities[0]?.paid_minutes).toBe(165);
+    expect(out.activities[0]?.paid_minutes).toBe(120);
     expect(out.activities[0]?.on_water_minutes).toBe(90);
   });
 
@@ -27,20 +25,23 @@ describe("activities", () => {
     expect(out.activities[0]?.on_water_minutes).toBe(120);
   });
 
-  it("puts nothing on the water for an activity without boats, or a travel day", () => {
+  it("puts nothing on the water for an activity without boats, whatever its kind", () => {
     const { out } = setup((id) => [
       activity(id, { uses_boats: false }),
-      activity(id, { date: "2027-06-02", kind: "travel" }),
+      activity(id, { date: "2027-06-02", kind: "travel", uses_boats: false }),
+      activity(id, { date: "2027-06-03", kind: "travel", on_water_minutes: 30 }),
     ]);
-    expect(out.activities.map((a) => a.on_water_minutes)).toEqual([0, 0]);
+    expect(out.activities.map((a) => a.on_water_minutes)).toEqual([0, 0, 30]);
   });
 
-  it("counts an offering's days: the dates it has an activity other than travel", () => {
+  it("counts an offering's days: the dates it has an activity other than travel, setup or clean up", () => {
     const { o, out } = setup((id) => [
       activity(id, { date: "2027-06-01" }),
       activity(id, { date: "2027-06-01", start_time: "18:00", end_time: "19:00" }),
       activity(id, { date: "2027-06-02" }),
       activity(id, { date: "2027-06-03", kind: "travel" }),
+      activity(id, { date: "2027-06-04", kind: "setup" }),
+      activity(id, { date: "2027-06-05", kind: "clean_up" }),
     ]);
     expect(pnlOf(out, o.id).days).toBe(2);
     expect(pnlOf(out, o.id).sailor_days).toBe(12);
