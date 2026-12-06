@@ -1272,40 +1272,47 @@ describe("a block costs what it's given", () => {
       expect(pnlOf(computePlan(data), off.id).breakeven_enrollment).toBe(9);
     });
 
-    it("finds the same number as trying each one in turn, with a block's costs shared with another offering", () => {
-      const p = product();
-      const level = staffLevel({ hourly_rate_cents: 2500 });
-      const planWith = (price: number, sailors: number) => {
-        const x = offering(p.id, { capacity: 20, target_enrollment: sailors, price_cents: price, cogs_rate: 0.1 });
-        const y = offering(p.id, { capacity: 10, target_enrollment: 7, price_cents: 3000 });
-        const [ax, ay] = [activity(x.id), activity(y.id)];
-        const data = emptyPlan({
-          products: [p],
-          plan_offerings: [x, y],
-          plan_activities: [ax, ay],
-          plan_staff_levels: [level],
-          plan_budget_lines: [budgetLine({ cost_center_type: "offering", cost_center_id: x.id, amount_cents: 20_000 })],
-          ...block([ax, ay], { staff: [{ staff_level_id: level.staff_level_id, count: 3 }] }),
-        });
-        return { data, x };
-      };
-      const found = new Set<number | null>();
-      for (let price = 500; price <= 30_000; price += 250) {
-        const { data, x } = planWith(price, 1);
-        // Here the slice is the whole plan, so the offering's own net at each number is the reference.
-        const nets = Array.from({ length: 20 }, (_, i) => {
-          const at = planWith(price, i + 1);
-          return pnlOf(computePlan(at.data), at.x.id).net_cents;
-        });
-        const first = nets.findIndex((net) => net >= 0);
-        const expected = first === -1 ? null : first + 1;
-        expect(pnlOf(computePlan(data), x.id).breakeven_enrollment, `at ${price}¢`).toBe(expected);
-        found.add(expected);
-      }
-      // The prices cover breaking even at 1, in between, and never.
-      expect(found).toContain(null);
-      expect(found).toContain(1);
-      expect(found.size).toBeGreaterThan(10);
-    });
+    // It works out about 2,500 plans, which takes a CI runner more than the 5s default.
+    it(
+      "finds the same number as trying each one in turn, with a block's costs shared with another offering",
+      { timeout: 30_000 },
+      () => {
+        const p = product();
+        const level = staffLevel({ hourly_rate_cents: 2500 });
+        const planWith = (price: number, sailors: number) => {
+          const x = offering(p.id, { capacity: 20, target_enrollment: sailors, price_cents: price, cogs_rate: 0.1 });
+          const y = offering(p.id, { capacity: 10, target_enrollment: 7, price_cents: 3000 });
+          const [ax, ay] = [activity(x.id), activity(y.id)];
+          const data = emptyPlan({
+            products: [p],
+            plan_offerings: [x, y],
+            plan_activities: [ax, ay],
+            plan_staff_levels: [level],
+            plan_budget_lines: [
+              budgetLine({ cost_center_type: "offering", cost_center_id: x.id, amount_cents: 20_000 }),
+            ],
+            ...block([ax, ay], { staff: [{ staff_level_id: level.staff_level_id, count: 3 }] }),
+          });
+          return { data, x };
+        };
+        const found = new Set<number | null>();
+        for (let price = 500; price <= 30_000; price += 250) {
+          const { data, x } = planWith(price, 1);
+          // Here the slice is the whole plan, so the offering's own net at each number is the reference.
+          const nets = Array.from({ length: 20 }, (_, i) => {
+            const at = planWith(price, i + 1);
+            return pnlOf(computePlan(at.data), at.x.id).net_cents;
+          });
+          const first = nets.findIndex((net) => net >= 0);
+          const expected = first === -1 ? null : first + 1;
+          expect(pnlOf(computePlan(data), x.id).breakeven_enrollment, `at ${price}¢`).toBe(expected);
+          found.add(expected);
+        }
+        // The prices cover breaking even at 1, in between, and never.
+        expect(found).toContain(null);
+        expect(found).toContain(1);
+        expect(found.size).toBeGreaterThan(10);
+      },
+    );
   });
 });
