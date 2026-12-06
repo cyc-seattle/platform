@@ -44,6 +44,12 @@ export function directusEnv({
     // checks included (cyc-seattle/platform#426). Retry-After tells a client when to try again.
     PRESSURE_LIMITER_MAX_EVENT_LOOP_DELAY: "2000",
     PRESSURE_LIMITER_RETRY_AFTER: "5",
+    // Google's load balancer keeps a connection to Directus open for 600 s between requests, and Node closes one
+    // after 5 s. A burst after a pause went out on closed connections and came back as 503s
+    // (cyc-seattle/platform#426). Directus must hold a connection longer than the load balancer does, and wait for
+    // headers longer than that.
+    SERVER_KEEP_ALIVE_TIMEOUT: "620000",
+    SERVER_HEADERS_TIMEOUT: "621000",
     // Files outlive the pod. Directus signs in to Cloud Storage as its pod, through Workload Identity.
     STORAGE_LOCATIONS: "gcs",
     STORAGE_GCS_DRIVER: "gcs",

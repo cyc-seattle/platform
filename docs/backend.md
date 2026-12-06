@@ -26,6 +26,12 @@ private and versioned, and keeps a deleted or replaced file for 30 days.
 
 A push to `main` deploys it to prod, after `infra`.
 
+Google's load balancer reuses a connection to Directus for up to 600 seconds between requests, so
+Directus keeps an idle connection open for 620 (`SERVER_KEEP_ALIVE_TIMEOUT`). At Node's default of 5
+seconds, a burst of requests after a pause went out on connections Directus had closed, and the load
+balancer answered them with 503s whose `status_details` is
+`backend_connection_closed_before_data_sent_to_client` (#426).
+
 ## Outputs
 
 | Output                     | Read by                                     |
