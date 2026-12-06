@@ -154,7 +154,17 @@ export function writeDraftResults(
   db: unknown,
   setId: string,
   engine: Engine,
+  timing?: DraftTiming,
 ): Promise<boolean>;
+
+/** How long each part of a draft's run took, in ms, and how many result rows it wrote. */
+export interface DraftTiming {
+  clear?: number;
+  reads?: number;
+  engine?: number;
+  writes?: number;
+  rows?: number;
+}
 
 /**
  * Works out a draft's results again now, for a user who `mayEdit` it. Answers with an HTTP status:

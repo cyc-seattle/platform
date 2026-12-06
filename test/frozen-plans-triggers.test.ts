@@ -37,6 +37,7 @@ import {
   workOutAgain,
   writeSetResults,
   holdsPolicy,
+  type DraftTiming,
 } from "../stacks/backend/frozen-plans.cjs";
 import { computePlan } from "../src/planning/index.ts";
 import { engineFiles } from "../stacks/backend/engine-files.ts";
@@ -1232,6 +1233,22 @@ describe("working out a Financial Plan's results", { timeout: 30_000 }, () => {
     );
     // A line's cost center is named the same way.
     expect(pnl).toEqual([{ name: "Test product Offering" }]);
+  });
+
+  it("records how long each part of a draft's run took, and how many rows it wrote", async () => {
+    const db = await database(config(false));
+    const { draftSet } = await draft(db, 2803);
+    const timing: DraftTiming = {};
+    expect(await writeDraftResults(config(false), knexOver(db), draftSet, engine, timing)).toBe(true);
+    expect(Object.keys(timing).sort()).toEqual(["clear", "engine", "reads", "rows", "writes"]);
+    let written = 0;
+    for (const table of config(false).results) {
+      const { rows } = await db.query<Values>(`SELECT count(*)::int AS n FROM ${table} WHERE financial_plan_id = $1`, [
+        draftSet,
+      ]);
+      written += rows[0]!["n"] as number;
+    }
+    expect(timing.rows).toBe(written);
   });
 
   it("names an offering by its planned session, after its own product, when it has no catalog offering", async () => {
