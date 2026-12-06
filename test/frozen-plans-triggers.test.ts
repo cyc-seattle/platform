@@ -1433,8 +1433,42 @@ describe("working out a Financial Plan's results", { timeout: 30_000 }, () => {
     expect((await changes("products", [product])).sort()).toEqual(
       expect.arrayContaining([draftSet, other.draftSet].sort()),
     );
-    expect(await changes("sessions", [randomUUID()])).toEqual(expect.arrayContaining([draftSet, other.draftSet]));
+    expect(await changes("organizations", [randomUUID()])).toEqual(expect.arrayContaining([draftSet, other.draftSet]));
     expect(await changes("directus_users", [randomUUID()])).toEqual([]);
+  });
+
+  it("finds the drafts of a catalog offering's year, and any other that plans it, for a change to it or its session", async () => {
+    const db = await database(config(false));
+    const knex = knexOver(db);
+    const changes = async (collection: string, keys: string[]) =>
+      (await draftsChangedBy(config(false), knex, collection, keys)).sort();
+    const same = await draft(db, 2806);
+    const planning = await draft(db, 2807);
+    const unrelated = await draft(db, 2808);
+    const term = await same.w.insert("terms", {
+      year: 2806,
+      name: "Summer",
+      starts_on: "2806-06-01",
+      ends_on: "2806-08-31",
+    });
+    const session = await same.w.insert("sessions", { name: "Week 1", starts_on: "2806-07-05", ends_on: "2806-07-09" });
+    const catalog = await same.w.insert("offerings", {
+      product_id: planning.product,
+      session_id: session,
+      term_id: term,
+    });
+    // A draft whose year has no use for it.
+    expect(await changes("offerings", [catalog])).toEqual([same.draftSet]);
+    // Another year's draft that plans it anyway.
+    expect(await same.w.update("plan_offerings", planning.draftOffering, { offering_id: catalog })).toBeUndefined();
+    const both = [same.draftSet, planning.draftSet].sort();
+    expect(await changes("offerings", [catalog])).toEqual(both);
+    expect(await changes("sessions", [session])).toEqual(both);
+    expect(both).not.toContain(unrelated.draftSet);
+    // An offering in no term changes only the drafts that plan it, and a session with no offerings none.
+    expect(await changes("offerings", [unrelated.catalog])).toEqual([unrelated.draftSet]);
+    expect(await changes("sessions", [randomUUID()])).toEqual([]);
+    expect(await changes("offerings", [])).toEqual([]);
   });
 });
 

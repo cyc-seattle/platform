@@ -1080,10 +1080,34 @@ const INPUTS = [...CATALOG, "sessions", "organizations", "organization_cost_acco
 /** How long the drafts a write to `collection` changes wait: the queue's own timing, or the catalog's. */
 const timingFor = (collection) => (INPUTS.includes(collection) ? CATALOG_TIMING : undefined);
 
+/**
+ * The catalog tables a draft reads only through its plan offerings: a catalog offering gives one its
+ * product and name, and a session names its offerings. So a write to one changes only the drafts that
+ * plan its offerings, and those of their terms' years (cyc-seattle/platform#426).
+ */
+const BY_OFFERING = { [CATALOG_OFFERINGS]: "id", sessions: "session_id" };
+
 /** The draft Financial Plans whose results a write to these rows of `collection` changes. */
 async function draftsChangedBy(config, db, collection, keys) {
   const drafts = () => db(SETS).where("status", "draft");
   const ids = (rows, field) => [...new Set(rows.map((row) => row[field]).filter(Boolean))];
+  if (collection in BY_OFFERING) {
+    if (keys.length === 0) return [];
+    const offerings = await db(CATALOG_OFFERINGS).whereIn(BY_OFFERING[collection], keys).select("id", "term_id");
+    if (offerings.length === 0) return [];
+    const terms = ids(offerings, "term_id");
+    const years = terms.length === 0 ? [] : ids(await db("terms").whereIn("id", terms).select("year"), "year");
+    const planned = ids(await db(OFFERINGS).whereIn("offering_id", ids(offerings, "id")).select("plan_id"), "plan_id");
+    const sets =
+      planned.length === 0
+        ? []
+        : ids(await db(PLANS).whereIn("id", planned).select("financial_plan_id"), "financial_plan_id");
+    const found = [
+      ...(years.length === 0 ? [] : await drafts().whereIn("fiscal_year", years).select("id")),
+      ...(sets.length === 0 ? [] : await drafts().whereIn("id", sets).select("id")),
+    ];
+    return ids(found, "id");
+  }
   if (INPUTS.includes(collection)) return ids(await drafts().select("id"), "id");
   if (keys.length === 0) return [];
   let plans;
