@@ -991,6 +991,29 @@ describe("staffing", () => {
     );
   });
 
+  it("takes a trip's coaches from its travel day's biggest block, without those who only set up", () => {
+    const level = staffLevel();
+    const p = product();
+    const off = offering(p.id, { target_enrollment: 4 });
+    const t = trip(off.id, { airfare_cents: 30_000 });
+    const [morning, evening] = [
+      activity(off.id, { date: "2027-06-11", start_time: "08:00", end_time: "12:00", kind: "travel", trip_id: t.id }),
+      activity(off.id, { date: "2027-06-11", start_time: "16:00", end_time: "20:00", kind: "travel", trip_id: t.id }),
+    ];
+    const staff = (n: number) => ({ staff: [{ staff_level_id: level.staff_level_id, count: n }] });
+    const data = emptyPlan({
+      products: [p],
+      plan_offerings: [off],
+      plan_trips: [t],
+      plan_activities: [morning, evening],
+      plan_staff_levels: [level],
+      // The morning's 2 load the trailer for an hour first.
+      ...blocks(block([morning], staff(2), {}, { setup: 60 }), block([evening], staff(1))),
+    });
+    // 2 coaches fly, not the 2 again who set up, nor the 1 of the evening's block.
+    expect(total(computePlan(data), { line: "trip" })).toBe(60_000);
+  });
+
   it("takes a trip's coaches only from its travel days' blocks", () => {
     const level = staffLevel();
     const p = product();

@@ -739,7 +739,8 @@ export class Staffing {
    */
   private checkDoubleBooked(blocks: Block[]): Map<Id, DoubleBooked> {
     const byDay = new Map<string, Block[]>();
-    for (const b of blocks) {
+    // Setup and clean up, and an activity with no offering or times, never clash, as they didn't when they were a block's.
+    for (const b of blocks.filter((b) => !aroundOnly(b) && !(b.activity.offering === null && b.start === null))) {
       for (const s of b.staff) {
         if (s.position_id == null || s.count <= 0) continue;
         const id = `${s.position_id}|${b.date}`;
@@ -924,8 +925,9 @@ export class Staffing {
   }
 
   /**
-   * A trip's coaches each fly and stay; the miles are driven once. Its coaches are the staff on its
-   * busiest travel day: on its travel activities, and on the shared activities their blocks pay for.
+   * A trip's coaches each fly and stay; the miles are driven once. Its coaches are the most staff on
+   * one block, or one activity in none, on its travel days: on its travel activities, and on the
+   * shared activities, other than setup and clean up, their blocks pay for.
    */
   private bookTrips(blocks: Map<Id, Block>, scheduled: ScheduledActivity[]): void {
     const { ctx } = this;
@@ -933,11 +935,12 @@ export class Staffing {
       const offering = ctx.offeringsById.get(trip.offering_id);
       if (offering === undefined) continue;
       const travel = (a: ScheduledActivity) => a.kind === "travel" && a.trip?.id === trip.id;
-      const staffed = [...blocks.values()].filter((b) => b.members.some(travel));
+      // Staff who only set up or clean up don't travel.
+      const staffed = [...blocks.values()].filter((b) => !aroundOnly(b) && b.members.some(travel));
       const coaches = Math.max(
         0,
-        ...[...groupBy(staffed, (b) => b.date).values()].map((day) =>
-          sum(day.flatMap((b) => b.staff.map((s) => s.count))),
+        ...[...groupBy(staffed, (b) => b.group).values()].map((group) =>
+          sum(group.flatMap((b) => b.staff.map((s) => s.count))),
         ),
       );
       if (coaches === 0 && ((trip.airfare_cents ?? 0) > 0 || (trip.nights ?? 0) > 0)) {
@@ -980,6 +983,9 @@ export class Staffing {
     }
   }
 }
+
+/** Whether an activity is a setup or clean up. */
+const aroundOnly = (b: Block) => b.activity.kind === "setup" || b.activity.kind === "clean_up";
 
 const byDate = (blocks: Map<Id, Block>) => [...blocks.values()].sort((x, y) => x.date.localeCompare(y.date));
 

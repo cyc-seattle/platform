@@ -3,6 +3,7 @@ import { type PlanBonusOwner, type PlanData } from "../../src/planning/index.ts"
 import {
   A,
   activity,
+  given,
   area,
   block,
   blocks,
@@ -281,6 +282,26 @@ describe("one salaried coach in two places", () => {
         ]).data,
       ),
     ).toContain("position_double_booked");
+  });
+
+  it("doesn't count a setup or clean up as double-booking", () => {
+    const { data } = apart([
+      ["09:00", "12:00"],
+      ["12:00", "15:00"],
+    ]);
+    const [first] = data.plan_activities;
+    const cleanUp = activity(first!.offering_id!, {
+      start_time: "12:00",
+      end_time: "12:30",
+      kind: "clean_up",
+      uses_boats: false,
+      block_id: first!.block_id,
+    });
+    data.plan_activities.push(cleanUp);
+    data.plan_activity_staff.push(
+      ...given(cleanUp, { staff: [{ position_id: data.plan_salaried_positions[0]!.id }] }).plan_activity_staff,
+    );
+    expect(codes(data)).not.toContain("position_double_booked");
   });
 
   it("doesn't warn about a morning and an afternoon", () => {
