@@ -44,6 +44,10 @@ describe("directusEnv", () => {
     expect(env).toMatchObject({ AUTH_AUTHENTIK_CLIENT_HTTP_TIMEOUT: "10000" });
   });
 
+  it("keeps an idle connection open longer than Google's load balancer does, so a reused one is never closed", () => {
+    expect(env).toMatchObject({ SERVER_KEEP_ALIVE_TIMEOUT: "620000", SERVER_HEADERS_TIMEOUT: "621000" });
+  });
+
   it("lets only Claude's MCP clients register, by metadata document", () => {
     expect(env).toMatchObject({
       MCP_OAUTH_ENABLED: "true",
