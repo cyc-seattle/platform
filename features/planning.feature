@@ -742,11 +742,11 @@ Feature: Plans
   Rule: Setup and clean up are activities, and a block's offerings share the ones with no offering
 
     Example: Two camps share a setup and a clean up
-      Given two offerings, of 6 participants and 4 participants, each practicing from 9am to noon with 1 coach paid $20 an hour, in one block
-      And the block has a setup from 8am to 9am and a clean up from noon to 1pm, each with 2 coaches paid $20 an hour
+      Given two offerings, of 6 participants and 4 participants, each practicing from 9am to 11am with 1 coach paid $20 an hour, in one block
+      And the block has a setup from 8am to 9am and a clean up from 11am to noon, each with 2 coaches paid $20 an hour
       When a planner calculates the P&L
-      Then the first offering pays $108 of coaches' wages
-      And the second offering pays $92 of coaches' wages
+      Then the first offering pays $88 of coaches' wages
+      And the second offering pays $72 of coaches' wages
 
   Rule: Coach boats are on the water only for their own activity's time
 
