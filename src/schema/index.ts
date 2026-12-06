@@ -1070,6 +1070,8 @@ export interface PlanPrograms {
   staff_level_id: string | StaffLevels | null;
   /** How many sailors one coach at its staff level can safely take. */
   sailors_per_coach: string | null;
+  /** How many of its sailboats on the water one coach boat can safely watch. US Sailing's ratios differ by the sailors' experience. Leave it empty if it needs no coach boats. */
+  sailboats_per_coach_boat: string | null;
   /** Share of its direct costs (MTDC). 0.37 = 37%. */
   indirect_cost_rate: string | null;
   /** The program's rules, for your AI to follow in each of its offerings. Short notes, one a line, each up to 280 characters. Bold, italic, code and links work. */

@@ -22,6 +22,8 @@ import { offeringNames, type OfferingNames } from "./names.ts";
 const ALLOCATION_WARNINGS = new Set([
   "over_inventory_boats",
   "short_of_boats",
+  "short_of_staff",
+  "short_of_coach_boats",
   "closed_date",
   "position_double_booked",
 ]);

@@ -191,6 +191,8 @@ export interface PlanProgram extends PlanRow {
   /** The staff level that coaches it. */
   staff_level_id: Id | null;
   sailors_per_coach: number | null;
+  /** How many of its sailboats on the water one coach boat can safely watch; none when it's empty. */
+  sailboats_per_coach_boat?: number | null;
   /** The share of its offerings' MTDC they pay toward the shared costs, fixed for the year. */
   indirect_cost_rate?: number | null;
   /** The planner's short notes, which only their AI reads. */

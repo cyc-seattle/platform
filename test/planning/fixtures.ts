@@ -306,6 +306,7 @@ export function program(productId: string, overrides: Partial<PlanProgram> = {})
     product_id: productId,
     staff_level_id: null,
     sailors_per_coach: null,
+    sailboats_per_coach_boat: null,
     notes: null,
     ...overrides,
   };
