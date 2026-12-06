@@ -102,22 +102,35 @@ function offeringWarnings(offering: OfferingInPlan, name: string, row: Pnl): Eng
 
 /**
  * The fewest sailors, from 1 up to the offering's capacity, at which its net after shared costs is
- * zero or more. Each number is tried in turn, since coaches and boats cost in steps. Recalculating the
- * whole plan for each would take seconds, so only the offering's own slice is, with its indirect cost
- * rate on the slice's MTDC at that number, and whatever lies outside it, such as its bonus, stays as planned.
+ * zero or more. Recalculating the whole plan for each number would take seconds, so only the offering's
+ * own slice is, with its indirect cost rate on the slice's MTDC at that number, and whatever lies outside
+ * it, such as its bonus, stays as planned. Its revenue grows by the same amount with each sailor, and
+ * its share of each block's costs by less and less, so once it pays for itself, more sailors still do.
+ * That lets a bisection find the number in a few calculations, not one for each (cyc-seattle/platform#426).
  */
 function breakeven(data: CalcData, offering: OfferingInPlan, planned: number, rate: number): number | null {
   if (offering.capacity == null) return null;
   const slice = sliceOf(data, offering);
   const netAt = (n: number) => {
-    const row = calculate(slice, new Map([[offering.id, n]])).pnl.find(
+    const row = calculate(slice, new Map([[offering.id, n]]), false).pnl.find(
       (p) => p.level === "offering" && p.subject_id === offering.id,
     );
     return row === undefined ? 0 : row.net_cents - rate * Math.max(0, row.mtdc_cents);
   };
   const outside = planned - netAt(enrollmentOf(offering));
-  for (let n = 1; n <= offering.capacity; n++) if (netAt(n) + outside >= 0) return n;
-  return null;
+  const pays = (n: number) => netAt(n) + outside >= 0;
+  if (offering.capacity < 1) return null;
+  if (pays(1)) return 1;
+  if (!pays(offering.capacity)) return null;
+  // It doesn't pay at `low`, and does at `high`.
+  let low = 1;
+  let high = offering.capacity;
+  while (high - low > 1) {
+    const mid = Math.floor((low + high) / 2);
+    if (pays(mid)) high = mid;
+    else low = mid;
+  }
+  return high;
 }
 
 /**
@@ -152,7 +165,7 @@ function sliceOf(data: CalcData, offering: OfferingInPlan): CalcData {
 }
 
 /** The plan with each offering's expected sailors, or the number `enrollment` gives it instead. */
-function calculate(data: CalcData, enrollment: Map<Id, number>): EngineOutput {
+function calculate(data: CalcData, enrollment: Map<Id, number>, checks = true): EngineOutput {
   const ctx = new Context(data);
   for (const o of data.plan_offerings) {
     ctx.enrollment.set(o.id, enrollment.get(o.id) ?? enrollmentOf(o));
@@ -161,7 +174,7 @@ function calculate(data: CalcData, enrollment: Map<Id, number>): EngineOutput {
   checkAreas(ctx);
   const terms = offeringTerms(ctx);
 
-  const { activities, coaching, doubleBooked, holds } = new Staffing(ctx).run(scheduleActivities(ctx));
+  const { activities, coaching, doubleBooked, holds } = new Staffing(ctx).run(scheduleActivities(ctx), checks);
   countDays(ctx, activities);
   bookRevenue(ctx);
 

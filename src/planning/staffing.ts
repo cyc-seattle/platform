@@ -691,8 +691,14 @@ export class Staffing {
     return result;
   }
 
-  /** Costs every block's staff and boats, and checks them against the limits. */
-  run(scheduled: ScheduledActivity[]): {
+  /**
+   * Costs every block's staff and boats, and checks them against the limits. Without `checks`, it
+   * skips the checks that only warn, for a calculation that reads only its costs.
+   */
+  run(
+    scheduled: ScheduledActivity[],
+    checks = true,
+  ): {
     activities: ComputedActivity[];
     coaching: SalariedCoaching[];
     doubleBooked: Map<Id, DoubleBooked>;
@@ -705,10 +711,12 @@ export class Staffing {
     const holds = new Map<Id, number>();
     // By date, so a warning given once names the first date it's seen on.
     for (const block of byDate(blocks)) this.checkCapacity(block, holds);
-    this.checkInventory(byDate(blocks));
-    this.checkStaff(byDate(blocks), programs);
-    this.checkCoachBoats(byDate(blocks), programs);
-    const doubleBooked = this.checkDoubleBooked([...blocks.values()]);
+    if (checks) {
+      this.checkInventory(byDate(blocks));
+      this.checkStaff(byDate(blocks), programs);
+      this.checkCoachBoats(byDate(blocks), programs);
+    }
+    const doubleBooked = checks ? this.checkDoubleBooked([...blocks.values()]) : new Map<Id, DoubleBooked>();
 
     const coaching: SalariedCoaching[] = [];
     const rates = new Map(ctx.data.plan_staff_levels.map((l) => [l.staff_level_id, l.hourly_rate_cents]));

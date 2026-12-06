@@ -188,8 +188,10 @@ has the staff its sailors need, and that enough coach boats are on the water for
   activities, trips and own lines, and its blocks with the activities that share them, less its
   program's indirect cost rate × the slice's MTDC at n sailors. Its net at n sailors is the slice's net at n, plus
   its planned net less the slice's net at its enrollment, so bonuses and anything else outside the
-  slice stay as planned. Each number is tried in turn, since costs set per sailor can step. It's null when the
-  offering doesn't cover its costs even when full, or has no `capacity`.
+  slice stay as planned. A block's staff and boats are what it's given, so each more sailor adds the same
+  revenue and less and less of the block's costs, and once the offering pays for itself, more sailors still do.
+  So the engine tries 1, then its `capacity`, then halves the range between them, and leaves out the checks
+  that only warn. It's null when the offering doesn't cover its costs even when full, or has no `capacity`.
 - An offering with a `capacity` gets a data warning, naming it in `subject_id`, when its
   `breakeven_enrollment` is more than its enrollment (`breakeven_above_target`), or null
   (`never_breaks_even`).
