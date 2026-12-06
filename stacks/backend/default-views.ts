@@ -227,7 +227,7 @@ export const defaultViews: DefaultView[] = [
   {
     collection: "plan_programs",
     sort: ["plan_id.financial_plan_id.name", "product_id.name"],
-    fields: ["product_id", "plan_id", "staff_level_id", "sailors_per_coach"],
+    fields: ["product_id", "plan_id", "staff_level_id", "sailors_per_coach", "sailboats_per_coach_boat"],
   },
   {
     collection: "plan_trips",

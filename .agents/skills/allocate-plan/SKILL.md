@@ -50,7 +50,7 @@ it's empty, until its `disposed_on`.
 
 From each Program Plan:
 
-- `plan_programs`: each program's `staff_level_id`, `sailors_per_coach` and `notes`. Leave its
+- `plan_programs`: each program's `staff_level_id`, `sailors_per_coach`, `sailboats_per_coach_boat` and `notes`. Leave its
   `indirect_cost_rate` as it is: only a Plan Admin sets it.
 - The plan's own `notes`: the planner's notes for the program area.
 - `plan_offerings` with their most sailors (`capacity`, or the expected enrollment when it's empty)
@@ -70,8 +70,9 @@ unclear, or two disagree, ask the planner rather than guess.
 Allocate for the sailors each offering expects (`target_enrollment`), not its most: the P&L costs
 every coach and boat a block is given, so a block holds what CSC expects to pay for. The engine
 checks the full program for you: it warns (`short_of_boats`) when the organization doesn't own
-enough boats of a class for every offering to fill, and never about coaches, since CSC can always
-hire more.
+enough boats of a class for every offering to fill, (`short_of_staff`) when a block has fewer staff
+than its programs' `sailors_per_coach` need, and (`short_of_coach_boats`) when the blocks on the
+water at once have too few coach boats for their sailboats.
 
 For each date, in the part of the plan you're allocating:
 
@@ -89,8 +90,12 @@ For each date, in the part of the plan you're allocating:
    `staff_level_id` with a `count`, or one salaried position's `position_id` with `count` 1 and
    `pay` `salary` or `hourly`. A note says who coaches what; a salaried position can't be on two
    blocks at once.
-3. **Give it coach boats**, in `plan_block_boats` with their class, such as RIB, by the notes, such
-   as one coach boat for every two coaches.
+3. **Give it coach boats**, in `plan_block_boats` with their class, such as RIB. Each program's
+   `sailboats_per_coach_boat` says how many of its sailboats one coach boat can watch, and the
+   engine counts every block on the water at the same time together, so a block can rely on
+   another's coach boats, as Guppies do when their coaches sail with them. Give the blocks out at
+   once Σ (a block's sailboats ÷ its program's number) coach boats between them, rounded up, then
+   apply the notes. A program with no number needs none.
 4. **Give it boats**, in `plan_block_boats`: the organization's boats of each class in `count`, the
    ones it charters in `chartered`, and the boats sailors bring in `sailor_owned`, such as "about a
    third bring their own Optis". Charter only when the notes say so, or the organization has too

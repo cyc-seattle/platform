@@ -1085,6 +1085,77 @@ Step(
   },
 );
 Step(
+  "the planner is shown an error that on {string} {program} needs {count} staff, but has {count}",
+  (_, when: string, _program: string, needs: string, has: string) => {
+    expect(warning("short_of_staff")).toMatchObject({ category: "allocation", severity: "error", date: JUNE });
+    expect(warning("short_of_staff")?.message).toMatch(
+      new RegExp(`^${when}: .+ needs ${needs} staff\\. It has ${has}\\.$`),
+    );
+  },
+);
+Step(
+  "the planner is warned that on {string} {program} needs {count} staff when it's full, but has {count}",
+  (_, when: string, _program: string, needs: string, has: string) => {
+    expect(warning("short_of_staff")).toMatchObject({ category: "allocation", severity: "warning", date: JUNE });
+    expect(warning("short_of_staff")?.message).toMatch(
+      new RegExp(`^${when}: .+ needs ${needs} staff when full\\. It has ${has}\\.$`),
+    );
+  },
+);
+
+// Coach boats for the sailboats on the water.
+Step("{program} have a coach boat for every {count} sailboats", async (_, program: string, sailboats: string) => {
+  await p.programSettings(await theArea(), await programNamed(program), {
+    sailboats_per_coach_boat: Number(sailboats),
+  });
+});
+Step(
+  "a {program} block with {count} {boats}, and a {program} block with {count} {boats} and {count} {boats}, both on the morning of July 13",
+  async (
+    _,
+    one: string,
+    n: string,
+    boats: string,
+    other: string,
+    m: string,
+    more: string,
+    k: string,
+    coach: string,
+  ) => {
+    await blockOf(
+      [await upTo(one, n)],
+      MORNING,
+      { boats: [{ boat_class_id: await boatClass(boats), count: Number(n) }] },
+      JULY_13,
+    );
+    await blockOf(
+      [await upTo(other, m)],
+      MORNING,
+      {
+        boats: [
+          { boat_class_id: await boatClass(more), count: Number(m) },
+          { boat_class_id: await boatClass(coach), count: Number(k) },
+        ],
+      },
+      JULY_13,
+    );
+  },
+);
+Step("the planner isn't warned about coach boats", () => {
+  expect(p.warned("short_of_coach_boats")).toBe(false);
+});
+Step(
+  "the planner is shown an error that on {string} {count} coach boats are needed, but {count} are given",
+  (_, when: string, needed: string, given: string) => {
+    expect(warning("short_of_coach_boats")).toMatchObject({
+      category: "allocation",
+      severity: "error",
+      date: JULY_13,
+      message: `${when}: ${needed} coach boats needed. ${given} given.`,
+    });
+  },
+);
+Step(
   "a {program} offering for up to {count} sailors, in a block with {count} coaches and {count} {boats}",
   async (_, program: string, max: string, coaches: string, count: string, boats: string) => {
     await blockOf([await upTo(program, max)], MORNING, {
@@ -1149,10 +1220,6 @@ Step("the offering pays for itself at {count} sailors", (_, sailors: string) => 
 });
 Step("the offering doesn't pay for itself, even when it's full", () => {
   expect(pnlOf(p.offerings[0]!)?.breakeven_enrollment).toBeNull();
-});
-Step("the planner isn't warned about the block", () => {
-  // The block's boats are the organization's own, but this example is about its coaches.
-  expect(p.out.warnings.filter((w) => w.category === "allocation" && /coach/.test(w.message))).toEqual([]);
 });
 
 // Readable result lines.

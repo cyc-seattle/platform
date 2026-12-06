@@ -222,7 +222,7 @@ function realisticPlan(): PlanData {
     ...campDays.map((a) =>
       block(
         [a],
-        { staff: [staff(instructor1.staff_level_id, 4)], boats: [boats("opti", 30), ribs(2)] },
+        { staff: [staff(instructor1.staff_level_id, 4)], boats: [boats("opti", 30), ribs(4)] },
         { name: "Camp" },
       ),
     ),
@@ -253,9 +253,24 @@ function realisticPlan(): PlanData {
     qualifications: [{ id: "q-race", name: "Race coach" }],
     plan_offerings: [fall, spring, development, lts, ...campWeeks, charterYear, storageYear, merchYear],
     plan_programs: [
-      program(racing.id, { ...v("racing-settings"), staff_level_id: instructor2.staff_level_id, sailors_per_coach: 6 }),
-      program(camp.id, { ...v("camp-settings"), staff_level_id: instructor1.staff_level_id, sailors_per_coach: 8 }),
-      program(adult.id, { ...v("adult-settings"), staff_level_id: instructor1.staff_level_id, sailors_per_coach: 4 }),
+      program(racing.id, {
+        ...v("racing-settings"),
+        staff_level_id: instructor2.staff_level_id,
+        sailors_per_coach: 6,
+        sailboats_per_coach_boat: 10,
+      }),
+      program(camp.id, {
+        ...v("camp-settings"),
+        staff_level_id: instructor1.staff_level_id,
+        sailors_per_coach: 8,
+        sailboats_per_coach_boat: 8,
+      }),
+      program(adult.id, {
+        ...v("adult-settings"),
+        staff_level_id: instructor1.staff_level_id,
+        sailors_per_coach: 4,
+        sailboats_per_coach_boat: 6,
+      }),
     ],
     plan_activities: activities,
     ...allocations,
@@ -513,8 +528,8 @@ describe("a realistic plan, end to end", () => {
     expect(pnl).toMatchInlineSnapshot(`
       {
         "Adult Learn to Sail": {
-          "expenses": 281621,
-          "net": 78379,
+          "expenses": 281618,
+          "net": 78382,
           "revenue": 360000,
         },
         "Charters": {
@@ -528,7 +543,7 @@ describe("a realistic plan, end to end", () => {
           "revenue": 500000,
         },
         "Organization": {
-          "expenses": 18879941,
+          "expenses": 18866444,
           "net": 0,
           "revenue": 0,
         },
@@ -538,8 +553,8 @@ describe("a realistic plan, end to end", () => {
           "revenue": 2400000,
         },
         "Summer Camp": {
-          "expenses": 1952624,
-          "net": 315376,
+          "expenses": 2020124,
+          "net": 247876,
           "revenue": 2268000,
         },
         "Youth Racing": {

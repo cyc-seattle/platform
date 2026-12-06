@@ -138,8 +138,9 @@ decides that from the program settings and the planner's notes, and writes it on
 ([cyc-seattle/platform#149](https://github.com/cyc-seattle/platform/issues/149)). A block costs
 everything it's given, however many sailors are expected
 ([cyc-seattle/platform#287](https://github.com/cyc-seattle/platform/issues/287)). The checks make
-sure the organization has the boats for every offering to run full; it can always hire more
-coaches ([cyc-seattle/platform#294](https://github.com/cyc-seattle/platform/issues/294)).
+sure the organization has the boats for every offering to run full
+([cyc-seattle/platform#294](https://github.com/cyc-seattle/platform/issues/294)), that each block
+has the staff its sailors need, and that enough coach boats are on the water for the sailboats there.
 
 - Enrollment, the sailors expected, is a whole number of kids: `target_enrollment`, or none when it's
   empty. Kids who join or leave partway through aren't counted. Revenue and
@@ -231,8 +232,8 @@ Allocation warnings:
   RIBs and other equipment.
 - Results worked out before cyc-seattle/platform#313 may have `unallocated_activity`, for an activity
   with no staff. The engine no longer checks it: a program such as open boating runs without staff.
-- `short_of_boats`: too few of the organization's boats of one class, or coach boats, on a date
-  for every offering to run full, when the boats given aren't already more than it has
+- `short_of_boats`: too few of the organization's sailboats of one class on a date for every
+  offering to run full, when the boats given aren't already more than it has
   (`over_inventory_boats`). It's an error when they're too few even for the sailors expected: each
   offering's enrollment in place of its max. For each block whose activities use boats, with every
   offering at its max enrollment:
@@ -242,17 +243,43 @@ Allocation warnings:
     those, the one it's given most of, and then the one the organization has most of that day. Seats
     count across classes, so a block with a Harpoon and a Venture that's 4 short needs 1 more
     Harpoon, not 1 more of each (cyc-seattle/platform#313).
-  - It needs a coach boat for each coach a full program needs: Σ (each program's max ÷ its
-    `sailors_per_coach`), rounded up. If that's more than the coach boats it's given, the rest are
-    of the coach boat class it's given most of. A block given no coach boats needs none, and a
-    program with no settings adds no coaches.
   - Charters stay as given, so the organization's own boats make up the rest.
 
   The most of a class the blocks need at once on a date, counted as for `over_inventory_boats`, is
   checked against the boats of that class the organization has that day. Spare boats of a class its programs can sail
   stand in, as for `over_inventory_boats`, counted against the most of them needed at once. A class it has none of
-  that day isn't checked, since it can charter more. Coaches aren't checked: the organization can
-  always hire more. Qualifications aren't checked either (#208).
+  that day isn't checked, since it can charter more. Coach boats have a check of their own,
+  `short_of_coach_boats`. Qualifications aren't checked (#208).
+
+- `short_of_staff`: a block with fewer staff than its sailors need: Σ (each offering's sailors ÷
+  its program's `sailors_per_coach`), rounded up. Every staff row on the block counts, at any level
+  or a salaried position. It's an error for the sailors expected, and otherwise a warning with every
+  offering at its max. A program with no `sailors_per_coach` needs none.
+- `short_of_coach_boats`: too few coach boats on the water for the sailboats there. A coach boat can
+  watch any program's sailboats, so the check counts every block on the water at once, across plans:
+  at each moment, the blocks out then need Σ (each block's sailboats ÷ its program's
+  `sailboats_per_coach_boat`), rounded up, and are short when that's more than the coach boats
+  they're given, the organization's and chartered. A block with more than one program uses the
+  lowest number of them. A block's sailboats are:
+  - for the error, the fewest it's given that seat its sailors expected: the boats sailors bring
+    first, then the class that seats the most, and more of that class if they're still too few;
+  - for the warning, with every offering at its max, every sailboat it's given, the organization's,
+    chartered and the sailors' own, and more as `short_of_boats` adds.
+
+  The coach boats given still set what the blocks pay. A program with no `sailboats_per_coach_boat`
+  needs none, with a `no_sailboats_per_coach_boat` data warning.
+
+  Each warning about staff or coach boats names the days and the times of day that are short, and
+  what's short: "Mon-Fri July 5-9, 9:00 am-4:00 pm: 7 coach boats needed. CSC has 6.", with
+  "when full" after "needed" for the warning. It gives how many the organization has when that's
+  fewer than needed, and otherwise how many the blocks are given: "3 coach boats needed. 2 given.".
+  A run of days short the same way at the same times is one warning, dated its first day. A span
+  of a day is the time the blocks out are short, joined while it's short without a break, with the
+  most needed in it. One about staff names the block's offerings: "Tue July 13, 9:00 am-12:00 pm:
+  2027 Summer Guppies · Week 2 needs 2 staff. It has 1."
+
+- Results worked out before `short_of_coach_boats` may have a `short_of_boats` about coach boats,
+  which needed one for each coach.
 
 - Results frozen before cyc-seattle/platform#294 may have `over_capacity`, for a block whose coaches
   or boats were too few for every offering at its max.
@@ -268,6 +295,8 @@ Data warnings about blocks:
 
 - `no_max_capacity`: a block's boat class with no `max_capacity`. Its boats take no sailors and
   aren't scaled.
+- `no_sailboats_per_coach_boat`: a program in a block that sails with no `sailboats_per_coach_boat`.
+  It needs no coach boats.
 - `no_charter_rate`: a block's chartered boats, whose class has no `charter_per_day_cents`.
   Results frozen before it was renamed call it `no_sailors_per_boat`, and may also have
   `no_fleet_quantity`, which the engine no longer gives.

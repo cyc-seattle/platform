@@ -35,6 +35,7 @@ const DECIMALS = new Set([
   "share",
   "hours",
   "sailors_per_coach",
+  "sailboats_per_coach_boat",
   "cogs_rate",
   "ga_share",
   "bonus_rate",
