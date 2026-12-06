@@ -627,17 +627,25 @@ async function offeringOf(program: string | undefined, sailors: number, extra: R
 /** An offering of `program` for up to `max` sailors, expecting `expected`. */
 const upTo = (program: string | undefined, max: string, expected = max, price = 0) =>
   offeringOf(program, Number(expected), { capacity: Number(max) }, price);
-/** A block on `date` holding a practice of each offering at `times`, given `given`. Returns the block. */
+/**
+ * A block on `date` holding a practice of each offering at `times`, given `given`: on its one practice, or on
+ * a practice the offerings share. Returns the block.
+ */
 async function blockOf(offerings: Item[], times: string, given: Given, date = JUNE, name = "A block"): Promise<string> {
   const plan = offerings[0]!["plan_id"] as string;
   const block = await p.block(plan, date, name);
+  // A practice with boats is on the water.
+  const sails = (given.boats ?? []).length > 0;
+  const made: string[] = [];
   for (const o of offerings) {
-    // A practice with boats is on the water.
-    const sails = (given.boats ?? []).length > 0;
-    await p.activities(o, [date], ...span(times), { block_id: block, uses_boats: sails });
+    made.push(
+      ...(await p.activities(o, [date], ...span(times), { block_id: block, uses_boats: sails })).map((a) => a.id),
+    );
   }
-  for (const s of given.staff ?? []) await p.given("plan_block_staff", plan, block, s);
-  for (const b of given.boats ?? []) await p.given("plan_block_boats", plan, block, b);
+  const holder =
+    offerings.length === 1 ? made[0]! : await p.shared(plan, block, date, ...span(times), { uses_boats: sails });
+  for (const s of given.staff ?? []) await p.given("plan_activity_staff", plan, holder, s);
+  for (const b of given.boats ?? []) await p.given("plan_activity_boats", plan, holder, b);
   return block;
 }
 const coachesPaid = async (count: string, money: string) => ({
@@ -749,17 +757,57 @@ Step(
     await blockOf(offerings, times, await coachesPaid(count, money));
   },
 );
-Step("two offerings in one block with {count} coach paid {money} an hour", async (_, count: string, money: string) => {
-  const offerings = [await offeringOf(undefined, 1), await offeringOf(undefined, 1)];
-  const plan = offerings[0]!["plan_id"] as string;
-  const block = await p.block(plan, JUNE);
-  await p.given("plan_block_staff", plan, block, (await coachesPaid(count, money)).staff[0]!);
-  pending = { offerings, block };
-});
-Step("one practices from {times} and the other from {times}", async (_, one: string, other: string) => {
-  const { offerings, block } = pending!;
-  await p.activities(offerings[0]!, [JUNE], ...span(one), { block_id: block });
-  await p.activities(offerings[1]!, [JUNE], ...span(other), { block_id: block });
+Step(
+  "two offerings, of {count} participants and {count} participants, each practicing from {times} with {count} coach paid {money} an hour, in one block",
+  async (_, first: string, second: string, times: string, count: string, money: string) => {
+    const offerings = [await offeringOf(undefined, Number(first)), await offeringOf(undefined, Number(second))];
+    const plan = offerings[0]!["plan_id"] as string;
+    const block = await p.block(plan, JUNE);
+    for (const o of offerings) {
+      const [practice] = await p.activities(o, [JUNE], ...span(times), { block_id: block });
+      await p.given("plan_activity_staff", plan, practice!.id, (await coachesPaid(count, money)).staff[0]!);
+    }
+    pending = { offerings, block };
+  },
+);
+Step(
+  "the block has a setup from {times} and a clean up from {times}, each with {count} coaches paid {money} an hour",
+  async (_, setup: string, cleanUp: string, count: string, money: string) => {
+    const { offerings, block } = pending!;
+    const plan = offerings[0]!["plan_id"] as string;
+    for (const [kind, times] of [
+      ["setup", setup],
+      ["clean_up", cleanUp],
+    ] as const) {
+      const shared = await p.shared(plan, block, JUNE, ...span(times), { kind });
+      await p.given("plan_activity_staff", plan, shared, (await coachesPaid(count, money)).staff[0]!);
+    }
+  },
+);
+Step(
+  "two offerings practicing from {times} in one block, with a setup from {times}",
+  async (_, times: string, setup: string) => {
+    const offerings = [await offeringOf(undefined, 1), await offeringOf(undefined, 1)];
+    const plan = offerings[0]!["plan_id"] as string;
+    const block = await p.block(plan, JUNE);
+    for (const o of offerings) await p.activities(o, [JUNE], ...span(times), { block_id: block, uses_boats: true });
+    await p.shared(plan, block, JUNE, ...span(setup), { kind: "setup" });
+    pending = { offerings, block };
+  },
+);
+Step(
+  "the block shares {count} of the organization's {boats} from {times}",
+  async (_, count: string, boats: string, times: string) => {
+    const { offerings, block } = pending!;
+    const plan = offerings[0]!["plan_id"] as string;
+    const shared = await p.shared(plan, block, JUNE, ...span(times), { uses_boats: true });
+    await p.given("plan_activity_boats", plan, shared, { boat_class_id: await boatClass(boats), count: Number(count) });
+  },
+);
+Step("the two offerings pay {money} for coach boats between them", async (_, money: string) => {
+  const ribs = await p.account("ribs");
+  const paid = (o: Item) => p.total(onOffering(o["id"] as string, ribs));
+  expect(paid(p.offerings[0]!) + paid(p.offerings[1]!)).toBe(cents(money));
 });
 Step(
   "a {program} offering for up to {count} sailors that expects {count}, with a practice from {times}, in a block with {count} coaches paid {money} an hour",
@@ -817,9 +865,9 @@ async function coachedBlocks(practices: number, hours: number, pay: "salary" | "
   const plan = offering["plan_id"] as string;
   for (const date of juneDays(practices)) {
     const block = await p.block(plan, date);
-    await p.activities(offering, [date], "16:00", `${16 + hours}:00`, { block_id: block });
-    await p.given("plan_block_staff", plan, block, { position_id: position, count: 1, pay });
-    for (const s of extra) await p.given("plan_block_staff", plan, block, s);
+    const [practice] = await p.activities(offering, [date], "16:00", `${16 + hours}:00`, { block_id: block });
+    await p.given("plan_activity_staff", plan, practice!.id, { position_id: position, count: 1, pay });
+    for (const s of extra) await p.given("plan_activity_staff", plan, practice!.id, s);
   }
 }
 Step(
@@ -1093,15 +1141,9 @@ Step(
     );
   },
 );
-Step(
-  "the planner is warned that on {string} {program} needs {count} staff when it's full, but has {count}",
-  (_, when: string, _program: string, needs: string, has: string) => {
-    expect(warning("short_of_staff")).toMatchObject({ category: "allocation", severity: "warning", date: JUNE });
-    expect(warning("short_of_staff")?.message).toMatch(
-      new RegExp(`^${when}: .+ needs ${needs} staff when full\\. It has ${has}\\.$`),
-    );
-  },
-);
+Step("the planner isn't warned about staff", () => {
+  expect(p.warned("short_of_staff")).toBe(false);
+});
 
 // Coach boats for the sailboats on the water.
 Step("{program} have a coach boat for every {count} sailboats", async (_, program: string, sailboats: string) => {
@@ -1138,6 +1180,19 @@ Step(
         ],
       },
       JULY_13,
+    );
+  },
+);
+Step(
+  "the planner is warned that on {string} {count} coach boats are needed when it's full, but the organization has {count}",
+  (_, when: string, needed: string, have: string) => {
+    expect(warning("short_of_coach_boats")).toMatchObject({
+      category: "allocation",
+      severity: "warning",
+      date: JULY_13,
+    });
+    expect(warning("short_of_coach_boats")?.message).toMatch(
+      new RegExp(`^${when}: ${needed} coach boats needed when full\\. .+ has ${have}\\.$`),
     );
   },
 );
@@ -1931,13 +1986,14 @@ Step(
     started = await theyStart(`AI allocations ${runId}`, named[name]);
     const { id: offeringCopy, plan_id: copy } = await copyOf(offering!, started);
     aiBlock = randomUUID();
+    const practice = randomUUID();
     const coach = await level("Coach");
     for (const [collection, data] of [
       ["plan_activity_blocks", { id: aiBlock, date: `${PLAN_YEAR}-06-06`, name: "Morning" }],
       [
         "plan_activities",
         {
-          id: randomUUID(),
+          id: practice,
           offering_id: offeringCopy,
           block_id: aiBlock,
           date: `${PLAN_YEAR}-06-06`,
@@ -1947,7 +2003,10 @@ Step(
           uses_boats: false,
         },
       ],
-      ["plan_block_staff", { id: randomUUID(), block_id: aiBlock, staff_level_id: coach["staff_level_id"], count: 2 }],
+      [
+        "plan_activity_staff",
+        { id: randomUUID(), activity_id: practice, staff_level_id: coach["staff_level_id"], count: 2 },
+      ],
     ] as const) {
       expectOk(await theyWrite("POST", `/items/${collection}`, { plan_id: copy, key: randomUUID(), ...data }));
     }

@@ -64,7 +64,8 @@ It returns:
 - `organization`: the organization's year. See [The organization's totals](#the-organizations-totals).
 - `perDay(p)` and `perSailorDay(p)`: an offering's, product's or area's P&L for one day it runs, and
   for one sailor on one day.
-- `activities`: each activity, with its block and its share of the block's staff and boats, the organization's and chartered.
+- `activities`: each activity, with its block, its staff and boats, the organization's and chartered, and its share of
+  those on its block's activities with no offering.
 - `positions`: each salaried position's year. See [Salaried positions](#salaried-positions).
 - `capital`: the planned purchases in rank order. See [Capital](#capital).
 - `warnings`: what breaks a limit, and anything the engine had to skip or couldn't price. See
@@ -93,7 +94,7 @@ Plan policy can read them.
 ## Order
 
 1. **Activities.** The plan year's activities, with their paid time and time on the water.
-2. **Blocks.** The engine costs each block's staff and boats, and checks them against
+2. **Staff and boats.** The engine costs each activity's staff and boats, and checks them against
    the program settings and the fleet.
 3. **Revenue**, with COGS and the charges set as a share of revenue.
 4. **Lines.** Budget lines, capital items, labor lines and salaried positions. Costs on a product or area are divided among
@@ -121,43 +122,45 @@ Plan policy can read them.
 
 ### Activities
 
-- An activity is paid from `start_time` to `end_time`, plus setup and put-away. One that ends before it
-  starts runs past midnight.
-- Time on the water is `on_water_minutes` if set, otherwise start to end. It's zero for travel days
-  and for activities that don't use boats.
-- An offering's days are the dates it has an activity other than travel. Its sailor-days are its
-  enrollment × its days.
-- The engine warns about an activity, other than a travel day, on one of the Operations Plan's
-  `plan_closed_dates`. It still counts it. A closed day in a program area's plan is ignored, with a
-  warning.
+- An activity is paid from `start_time` to `end_time`. One that ends before it starts runs past
+  midnight. Setup, clean up and travel are activities of their own, of kinds `setup`, `clean_up` and
+  `travel` ([cyc-seattle/platform#471](https://github.com/cyc-seattle/platform/issues/471)).
+- Time on the water is `on_water_minutes` if set, otherwise start to end. It's zero for an activity
+  that doesn't use boats, whatever its kind.
+- An activity with no offering is its block's, and the block's offerings share its costs. One in no
+  block costs nothing, and the engine warns (`activity_without_offering`).
+- An offering's days are the dates it has an activity other than travel, setup or clean up. Its
+  sailor-days are its enrollment × its days.
+- The engine warns about an offering's activity, other than travel, setup or clean up, on one of the
+  Operations Plan's `plan_closed_dates`. It still counts it. A closed day in a program area's plan is
+  ignored, with a warning.
 
-### Blocks
+### Staff and boats
 
 The engine never works out how many coaches or boats an activity needs: the planner, or their AI,
-decides that from the program settings and the planner's notes, and writes it on the blocks
-([cyc-seattle/platform#149](https://github.com/cyc-seattle/platform/issues/149)). A block costs
-everything it's given, however many sailors are expected
+decides that from the program settings and the planner's notes, and writes it on the activities
+([cyc-seattle/platform#149](https://github.com/cyc-seattle/platform/issues/149)). An activity costs
+everything it's given, however many participants are expected
 ([cyc-seattle/platform#287](https://github.com/cyc-seattle/platform/issues/287)). The checks make
 sure the organization has the boats for every offering to run full
-([cyc-seattle/platform#294](https://github.com/cyc-seattle/platform/issues/294)), that each block
-has the staff its sailors need, and that enough coach boats are on the water for the sailboats there.
+([cyc-seattle/platform#294](https://github.com/cyc-seattle/platform/issues/294)), that there are the
+staff the participants expected need, and that enough coach boats are on the water for the sailboats there.
+
+A block is the activities on one date whose offerings share the costs of the ones with no offering,
+such as Summer Camp's setup, clean up and coach boats on July 13.
 
 - Enrollment, the sailors expected, is a whole number of kids: `target_enrollment`, or none when it's
   empty. Kids who join or leave partway through aren't counted. Revenue and
-  every cost set per sailor use it, and it splits a block's costs.
+  every cost set per sailor use it, and it splits the costs a block's offerings share.
 - An offering's most sailors, its max enrollment, is its `capacity`, or its enrollment when it has
   none. The checks use it.
-- A block's paid time runs from its first activity's start to its last one's end, plus the longest
-  setup and the longest put-away among them. A block with an activity that has no times has no paid
-  time.
-- Its time on the water is the longest `on_water_minutes` its activities set. If none sets one, it's
-  the span of its activities that use boats.
-- Each of its costs is split among its offerings by their enrollment, each offering counted once, or
-  evenly if none has any. An offering with several activities in the block splits its share among
-  them. `activities` gives each activity its share of the block's staff and boats, the organization's and chartered.
+- Each activity's staff are paid for its paid time, and its boats are out for its time on the water.
+- An activity with an offering is costed to it. The costs of one with no offering are split among its
+  block's offerings by their enrollment, each offering counted once, or evenly if none has any. An
+  offering with several activities in the block splits its share among them.
 - Staff at a level cost `count` × paid hours × the level's `hourly_rate_cents`. Volunteers cost
   nothing.
-- A salaried position on a block with `pay` `salary`, the default, is charged its paid hours at the
+- A salaried position on an activity with `pay` `salary`, the default, is charged its paid hours at the
   salary's hourly equivalent (see [Salaried positions](#salaried-positions)). With `hourly`, it's paid
   by the hour, on top of the salary, at its own `hourly_coaching_rate_cents`. With no rate of its own,
   those hours cost nothing, and the engine warns.
@@ -166,30 +169,32 @@ has the staff its sailors need, and that enough coach boats are on the water for
   such as Coach boats for RIBs, or else to boat maintenance. Boats sailors bring (`sailor_owned`)
   cost nothing.
 - Chartered boats cost their class's `charter_per_day_cents` once a day: for the most of the class
-  chartered at once that day, shared among the blocks that
-  charter them by how many each does. A RIB chartered for a morning block and an afternoon one is
+  chartered at once that day, shared among the activities that
+  charter them by how many each does. A RIB chartered for a morning activity and an afternoon one is
   one day. A charter is a rental, so it's left out of MTDC, and it's booked to boat charters
   (`resources`). With no charter rate, it costs nothing, and the engine warns (`no_charter_rate`).
 - A trip costs each coach's airfare, plus `nights` × the year's lodging rate for each coach, plus
-  `miles` × the year's mileage rate once. Its coaches are the staff on its block on its busiest
-  travel day. With no staff there, it charges only the miles, and the engine warns. Sailors' own
+  `miles` × the year's mileage rate once. Its coaches are the staff on its busiest travel day: on its
+  travel activities, and on the activities with no offering their blocks share. With no staff there, it charges only the miles, and the engine warns. Sailors' own
   travel isn't charged.
 
 ### A full program
 
-- An offering's `allocation_holds` is the most sailors its blocks' boats can seat: on each of its
-  blocks whose activities use boats, with every other offering in the block at its max, the block's
-  seats − the others' Σ max, at least 0. A block's seats are Σ (boats, the organization's, chartered
-  and the sailors' own, × the class's `max_capacity`); a coach boat's class takes 0. Coaches don't
-  limit it, since more can always be hired. It's the fewest over its blocks, and null when none of
-  them use boats. It can be more than the max enrollment.
+- An offering's `allocation_holds` is the most participants its activities' boats can seat. An
+  activity's seats are Σ (boats, the organization's, chartered and the participants' own, × the
+  class's `max_capacity`), if it uses boats; a coach boat's class takes 0. In each block, or alone
+  for an activity in none, where an activity uses boats: the most seats of the offering's own
+  activities, plus what the most seats of an activity with no offering leave once every other
+  offering at its max has filled its own. Coaches don't limit it, since more can always be hired.
+  It's the fewest over its blocks, and null when none of them use boats. It can be more than the max
+  enrollment.
 - Its `breakeven_enrollment` is the fewest sailors, from 1 up to its `capacity`, at which its net after
   indirect costs is zero or more. The engine recalculates only the offering's slice: it, its
   activities, trips and own lines, and its blocks with the activities that share them, less its
   program's indirect cost rate × the slice's MTDC at n sailors. Its net at n sailors is the slice's net at n, plus
   its planned net less the slice's net at its enrollment, so bonuses and anything else outside the
-  slice stay as planned. A block's staff and boats are what it's given, so each more sailor adds the same
-  revenue and less and less of the block's costs, and once the offering pays for itself, more sailors still do.
+  slice stay as planned. Staff and boats are what they're given, so each more sailor adds the same
+  revenue and less and less of the costs it shares, and once the offering pays for itself, more sailors still do.
   So the engine tries 1, then its `capacity`, then halves the range between them, and leaves out the checks
   that only warn. It's null when the offering doesn't cover its costs even when full, or has no `capacity`.
 - An offering with a `capacity` gets a data warning, naming it in `subject_id`, when its
@@ -226,10 +231,10 @@ Allocation warnings:
   any can stand in for another. A sailboat class out beyond what the organization has is covered by spare
   boats of another class that every program in the block can sail, its catalog program's `boat_classes`:
   those the organization has that day, less the most of them out at once that day, and less those
-  already standing in. Each seats its own `max_capacity`, a block lends out no more seats than its own
-  boats of the class take, and the block still pays for the class it's given. Boats it charters, or sailors bring,
-  don't count. Blocks are out
-  from their first activity's start to their last one's end; one with no times is out all day.
+  already standing in. Each seats its own `max_capacity`, an activity lends out no more seats than its own
+  boats of the class take, and it still pays for the class it's given. Boats it charters, or participants bring,
+  don't count. Activities are out
+  from their start to their end; one with no times is out all day.
 - Results frozen before boats were counted by class may also have `over_inventory_resource`, for
   RIBs and other equipment.
 - Results worked out before cyc-seattle/platform#313 may have `unallocated_activity`, for an activity
@@ -237,51 +242,60 @@ Allocation warnings:
 - `short_of_boats`: too few of the organization's sailboats of one class on a date for every
   offering to run full, when the boats given aren't already more than it has
   (`over_inventory_boats`). It's an error when they're too few even for the sailors expected: each
-  offering's enrollment in place of its max. For each block whose activities use boats, with every
+  offering's enrollment in place of its max. For each activity that uses boats, with every
   offering at its max enrollment:
   - Its sailboats, the classes with a `max_capacity` above 0, are the organization's it's given. If
-    their seats, with the chartered ones and the boats sailors bring, are fewer than its sailors, the
+    their seats, with the chartered ones and the boats participants bring, are fewer than the
+    participants it seats (its offering's, or for one with no offering, those its block's own
+    activities don't), the
     seats it's short come in the fewest more boats: of the class it's given that seats the most, of
     those, the one it's given most of, and then the one the organization has most of that day. Seats
-    count across classes, so a block with a Harpoon and a Venture that's 4 short needs 1 more
-    Harpoon, not 1 more of each (cyc-seattle/platform#313).
+    count across classes, so an activity with a Harpoon and a Venture that's 4 short needs 1 more
+    Harpoon, not 1 more of each (cyc-seattle/platform#313). An offering's own activity isn't scaled
+    when an activity with no offering in its block has sailboats to seat the rest.
   - Charters stay as given, so the organization's own boats make up the rest.
 
-  The most of a class the blocks need at once on a date, counted as for `over_inventory_boats`, is
+  The most of a class the activities need at once on a date, counted as for `over_inventory_boats`, is
   checked against the boats of that class the organization has that day. Spare boats of a class its programs can sail
   stand in, as for `over_inventory_boats`, counted against the most of them needed at once. A class it has none of
   that day isn't checked, since it can charter more. Coach boats have a check of their own,
   `short_of_coach_boats`. Qualifications aren't checked (#208).
 
-- `short_of_staff`: a block with fewer staff than its sailors need: Σ (each offering's sailors ÷
-  its program's `sailors_per_coach`), rounded up. Every staff row on the block counts, at any level
-  or a salaried position. It's an error for the sailors expected, and otherwise a warning with every
-  offering at its max. A program with no `sailors_per_coach` needs none.
+- `short_of_staff`, an error: at some moment, a block's activities under way have fewer staff than
+  the participants expected then need: Σ (each of their offerings' enrollment ÷ its program's
+  `sailors_per_coach`), rounded up. Every staff row on them counts, at any level or a salaried
+  position. Travel, setup and clean up need none. Staff are hired to match enrollment, so there's no
+  check of every offering at its max. A program with no `sailors_per_coach` needs none.
 - `short_of_coach_boats`: too few coach boats on the water for the sailboats there. A coach boat can
-  watch any program's sailboats, so the check counts every block on the water at once, across plans:
-  at each moment, the blocks out then need Σ (each block's sailboats ÷ its program's
-  `sailboats_per_coach_boat`), rounded up, and are short when that's more than the coach boats
-  they're given, the organization's and chartered. A block with more than one program uses the
-  lowest number of them. A block's sailboats are:
-  - for the error, the fewest it's given that seat its sailors expected: the boats sailors bring
-    first, then the class that seats the most, and more of that class if they're still too few;
+  watch any program's sailboats, so the check counts every activity on the water at once, across plans:
+  at each moment, the activities out then need Σ (each one's sailboats ÷ its programs'
+  `sailboats_per_coach_boat`), rounded up. An activity with more than one program, one with no
+  offering, uses the lowest number of them. An activity's sailboats are:
+  - for the error, the fewest it's given that seat the participants expected: the boats
+    participants bring first, then the class that seats the most, and more of that class if
+    they're still too few. It's short when they need more than the coach boats given, the
+    organization's and chartered;
   - for the warning, with every offering at its max, every sailboat it's given, the organization's,
-    chartered and the sailors' own, and more as `short_of_boats` adds.
+    chartered and the participants' own, and more as `short_of_boats` adds. Coach boats given grow
+    with enrollment, as staff do, so it's short only when they need more than the coach boats the
+    organization has that day.
 
-  The coach boats given still set what the blocks pay. A program with no `sailboats_per_coach_boat`
+  The coach boats given still set what the activities pay. A program with no `sailboats_per_coach_boat`
   needs none, with a `no_sailboats_per_coach_boat` data warning.
 
   Each warning about staff or coach boats names the days and the times of day that are short, and
   what's short: "Mon-Fri July 5-9, 9:00 am-4:00 pm: 7 coach boats needed. CSC has 6.", with
-  "when full" after "needed" for the warning. It gives how many the organization has when that's
-  fewer than needed, and otherwise how many the blocks are given: "3 coach boats needed. 2 given.".
+  "when full" after "needed" for the warning. The error gives how many the organization has when
+  that's fewer than needed, and otherwise how many are given: "3 coach boats needed. 2 given.".
   A run of days short the same way at the same times is one warning, dated its first day. A span
-  of a day is the time the blocks out are short, joined while it's short without a break, with the
-  most needed in it. One about staff names the block's offerings: "Tue July 13, 9:00 am-12:00 pm:
+  of a day is the time the activities out are short, joined while it's short without a break, with the
+  most needed in it. One about staff names the offerings under way then: "Tue July 13, 9:00 am-12:00 pm:
   2027 Summer Guppies · Week 2 needs 2 staff. It has 1."
 
 - Results worked out before `short_of_coach_boats` may have a `short_of_boats` about coach boats,
-  which needed one for each coach.
+  which needed one for each coach. Results worked out before cyc-seattle/platform#471 may have a
+  `short_of_staff` warning "when full", and a `short_of_coach_boats` warning "when full" against the
+  coach boats given.
 
 - Results frozen before cyc-seattle/platform#294 may have `over_capacity`, for a block whose coaches
   or boats were too few for every offering at its max.
@@ -290,22 +304,23 @@ Allocation warnings:
 - Results worked out before cyc-seattle/platform#323 may have `capacity_below_max`, for an offering
   whose blocks' boats seat fewer sailors than its max. `short_of_boats` covers it, with the organization's spare
   boats counted.
-- `position_double_booked`: a salaried position on two blocks whose times overlap.
-- `closed_date`: an activity, other than a travel day, on a closed day.
+- `position_double_booked`: a salaried position on two activities whose times overlap.
+- `closed_date`: an offering's activity, other than travel, setup or clean up, on a closed day.
 
-Data warnings about blocks:
+Data warnings about staff and boats:
 
-- `no_max_capacity`: a block's boat class with no `max_capacity`. Its boats take no sailors and
+- `no_max_capacity`: an activity's boat class with no `max_capacity`. Its boats take no participants and
   aren't scaled.
-- `no_sailboats_per_coach_boat`: a program in a block that sails with no `sailboats_per_coach_boat`.
+- `no_sailboats_per_coach_boat`: a program with an activity that uses boats and no `sailboats_per_coach_boat`.
   It needs no coach boats.
-- `no_charter_rate`: a block's chartered boats, whose class has no `charter_per_day_cents`.
+- `no_charter_rate`: an activity's chartered boats, whose class has no `charter_per_day_cents`.
   Results frozen before it was renamed call it `no_sailors_per_boat`, and may also have
   `no_fleet_quantity`, which the engine no longer gives.
-- `unknown_staff_level`: a block's staff, or a labor line, at a staff level with no rate in the
+- `unknown_staff_level`: an activity's staff, or a labor line, at a staff level with no rate in the
   Operations Plan. They cost nothing.
 - `no_hourly_rate`, `trip_without_staff`, `unknown_block`,
-  and `block_date_mismatch`, an activity in a block on another date.
+  `block_date_mismatch`, an activity in a block on another date, and `activity_without_offering`, an
+  activity with no offering or block.
 
 ### Revenue
 

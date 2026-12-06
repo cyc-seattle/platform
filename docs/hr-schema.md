@@ -11,7 +11,7 @@ erDiagram
     staff_roles ||--o{ staff_levels : "levels of"
     staff_levels ||--o{ plan_staff_levels : "rate in a plan"
     staff_levels |o--o{ plan_programs : "coaches"
-    staff_levels |o--o{ plan_block_staff : "staff at"
+    staff_levels |o--o{ plan_activity_staff : "staff at"
     staff_levels |o--o{ plan_labor_lines : "does the work"
 
     staff_roles {

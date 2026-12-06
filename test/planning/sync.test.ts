@@ -677,7 +677,14 @@ describe("an offering's schedule from its plan activities", () => {
     expect(scheduleOf(tuesdays.slice(0, 2))).toEqual([{ weekday: 2, start_time: "16:00:00", end_time: "19:00:00" }]);
   });
 
-  it("leaves out travel days, and activities with no times", () => {
-    expect(scheduleOf([{ ...practice("2027-06-01"), kind: "travel" }, practice("2027-06-02", null, null)])).toEqual([]);
+  it("leaves out travel days, setup, clean up, and activities with no times", () => {
+    expect(
+      scheduleOf([
+        { ...practice("2027-06-01"), kind: "travel" },
+        { ...practice("2027-06-03"), kind: "setup" },
+        { ...practice("2027-06-04"), kind: "clean_up" },
+        practice("2027-06-02", null, null),
+      ]),
+    ).toEqual([]);
   });
 });

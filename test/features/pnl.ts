@@ -63,8 +63,8 @@ const PLAN_ROWS = [
   "plan_trips",
   "plan_activities",
   "plan_activity_blocks",
-  "plan_block_staff",
-  "plan_block_boats",
+  "plan_activity_staff",
+  "plan_activity_boats",
   "plan_labor_lines",
   "plan_budget_lines",
   "plan_capital_items",
@@ -421,19 +421,44 @@ export class PnlPlan {
     ).id;
   }
 
-  /** A row of what block `block` in `plan` is given: its staff, resources, or boats. */
+  /** A row of what activity `activity` in `plan` is given: its staff or boats. */
   async given(
-    collection: "plan_block_staff" | "plan_block_boats",
+    collection: "plan_activity_staff" | "plan_activity_boats",
     plan: string,
-    block: string,
+    activity: string,
     fields: Row,
   ): Promise<void> {
     await adminCreate(collection, {
       id: randomUUID(),
       plan_id: plan,
-      block_id: block,
+      activity_id: activity,
       ...fields,
     });
+  }
+
+  /** An activity with no offering in `block`, which its offerings share, such as their setup. */
+  async shared(
+    plan: string,
+    block: string,
+    date: string,
+    start: string,
+    end: string,
+    extra: Row = {},
+  ): Promise<string> {
+    return (
+      await adminCreate("plan_activities", {
+        id: randomUUID(),
+        plan_id: plan,
+        offering_id: null,
+        block_id: block,
+        date,
+        start_time: start,
+        end_time: end,
+        kind: "practice",
+        uses_boats: false,
+        ...extra,
+      })
+    ).id;
   }
 
   /**

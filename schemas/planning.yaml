@@ -795,7 +795,7 @@ collections:
       hidden: false
       icon: view_agenda
       item_duplication_fields: null
-      note: Activities on one date that share their staff, RIBs and boats, such as Guppies and Minnows on the morning of July 13.
+      note: Activities on one date whose offerings share the costs of the ones with no offering, such as Summer Camp's setup and coach boats on July 13.
       preview_url: null
       singleton: false
       sort: null
@@ -806,7 +806,7 @@ collections:
       versioning: false
     schema:
       name: plan_activity_blocks
-  - collection: plan_block_staff
+  - collection: plan_activity_staff
     meta:
       accountability: all
       archive_app_filter: true
@@ -814,14 +814,14 @@ collections:
       archive_value: null
       autosave_revision_interval: null
       collapse: open
-      collection: plan_block_staff
+      collection: plan_activity_staff
       color: null
-      display_template: "{{block_id.date}} {{block_id.name}}: {{count}}"
+      display_template: "{{activity_id.date}} {{activity_id.kind}}: {{count}}"
       group: Planning
       hidden: false
       icon: groups
       item_duplication_fields: null
-      note: "Who coaches a block: a number of staff at one staff level, or a salaried position."
+      note: "Who works an activity: a number of staff at one staff level, or a salaried position."
       preview_url: null
       singleton: false
       sort: null
@@ -831,8 +831,8 @@ collections:
       unarchive_value: null
       versioning: false
     schema:
-      name: plan_block_staff
-  - collection: plan_block_boats
+      name: plan_activity_staff
+  - collection: plan_activity_boats
     meta:
       accountability: all
       archive_app_filter: true
@@ -840,14 +840,14 @@ collections:
       archive_value: null
       autosave_revision_interval: null
       collapse: open
-      collection: plan_block_boats
+      collection: plan_activity_boats
       color: null
-      display_template: "{{block_id.date}} {{block_id.name}}: {{count}} {{boat_class_id.name}}"
+      display_template: "{{activity_id.date}} {{activity_id.kind}}: {{count}} {{boat_class_id.name}}"
       group: Planning
       hidden: false
       icon: sailing
       item_duplication_fields: null
-      note: "Boats of one class a block sails: the organization's, and the ones sailors bring."
+      note: "Boats of one class an activity uses: the organization's, the ones it charters, and the ones participants bring."
       preview_url: null
       singleton: false
       sort: null
@@ -857,7 +857,7 @@ collections:
       unarchive_value: null
       versioning: false
     schema:
-      name: plan_block_boats
+      name: plan_activity_boats
 fields:
   - collection: plans
     field: id
@@ -1721,10 +1721,10 @@ fields:
       group: null
       hidden: false
       interface: select-dropdown-m2o
-      note: null
+      note: Empty for an activity its block's offerings share, such as their setup or clean up.
       options: null
       readonly: false
-      required: true
+      required: false
       searchable: true
       sort: 4
       special:
@@ -1743,7 +1743,7 @@ fields:
       max_length: null
       numeric_precision: null
       numeric_scale: null
-      is_nullable: false
+      is_nullable: true
       is_unique: false
       is_indexed: false
       is_primary_key: false
@@ -1957,86 +1957,6 @@ fields:
       foreign_key_table: null
       foreign_key_column: null
   - collection: plan_activities
-    field: setup_minutes
-    type: integer
-    meta:
-      collection: plan_activities
-      conditions: null
-      display: null
-      display_options: null
-      field: setup_minutes
-      group: null
-      hidden: false
-      interface: input
-      note: null
-      options: null
-      readonly: false
-      required: false
-      searchable: true
-      sort: 10
-      special: null
-      translations: null
-      validation: null
-      validation_message: null
-      width: full
-    schema:
-      name: setup_minutes
-      table: plan_activities
-      data_type: integer
-      default_value: null
-      max_length: null
-      numeric_precision: 32
-      numeric_scale: 0
-      is_nullable: true
-      is_unique: false
-      is_indexed: false
-      is_primary_key: false
-      is_generated: false
-      generation_expression: null
-      has_auto_increment: false
-      foreign_key_table: null
-      foreign_key_column: null
-  - collection: plan_activities
-    field: putaway_minutes
-    type: integer
-    meta:
-      collection: plan_activities
-      conditions: null
-      display: null
-      display_options: null
-      field: putaway_minutes
-      group: null
-      hidden: false
-      interface: input
-      note: null
-      options: null
-      readonly: false
-      required: false
-      searchable: true
-      sort: 11
-      special: null
-      translations: null
-      validation: null
-      validation_message: null
-      width: full
-    schema:
-      name: putaway_minutes
-      table: plan_activities
-      data_type: integer
-      default_value: null
-      max_length: null
-      numeric_precision: 32
-      numeric_scale: 0
-      is_nullable: true
-      is_unique: false
-      is_indexed: false
-      is_primary_key: false
-      is_generated: false
-      generation_expression: null
-      has_auto_increment: false
-      foreign_key_table: null
-      foreign_key_column: null
-  - collection: plan_activities
     field: kind
     type: string
     meta:
@@ -2053,6 +1973,10 @@ fields:
             value: clinic
           - text: Travel
             value: travel
+          - text: Setup
+            value: setup
+          - text: Clean up
+            value: clean_up
       field: kind
       group: null
       hidden: false
@@ -2068,6 +1992,10 @@ fields:
             value: clinic
           - text: Travel
             value: travel
+          - text: Setup
+            value: setup
+          - text: Clean up
+            value: clean_up
       readonly: false
       required: true
       searchable: true
@@ -2081,7 +2009,9 @@ fields:
             - regatta
             - clinic
             - travel
-      validation_message: "Must be one of: practice, regatta, clinic, travel."
+            - setup
+            - clean_up
+      validation_message: "Must be one of: practice, regatta, clinic, travel, setup, clean_up."
       width: full
     schema:
       name: kind
@@ -2153,7 +2083,7 @@ fields:
       group: null
       hidden: false
       interface: select-dropdown-m2o
-      note: The block it's staffed in, with the activities it shares staff and boats with.
+      note: The block whose offerings share the costs of its activities with no offering, such as their setup.
       options: null
       readonly: false
       required: false
@@ -11539,11 +11469,11 @@ fields:
       has_auto_increment: false
       foreign_key_table: null
       foreign_key_column: null
-  - collection: plan_block_staff
+  - collection: plan_activity_staff
     field: id
     type: uuid
     meta:
-      collection: plan_block_staff
+      collection: plan_activity_staff
       conditions: null
       display: null
       display_options: null
@@ -11565,7 +11495,7 @@ fields:
       width: full
     schema:
       name: id
-      table: plan_block_staff
+      table: plan_activity_staff
       data_type: uuid
       default_value: null
       max_length: null
@@ -11580,11 +11510,11 @@ fields:
       has_auto_increment: false
       foreign_key_table: null
       foreign_key_column: null
-  - collection: plan_block_staff
+  - collection: plan_activity_staff
     field: plan_id
     type: uuid
     meta:
-      collection: plan_block_staff
+      collection: plan_activity_staff
       conditions: null
       display: related-values
       display_options:
@@ -11609,7 +11539,7 @@ fields:
       width: full
     schema:
       name: plan_id
-      table: plan_block_staff
+      table: plan_activity_staff
       data_type: uuid
       default_value: null
       max_length: null
@@ -11624,16 +11554,16 @@ fields:
       has_auto_increment: false
       foreign_key_table: plans
       foreign_key_column: id
-  - collection: plan_block_staff
-    field: block_id
+  - collection: plan_activity_staff
+    field: activity_id
     type: uuid
     meta:
-      collection: plan_block_staff
+      collection: plan_activity_staff
       conditions: null
       display: related-values
       display_options:
-        template: "{{date}}: {{name}}"
-      field: block_id
+        template: "{{date}} {{start_time}}: {{kind}}"
+      field: activity_id
       group: null
       hidden: false
       interface: select-dropdown-m2o
@@ -11647,13 +11577,13 @@ fields:
         - m2o
       translations:
         - language: en-US
-          translation: Block
+          translation: Activity
       validation: null
       validation_message: null
       width: full
     schema:
-      name: block_id
-      table: plan_block_staff
+      name: activity_id
+      table: plan_activity_staff
       data_type: uuid
       default_value: null
       max_length: null
@@ -11666,13 +11596,13 @@ fields:
       is_generated: false
       generation_expression: null
       has_auto_increment: false
-      foreign_key_table: plan_activity_blocks
+      foreign_key_table: plan_activities
       foreign_key_column: id
-  - collection: plan_block_staff
+  - collection: plan_activity_staff
     field: staff_level_id
     type: uuid
     meta:
-      collection: plan_block_staff
+      collection: plan_activity_staff
       conditions: null
       display: related-values
       display_options:
@@ -11697,7 +11627,7 @@ fields:
       width: full
     schema:
       name: staff_level_id
-      table: plan_block_staff
+      table: plan_activity_staff
       data_type: uuid
       default_value: null
       max_length: null
@@ -11712,11 +11642,11 @@ fields:
       has_auto_increment: false
       foreign_key_table: staff_levels
       foreign_key_column: id
-  - collection: plan_block_staff
+  - collection: plan_activity_staff
     field: position_id
     type: uuid
     meta:
-      collection: plan_block_staff
+      collection: plan_activity_staff
       conditions: null
       display: related-values
       display_options:
@@ -11741,7 +11671,7 @@ fields:
       width: full
     schema:
       name: position_id
-      table: plan_block_staff
+      table: plan_activity_staff
       data_type: uuid
       default_value: null
       max_length: null
@@ -11756,11 +11686,11 @@ fields:
       has_auto_increment: false
       foreign_key_table: plan_salaried_positions
       foreign_key_column: id
-  - collection: plan_block_staff
+  - collection: plan_activity_staff
     field: count
     type: integer
     meta:
-      collection: plan_block_staff
+      collection: plan_activity_staff
       conditions: null
       display: null
       display_options: null
@@ -11781,7 +11711,7 @@ fields:
       width: full
     schema:
       name: count
-      table: plan_block_staff
+      table: plan_activity_staff
       data_type: integer
       default_value: 0
       max_length: null
@@ -11796,11 +11726,11 @@ fields:
       has_auto_increment: false
       foreign_key_table: null
       foreign_key_column: null
-  - collection: plan_block_staff
+  - collection: plan_activity_staff
     field: pay
     type: string
     meta:
-      collection: plan_block_staff
+      collection: plan_activity_staff
       conditions: null
       display: labels
       display_options:
@@ -11837,7 +11767,7 @@ fields:
       width: full
     schema:
       name: pay
-      table: plan_block_staff
+      table: plan_activity_staff
       data_type: character varying
       default_value: salary
       max_length: 255
@@ -11852,11 +11782,11 @@ fields:
       has_auto_increment: false
       foreign_key_table: null
       foreign_key_column: null
-  - collection: plan_block_boats
+  - collection: plan_activity_boats
     field: id
     type: uuid
     meta:
-      collection: plan_block_boats
+      collection: plan_activity_boats
       conditions: null
       display: null
       display_options: null
@@ -11878,7 +11808,7 @@ fields:
       width: full
     schema:
       name: id
-      table: plan_block_boats
+      table: plan_activity_boats
       data_type: uuid
       default_value: null
       max_length: null
@@ -11893,11 +11823,11 @@ fields:
       has_auto_increment: false
       foreign_key_table: null
       foreign_key_column: null
-  - collection: plan_block_boats
+  - collection: plan_activity_boats
     field: plan_id
     type: uuid
     meta:
-      collection: plan_block_boats
+      collection: plan_activity_boats
       conditions: null
       display: related-values
       display_options:
@@ -11922,7 +11852,7 @@ fields:
       width: full
     schema:
       name: plan_id
-      table: plan_block_boats
+      table: plan_activity_boats
       data_type: uuid
       default_value: null
       max_length: null
@@ -11937,16 +11867,16 @@ fields:
       has_auto_increment: false
       foreign_key_table: plans
       foreign_key_column: id
-  - collection: plan_block_boats
-    field: block_id
+  - collection: plan_activity_boats
+    field: activity_id
     type: uuid
     meta:
-      collection: plan_block_boats
+      collection: plan_activity_boats
       conditions: null
       display: related-values
       display_options:
-        template: "{{date}}: {{name}}"
-      field: block_id
+        template: "{{date}} {{start_time}}: {{kind}}"
+      field: activity_id
       group: null
       hidden: false
       interface: select-dropdown-m2o
@@ -11960,13 +11890,13 @@ fields:
         - m2o
       translations:
         - language: en-US
-          translation: Block
+          translation: Activity
       validation: null
       validation_message: null
       width: full
     schema:
-      name: block_id
-      table: plan_block_boats
+      name: activity_id
+      table: plan_activity_boats
       data_type: uuid
       default_value: null
       max_length: null
@@ -11979,13 +11909,13 @@ fields:
       is_generated: false
       generation_expression: null
       has_auto_increment: false
-      foreign_key_table: plan_activity_blocks
+      foreign_key_table: plan_activities
       foreign_key_column: id
-  - collection: plan_block_boats
+  - collection: plan_activity_boats
     field: boat_class_id
     type: uuid
     meta:
-      collection: plan_block_boats
+      collection: plan_activity_boats
       conditions: null
       display: related-values
       display_options:
@@ -12010,7 +11940,7 @@ fields:
       width: full
     schema:
       name: boat_class_id
-      table: plan_block_boats
+      table: plan_activity_boats
       data_type: uuid
       default_value: null
       max_length: null
@@ -12025,11 +11955,11 @@ fields:
       has_auto_increment: false
       foreign_key_table: boat_classes
       foreign_key_column: id
-  - collection: plan_block_boats
+  - collection: plan_activity_boats
     field: count
     type: integer
     meta:
-      collection: plan_block_boats
+      collection: plan_activity_boats
       conditions: null
       display: null
       display_options: null
@@ -12050,7 +11980,7 @@ fields:
       width: full
     schema:
       name: count
-      table: plan_block_boats
+      table: plan_activity_boats
       data_type: integer
       default_value: 0
       max_length: null
@@ -12065,11 +11995,11 @@ fields:
       has_auto_increment: false
       foreign_key_table: null
       foreign_key_column: null
-  - collection: plan_block_boats
+  - collection: plan_activity_boats
     field: sailor_owned
     type: integer
     meta:
-      collection: plan_block_boats
+      collection: plan_activity_boats
       conditions: null
       display: null
       display_options: null
@@ -12077,7 +12007,7 @@ fields:
       group: null
       hidden: false
       interface: input
-      note: How many boats sailors bring. They cost nothing and don't count against the organization's.
+      note: How many boats participants bring. They cost nothing and don't count against the organization's.
       options: null
       readonly: false
       required: false
@@ -12090,7 +12020,7 @@ fields:
       width: full
     schema:
       name: sailor_owned
-      table: plan_block_boats
+      table: plan_activity_boats
       data_type: integer
       default_value: null
       max_length: null
@@ -12105,11 +12035,11 @@ fields:
       has_auto_increment: false
       foreign_key_table: null
       foreign_key_column: null
-  - collection: plan_block_boats
+  - collection: plan_activity_boats
     field: chartered
     type: integer
     meta:
-      collection: plan_block_boats
+      collection: plan_activity_boats
       conditions: null
       display: null
       display_options: null
@@ -12117,7 +12047,7 @@ fields:
       group: null
       hidden: false
       interface: input
-      note: How many boats of the class the block charters. They cost the class's charter rate for each day, and don't count against the organization's.
+      note: How many boats of the class the activity charters. They cost the class's charter rate for each day, and don't count against the organization's.
       options: null
       readonly: false
       required: false
@@ -12130,7 +12060,7 @@ fields:
       width: full
     schema:
       name: chartered
-      table: plan_block_boats
+      table: plan_activity_boats
       data_type: integer
       default_value: null
       max_length: null
@@ -12736,12 +12666,12 @@ relations:
       constraint_name: plan_programs_staff_level_id_foreign
       on_update: NO ACTION
       on_delete: RESTRICT
-  - collection: plan_block_staff
+  - collection: plan_activity_staff
     field: staff_level_id
     related_collection: staff_levels
     meta:
       junction_field: null
-      many_collection: plan_block_staff
+      many_collection: plan_activity_staff
       many_field: staff_level_id
       one_allowed_collections: null
       one_collection: staff_levels
@@ -12750,11 +12680,11 @@ relations:
       one_field: null
       sort_field: null
     schema:
-      table: plan_block_staff
+      table: plan_activity_staff
       column: staff_level_id
       foreign_key_table: staff_levels
       foreign_key_column: id
-      constraint_name: plan_block_staff_staff_level_id_foreign
+      constraint_name: plan_activity_staff_staff_level_id_foreign
       on_update: NO ACTION
       on_delete: RESTRICT
   - collection: plan_labor_lines
@@ -13597,12 +13527,12 @@ relations:
       constraint_name: plan_activity_blocks_plan_id_foreign
       on_update: NO ACTION
       on_delete: CASCADE
-  - collection: plan_block_staff
+  - collection: plan_activity_staff
     field: plan_id
     related_collection: plans
     meta:
       junction_field: null
-      many_collection: plan_block_staff
+      many_collection: plan_activity_staff
       many_field: plan_id
       one_allowed_collections: null
       one_collection: plans
@@ -13611,19 +13541,19 @@ relations:
       one_field: null
       sort_field: null
     schema:
-      table: plan_block_staff
+      table: plan_activity_staff
       column: plan_id
       foreign_key_table: plans
       foreign_key_column: id
-      constraint_name: plan_block_staff_plan_id_foreign
+      constraint_name: plan_activity_staff_plan_id_foreign
       on_update: NO ACTION
       on_delete: CASCADE
-  - collection: plan_block_boats
+  - collection: plan_activity_boats
     field: plan_id
     related_collection: plans
     meta:
       junction_field: null
-      many_collection: plan_block_boats
+      many_collection: plan_activity_boats
       many_field: plan_id
       one_allowed_collections: null
       one_collection: plans
@@ -13632,11 +13562,11 @@ relations:
       one_field: null
       sort_field: null
     schema:
-      table: plan_block_boats
+      table: plan_activity_boats
       column: plan_id
       foreign_key_table: plans
       foreign_key_column: id
-      constraint_name: plan_block_boats_plan_id_foreign
+      constraint_name: plan_activity_boats_plan_id_foreign
       on_update: NO ACTION
       on_delete: CASCADE
   - collection: plan_programs
@@ -13660,46 +13590,46 @@ relations:
       constraint_name: plan_programs_product_id_foreign
       on_update: NO ACTION
       on_delete: RESTRICT
-  - collection: plan_block_staff
-    field: block_id
-    related_collection: plan_activity_blocks
+  - collection: plan_activity_staff
+    field: activity_id
+    related_collection: plan_activities
     meta:
       junction_field: null
-      many_collection: plan_block_staff
-      many_field: block_id
+      many_collection: plan_activity_staff
+      many_field: activity_id
       one_allowed_collections: null
-      one_collection: plan_activity_blocks
+      one_collection: plan_activities
       one_collection_field: null
       one_deselect_action: nullify
       one_field: null
       sort_field: null
     schema:
-      table: plan_block_staff
-      column: block_id
-      foreign_key_table: plan_activity_blocks
+      table: plan_activity_staff
+      column: activity_id
+      foreign_key_table: plan_activities
       foreign_key_column: id
-      constraint_name: plan_block_staff_block_id_foreign
+      constraint_name: plan_activity_staff_activity_id_foreign
       on_update: NO ACTION
       on_delete: NO ACTION
-  - collection: plan_block_boats
-    field: block_id
-    related_collection: plan_activity_blocks
+  - collection: plan_activity_boats
+    field: activity_id
+    related_collection: plan_activities
     meta:
       junction_field: null
-      many_collection: plan_block_boats
-      many_field: block_id
+      many_collection: plan_activity_boats
+      many_field: activity_id
       one_allowed_collections: null
-      one_collection: plan_activity_blocks
+      one_collection: plan_activities
       one_collection_field: null
       one_deselect_action: nullify
       one_field: null
       sort_field: null
     schema:
-      table: plan_block_boats
-      column: block_id
-      foreign_key_table: plan_activity_blocks
+      table: plan_activity_boats
+      column: activity_id
+      foreign_key_table: plan_activities
       foreign_key_column: id
-      constraint_name: plan_block_boats_block_id_foreign
+      constraint_name: plan_activity_boats_activity_id_foreign
       on_update: NO ACTION
       on_delete: NO ACTION
   - collection: plan_activities
@@ -13723,12 +13653,12 @@ relations:
       constraint_name: plan_activities_block_id_foreign
       on_update: NO ACTION
       on_delete: NO ACTION
-  - collection: plan_block_boats
+  - collection: plan_activity_boats
     field: boat_class_id
     related_collection: boat_classes
     meta:
       junction_field: null
-      many_collection: plan_block_boats
+      many_collection: plan_activity_boats
       many_field: boat_class_id
       one_allowed_collections: null
       one_collection: boat_classes
@@ -13737,11 +13667,11 @@ relations:
       one_field: null
       sort_field: null
     schema:
-      table: plan_block_boats
+      table: plan_activity_boats
       column: boat_class_id
       foreign_key_table: boat_classes
       foreign_key_column: id
-      constraint_name: plan_block_boats_boat_class_id_foreign
+      constraint_name: plan_activity_boats_boat_class_id_foreign
       on_update: NO ACTION
       on_delete: RESTRICT
   - collection: plans
@@ -13870,12 +13800,12 @@ relations:
       constraint_name: plan_bonus_owners_position_id_foreign
       on_update: NO ACTION
       on_delete: NO ACTION
-  - collection: plan_block_staff
+  - collection: plan_activity_staff
     field: position_id
     related_collection: plan_salaried_positions
     meta:
       junction_field: null
-      many_collection: plan_block_staff
+      many_collection: plan_activity_staff
       many_field: position_id
       one_allowed_collections: null
       one_collection: plan_salaried_positions
@@ -13884,10 +13814,10 @@ relations:
       one_field: null
       sort_field: null
     schema:
-      table: plan_block_staff
+      table: plan_activity_staff
       column: position_id
       foreign_key_table: plan_salaried_positions
       foreign_key_column: id
-      constraint_name: plan_block_staff_position_id_foreign
+      constraint_name: plan_activity_staff_position_id_foreign
       on_update: NO ACTION
       on_delete: NO ACTION

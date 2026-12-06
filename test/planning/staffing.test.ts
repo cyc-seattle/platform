@@ -8,6 +8,7 @@ import {
   blocks,
   budgetLine,
   emptyPlan,
+  given,
   pnlOf,
   offering,
   position,
@@ -72,23 +73,56 @@ describe("staffing", () => {
     expect(out.warnings.filter((w) => w.category === "allocation")).toEqual([]);
   });
 
-  it("runs a block from its first start to its last end, plus its longest setup and put-away", () => {
+  it("pays each activity's staff from its start to its end, setup and clean up as activities of their own", () => {
     const p = product();
     const level = staffLevel({ hourly_rate_cents: 2000 });
     const [x, y] = [offering(p.id, { target_enrollment: 5 }), offering(p.id, { target_enrollment: 5 })];
-    const ax = activity(x.id, { start_time: "09:00", end_time: "11:00", setup_minutes: 30 });
-    const ay = activity(y.id, { start_time: "10:00", end_time: "12:00", setup_minutes: 15, putaway_minutes: 30 });
+    const ax = activity(x.id, { start_time: "09:00", end_time: "11:00" });
+    const ay = activity(y.id, { start_time: "10:00", end_time: "12:00" });
+    const setup = activity("", {
+      offering_id: null,
+      start_time: "08:30",
+      end_time: "09:00",
+      kind: "setup",
+      uses_boats: false,
+    });
+    const cleanUp = activity("", {
+      offering_id: null,
+      start_time: "12:00",
+      end_time: "12:30",
+      kind: "clean_up",
+      uses_boats: false,
+    });
+    const coach = { staff: [{ staff_level_id: level.staff_level_id }] };
     const out = computePlan(
       emptyPlan({
         products: [p],
         plan_offerings: [x, y],
-        plan_activities: [ax, ay],
+        plan_activities: [ax, ay, setup, cleanUp],
         plan_staff_levels: [level],
-        ...block([ax, ay], { staff: [{ staff_level_id: level.staff_level_id }] }),
+        ...block([ax, ay]),
+        plan_activity_staff: [ax, ay, setup, cleanUp].flatMap((a) => given(a, coach).plan_activity_staff),
       }),
     );
-    // 1 coach × (3 h + 30 min + 30 min) × 2000¢
-    expect(total(out, { line: "coach_wages" })).toBe(8000);
+    // Recalculated now the setup and clean up are in the block.
+    const rows = block([ax, ay]);
+    for (const a of [setup, cleanUp]) a.block_id = ax.block_id;
+    const again = computePlan(
+      emptyPlan({
+        products: [p],
+        plan_offerings: [x, y],
+        plan_activities: [ax, ay, setup, cleanUp],
+        plan_staff_levels: [level],
+        ...rows,
+        plan_activity_staff: [ax, ay, setup, cleanUp].flatMap((a) => given(a, coach).plan_activity_staff),
+      }),
+    );
+    expect(out.warnings.map((w) => w.code)).toContain("activity_without_offering");
+    // Without a block, the setup and clean up cost nothing: 1 coach × 2 h × 2000¢ for each offering.
+    expect(total(out, { line: "coach_wages", cost_center_id: x.id })).toBe(4000);
+    // In the block, its offerings share them: + 1 coach × 1 h × 2000¢, half to each.
+    expect(total(again, { line: "coach_wages", cost_center_id: x.id })).toBe(5000);
+    expect(total(again, { line: "coach_wages", cost_center_id: y.id })).toBe(5000);
   });
 
   it("splits a block's costs among its offerings by their target sailors", () => {
@@ -111,7 +145,7 @@ describe("staffing", () => {
     );
     expect(total(out, { line: "coach_wages", cost_center_id: x.id })).toBe(3600);
     expect(total(out, { line: "coach_wages", cost_center_id: y.id })).toBe(2400);
-    expect(out.activities.map((a) => a.coaches)).toEqual([0.6, 0.4]);
+    expect(out.activities.filter((a) => a.offering_id !== null).map((a) => a.coaches)).toEqual([0.6, 0.4]);
   });
 
   it("counts an offering's sailors once in a block, however many of its activities are in it", () => {
@@ -173,6 +207,89 @@ describe("staffing", () => {
     );
     // 2 RIBs × 2 h × (800¢ + 1500¢)
     expect(total(computePlan(data), { line: "boats", account_id: A.ribs })).toBe(9200);
+  });
+
+  describe("a block's shared activities", () => {
+    const classes = [
+      { id: "opti", name: "Opti", max_capacity: 1, footprint_sq_ft: null },
+      { id: "rib", name: "RIB", max_capacity: 0, footprint_sq_ft: null, account_id: A.ribs },
+    ];
+
+    /** Two camps, of 6 and 4 expected, 9 to 4 on July 13 with their own Optis, sharing `ribs` RIBs and a setup. */
+    function summerCamp(ribs: number, extra: Partial<PlanData> = {}) {
+      const p = product({ name: "Camp" });
+      const [x, y] = [6, 4].map((n) => offering(p.id, { target_enrollment: n, capacity: n }));
+      const [ax, ay] = [x!, y!].map((o) =>
+        activity(o.id, { date: "2027-07-13", start_time: "09:00", end_time: "16:00", on_water_minutes: 300 }),
+      );
+      const setup = activity("", {
+        offering_id: null,
+        date: "2027-07-13",
+        start_time: "08:00",
+        end_time: "09:00",
+        kind: "setup",
+        uses_boats: false,
+      });
+      const coachBoats = activity("", {
+        offering_id: null,
+        date: "2027-07-13",
+        start_time: "09:00",
+        end_time: "16:00",
+        on_water_minutes: 300,
+      });
+      const rows = block([ax!, ay!]);
+      for (const a of [setup, coachBoats]) a.block_id = ax!.block_id;
+      const own = (a: typeof ax, n: number) => given(a!, { boats: [{ boat_class_id: "opti", count: n }] });
+      const shared = given(coachBoats, { boats: [{ boat_class_id: "rib", count: ribs }] });
+      const data = emptyPlan({
+        boat_classes: classes,
+        ...assetList([{ boat_class_id: "rib", count: 6, kind: "powerboat" }]),
+        products: [p],
+        plan_programs: [program(p.id, { sailboats_per_coach_boat: 3 })],
+        plan_offerings: [x!, y!],
+        plan_activities: [ax!, ay!, setup, coachBoats],
+        plan_activity_blocks: rows.plan_activity_blocks,
+        plan_activity_staff: [],
+        plan_activity_boats: [
+          ...own(ax, 6).plan_activity_boats,
+          ...own(ay, 4).plan_activity_boats,
+          ...shared.plan_activity_boats,
+        ],
+        plan_boat_rates: [boatRate("rib", { maintenance_per_boat_hour_cents: 1000 })],
+        ...extra,
+      });
+      return { data, x: x!, y: y! };
+    }
+
+    it("splits a shared activity's coach boats by participants, on the water only for its own time", () => {
+      const { data, x, y } = summerCamp(4);
+      const out = computePlan(data);
+      // 4 RIBs × 5 h × 1000¢, 60% and 40%.
+      expect(total(out, { line: "boats", cost_center_id: x.id })).toBe(12_000);
+      expect(total(out, { line: "boats", cost_center_id: y.id })).toBe(8000);
+    });
+
+    it("counts a shared activity's coach boats against every camp's sailboats on the water", () => {
+      // 10 Optis at 3 a coach boat need 4.
+      expect(codes(summerCamp(4).data)).not.toContain("short_of_coach_boats");
+      expect(
+        computePlan(summerCamp(3).data)
+          .warnings.filter((w) => w.code === "short_of_coach_boats")
+          .map((w) => w.message),
+      ).toEqual(["Tue July 13, 9:00 am-4:00 pm: 4 coach boats needed. 3 given."]);
+    });
+
+    it("seats each offering in its own boats, and the rest in a shared activity's", () => {
+      const { data, x, y } = summerCamp(4);
+      const sharedOptis = data.plan_activities.find((a) => a.offering_id === null && a.kind === "practice")!;
+      data.plan_activity_boats.push(
+        ...given(sharedOptis, { boats: [{ boat_class_id: "opti", count: 3 }] }).plan_activity_boats,
+      );
+      const out = computePlan(data);
+      // Its own 6, and the 3 shared, which the other camp's own 4 Optis leave free.
+      expect(pnlOf(out, x.id).allocation_holds).toBe(9);
+      expect(pnlOf(out, y.id).allocation_holds).toBe(7);
+    });
   });
 
   describe("charters", () => {
@@ -344,11 +461,8 @@ describe("staffing", () => {
       ]);
     });
 
-    it("warns with too few staff for a full program", () => {
-      expect(short(guppies(2))).toEqual([
-        ["warning", "Tue July 13, 9:00 am-12:00 pm: 2027 Guppies needs 4 staff when full. It has 2."],
-      ]);
-      expect(short(guppies(4))).toEqual([]);
+    it("doesn't check staff for a full program, since staff are hired to match enrollment", () => {
+      expect(short(guppies(2))).toEqual([]);
     });
 
     it("needs no staff for a program with no sailors per coach", () => {
@@ -450,7 +564,7 @@ describe("staffing", () => {
       expect(short(data)).toEqual([["error", "Tue July 13, 10:00 am-2:00 pm: 3 coach boats needed. 2 given."]]);
     });
 
-    it("counts only the boats the sailors expected need for the error, and every boat given for the warning", () => {
+    it("counts only the boats the participants expected need for the error, and every boat given, against the organization's, for the warning", () => {
       // 10 expected fill 5 Sailqubes, 2 coach boats at 3 a coach boat; all 8 given need 3.
       const guppies = (ribs: number): Group => ({
         name: "Guppies",
@@ -465,10 +579,11 @@ describe("staffing", () => {
       expect(short(day([guppies(1)]))).toEqual([
         ["error", "Tue July 13, 9:00 am-12:00 pm: 2 coach boats needed. 1 given."],
       ]);
-      expect(short(day([guppies(2)]))).toEqual([
-        ["warning", "Tue July 13, 9:00 am-12:00 pm: 3 coach boats needed when full. 2 given."],
+      // Given 2 is the planner's choice for the participants expected; the organization has the 3 a full program needs.
+      expect(short(day([guppies(2)]))).toEqual([]);
+      expect(short(day([guppies(2)], 2))).toEqual([
+        ["warning", "Tue July 13, 9:00 am-12:00 pm: 3 coach boats needed when full. A club has 2."],
       ]);
-      expect(short(day([guppies(3)]))).toEqual([]);
     });
 
     it("counts the boats sailors bring, and any class that seats no sailors as a coach boat", () => {
@@ -657,7 +772,7 @@ describe("staffing", () => {
       data.plan_offerings.push(off);
       data.plan_activities.push(a);
       data.plan_activity_blocks.push(...other.plan_activity_blocks);
-      data.plan_block_boats.push(...other.plan_block_boats);
+      data.plan_activity_boats.push(...other.plan_activity_boats);
       expect(short(data)[0]?.message).toMatch(/needs 8 Sailqubes when full/);
     });
 
@@ -696,7 +811,7 @@ describe("staffing", () => {
       data.plan_offerings.push(off);
       data.plan_activities.push(a);
       data.plan_activity_blocks.push(...other.plan_activity_blocks);
-      data.plan_block_boats.push(...other.plan_block_boats);
+      data.plan_activity_boats.push(...other.plan_activity_boats);
       // 8 for Guppies and 4 for Minnows.
       expect(short(data)).toEqual([]);
       data.boats.pop();
@@ -868,12 +983,35 @@ describe("staffing", () => {
     data.plan_programs = [program(p.id, { staff_level_id: level.staff_level_id, sailors_per_coach: 4 })];
     expect(total(computePlan(data), { line: "trip" })).toBe(107_000);
     data.plan_programs = [];
-    data.plan_block_staff = [];
+    data.plan_activity_staff = [];
     const out = computePlan(data);
     expect(total(out, { line: "trip" })).toBe(7000);
     expect(out.warnings).toContainEqual(
       expect.objectContaining({ code: "trip_without_staff", category: "data", plan_id: "v1", date: "2027-06-11" }),
     );
+  });
+
+  it("takes a trip's coaches from its travel day's biggest block, without those who only set up", () => {
+    const level = staffLevel();
+    const p = product();
+    const off = offering(p.id, { target_enrollment: 4 });
+    const t = trip(off.id, { airfare_cents: 30_000 });
+    const [morning, evening] = [
+      activity(off.id, { date: "2027-06-11", start_time: "08:00", end_time: "12:00", kind: "travel", trip_id: t.id }),
+      activity(off.id, { date: "2027-06-11", start_time: "16:00", end_time: "20:00", kind: "travel", trip_id: t.id }),
+    ];
+    const staff = (n: number) => ({ staff: [{ staff_level_id: level.staff_level_id, count: n }] });
+    const data = emptyPlan({
+      products: [p],
+      plan_offerings: [off],
+      plan_trips: [t],
+      plan_activities: [morning, evening],
+      plan_staff_levels: [level],
+      // The morning's 2 load the trailer for an hour first.
+      ...blocks(block([morning], staff(2), {}, { setup: 60 }), block([evening], staff(1))),
+    });
+    // 2 coaches fly, not the 2 again who set up, nor the 1 of the evening's block.
+    expect(total(computePlan(data), { line: "trip" })).toBe(60_000);
   });
 
   it("takes a trip's coaches only from its travel days' blocks", () => {
@@ -998,7 +1136,7 @@ describe("a block costs what it's given", () => {
     data.plan_activities[0]!.uses_boats = true;
     // One coach for 5 sailors doesn't limit it: more coaches can be hired.
     expect(pnlOf(computePlan(data), off.id)).toMatchObject({ max_enrollment: 16, allocation_holds: 12 });
-    data.plan_block_boats[0]!.count = 20;
+    data.plan_activity_boats[0]!.count = 20;
     expect(pnlOf(computePlan(data), off.id).allocation_holds).toBe(40);
   });
 
@@ -1134,40 +1272,47 @@ describe("a block costs what it's given", () => {
       expect(pnlOf(computePlan(data), off.id).breakeven_enrollment).toBe(9);
     });
 
-    it("finds the same number as trying each one in turn, with a block's costs shared with another offering", () => {
-      const p = product();
-      const level = staffLevel({ hourly_rate_cents: 2500 });
-      const planWith = (price: number, sailors: number) => {
-        const x = offering(p.id, { capacity: 20, target_enrollment: sailors, price_cents: price, cogs_rate: 0.1 });
-        const y = offering(p.id, { capacity: 10, target_enrollment: 7, price_cents: 3000 });
-        const [ax, ay] = [activity(x.id), activity(y.id)];
-        const data = emptyPlan({
-          products: [p],
-          plan_offerings: [x, y],
-          plan_activities: [ax, ay],
-          plan_staff_levels: [level],
-          plan_budget_lines: [budgetLine({ cost_center_type: "offering", cost_center_id: x.id, amount_cents: 20_000 })],
-          ...block([ax, ay], { staff: [{ staff_level_id: level.staff_level_id, count: 3 }] }),
-        });
-        return { data, x };
-      };
-      const found = new Set<number | null>();
-      for (let price = 500; price <= 30_000; price += 250) {
-        const { data, x } = planWith(price, 1);
-        // Here the slice is the whole plan, so the offering's own net at each number is the reference.
-        const nets = Array.from({ length: 20 }, (_, i) => {
-          const at = planWith(price, i + 1);
-          return pnlOf(computePlan(at.data), at.x.id).net_cents;
-        });
-        const first = nets.findIndex((net) => net >= 0);
-        const expected = first === -1 ? null : first + 1;
-        expect(pnlOf(computePlan(data), x.id).breakeven_enrollment, `at ${price}¢`).toBe(expected);
-        found.add(expected);
-      }
-      // The prices cover breaking even at 1, in between, and never.
-      expect(found).toContain(null);
-      expect(found).toContain(1);
-      expect(found.size).toBeGreaterThan(10);
-    });
+    // It works out about 2,500 plans, which takes a CI runner more than the 5s default.
+    it(
+      "finds the same number as trying each one in turn, with a block's costs shared with another offering",
+      { timeout: 30_000 },
+      () => {
+        const p = product();
+        const level = staffLevel({ hourly_rate_cents: 2500 });
+        const planWith = (price: number, sailors: number) => {
+          const x = offering(p.id, { capacity: 20, target_enrollment: sailors, price_cents: price, cogs_rate: 0.1 });
+          const y = offering(p.id, { capacity: 10, target_enrollment: 7, price_cents: 3000 });
+          const [ax, ay] = [activity(x.id), activity(y.id)];
+          const data = emptyPlan({
+            products: [p],
+            plan_offerings: [x, y],
+            plan_activities: [ax, ay],
+            plan_staff_levels: [level],
+            plan_budget_lines: [
+              budgetLine({ cost_center_type: "offering", cost_center_id: x.id, amount_cents: 20_000 }),
+            ],
+            ...block([ax, ay], { staff: [{ staff_level_id: level.staff_level_id, count: 3 }] }),
+          });
+          return { data, x };
+        };
+        const found = new Set<number | null>();
+        for (let price = 500; price <= 30_000; price += 250) {
+          const { data, x } = planWith(price, 1);
+          // Here the slice is the whole plan, so the offering's own net at each number is the reference.
+          const nets = Array.from({ length: 20 }, (_, i) => {
+            const at = planWith(price, i + 1);
+            return pnlOf(computePlan(at.data), at.x.id).net_cents;
+          });
+          const first = nets.findIndex((net) => net >= 0);
+          const expected = first === -1 ? null : first + 1;
+          expect(pnlOf(computePlan(data), x.id).breakeven_enrollment, `at ${price}¢`).toBe(expected);
+          found.add(expected);
+        }
+        // The prices cover breaking even at 1, in between, and never.
+        expect(found).toContain(null);
+        expect(found).toContain(1);
+        expect(found.size).toBeGreaterThan(10);
+      },
+    );
   });
 });

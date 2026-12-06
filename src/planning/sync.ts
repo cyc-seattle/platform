@@ -336,12 +336,17 @@ function weekOf(date: DateString): string {
   return d.toISOString().slice(0, 10);
 }
 
+/** Whether a plan activity is one the catalog has: not a setup or clean up, which are only the plan's. */
+const inCatalog = (a: Pick<SyncInput["planActivities"][number], "kind">) => a.kind !== "setup" && a.kind !== "clean_up";
+
 /**
- * An offering's schedule from its plan activities with both times, but travel days: each weekday with an activity
+ * An offering's schedule from its plan activities with both times, but travel, setup and clean up: each weekday with an activity
  * in at least half the weeks that have any, at the start and end most of them share there, the earlier on a tie.
  */
 export function scheduleOf(activities: SyncInput["planActivities"]): ScheduleDay[] {
-  const timed = activities.filter((a) => a.kind !== "travel" && a.start_time !== null && a.end_time !== null);
+  const timed = activities.filter(
+    (a) => a.kind !== "travel" && inCatalog(a) && a.start_time !== null && a.end_time !== null,
+  );
   const weeks = new Set(timed.map((a) => weekOf(a.date))).size;
   const days: ScheduleDay[] = [];
   for (let weekday = 1; weekday <= 7; weekday++) {
@@ -522,7 +527,7 @@ export function catalogDifference(input: SyncInput): CatalogDifference {
         continue;
       }
     }
-    const own = input.planActivities.filter((a) => a.offering_id === po.id);
+    const own = input.planActivities.filter((a) => a.offering_id === po.id && inCatalog(a));
     const { adds, skipped } = addsOf(own);
     makes.push({
       kind: "make",
@@ -551,7 +556,7 @@ export function catalogDifference(input: SyncInput): CatalogDifference {
     const planned = planTerm(po);
     const term =
       planned === null || sameTerm(planned, offering.term_id) ? null : { plan: planned, catalog: offering.term_id };
-    const own = input.planActivities.filter((a) => a.offering_id === po.id);
+    const own = input.planActivities.filter((a) => a.offering_id === po.id && inCatalog(a));
     const plan = scheduleOf(own);
     const catalog = input.schedule
       .filter((s) => s.offering_id === offering.id)
@@ -639,7 +644,7 @@ function blockDifference(input: SyncInput, actualActivity: Map<Id, SyncActivity>
   const activitiesOf = new Map<Id, SyncActivity[]>();
   const blockWarnings: BlockWarning[] = [];
   for (const pb of planBlocks) {
-    const own = input.planActivities.filter((a) => a.block_id === pb.id);
+    const own = input.planActivities.filter((a) => a.block_id === pb.id && a.offering_id !== null && inCatalog(a));
     const away = own.filter((a) => a.date !== pb.date);
     if (away.length > 0)
       blockWarnings.push({
