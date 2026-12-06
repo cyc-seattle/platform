@@ -939,11 +939,15 @@ function withoutOwner(fields) {
  * A Financial Plan's results, worked out with the engine from the plans it holds. Each line and P&L
  * row names the plan that holds what it's charged to, and each warning the plan it's about.
  */
-async function calculate(config, db, set, engine) {
+async function calculate(config, db, set, engine, timing = {}) {
+  let started = performance.now();
   const plans = await db(PLANS).where("financial_plan_id", set.id).select("id", "kind", "program_area_id");
   const operations = plans.find((plan) => plan.kind === "operations")?.id;
   const data = await loadPlan(config, db, set, plans);
+  timing.reads = performance.now() - started;
+  started = performance.now();
   const { totals, ...all } = resultRows(data, await engine.computePlan(data), operations);
+  timing.engine = performance.now() - started;
   const row = (fields) => ({ id: crypto.randomUUID(), financial_plan_id: set.id, ...withoutOwner(fields) });
   const owned = (fields) => ({ ...row(fields), plan_id: fields.owner ?? null });
   const rows = {
@@ -1035,14 +1039,22 @@ async function clearDraft(config, trx, setId) {
 
 /**
  * Works out a draft Financial Plan's results again, in place of the ones it has. If that fails, it
- * clears them, so no stale numbers look current, and throws.
+ * clears them, so no stale numbers look current, and throws. Records in `timing` how long each part
+ * took, in ms, and how many rows it wrote.
  */
-async function writeDraftResults(config, db, setId, engine) {
+async function writeDraftResults(config, db, setId, engine, timing = {}) {
   try {
     return await db.transaction(async (trx) => {
+      let started = performance.now();
       const set = await clearDraft(config, trx, setId);
+      timing.clear = performance.now() - started;
       if (!set) return false;
-      await insertResults(trx, await calculate(config, trx, set, engine));
+      const results = await calculate(config, trx, set, engine, timing);
+      started = performance.now();
+      await insertResults(trx, results);
+      timing.writes = performance.now() - started;
+      // One more for its totals, in `plan_results`.
+      timing.rows = Object.values(results.rows).reduce((sum, list) => sum + list.length, 1);
       return true;
     });
   } catch (error) {
@@ -1368,10 +1380,15 @@ function register({ filter, action, init }, { services, env, database, getSchema
     async (id) => {
       try {
         const started = performance.now();
-        if (await writeDraftResults(config, database, id, engine))
+        const timing = {};
+        if (await writeDraftResults(config, database, id, engine, timing)) {
+          const ms = (n) => `${Math.round(n)} ms`;
           logger.info(
-            `frozen-plans: worked out the draft results of ${id} in ${Math.round(performance.now() - started)} ms`,
+            `frozen-plans: worked out the draft results of ${id} in ${ms(performance.now() - started)}` +
+              ` (clear ${ms(timing.clear)}, reads ${ms(timing.reads)}, engine ${ms(timing.engine)},` +
+              ` writes ${ms(timing.writes)}, ${timing.rows} rows)`,
           );
+        }
       } catch (error) {
         logger.error(error, `frozen-plans: couldn't work out the draft results of ${id}`);
       }
