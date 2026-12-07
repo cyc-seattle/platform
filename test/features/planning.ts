@@ -812,6 +812,36 @@ Step(
     });
   },
 );
+const costOf = (o: Item, name: string) =>
+  p.total((l) => l.cost_center_type === "offering" && l.cost_center_id === o["id"] && l.line_name === name);
+let rateId: string | undefined;
+Step('the Operations Plan\'s rate "Lodging, a night" of {money}', async (_, money: string) => {
+  rateId = (
+    await adminCreate("plan_rates", {
+      id: randomUUID(),
+      plan_id: await p.operationsPlan(),
+      name: "Lodging, a night",
+      amount_cents: cents(money),
+      account_id: await p.account("costs"),
+    })
+  ).id;
+});
+Step(
+  'an offering with a travel day that has {count} of "Lodging, a night", named Hotel',
+  async (_, quantity: string) => {
+    const offering = await offeringOf(undefined, 9);
+    const plan = offering["plan_id"] as string;
+    const [travel] = await p.activities(offering, [JUNE], "08:00", "12:00", { kind: "travel", uses_boats: false });
+    await p.given("plan_activity_costs", plan, travel!.id as string, {
+      name: "Hotel",
+      rate_id: rateId,
+      quantity: Number(quantity),
+    });
+  },
+);
+Step("the offering pays {money} for Hotel", async (_, money: string) => {
+  expect(costOf(p.offerings[0]!, "Hotel")).toBe(cents(money));
+});
 Step(
   "two offerings, of {count} participants and {count} participants, each practicing from {times}, in one block",
   async (_, first: string, second: string, times: string) => {
@@ -832,8 +862,6 @@ Step("the block has a van rental that costs {money}", async (_, money: string) =
     amount_cents: cents(money),
   });
 });
-const costOf = (o: Item, name: string) =>
-  p.total((l) => l.cost_center_type === "offering" && l.cost_center_id === o["id"] && l.line_name === name);
 Step("the offering pays {money} for food", async (_, money: string) => {
   expect(costOf(p.offerings[0]!, "Food")).toBe(cents(money));
 });

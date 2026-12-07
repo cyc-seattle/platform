@@ -787,6 +787,14 @@ Feature: Plans
       Then the first offering pays $300 for the van
       And the second offering pays $100 for the van
 
+  Rule: A cost on an activity can be a number of one of the year's rates, booked to the rate's account
+
+    Example: Two coaches' hotel for three nights, at the year's lodging rate
+      Given the Operations Plan's rate "Lodging, a night" of $150
+      And an offering with a travel day that has 6 of "Lodging, a night", named Hotel
+      When a planner calculates the P&L
+      Then the offering pays $900 for Hotel
+
   Rule: Powerboats are on the water only for their own activity's time
 
     Example: Two camps share powerboats, which aren't out during setup

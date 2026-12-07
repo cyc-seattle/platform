@@ -539,12 +539,8 @@ export const builders: Record<string, (fixed: Row) => Promise<Row>> = {
       amount_cents: 2_000_000,
       sort: 1,
     }),
-  // One row at most in each plan, so a new one goes in a plan of its own.
-  plan_rates: async (fixed) => ({
-    id: randomUUID(),
-    plan_id: fixed["plan_id"] ?? (await fresh("plans")),
-    mileage_rate_cents: 70,
-  }),
+  plan_rates: async (fixed) =>
+    inPlan(fixed, { name: `Lodging, a night ${key("rate")}`, amount_cents: 15_000, account_id: row["accounts"] }),
   plan_payroll_taxes: async (fixed) => inPlan(fixed, { name: `Payroll tax ${key("tax")}`, wage_share: 0.062 }),
   plan_revenue_charges: async (fixed) =>
     inPlan(fixed, {
@@ -678,7 +674,7 @@ export const changes: Record<string, () => Row> = {
   plan_labor_lines: () => ({ hours: 12 }),
   plan_budget_lines: () => ({ amount_cents: 11_000 }),
   plan_capital_items: () => ({ amount_cents: 2_100_000 }),
-  plan_rates: () => ({ mileage_rate_cents: 71 }),
+  plan_rates: () => ({ amount_cents: 16_000 }),
   plan_payroll_taxes: () => ({ wage_share: 0.0145 }),
   plan_revenue_charges: () => ({ rate: 0.03 }),
   plan_indirect_cost_rates: () => ({ indirect_cost_rate: 0.35 }),

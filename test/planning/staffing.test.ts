@@ -17,6 +17,7 @@ import {
   pool,
   program,
   cost,
+  rate,
   staffLevel,
   total,
   type Given,
@@ -982,6 +983,44 @@ describe("staffing", () => {
     // The planner's number stands, whatever the enrollment.
     off.target_enrollment = 3;
     expect(total(computePlan(data), { line: "costs", account_id: A.resources })).toBe(45_000);
+  });
+
+  it("books a cost at a rate as its quantity × the rate, on the rate's account", () => {
+    const p = product();
+    const off = offering(p.id, { target_enrollment: 7 });
+    const travel = activity(off.id, { date: "2027-10-16", kind: "travel", uses_boats: false });
+    const lodging = rate({ name: "Lodging, a night", amount_cents: 15_000, account_id: A.travel });
+    const data = emptyPlan({
+      products: [p],
+      plan_offerings: [off],
+      plan_activities: [travel],
+      plan_rates: [lodging],
+      plan_activity_costs: [
+        cost(travel.id, { name: "Hotel", rate_id: lodging.id, quantity: 6, account_id: null, amount_cents: null }),
+      ],
+    });
+    const out = computePlan(data);
+    const line = out.lines.find((l) => l.line_name === "Hotel")!;
+    expect(line).toMatchObject({ account_id: A.travel, amount_cents: 90_000, cost_center_id: off.id });
+    expect(line.explanation).toContain("$900.00 = 6 × $150.00 Lodging, a night");
+  });
+
+  it("warns about a cost at a missing rate, or with neither a rate nor an amount and account", () => {
+    const p = product();
+    const off = offering(p.id, { target_enrollment: 7 });
+    const a = activity(off.id);
+    const data = emptyPlan({
+      products: [p],
+      plan_offerings: [off],
+      plan_activities: [a],
+      plan_activity_costs: [
+        cost(a.id, { name: "Hotel", rate_id: "missing", amount_cents: null, account_id: null }),
+        cost(a.id, { name: "Van", amount_cents: 40_000, account_id: null }),
+      ],
+    });
+    const out = computePlan(data);
+    expect(total(out, { line: "costs" })).toBe(0);
+    expect(out.warnings.map((w) => w.code)).toEqual(expect.arrayContaining(["unknown_rate", "cost_without_amount"]));
   });
 
   it("counts a cost toward MTDC only if its account does", () => {

@@ -253,7 +253,7 @@ export const defaultViews: DefaultView[] = [
   {
     collection: "plan_activity_costs",
     sort: ["activity_id.date", "activity_id.start_time"],
-    fields: ["activity_id", "name", "amount_cents", "account_id", "plan_id"],
+    fields: ["activity_id", "name", "rate_id", "quantity", "amount_cents", "account_id", "plan_id"],
   },
   {
     collection: "plan_labor_lines",
@@ -272,8 +272,8 @@ export const defaultViews: DefaultView[] = [
   },
   {
     collection: "plan_rates",
-    sort: ["plan_id.financial_plan_id.name"],
-    fields: ["plan_id", "lodging_per_night_cents", "mileage_rate_cents"],
+    sort: ["plan_id.financial_plan_id.name", "name"],
+    fields: ["name", "amount_cents", "account_id", "plan_id"],
   },
   {
     collection: "plan_payroll_taxes",
