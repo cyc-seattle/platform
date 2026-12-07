@@ -45,7 +45,7 @@ async function before() {
     CREATE TABLE terms (id integer PRIMARY KEY, year integer NOT NULL, name varchar,
       archived_at timestamptz);
     CREATE TABLE form_990_lines (id uuid PRIMARY KEY, part varchar NOT NULL, line varchar NOT NULL,
-      name varchar NOT NULL);
+      name varchar NOT NULL, parent_id uuid REFERENCES form_990_lines (id));
   `);
   return db;
 }
@@ -219,9 +219,27 @@ describe("the catalog's rules", { timeout: 30_000 }, () => {
   });
 
   describe("Form 990 lines", () => {
+    it("links each lettered line to the line it's part of, as on the form", async () => {
+      const db = await before();
+      await install(db);
+      await seed(db);
+      expect(
+        await rows(
+          db,
+          `SELECT c.line, p.line AS parent FROM form_990_lines c LEFT JOIN form_990_lines p ON p.id = c.parent_id
+            ORDER BY c.line`,
+        ),
+      ).toEqual([
+        { line: "2", parent: null },
+        { line: "24", parent: null },
+        { line: "24e", parent: "24" },
+      ]);
+    });
+
     const LINES = [
       { part: "IX", line: "2", name: "Grants and other assistance to domestic individuals" },
-      { part: "IX", line: "24e", name: "All other expenses" },
+      { part: "IX", line: "24", name: "Other expenses" },
+      { part: "IX", line: "24e", name: "All other expenses", parent: "24" },
     ];
     const seed = (db: PGlite) =>
       db.transaction((tx) =>
@@ -247,7 +265,7 @@ describe("the catalog's rules", { timeout: 30_000 }, () => {
 
     it("adds each line once, and refuses a second with a part and line", async () => {
       const db = await withAccounts();
-      expect((await seed(db)).added).toBe(2);
+      expect((await seed(db)).added).toBe(3);
       expect((await seed(db)).added).toBe(0);
       await expect(
         db.exec(`INSERT INTO form_990_lines VALUES (gen_random_uuid(), 'IX', '2', 'Again')`),

@@ -1963,6 +1963,50 @@ fields:
       has_auto_increment: false
       foreign_key_table: null
       foreign_key_column: null
+  - collection: form_990_lines
+    field: parent_id
+    type: uuid
+    meta:
+      collection: form_990_lines
+      conditions: null
+      display: related-values
+      display_options:
+        template: "{{part}} {{line}}: {{name}}"
+      field: parent_id
+      group: null
+      hidden: false
+      interface: select-dropdown-m2o
+      note: The line it's part of, such as 11 for 11g. Empty for a line of its own.
+      options: null
+      readonly: false
+      required: false
+      searchable: true
+      sort: 5
+      special:
+        - m2o
+      translations:
+        - language: en-US
+          translation: Part of line
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: parent_id
+      table: form_990_lines
+      data_type: uuid
+      default_value: null
+      max_length: null
+      numeric_precision: null
+      numeric_scale: null
+      is_nullable: true
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: form_990_lines
+      foreign_key_column: id
   - collection: boat_classes
     field: id
     type: uuid
@@ -5960,6 +6004,27 @@ relations:
       foreign_key_table: form_990_lines
       foreign_key_column: id
       constraint_name: accounts_form_990_line_id_foreign
+      on_update: NO ACTION
+      on_delete: RESTRICT
+  - collection: form_990_lines
+    field: parent_id
+    related_collection: form_990_lines
+    meta:
+      junction_field: null
+      many_collection: form_990_lines
+      many_field: parent_id
+      one_allowed_collections: null
+      one_collection: form_990_lines
+      one_collection_field: null
+      one_deselect_action: nullify
+      one_field: null
+      sort_field: null
+    schema:
+      table: form_990_lines
+      column: parent_id
+      foreign_key_table: form_990_lines
+      foreign_key_column: id
+      constraint_name: form_990_lines_parent_id_foreign
       on_update: NO ACTION
       on_delete: RESTRICT
   - collection: products

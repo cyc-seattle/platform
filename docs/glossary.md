@@ -15,15 +15,15 @@ The standards are the federal grant rules,
 
 ### Money in
 
-| Term                     | Definition                                                                                                                                                | Standard                        |
-| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------- |
-| Revenue                  | Money earned or received in the year. It's grouped by source, never by function.                                                                          | ASC 958-225; Form 990 Part VIII |
-| Contributions and grants | Donations and grants.                                                                                                                                     | Form 990 Part VIII line 1       |
-| Program service revenue  | Fees for programs: each offering's fee × its enrollment.                                                                                                  | Form 990 Part VIII line 2       |
-| Other revenue            | Revenue from anything but programs, contributions and grants, such as merchandise, storage and charters. Merchandise sales are net of cost of goods sold. | Form 990 Part VIII lines 6–11   |
-| Fee                      | What a participant pays for a program's offering.                                                                                                         | common usage                    |
-| Price                    | What merchandise sells for. `price_cents` holds a fee or a price.                                                                                         | common usage                    |
-| Charge on revenue        | A rate × an offering's revenue, such as card fees, scholarships or B&O tax (`plan_revenue_charges`).                                                      | ours                            |
+| Term                     | Definition                                                                                                                                                                                                                                                                | Standard                        |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------- |
+| Revenue                  | Money earned or received in the year. It's grouped by source, never by function: by its account's Form 990 line's top line, compared exactly. Part VIII line 1 is contributions and grants, line 2 program service revenue, and every other Part VIII line other revenue. | ASC 958-225; Form 990 Part VIII |
+| Contributions and grants | Donations and grants.                                                                                                                                                                                                                                                     | Form 990 Part VIII line 1       |
+| Program service revenue  | Fees for programs: each offering's fee × its enrollment.                                                                                                                                                                                                                  | Form 990 Part VIII line 2       |
+| Other revenue            | Revenue from anything but programs, contributions and grants, such as merchandise, storage and charters. Merchandise sales are net of cost of goods sold.                                                                                                                 | Form 990 Part VIII lines 6–11   |
+| Fee                      | What a participant pays for a program's offering.                                                                                                                                                                                                                         | common usage                    |
+| Price                    | What merchandise sells for. `price_cents` holds a fee or a price.                                                                                                                                                                                                         | common usage                    |
+| Charge on revenue        | A rate × an offering's revenue, such as card fees, scholarships or B&O tax (`plan_revenue_charges`).                                                                                                                                                                      | ours                            |
 
 ### Money out
 
@@ -79,19 +79,19 @@ The standards are the federal grant rules,
 
 ### Statements and net assets
 
-| Term                                  | Definition                                                                                                                                    | Standard                         |
-| ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------- |
-| Net assets                            | What the organization owns − what it owes.                                                                                                    | ASC 958-210                      |
-| Net assets without donor restrictions | Net assets the board can spend on anything.                                                                                                   | ASC 958-210                      |
-| Net assets with donor restrictions    | Net assets a donor limited to a purpose or a time. Plans don't model them yet, so reports say "No gifts with donor restrictions are planned." | ASC 958-210                      |
-| Released from restrictions            | A restricted gift moved to without donor restrictions once it's spent as the donor asked.                                                     | ASC 958-205-45                   |
-| Change in net assets                  | Revenue − expenses for the year. The organization's result.                                                                                   | ASC 958-225                      |
-| Net change in cash                    | Change in net assets − capital purchases. It assumes cash moves in the year it's earned or spent, with no loans or depreciation.              | ASC 230                          |
-| Statement of activities               | Revenue by source, expenses by function, and the change in net assets.                                                                        | ASC 958-225                      |
-| Statement of functional expenses      | Expenses by natural classification and by function, in one table.                                                                             | ASC 958-720-45; Form 990 Part IX |
-| Statement of cash flows               | Cash in and out, from operating, investing and financing activities.                                                                          | ASC 230                          |
-| Statement of financial position       | What the organization owns and owes on a day, and its net assets.                                                                             | ASC 958-210; Form 990 Part X     |
-| Form 990 line                         | A line of Form 990 Part VIII, IX or X that an account is reported on (`form_990_lines`).                                                      | Form 990 Parts VIII–X            |
+| Term                                  | Definition                                                                                                                                                                     | Standard                         |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------- |
+| Net assets                            | What the organization owns − what it owes.                                                                                                                                     | ASC 958-210                      |
+| Net assets without donor restrictions | Net assets the board can spend on anything.                                                                                                                                    | ASC 958-210                      |
+| Net assets with donor restrictions    | Net assets a donor limited to a purpose or a time. Plans don't model them yet, so reports say "No gifts with donor restrictions are planned."                                  | ASC 958-210                      |
+| Released from restrictions            | A restricted gift moved to without donor restrictions once it's spent as the donor asked.                                                                                      | ASC 958-205-45                   |
+| Change in net assets                  | Revenue − expenses for the year. The organization's result.                                                                                                                    | ASC 958-225                      |
+| Net change in cash                    | Change in net assets − capital purchases. It assumes cash moves in the year it's earned or spent, with no loans or depreciation.                                               | ASC 230                          |
+| Statement of activities               | Revenue by source, expenses by function, and the change in net assets.                                                                                                         | ASC 958-225                      |
+| Statement of functional expenses      | Expenses by natural classification and by function, in one table.                                                                                                              | ASC 958-720-45; Form 990 Part IX |
+| Statement of cash flows               | Cash in and out, from operating, investing and financing activities.                                                                                                           | ASC 230                          |
+| Statement of financial position       | What the organization owns and owes on a day, and its net assets.                                                                                                              | ASC 958-210; Form 990 Part X     |
+| Form 990 line                         | A line of Form 990 Part VIII, IX or X that an account is reported on (`form_990_lines`). A lettered line, such as 1e, links to the line it's part of, its top line, such as 1. | Form 990 Parts VIII–X            |
 
 ### Plan structure
 

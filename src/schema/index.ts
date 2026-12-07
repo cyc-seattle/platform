@@ -648,6 +648,8 @@ export interface Form990Lines {
   line: string;
   /** The IRS's name for it. */
   name: string;
+  /** The line it's part of, such as 11 for 11g. Empty for a line of its own. */
+  parent_id: string | Form990Lines | null;
 }
 
 /** One row for each person the sync has seen in a program's Google Group. Set Removed at to stop the sync adding them back. Delete the row to let the sync add them again. */

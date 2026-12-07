@@ -10,7 +10,7 @@ export function installCatalogRules(db: Db): Promise<{ missing: string[]; instal
 /** Adds the Form 990 lines form_990_lines lacks, and links the accounts cyc0047 listed. */
 export function seedForm990Lines(
   db: Db,
-  lines: { part: string; line: string; name: string }[],
+  lines: { part: string; line: string; name: string; parent?: string }[],
 ): Promise<{ added: number; unlinked: Record<string, unknown>[] }>;
 
 /** Directus's error for a write a catalog trigger refused, or `error` as it is. */

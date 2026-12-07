@@ -166,13 +166,16 @@ export function emptyPlan(overrides: Partial<PlanData> = {}): PlanData {
       account(A.equipment, "6300", "expense"),
     ],
     form_990_lines: [
-      { id: F990.programService, part: "VIII", line: "2a", name: "Program service revenue" },
-      { id: F990.otherExpenses, part: "IX", line: "24a", name: "Other expenses" },
+      { id: "990-VIII-2", part: "VIII", line: "2", name: "Program service revenue", parent_id: null },
+      { id: F990.programService, part: "VIII", line: "2a", name: "Program service revenue", parent_id: "990-VIII-2" },
+      { id: "990-IX-24", part: "IX", line: "24", name: "Other expenses", parent_id: null },
+      { id: F990.otherExpenses, part: "IX", line: "24a", name: "Other expenses", parent_id: "990-IX-24" },
       {
         id: F990.grantsToIndividuals,
         part: "IX",
         line: "2",
         name: "Grants and other assistance to domestic individuals",
+        parent_id: null,
       },
     ],
     qualifications: [],

@@ -554,7 +554,10 @@ Each line's `line_name` says what it is:
   earned or spent, with no loans or depreciation (ASC 230).
 
 Breakdowns, such as revenue by source or expenses by function, come from the lines, grouped by account and
-`function`.
+`function`. `revenueSource` gives an account's source from its Form 990 line's top line, the line a lettered line is
+part of, compared exactly: Part VIII line 1 is contributions and grants, line 2 program service revenue, and every
+other Part VIII line other revenue. Nothing matches a prefix or splits a line number. Cost of goods sold, line 10b, is
+netted from sales.
 
 Its `indirect` gives the indirect costs (`indirect_cents`), what the indirect cost rates recover of them
 (`recovered_cents`), and what's under-recovered (`under_recovered_cents`, below zero when over-recovered). Its

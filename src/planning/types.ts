@@ -68,6 +68,8 @@ export interface Form990Line {
   /** Such as 2 or 11g. */
   line: string;
   name: string;
+  /** The line it's part of, such as 11 for 11g; null for a line of its own. */
+  parent_id: Id | null;
 }
 
 export interface Qualification {

@@ -214,7 +214,7 @@ async function installCatalogRules(db) {
 }
 
 /**
- * Adds each of `lines` that form_990_lines lacks, then links each account the glossary names migration listed to the
+ * Adds each of `lines` that form_990_lines lacks, links each lettered line to the line it's part of, then links each account the glossary names migration listed to the
  * line with its part and line, and drops the list, inside one transaction the caller opens, once the rules are in.
  * Returns how many lines it added, and the accounts it couldn't link, by number and name.
  */
@@ -227,6 +227,17 @@ async function seedForm990Lines(db, lines) {
       SELECT gen_random_uuid(), v.part, v.line, v.name FROM (VALUES ${values}) AS v (part, line, name)
       ON CONFLICT (part, line) DO NOTHING RETURNING id`,
   );
+  const parents = lines.filter((l) => l.parent !== undefined);
+  if (parents.length > 0) {
+    // A lettered line is part of its line, as on the form, so a report groups by that line without reading its number.
+    await db.exec(
+      `UPDATE form_990_lines c SET parent_id = p.id
+        FROM (VALUES ${parents.map((l) => `(${quoted(l.part)}, ${quoted(l.line)}, ${quoted(l.parent)})`).join(", ")})
+          AS v (part, line, parent)
+        JOIN form_990_lines p ON p.part = v.part AND p.line = v.parent
+        WHERE c.part = v.part AND c.line = v.line AND c.parent_id IS DISTINCT FROM p.id`,
+    );
+  }
   const [{ ready }] = await db.query(
     `SELECT to_regclass('${FORM_990_SEED}') IS NOT NULL AND EXISTS (SELECT 1 FROM information_schema.columns
       WHERE table_schema = current_schema() AND table_name = 'accounts' AND column_name = 'form_990_line_id') AS ready`,

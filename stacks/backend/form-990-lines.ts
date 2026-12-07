@@ -1,49 +1,60 @@
 // The lines of Form 990 Parts VIII (revenue), IX (functional expenses) and X (balance sheet) an account can be on,
-// with the IRS's names, which the catalog-rules hook adds to form_990_lines. Totals are left out, since no account is
-// booked to one. Line 24 of Part IX is there too, as prod's accounts used it before its lettered lines.
+// with the IRS's names, which the catalog-rules hook adds to form_990_lines. A lettered line names the line it's
+// part of, as on the form, so a report groups by that line without reading its number (cyc-seattle/platform#478).
+// Totals are left out, since no account is booked to one.
 
-/** One line of Form 990: its part, such as IX, its line, such as 11g, and the IRS's name for it. */
+/** One line of Form 990: its part, such as IX, its line, such as 11g, the IRS's name for it, and the line it's in. */
 export interface Form990Line {
   part: "VIII" | "IX" | "X";
   line: string;
   name: string;
+  /** The line it's part of, such as 11 for 11g. None for a line of its own. */
+  parent?: string;
 }
 
-const lines = (part: Form990Line["part"], rows: [string, string][]): Form990Line[] =>
-  rows.map(([line, name]) => ({ part, line, name }));
+const lines = (part: Form990Line["part"], rows: ([string, string] | [string, string, string])[]): Form990Line[] =>
+  rows.map(([line, name, parent]) => ({ part, line, name, ...(parent !== undefined && { parent }) }));
 
 export const FORM_990_LINES: Form990Line[] = [
   ...lines("VIII", [
-    ["1a", "Federated campaigns"],
-    ["1b", "Membership dues"],
-    ["1c", "Fundraising events"],
-    ["1d", "Related organizations"],
-    ["1e", "Government grants (contributions)"],
-    ["1f", "All other contributions, gifts, grants, and similar amounts not included above"],
-    ["1g", "Noncash contributions included in lines 1a–1f"],
-    ["2a", "Program service revenue"],
-    ["2b", "Program service revenue"],
-    ["2c", "Program service revenue"],
-    ["2d", "Program service revenue"],
-    ["2e", "Program service revenue"],
-    ["2f", "All other program service revenue"],
+    ["1", "Contributions, gifts, grants, and other similar amounts"],
+    ["1a", "Federated campaigns", "1"],
+    ["1b", "Membership dues", "1"],
+    ["1c", "Fundraising events", "1"],
+    ["1d", "Related organizations", "1"],
+    ["1e", "Government grants (contributions)", "1"],
+    ["1f", "All other contributions, gifts, grants, and similar amounts not included above", "1"],
+    ["1g", "Noncash contributions included in lines 1a–1f", "1"],
+    ["2", "Program service revenue"],
+    ["2a", "Program service revenue", "2"],
+    ["2b", "Program service revenue", "2"],
+    ["2c", "Program service revenue", "2"],
+    ["2d", "Program service revenue", "2"],
+    ["2e", "Program service revenue", "2"],
+    ["2f", "All other program service revenue", "2"],
     ["3", "Investment income (including dividends, interest, and other similar amounts)"],
     ["4", "Income from investment of tax-exempt bond proceeds"],
     ["5", "Royalties"],
-    ["6a", "Gross rents"],
-    ["6b", "Less: rental expenses"],
-    ["7a", "Gross amount from sales of assets other than inventory"],
-    ["7b", "Less: cost or other basis and sales expenses"],
-    ["8a", "Gross income from fundraising events"],
-    ["8b", "Less: direct expenses (fundraising events)"],
-    ["9a", "Gross income from gaming activities"],
-    ["9b", "Less: direct expenses (gaming activities)"],
-    ["10a", "Gross sales of inventory, less returns and allowances"],
-    ["10b", "Less: cost of goods sold"],
-    ["11a", "Miscellaneous revenue"],
-    ["11b", "Miscellaneous revenue"],
-    ["11c", "Miscellaneous revenue"],
-    ["11d", "All other revenue"],
+    ["6", "Rents"],
+    ["6a", "Gross rents", "6"],
+    ["6b", "Less: rental expenses", "6"],
+    ["7", "Sales of assets other than inventory"],
+    ["7a", "Gross amount from sales of assets other than inventory", "7"],
+    ["7b", "Less: cost or other basis and sales expenses", "7"],
+    ["8", "Fundraising events"],
+    ["8a", "Gross income from fundraising events", "8"],
+    ["8b", "Less: direct expenses (fundraising events)", "8"],
+    ["9", "Gaming activities"],
+    ["9a", "Gross income from gaming activities", "9"],
+    ["9b", "Less: direct expenses (gaming activities)", "9"],
+    ["10", "Sales of inventory"],
+    ["10a", "Gross sales of inventory, less returns and allowances", "10"],
+    ["10b", "Less: cost of goods sold", "10"],
+    ["11", "Miscellaneous revenue"],
+    ["11a", "Miscellaneous revenue", "11"],
+    ["11b", "Miscellaneous revenue", "11"],
+    ["11c", "Miscellaneous revenue", "11"],
+    ["11d", "All other revenue", "11"],
   ]),
   ...lines("IX", [
     ["1", "Grants and other assistance to domestic organizations and domestic governments"],
@@ -56,13 +67,14 @@ export const FORM_990_LINES: Form990Line[] = [
     ["8", "Pension plan accruals and contributions"],
     ["9", "Other employee benefits"],
     ["10", "Payroll taxes"],
-    ["11a", "Fees for services: management"],
-    ["11b", "Fees for services: legal"],
-    ["11c", "Fees for services: accounting"],
-    ["11d", "Fees for services: lobbying"],
-    ["11e", "Fees for services: professional fundraising services"],
-    ["11f", "Fees for services: investment management fees"],
-    ["11g", "Fees for services: other"],
+    ["11", "Fees for services (nonemployees)"],
+    ["11a", "Fees for services: management", "11"],
+    ["11b", "Fees for services: legal", "11"],
+    ["11c", "Fees for services: accounting", "11"],
+    ["11d", "Fees for services: lobbying", "11"],
+    ["11e", "Fees for services: professional fundraising services", "11"],
+    ["11f", "Fees for services: investment management fees", "11"],
+    ["11g", "Fees for services: other", "11"],
     ["12", "Advertising and promotion"],
     ["13", "Office expenses"],
     ["14", "Information technology"],
@@ -76,11 +88,11 @@ export const FORM_990_LINES: Form990Line[] = [
     ["22", "Depreciation, depletion, and amortization"],
     ["23", "Insurance"],
     ["24", "Other expenses"],
-    ["24a", "Other expenses"],
-    ["24b", "Other expenses"],
-    ["24c", "Other expenses"],
-    ["24d", "Other expenses"],
-    ["24e", "All other expenses"],
+    ["24a", "Other expenses", "24"],
+    ["24b", "Other expenses", "24"],
+    ["24c", "Other expenses", "24"],
+    ["24d", "Other expenses", "24"],
+    ["24e", "All other expenses", "24"],
   ]),
   ...lines("X", [
     ["1", "Cash: non-interest-bearing"],
@@ -92,8 +104,9 @@ export const FORM_990_LINES: Form990Line[] = [
     ["7", "Notes and loans receivable, net"],
     ["8", "Inventories for sale or use"],
     ["9", "Prepaid expenses and deferred charges"],
-    ["10a", "Land, buildings, and equipment: cost or other basis"],
-    ["10b", "Less: accumulated depreciation"],
+    ["10", "Land, buildings, and equipment"],
+    ["10a", "Land, buildings, and equipment: cost or other basis", "10"],
+    ["10b", "Less: accumulated depreciation", "10"],
     ["11", "Investments: publicly traded securities"],
     ["12", "Investments: other securities"],
     ["13", "Investments: program-related"],
