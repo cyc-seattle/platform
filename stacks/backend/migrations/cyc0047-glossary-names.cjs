@@ -250,7 +250,7 @@ BEGIN
   IF to_regclass('plan_result_lines') IS NOT NULL AND NOT ${has("plan_result_lines", "pool_id")} THEN
     ALTER TABLE plan_result_lines DISABLE TRIGGER USER;
     ALTER TABLE plan_result_lines ADD COLUMN pool_id uuid;
-    UPDATE plan_result_lines SET pool_id = substring(line FROM '^(?:pool|unrecovered):([0-9a-f-]{36}):')::uuid
+    UPDATE plan_result_lines SET pool_id = split_part(line, ':', 2)::uuid
       WHERE line ~ '^(pool|unrecovered):[0-9a-f-]{36}:';
     ALTER TABLE plan_result_lines ENABLE TRIGGER USER;
     IF to_regclass('directus_fields') IS NOT NULL THEN
