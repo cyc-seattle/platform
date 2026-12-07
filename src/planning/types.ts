@@ -152,7 +152,7 @@ export interface Organization {
 
 /** A cost the engine calculates. The organization sets which account each is recorded in. */
 export type CostType =
-  "coach_wages" | "salaries" | "payroll_tax" | "powerboats" | "boat_maintenance" | "resources" | "travel" | "cogs";
+  "coach_wages" | "salaries" | "payroll_tax" | "powerboats" | "boat_maintenance" | "resources" | "cogs";
 
 export interface OrganizationCostAccount {
   id: Id;

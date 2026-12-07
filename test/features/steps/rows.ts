@@ -486,8 +486,6 @@ export const builders: Record<string, (fixed: Row) => Promise<Row>> = {
       notes: ["Add a Junior Instructor when there are more than 12 sailors."],
     }),
   plan_activity_blocks: async (fixed) => inPlan(fixed, { date: "2027-06-02", name: `Block ${key("block")}` }),
-  plan_trips: async (fixed) =>
-    inPlan(fixed, { offering_id: samePlanId("plan_offerings", fixed), name: `Trip ${key("trip")}`, nights: 2 }),
   plan_activities: async (fixed) =>
     inPlan(fixed, {
       offering_id: samePlanId("plan_offerings", fixed),
@@ -541,12 +539,6 @@ export const builders: Record<string, (fixed: Row) => Promise<Row>> = {
       amount_cents: 2_000_000,
       sort: 1,
     }),
-  // One row at most in each plan, so a new one goes in a plan of its own.
-  plan_rates: async (fixed) => ({
-    id: randomUUID(),
-    plan_id: fixed["plan_id"] ?? (await fresh("plans")),
-    mileage_rate_cents: 70,
-  }),
   plan_payroll_taxes: async (fixed) => inPlan(fixed, { name: `Payroll tax ${key("tax")}`, wage_share: 0.062 }),
   plan_revenue_charges: async (fixed) =>
     inPlan(fixed, {
@@ -676,12 +668,10 @@ export const changes: Record<string, () => Row> = {
   plan_activity_staff: () => ({ count: 3 }),
   plan_activity_boats: () => ({ count: 5 }),
   plan_activity_costs: () => ({ amount_cents: 50_000 }),
-  plan_trips: () => ({ nights: 3 }),
   plan_activities: () => ({ end_time: "13:00:00" }),
   plan_labor_lines: () => ({ hours: 12 }),
   plan_budget_lines: () => ({ amount_cents: 11_000 }),
   plan_capital_items: () => ({ amount_cents: 2_100_000 }),
-  plan_rates: () => ({ mileage_rate_cents: 71 }),
   plan_payroll_taxes: () => ({ wage_share: 0.0145 }),
   plan_revenue_charges: () => ({ rate: 0.03 }),
   plan_indirect_cost_rates: () => ({ indirect_cost_rate: 0.35 }),
@@ -810,7 +800,6 @@ export const PLAN_ROWS = [
   "plan_terms",
   "plan_offerings",
   "plan_programs",
-  "plan_trips",
   "plan_activity_blocks",
   "plan_activities",
   "plan_activity_staff",
@@ -819,7 +808,6 @@ export const PLAN_ROWS = [
   "plan_labor_lines",
   "plan_budget_lines",
   "plan_capital_items",
-  "plan_rates",
   "plan_payroll_taxes",
   "plan_revenue_charges",
   "plan_indirect_cost_rates",
@@ -839,7 +827,6 @@ export const OPERATIONS_PLAN_ROWS = [
   "plan_staff_levels",
   "plan_terms",
   "plan_capital_items",
-  "plan_rates",
   "plan_payroll_taxes",
   "plan_revenue_charges",
   "plan_indirect_cost_rates",

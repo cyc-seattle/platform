@@ -227,7 +227,7 @@ erDiagram
     organization_cost_accounts {
         uuid id PK
         uuid organization_id FK
-        string cost_type "coach_wages|salaries|payroll_tax|powerboats|boat_maintenance|resources|travel|cogs"
+        string cost_type "coach_wages|salaries|payroll_tax|powerboats|boat_maintenance|resources|cogs"
         uuid account_id FK
     }
 ```
@@ -354,8 +354,6 @@ erDiagram
     offerings |o--o{ plan_offerings : "became"
     plan_terms |o--o{ plan_offerings : "term of, in the Operations Plan"
     plan_offerings |o--o{ plan_activities : runs
-    plan_offerings ||--o{ plan_trips : "travels for"
-    plan_trips |o--o{ plan_activities : "travel days"
     plans ||--o{ plan_activity_blocks : contains
     plan_activity_blocks |o--o{ plan_activities : "shares the costs of"
     plan_activities ||--o{ plan_activity_staff : "staffed by"
@@ -401,7 +399,6 @@ erDiagram
     }
     plan_activities {
         uuid offering_id FK "none: its block's offerings share it"
-        uuid trip_id FK "travel days"
         date date
         time start_time
         time end_time
@@ -433,13 +430,6 @@ erDiagram
         string name "such as Food"
         uuid account_id FK
         int amount_cents "the whole cost"
-    }
-    plan_trips {
-        uuid offering_id FK
-        string name
-        int nights
-        int airfare_cents "per coach"
-        int miles
     }
     plan_labor_lines {
         string name
@@ -475,7 +465,7 @@ Each activity is a dated row. The planner enters them, or a tool such as a sched
 
 Each program has one `plan_programs` row in its area's Program Plan: the staff level that coaches it, how many sailors one coach at that level can take, how many of its sailboats one powerboat can watch (US Sailing's number differs by the sailors' experience), and its `notes`. Its indirect cost rate is in the Operations Plan. Like a plan's own `notes`, a program's are the planner's short notes for their AI, and the engine never reads them ([cyc-seattle/platform#149](https://github.com/cyc-seattle/platform/issues/149)). Being in a plan, they're copied with it, so two drafts can try different settings. Directus can't make a pair of columns unique, so nothing stops a second row for a program, and the engine then uses whichever it reads last.
 
-Each activity's rows say what it's given: `plan_activity_staff`, a number at a staff level or one salaried position, paid out of the salary or by the hour; `plan_activity_boats`, its boats of a class, sailboats or powerboats such as RIBs: the organization's own, the ones it charters, and the ones participants bring; and `plan_activity_costs`, its other costs, such as airfare, lodging, miles, an entry fee or food, each the whole amount on one account, which the planner works out. `plan_trips` and `plan_rates`, which priced trips, are no longer read, and go once Sail Team stops reading them ([cyc-seattle/platform#477](https://github.com/cyc-seattle/platform/issues/477)). The planner, or their AI, writes them. Nothing derives them, and nothing records which rule made them.
+Each activity's rows say what it's given: `plan_activity_staff`, a number at a staff level or one salaried position, paid out of the salary or by the hour; `plan_activity_boats`, its boats of a class, sailboats or powerboats such as RIBs: the organization's own, the ones it charters, and the ones participants bring; and `plan_activity_costs`, its other costs, such as airfare, lodging, miles, an entry fee or food, each the whole amount on one account, which the planner works out. Trips and the year's lodging and mileage rates, which priced them, are gone ([cyc-seattle/platform#477](https://github.com/cyc-seattle/platform/issues/477)). The planner, or their AI, writes them. Nothing derives them, and nothing records which rule made them.
 
 A block, in `plan_activity_blocks`, is the activities on one date whose offerings share the costs of the ones with no offering, such as Summer Camp on July 13: its setup, its clean up, and a shared activity holding the powerboats every camp uses, beside each camp's own activity with its own staff and sailboats. Each activity is in at most one block, through `block_id`. An activity with no offering belongs to its block. Every foreign key restricts delete, so an activity's rows go before the activity, and its `block_id` before the block.
 
@@ -489,7 +479,6 @@ A budget line counts in its `fiscal_year`. Capital belongs in the Operations Pla
 
 ```mermaid
 erDiagram
-    plans ||--o| plan_rates : contains
     plans ||--o{ plan_payroll_taxes : contains
     plans ||--o{ plan_staff_levels : contains
     staff_levels ||--o{ plan_staff_levels : "rate for"
@@ -516,10 +505,6 @@ erDiagram
     plan_terms |o--o{ plan_bonus_owners : "paid in"
     products ||--o{ plan_bonus_owner_products : "owned by"
 
-    plan_rates {
-        int lodging_per_night_cents
-        int mileage_rate_cents
-    }
     plan_payroll_taxes {
         string name
         decimal wage_share "share of wages, or"

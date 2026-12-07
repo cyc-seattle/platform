@@ -120,7 +120,6 @@ async function plans(db: PGlite, year = 2027) {
     status: "draft",
   });
   const operations = await w.insert("plans", { financial_plan_id: set, kind: "operations" });
-  await w.insert("plan_rates", { plan_id: operations });
   const frozen = await w.insert("plans", { financial_plan_id: set, kind: "program_area", program_area_id: area });
   // The catalog offering both Financial Plans' offerings plan.
   const session = await w.insert("sessions", {
@@ -871,7 +870,7 @@ describe("the frozen-plans triggers", { timeout: 30_000 }, () => {
   });
 
   it("install again in place, without a second trigger", async () => {
-    await db.exec(`DROP TRIGGER cyc_frozen_plans ON plan_trips`);
+    await db.exec(`DROP TRIGGER cyc_frozen_plans ON plan_activity_costs`);
     await db.transaction((tx) => installTriggers(config(false), connect(tx)));
     const { rows } = await db.query<{ count: number }>(
       `SELECT count(*)::int AS count FROM pg_trigger WHERE tgname = 'cyc_frozen_plans' AND tgrelid = 'plan_offerings'::regclass`,
@@ -896,7 +895,7 @@ describe("installing the frozen-plans triggers", { timeout: 30_000 }, () => {
     const again = () => db.transaction((tx) => installTriggers(config(false), connect(tx)));
     expect(await again()).toEqual({ missing: [], installed: false });
     // A table a schema apply made again has lost its trigger.
-    await db.exec(`DROP TRIGGER cyc_frozen_plans ON plan_trips`);
+    await db.exec(`DROP TRIGGER cyc_frozen_plans ON plan_activity_costs`);
     expect(await again()).toEqual({ missing: [], installed: true });
     // So has a config that changed, such as the CI stack's flag.
     expect(await db.transaction((tx) => installTriggers(config(true), connect(tx)))).toEqual({
@@ -917,10 +916,10 @@ describe("installing the frozen-plans triggers", { timeout: 30_000 }, () => {
 
   it("reports a table that lacks its trigger", async () => {
     const db = await database(config(false));
-    await db.exec(`DROP TRIGGER cyc_frozen_plans ON plan_trips`);
+    await db.exec(`DROP TRIGGER cyc_frozen_plans ON plan_activity_costs`);
     const status = await db.transaction((tx) => triggerStatus(config(false), connect(tx)));
     expect(status.tables).toMatchObject({
-      plan_trips: false,
+      plan_activity_costs: false,
       plan_offerings: true,
       plans: true,
       financial_plans: true,

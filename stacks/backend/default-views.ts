@@ -231,11 +231,6 @@ export const defaultViews: DefaultView[] = [
     fields: ["product_id", "plan_id", "staff_level_id", "sailors_per_coach", "sailboats_per_powerboat"],
   },
   {
-    collection: "plan_trips",
-    sort: ["offering_id.offering_id.session_id.name", "name"],
-    fields: ["name", "offering_id", "nights", "miles", "airfare_cents"],
-  },
-  {
     collection: "plan_activities",
     sort: ["date", "start_time"],
     fields: ["date", "start_time", "end_time", "offering_id", "kind"],
@@ -274,11 +269,6 @@ export const defaultViews: DefaultView[] = [
     collection: "plan_capital_items",
     sort: ["plan_id.financial_plan_id.name", "sort", "name"],
     fields: ["sort", "name", "amount_cents", "account_id", "plan_id"],
-  },
-  {
-    collection: "plan_rates",
-    sort: ["plan_id.financial_plan_id.name"],
-    fields: ["plan_id", "lodging_per_night_cents", "mileage_rate_cents"],
   },
   {
     collection: "plan_payroll_taxes",

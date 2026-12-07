@@ -139,7 +139,6 @@ export function emptyPlan(overrides: Partial<PlanData> = {}): PlanData {
         ["powerboats", A.powerboats],
         ["boat_maintenance", A.boats],
         ["resources", A.resources],
-        ["travel", A.travel],
         ["cogs", A.cogs],
       ] as const
     ).map(([cost_type, account_id]) => ({ id: `cost-${cost_type}`, organization_id: "org", cost_type, account_id })),

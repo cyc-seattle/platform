@@ -3991,8 +3991,6 @@ fields:
             value: boat_maintenance
           - text: Boat charters
             value: resources
-          - text: Travel
-            value: travel
           - text: Cost of goods
             value: cogs
           - text: Card fees
@@ -4016,8 +4014,6 @@ fields:
             value: boat_maintenance
           - text: Boat charters
             value: resources
-          - text: Travel
-            value: travel
           - text: Cost of goods
             value: cogs
           - text: Card fees
@@ -4037,9 +4033,8 @@ fields:
             - powerboats
             - boat_maintenance
             - resources
-            - travel
             - cogs
-      validation_message: "Must be one of: coach_wages, salaries, payroll_tax, powerboats, boat_maintenance, resources, travel, cogs."
+      validation_message: "Must be one of: coach_wages, salaries, payroll_tax, powerboats, boat_maintenance, resources, cogs."
       width: full
     schema:
       name: cost_type

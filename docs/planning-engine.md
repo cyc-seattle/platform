@@ -114,7 +114,7 @@ Plan policy can read them.
   late December of one plan and a block in January of the next aren't checked against each other.
 - Each staff level, salaried position and boat class has one rate for the year.
 - Each cost the engine calculates (coach wages, salaries, payroll tax, powerboats, boat maintenance,
-  boat charters (`resources`), travel and COGS) is recorded in the account set for it in
+  boat charters (`resources`) and COGS) is recorded in the account set for it in
   `organization_cost_accounts`. If no account is set, the engine leaves that cost out and shows a
   warning.
 
@@ -176,8 +176,8 @@ such as Summer Camp's setup, clean up and powerboats on July 13.
   engine doesn't count people for them: the planner works out the number, such as 9 people's food at $50.
   They're split like its staff and boats, and count toward MTDC as their account says. A cost on an activity
   with no offering, in a block with no offering to pay for it, costs nothing, and the engine warns
-  (`cost_without_offerings`). The engine no longer reads `plan_trips` or `plan_rates`
-  ([cyc-seattle/platform#477](https://github.com/cyc-seattle/platform/issues/477)).
+  (`cost_without_offerings`). Trips, `plan_trips`, and the year's lodging and mileage
+  rates, `plan_rates`, are gone ([cyc-seattle/platform#477](https://github.com/cyc-seattle/platform/issues/477)).
 
 ### A full program
 

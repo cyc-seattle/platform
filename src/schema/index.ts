@@ -65,7 +65,6 @@ export interface Schema {
   plan_payroll_taxes: PlanPayrollTaxes[];
   plan_pools: PlanPools[];
   plan_programs: PlanPrograms[];
-  plan_rates: PlanRates[];
   plan_result_bonuses: PlanResultBonuses[];
   plan_result_capital: PlanResultCapital[];
   plan_result_lines: PlanResultLines[];
@@ -79,7 +78,6 @@ export interface Schema {
   plan_sessions: PlanSessions[];
   plan_staff_levels: PlanStaffLevels[];
   plan_terms: PlanTerms[];
-  plan_trips: PlanTrips[];
   plans: Plans[];
   products: Products[];
   program_areas: ProgramAreas[];
@@ -794,15 +792,7 @@ export interface OrganizationCostAccounts {
   id: string;
   organization_id: string | Organizations;
   cost_type:
-    | "coach_wages"
-    | "salaries"
-    | "payroll_tax"
-    | "powerboats"
-    | "boat_maintenance"
-    | "resources"
-    | "travel"
-    | "cogs"
-    | "card_fees";
+    "coach_wages" | "salaries" | "payroll_tax" | "powerboats" | "boat_maintenance" | "resources" | "cogs" | "card_fees";
   account_id: string | Accounts;
 }
 
@@ -867,8 +857,6 @@ export interface PlanActivities {
   plan_id: string | Plans;
   /** Empty for an activity its block's offerings share, such as their setup or clean up. */
   offering_id: string | PlanOfferings | null;
-  /** The trip a travel day belongs to. */
-  trip_id: string | PlanTrips | null;
   date: string;
   start_time: string | null;
   end_time: string | null;
@@ -1115,17 +1103,6 @@ export interface PlanPrograms {
   sailboats_per_powerboat: string | null;
   /** The program's rules, for your AI to follow in each of its offerings. Short notes, one a line, each up to 280 characters. Bold, italic, code and links work. */
   notes: string[] | null;
-}
-
-/** No longer used: the P&L reads no lodging or mileage rate. Put a trip's lodging and miles on its travel activity as costs. */
-export interface PlanRates {
-  id: string;
-  /** The plan this row belongs to. */
-  plan_id: string | Plans;
-  /** In cents: 12500 is $125.00. */
-  lodging_per_night_cents: number | null;
-  /** In cents: 12500 is $125.00. */
-  mileage_rate_cents: number | null;
 }
 
 /** Each bonus in a Financial Plan, for each term, and for the offerings in no term on the year. A draft's are worked out again a moment after each change to it, and a frozen one's when it's frozen, and then never change. */
@@ -1381,19 +1358,6 @@ export interface PlanTerms {
   ends_on: string;
   /** The catalog term it became. Sync from plan sets it; empty until then. */
   term_id: string | Terms | null;
-}
-
-/** No longer used: the P&L leaves trips out. Put a trip's airfare, lodging and miles on its travel activity as costs. */
-export interface PlanTrips {
-  id: string;
-  /** The plan this row belongs to. */
-  plan_id: string | Plans;
-  offering_id: string | PlanOfferings;
-  name: string;
-  nights: number | null;
-  /** Per coach. In cents: 12500 is $125.00. */
-  airfare_cents: number | null;
-  miles: number | null;
 }
 
 /** One part of a Financial Plan, with every row it holds: a program area's Program Plan, or the Operations Plan. */
