@@ -8,6 +8,7 @@ function counts(entry: Entry): boolean {
 
 /** Sums the entries an offering's base counts, weighting each by `weigh`. */
 function sumEntries(ctx: Context, offeringId: Id, weigh: (e: Entry) => number): number {
+  ctx.settle();
   let total = 0;
   for (const e of ctx.entries) {
     if (e.cost_center_type !== "offering" || e.cost_center_id !== offeringId || !counts(e)) continue;
@@ -28,16 +29,13 @@ export function revenue(ctx: Context, offeringId: Id): number {
 }
 
 /**
- * How an amount on a product or program area divides among its offerings, by MTDC. Null
- * when it has none.
+ * Each offering's MTDC, which an amount on a product or program area divides among them by. Null when it has no
+ * offerings.
  */
 export function spreadWeights(ctx: Context, type: "product" | "program_area", key: Id): Map<Id, number> | null {
   const offerings = ctx.data.plan_offerings.filter((o) =>
     type === "product" ? o.product_id === key : ctx.products.get(o.product_id)?.program_area_id === key,
   );
   if (offerings.length === 0) return null;
-  const weights = new Map(offerings.map((o) => [o.id, Math.max(0, mtdc(ctx, o.id))]));
-  const total = [...weights.values()].reduce((t, w) => t + w, 0);
-  if (total <= 0) return new Map(offerings.map((o) => [o.id, 1 / offerings.length]));
-  return new Map([...weights].map(([k, w]) => [k, w / total]));
+  return new Map(offerings.map((o) => [o.id, Math.max(0, mtdc(ctx, o.id))]));
 }

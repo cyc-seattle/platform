@@ -157,10 +157,10 @@ describe("payroll tax on a bonus", () => {
       ],
     });
     const out = computePlan(withRate(data, 0.2));
-    // B = 0.5 × (1000000 − 100000 − 0.2 × 100000) ÷ (1 + 0.5 × 0.2 × 1.1), with its 10% tax in MTDC too.
-    expect(total(out, { line: "bonus:" })).toBe(396_396);
+    // B = 0.5 × its bonus base, 1000000 − 100000 − 0.2 × (100000 + B + its 10% tax), to the cent.
+    expect(total(out, { line: "bonus:" })).toBe(396_397);
     expect(total(out, { line: "bonus_payroll_tax:" })).toBe(39_640);
-    expect(pnlOf(out, first.id).mtdc_cents).toBe(536_036);
+    expect(pnlOf(out, first.id).mtdc_cents).toBe(536_037);
     expect(total(out, { line: "pool:", cost_center_id: first.id })).toBe(107_207);
     expect(out.bonuses.map((b) => b.net_cents)).toEqual([792_793]);
   });
