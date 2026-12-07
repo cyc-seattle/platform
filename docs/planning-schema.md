@@ -672,6 +672,9 @@ erDiagram
         int sailor_days
         int allocated_capacity
         int breakeven_enrollment
+        text revenue_explanation
+        text expense_explanation
+        text breakeven_explanation "offerings with a capacity"
         uuid term_id "for program_area_term; null is no term"
         string term_name
         date term_starts_on
@@ -685,8 +688,9 @@ erDiagram
         string term_name
         date term_starts_on
         decimal bonus_rate
-        int net_cents
+        int net_cents "the bonus base"
         int bonus_cents
+        text bonus_explanation
         uuid program_area_id "null when its products span areas"
     }
     plan_result_positions {
@@ -702,6 +706,7 @@ erDiagram
         int booking_cents
         int bonus_cents
         int total_pay_cents
+        text total_pay_explanation
         int payroll_tax_cents
         decimal double_booked_hours
         int double_booked_dates
