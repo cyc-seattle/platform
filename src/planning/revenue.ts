@@ -13,9 +13,8 @@ export function countDays(ctx: Context, activities: ComputedActivity[]): void {
 }
 
 /**
- * Records each offering's revenue, price × enrollment, with its COGS and the Operations Plan's
- * charges set as a share of revenue. A charge on a revenue account adds revenue; on an expense
- * account, a cost.
+ * Records each offering's revenue, its fee or price × its target enrollment, with its COGS and the Operations
+ * Plan's charges on revenue. A charge on a revenue account adds revenue; on an expense account, a cost.
  */
 export function bookRevenue(ctx: Context): void {
   for (const offering of ctx.data.plan_offerings) {
@@ -33,14 +32,7 @@ export function bookRevenue(ctx: Context): void {
       ctx.warn("no_revenue_account", `${product.name}'s revenue is left out.`, product.id);
       continue;
     }
-    const book = (
-      account: string,
-      amount: number,
-      line: string,
-      name: string,
-      explanation: string,
-      mtdc_share = 1,
-    ): void =>
+    const book = (account: string, amount: number, line: string, name: string, explanation: string): void =>
       ctx.book({
         cost_center_type: "offering",
         cost_center_id: offering.id,
@@ -50,10 +42,9 @@ export function bookRevenue(ctx: Context): void {
         line_key: `${line}:${offering.id}`,
         line_name: name,
         explanation,
-        mtdc_share,
       });
 
-    book(revenueAccount, total, "revenue", "Revenue", `${price}¢ × ${enrollment} enrolled`);
+    book(revenueAccount, total, "revenue", "Revenue", `${price}¢ × ${enrollment} target enrollment`);
     if (offering.cogs_rate != null && offering.cogs_rate > 0) {
       const cogs = ctx.costAccount("cogs");
       if (cogs !== undefined)
@@ -67,7 +58,6 @@ export function bookRevenue(ctx: Context): void {
         `charge:${charge.id}`,
         charge.name,
         `${charge.name}: ${charge.rate} × revenue`,
-        charge.in_mtdc ? 1 : 0,
       );
     }
   }

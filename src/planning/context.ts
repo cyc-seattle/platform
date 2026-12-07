@@ -1,6 +1,7 @@
 import type {
   Account,
   AccountFunction,
+  Form990Line,
   CostCenterType,
   CostType,
   DateString,
@@ -9,7 +10,9 @@ import type {
   CalcData,
   OfferingInPlan,
   PlanPayrollTax,
+  PlanPool,
   Plan,
+  PlanRates,
   Product,
   ProgramArea,
   WarningCategory,
@@ -22,7 +25,7 @@ const ALLOCATION_WARNINGS = new Set([
   "over_inventory_boats",
   "short_of_boats",
   "short_of_staff",
-  "short_of_coach_boats",
+  "short_of_powerboats",
   "closed_date",
   "position_double_booked",
 ]);
@@ -32,7 +35,7 @@ const COST_TYPES: Record<CostType, string> = {
   coach_wages: "coach wages",
   salaries: "salaries",
   payroll_tax: "payroll tax",
-  ribs: "coach boats",
+  powerboats: "powerboats",
   boat_maintenance: "boat maintenance",
   resources: "boat charters",
   travel: "travel",
@@ -47,7 +50,7 @@ export interface WarningScope {
   severity?: WarningSeverity;
 }
 
-/** The step that recorded an entry. Only `direct` entries count toward MTDC. */
+/** The step that recorded an entry. `direct` and `bonus` entries count in MTDC; indirect costs, `pool`, never do. */
 export type Stage = "direct" | "pool" | "bonus";
 
 /** One amount, in fractional cents, before lines are rounded and summed. */
@@ -62,16 +65,21 @@ export interface Entry {
   line_name: string;
   explanation: string;
   stage: Stage;
-  /** How much of the amount MTDC counts: 1, or 0 when it leaves MTDC, such as a boat charter. */
-  mtdc_share: number;
+  /** For indirect costs, and what the rates under- or over-recover, the pool whose line it is. */
+  pool_id: Id | null;
+  /**
+   * Left out of MTDC whatever its account says: boat charters, until the treasurer books them to an account of their
+   * own, since prod's also holds travel, which counts (cyc-seattle/platform#478).
+   */
+  excluded_from_mtdc: boolean;
   /** Whether it's wages, which a payroll tax on wages is charged on. */
   wages: boolean;
   /** The paid hours behind a wage, which a payroll tax by the hour is charged on. */
   paid_hours: number;
 }
 
-export type EntryInput = Omit<Entry, "stage" | "mtdc_share" | "wages" | "paid_hours"> &
-  Partial<Pick<Entry, "stage" | "mtdc_share" | "wages" | "paid_hours">>;
+export type EntryInput = Omit<Entry, "stage" | "pool_id" | "excluded_from_mtdc" | "wages" | "paid_hours"> &
+  Partial<Pick<Entry, "stage" | "pool_id" | "excluded_from_mtdc" | "wages" | "paid_hours">>;
 
 /** Lookups over the input, and the entries recorded so far, shared by every step. */
 export class Context {
@@ -79,6 +87,8 @@ export class Context {
   readonly warnings: EngineWarning[] = [];
 
   readonly accounts: Map<Id, Account>;
+  readonly form990Lines: Map<Id, Form990Line>;
+  readonly pools: Map<Id, PlanPool>;
   readonly products: Map<Id, Product>;
   readonly areas: Map<Id, ProgramArea>;
   /** Each plan, by its id. */
@@ -87,9 +97,10 @@ export class Context {
   /** Expected enrollment per offering id, which the costs and revenue use. */
   readonly enrollment = new Map<Id, number>();
   /** The most sailors each offering id takes, which the checks use. */
-  readonly maxEnrollment = new Map<Id, number>();
+  readonly capacity = new Map<Id, number>();
   /** Days per offering id: the dates it has an activity other than travel. */
   readonly days = new Map<Id, number>();
+  readonly rates: PlanRates | undefined;
   /** The year's payroll taxes, each with a share of wages or an amount an hour. */
   readonly payrollTaxes: PlanPayrollTax[];
   private readonly costAccounts: Map<CostType, Id>;
@@ -119,10 +130,14 @@ export class Context {
   constructor(data: CalcData) {
     this.data = data;
     this.accounts = new Map(data.accounts.map((a) => [a.id, a]));
+    this.form990Lines = new Map(data.form_990_lines.map((l) => [l.id, l]));
+    this.pools = new Map(data.plan_pools.map((p) => [p.id, p]));
     this.products = new Map(data.products.map((p) => [p.id, p]));
     this.areas = new Map(data.program_areas.map((a) => [a.id, a]));
     this.planOf = new Map(data.plans.map((p) => [p.id, p]));
     this.offeringsById = new Map(data.plan_offerings.map((o) => [o.id, o]));
+    this.rates = data.plan_rates[0];
+    if (data.plan_rates.length > 1) this.warn("many_rates", "Only the first set of rates counts.");
     this.payrollTaxes = this.checkPayrollTaxes(data.plan_payroll_taxes);
     this.costAccounts = new Map(
       data.organization_cost_accounts
@@ -168,29 +183,65 @@ export class Context {
     });
   }
 
+  /**
+   * Records an entry. One in a pool takes its pool's function, whatever its account or line says, since a pool such as
+   * program admin holds salary on accounts other functions use too (cyc-seattle/platform#478). Its shares and what's
+   * under- or over-recovered of it keep that function.
+   */
   book(entry: EntryInput): void {
     if (entry.amount === 0 || !Number.isFinite(entry.amount)) return;
-    this.entries.push({ stage: "direct", mtdc_share: 1, wages: false, paid_hours: 0, ...entry });
+    const pooled = entry.cost_center_type === "pool" && entry.function !== null;
+    const fn = pooled ? (this.pools.get(entry.cost_center_id ?? "")?.function ?? "management") : entry.function;
+    this.entries.push({
+      stage: "direct",
+      pool_id: null,
+      excluded_from_mtdc: false,
+      wages: false,
+      paid_hours: 0,
+      ...entry,
+      function: fn,
+    });
   }
 
   /**
-   * An entry's function: the line's if set. Otherwise a cost charged to a program is `program`
-   * (cyc-seattle/platform#144), and anything else takes its account's default.
+   * An entry's function. Only an expense has one (ASC 958-720-45), and cost of goods sold, netted from sales, isn't
+   * one. Otherwise it's the line's if set, a cost charged to a program is `program` (cyc-seattle/platform#144), and
+   * anything else takes its account's default.
    */
   functionFor(
     accountId: Id,
     explicit: AccountFunction | null | undefined,
     costCenter: CostCenterType,
   ): AccountFunction | null {
-    if (explicit != null) return explicit;
     const account = this.accounts.get(accountId);
-    if (account?.type === "revenue") return account.default_function ?? null;
+    if (account?.type !== "expense" || this.isCogs(accountId)) return null;
+    if (explicit != null) return explicit;
     if (costCenter === "offering" || costCenter === "product" || costCenter === "program_area") return "program";
     return account?.default_function ?? "management";
   }
 
   accountType(accountId: Id): Account["type"] | undefined {
     return this.accounts.get(accountId)?.type;
+  }
+
+  /** Whether an account's costs count in MTDC. An account the catalog doesn't have counts. */
+  includedInMtdc(accountId: Id): boolean {
+    return this.accounts.get(accountId)?.included_in_mtdc ?? true;
+  }
+
+  /**
+   * Whether an account holds scholarships: its Form 990 line is Part IX line 2, grants to individuals. A bonus's base
+   * leaves them out (cyc-seattle/platform#479).
+   */
+  isScholarship(accountId: Id): boolean {
+    const id = this.accounts.get(accountId)?.form_990_line_id;
+    const line = id == null ? undefined : this.form990Lines.get(id);
+    return line?.part === "IX" && line.line === "2";
+  }
+
+  /** Whether an account is the one the organization records cost of goods sold in. */
+  isCogs(accountId: Id): boolean {
+    return this.costAccounts.get("cogs") === accountId;
   }
 
   /** Whether `accountId` is `ancestorId` or under it. */

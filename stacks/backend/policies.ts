@@ -70,6 +70,9 @@ export function fieldsIn(schemas: LoadedSchema[], collection: string): string[] 
  */
 const ADMIN_ONLY: Record<string, string[]> = { people: ["logins"] };
 
+/** Catalog collections only an admin changes: the IRS's Form 990 lines, which the catalog-rules hook fills. */
+export const ADMIN_CATALOG = ["form_990_lines"];
+
 /** The catalog's collections: every one in the core and HR schemas. */
 export function catalogCollections(schemas: LoadedSchema[]): string[] {
   return ["core", "hr"].flatMap((name) => {
@@ -422,12 +425,14 @@ function rowsIn(plans: string[], schemas: LoadedSchema[]): string[] {
  * in either kind.
  */
 export const OPERATIONS_ONLY = [
+  "plan_rates",
   "plan_payroll_taxes",
   "plan_staff_levels",
   "plan_salaried_positions",
   "plan_salaried_bookings",
   "plan_boat_rates",
   "plan_pools",
+  "plan_indirect_cost_rates",
   "plan_revenue_charges",
   "plan_bonus_owners",
   "plan_bonus_owner_products",
@@ -436,11 +441,6 @@ export const OPERATIONS_ONLY = [
   "plan_terms",
 ];
 
-/**
- * Fields in a Program Plan only a Plan Admin sets. A program's indirect cost rate counts in its
- * director's bonus, so its planner doesn't set it (cyc-seattle/platform#296).
- */
-export const ADMIN_ONLY_FIELDS: Record<string, string[]> = { plan_programs: ["indirect_cost_rate"] };
 /** Each plan row's actual, which Sync from plan writes back in every plan, frozen ones included. */
 export const WRITTEN_BACK: Record<string, string> = {
   plan_offerings: "offering_id",
@@ -630,7 +630,10 @@ export function groupPolicies(schemas: LoadedSchema[]): PolicyData[] {
         "Changes the catalog: products, program areas, revenue accounts, programs, and the rest. Sees the organizations and venues.",
       rules: [
         ...catalog.flatMap((collection) =>
-          (["create", "read", "update", "delete"] as const).map((action) => {
+          (ADMIN_CATALOG.includes(collection)
+            ? (["read"] as const)
+            : (["create", "read", "update", "delete"] as const)
+          ).map((action) => {
             const syncOnly = SYNC_ONLY[collection];
             return syncOnly && (action === "create" || action === "update")
               ? { collection, action, fields: fieldsIn(schemas, collection).filter((f) => !syncOnly.includes(f)) }
@@ -674,15 +677,11 @@ export function groupPolicies(schemas: LoadedSchema[]): PolicyData[] {
         ...rowsIn(plans, schemas)
           .filter((collection) => !OPERATIONS_ONLY.includes(collection))
           .flatMap((collection) =>
-            (["create", "update", "delete"] as const).map((action) => {
-              const withheld = action === "delete" ? undefined : ADMIN_ONLY_FIELDS[collection];
-              return {
-                collection,
-                action,
-                permissions: inPlan("program_area"),
-                ...(withheld && { fields: fieldsIn(schemas, collection).filter((f) => !withheld.includes(f)) }),
-              };
-            }),
+            (["create", "update", "delete"] as const).map((action) => ({
+              collection,
+              action,
+              permissions: inPlan("program_area"),
+            })),
           ),
       ],
     },
@@ -705,13 +704,13 @@ export function groupPolicies(schemas: LoadedSchema[]): PolicyData[] {
           fields: ["status", "effective_from", "archived_at", "frozen_by", "frozen_at"],
         },
         ...(["create", "update", "delete"] as const).map((action) => ({ collection: PLANS, action })),
-        // A Program Plan's admin-only fields too, and the actual Sync from plan writes back to a planned row, which
-        // whoever applies it, with Catalog Writer too, writes (cyc-seattle/platform#430). Directus keeps one rule per
-        // collection and action, so such a collection's update covers every plan, and the frozen-plans hook lets a Plan
-        // Admin who isn't a Plan Writer change only the actual outside the Operations Plan.
+        // And the actual Sync from plan writes back to a planned row, which whoever applies it, with Catalog Writer
+        // too, writes (cyc-seattle/platform#430). Directus keeps one rule per collection and action, so such a
+        // collection's update covers every plan, and the frozen-plans hook lets a Plan Admin who isn't a Plan Writer
+        // change only the actual outside the Operations Plan.
         ...rowsIn(plans, schemas).flatMap((collection) =>
           (["create", "update", "delete"] as const).map((action) =>
-            action === "update" && (collection in ADMIN_ONLY_FIELDS || collection in WRITTEN_BACK)
+            action === "update" && collection in WRITTEN_BACK
               ? { collection, action }
               : { collection, action, permissions: inPlan("operations") },
           ),
@@ -847,6 +846,7 @@ export const crewRules: PermissionRuleInput[] = [
   { collection: "program_groups", action: "read" },
   { collection: "race_teams", action: "read" },
   { collection: "accounts", action: "read" },
+  { collection: "form_990_lines", action: "read" },
   { collection: "google_groups", action: "read" },
 ];
 

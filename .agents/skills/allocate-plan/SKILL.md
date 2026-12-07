@@ -1,13 +1,13 @@
 ---
 name: allocate-plan
-description: Fill in a Financial Plan's activities with their staff and boats, coach boats included, and group them into blocks, in a new draft, following the program settings and the planner's notes, then fix what the engine warns about. Use when a planner asks to allocate, staff, or re-allocate a plan or part of one, such as "allocate the 2027 plan" or "re-allocate Summer weeks 3 to 5".
+description: Fill in a Financial Plan's activities with their staff and boats, powerboats included, and group them into blocks, in a new draft, following the program settings and the planner's notes, then fix what the engine warns about. Use when a planner asks to allocate, staff, or re-allocate a plan or part of one, such as "allocate the 2027 plan" or "re-allocate Summer weeks 3 to 5".
 ---
 
 # Allocate a Financial Plan
 
 A planner's Financial Plan holds offerings and their activities. The engine prices only what each
 activity is given. A block is the activities on one date whose offerings share the costs of the ones
-with no offering, such as Summer Camp on July 13: its setup, its clean up, and the coach boats every
+with no offering, such as Summer Camp on July 13: its setup, its clean up, and the powerboats every
 camp uses. You decide the blocks, the shared activities, and what each activity gets, from the
 program settings and the planner's notes. The engine then warns where they break a limit, and you
 fix what you can.
@@ -40,7 +40,7 @@ From the Operations Plan:
   levels' names are in the catalog's `staff_levels`, such as Senior Instructor.
 - `plan_salaried_positions`: each position's `id`, name and `hourly_coaching_rate_cents`.
 - `plan_boat_rates`: which boat classes have a charter rate, for boats the organization doesn't have.
-- Each boat class's `max_capacity` from `boat_classes`. A coach boat's class, such as RIB, takes 0.
+- Each boat class's `max_capacity` from `boat_classes`. A powerboat's class, such as RIB, takes 0.
 
 From the catalog's asset list, how many boats of each class, sail or power, the organization has on
 each day: the `boats` of that class whose asset counts from its `acquired_on`, or from the start when
@@ -51,15 +51,15 @@ it's empty, until its `disposed_on`.
 
 From each Program Plan:
 
-- `plan_programs`: each program's `staff_level_id`, `sailors_per_coach`, `sailboats_per_coach_boat` and `notes`. Leave its
-  `indirect_cost_rate` as it is: only a Plan Admin sets it.
+- `plan_programs`: each program's `staff_level_id`, `sailors_per_coach`, `sailboats_per_powerboat` and `notes`. Its
+  indirect cost rate is in the Operations Plan's `plan_indirect_cost_rates`, which only a Plan Admin sets.
 - The plan's own `notes`: the planner's notes for the program area.
-- `plan_offerings` with their most sailors (`capacity`, or the expected enrollment when it's empty)
-  and their expected enrollment (`target_enrollment`), and each one's product and planned session
+- `plan_offerings` with their capacity (`capacity`, or the target enrollment when it's empty)
+  and their target enrollment (`target_enrollment`), and each one's product and planned session
   (`product_id.name`, `plan_session_id.name`); one with neither yet has them through its catalog
   offering (`offering_id.product_id`, `offering_id.session_id.name`),
-  `plan_activities` with their dates and times, and any blocks already there:
-  `plan_activity_blocks`, `plan_activity_staff`, `plan_activity_boats`, `plan_activity_costs`.
+  `plan_activities` with their dates and times, `plan_trips`, and any blocks already there:
+  `plan_activity_blocks`, `plan_activity_staff`, `plan_activity_boats`.
 
 Then read the draft's warnings: `plan_result_warnings` filtered on the draft's `financial_plan_id`.
 
@@ -73,7 +73,7 @@ costs every coach and boat an activity is given, so it holds what CSC expects to
 checks for you: it warns (`short_of_boats`) when the organization doesn't own enough boats of a class
 for every offering to fill, and shows an error (`short_of_staff`) when the activities under way have
 fewer staff than their programs' `sailors_per_coach` need for the participants expected, and
-(`short_of_coach_boats`) when the activities on the water at once have too few coach boats for their
+(`short_of_powerboats`) when the activities on the water at once have too few powerboats for their
 sailboats.
 
 For each date, in the part of the plan you're allocating:
@@ -84,9 +84,9 @@ For each date, in the part of the plan you're allocating:
    Program Plan.
 2. **Add the shared activities** a block needs, each with no `offering_id`, its `block_id`, and its
    own times: a `setup` and a `clean_up` around the block's activities, and an activity over the
-   time on the water that holds the coach boats they share. Setup and clean up use no boats
+   time on the water that holds the powerboats they share. Setup and clean up use no boats
    (`uses_boats` false), unless the notes say a boat goes out then. Travel is the offering's own
-   `travel` activity, in its block.
+   `travel` activity, in its block, linked to its trip.
 3. **Give each activity its staff**, in `plan_activity_staff`. Start from each program's
    `sailors_per_coach`: an offering's activity needs its participants ÷ its sailors per coach staff,
    rounded up, at the program's own staff level, since a plan doesn't count on a higher level
@@ -95,12 +95,12 @@ For each date, in the part of the plan you're allocating:
    than 12 Guppies, add a Junior Instructor". A row is either a `staff_level_id` with a `count`, or
    one salaried position's `position_id` with `count` 1 and `pay` `salary` or `hourly`. A note says
    who coaches what; a salaried position can't be on two activities at once.
-4. **Give coach boats**, in `plan_activity_boats` with their class, such as RIB: to an offering's own
+4. **Give powerboats**, in `plan_activity_boats` with their class, such as RIB: to an offering's own
    activity, or to the shared one its block's offerings split by participants. Each program's
-   `sailboats_per_coach_boat` says how many of its sailboats one coach boat can watch, and the engine
+   `sailboats_per_powerboat` says how many of its sailboats one powerboat can watch, and the engine
    counts every activity on the water at the same time together, so one can rely on another's coach
    boats, as Guppies do when their coaches sail with them. Give the activities out at once Σ (their
-   sailboats ÷ their program's number) coach boats between them, rounded up, then apply the notes. A
+   sailboats ÷ their program's number) powerboats between them, rounded up, then apply the notes. A
    program with no number needs none.
 5. **Give boats**, in `plan_activity_boats` on each offering's own activity: the organization's boats
    of each class in `count`, the ones it charters in `chartered`, and the boats participants bring
@@ -108,17 +108,12 @@ For each date, in the part of the plan you're allocating:
    so, or the organization has too few that day. Enough seats means Σ (boats × the class's
    `max_capacity`) is at least the participants expected. An activity that doesn't use boats needs
    none.
-6. **Add costs the notes ask for**, in `plan_activity_costs` on the activity they belong to: a
-   `name`, an `account_id`, and the whole `amount_cents`, worked out by you, such as "Food" at $50
-   for each of the 7 participants and 2 staff on an overnight, $450. Airfare, lodging and miles go on
-   the trip's `travel` activity. The engine doesn't recount them when enrollment or staff change, so
-   say in the summary what each one assumed.
 
 Each row you write needs a new `id`, and its plan's `id` as `plan_id`. `position_id` takes the `id` of
 a position in the same Financial Plan's Operations Plan. `staff_level_id` takes a catalog `staff_levels` row's `id`, one the Operations Plan has a
 rate for.
 
-To rewrite an activity's allocation, delete its `plan_activity_staff`, `plan_activity_boats` and `plan_activity_costs` rows.
+To rewrite an activity's allocation, delete its `plan_activity_staff` and `plan_activity_boats` rows.
 Before you delete a shared activity, delete its rows; before you delete a block, delete its shared
 activities and clear the others' `block_id`: the database refuses to delete a row another one still
 points at. When you re-allocate part of a plan, rewrite only that part.
@@ -130,7 +125,7 @@ it's after your last write, read `plan_result_warnings` again. The hook works ou
 moment after each change, so a burst of writes costs one run.
 
 Fix each `allocation` warning you can within the notes: give an activity staff, swap a boat class a
-note allows ("the Harpoon can take up to 10 instead of Sailqubes"), or move coach boats between
+note allows ("the Harpoon can take up to 10 instead of Sailqubes"), or move powerboats between
 activities out at once. Stop when only warnings you can't fix are left, such as a
 date whose full programs need more Sailqubes than the organization has: that one is the planner's
 to decide, by chartering, buying boats, or lowering an offering's most sailors.

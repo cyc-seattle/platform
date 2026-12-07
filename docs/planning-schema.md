@@ -17,7 +17,7 @@ A Financial Plan holds what planners enter, and the results the [planning engine
 - **Offering:** a product sold for a period, such as J-Pod Fall 2027 or Guppies summer week 3. A program offering is one Clubspot session × class, the unit Clubspot caps enrollment on.
 - **Activity:** one dated, timed event that uses coaches, boats or other resources, such as a practice, a regatta day or a travel day. The planner, or a scheduling tool, enters each one.
 - **Activity block:** offerings whose activities share coaches and boats on certain days, set up by the planner. For example, J-Pod and K-Pod on Wednesdays.
-- **Cost center:** what a money line belongs to. That is an offering, a product or a program area (each divided among its offerings), a pool (G&A, program admin), or the org. Strictly speaking, an offering that earns revenue is a profit center, but we call all of these cost centers.
+- **Cost center:** what a money line is charged to: an offering, a product or a program area (each divided among its offerings), an indirect cost pool (Management and general, program admin), or the organization. [The glossary](glossary.md) names the rest.
 - **Bonus owner:** a role, such as a program area's director. It owns a set of products and earns a bonus on their net. Every bonus is in the Operations Plan.
 - **Catalog offering:** what CSC sells, kept in the catalog: one program in one session, such as Guppies week 3 of summer 2027, with its price and how many sailors it takes. Its session gives its name, dates and Clubspot camp. A plan offering's actual is a catalog offering, which Sync from plan makes once the plan is frozen ([cyc-seattle/platform#430](https://github.com/cyc-seattle/platform/issues/430)). Clubspot's camps are built from the catalog offerings.
 - **Session:** what a family signs up for, with its dates, such as Week 8, Fall or Weekends only. It's one to one with a Clubspot session, choices of days included, and is sold in one Clubspot camp, the one its Clubspot session is in once it's linked. A session planned before its camp exists has none until staff move it in. Each offering is one program in one session ([cyc-seattle/platform#430](https://github.com/cyc-seattle/platform/issues/430)).
@@ -64,6 +64,8 @@ erDiagram
     storage_areas |o--o{ assets : "kept in"
     organizations ||--o{ organization_cost_accounts : "calculated costs go to"
     accounts ||--o{ organization_cost_accounts : "booked to"
+    form_990_lines |o--o{ accounts : "reported on"
+    form_990_lines |o--o{ form_990_lines : "part of"
 
     products {
         uuid id PK
@@ -82,13 +84,19 @@ erDiagram
         string number
         string name
         string type "revenue|expense|asset|liability|net_assets"
-        string form_990_part
-        string form_990_line
+        uuid form_990_line_id FK
         string default_function "program|management|fundraising"
         uuid parent_id FK
         uuid contra_account_id FK
         boolean retired
-        boolean in_mtdc "a cost on it counts toward MTDC"
+        boolean included_in_mtdc "its costs count in MTDC"
+    }
+    form_990_lines {
+        uuid id PK
+        string part "VIII|IX|X"
+        string line "such as 2 or 11g; unique with its part"
+        string name "the IRS's name for it"
+        uuid parent_id FK "the line it's part of, such as 11 for 11g"
     }
     qualifications {
         uuid id PK
@@ -186,7 +194,7 @@ erDiagram
     boat_classes {
         uuid id PK
         string name
-        int max_capacity "most sailors one boat safely takes; 0 for a coach boat"
+        int max_capacity "most sailors one boat safely takes; 0 for a powerboat"
         decimal footprint_sq_ft
         uuid account_id FK "where its upkeep is booked; empty for boat maintenance"
     }
@@ -219,14 +227,16 @@ erDiagram
     organization_cost_accounts {
         uuid id PK
         uuid organization_id FK
-        string cost_type "coach_wages|salaries|payroll_tax|ribs|boat_maintenance|resources|travel|cogs"
+        string cost_type "coach_wages|salaries|payroll_tax|powerboats|boat_maintenance|resources|travel|cogs"
         uuid account_id FK
     }
 ```
 
 `programs` is the subtype of a product of kind `program`, per `AGENTS.md`'s subtype pattern. A product with a program can't be deleted. A program that stops running is archived, not deleted, so its offerings and their registrations keep it (cyc-seattle/platform#413). The pickers of programs, of products, and of a plan's offerings leave out an archived program, its product and its offerings, and so does the website. The Data Studio's list of programs hides archived ones until someone clears its filter.
 
-A program area has one revenue account, and a product in an area books its sales there. A product's own `revenue_account_id` is for products in no area, and the Data Studio hides it once an area is set. The Data Studio asks for an area on a program and hides it on other kinds, but the database doesn't require one, since prod's programs had none when areas arrived. The engine warns about a program with no area, and the Google sync's audit about a product whose own account differs from its area's. A program area with products can't be deleted. Who holds a job in an area, such as Director, is a Crew term for the area ([crew-schema.md](crew-schema.md)), which the CRM policies can see. Anyone who signs in can see each area's name. `organizations` is in the [directory](#directory); our own, of kind `own`, hold their fiscal year, and only they can have a plan or a Financial Plan. An account's `in_mtdc` says whether a cost on it counts toward MTDC, yes unless [2 CFR 200.1](https://www.ecfr.gov/current/title-2/section-200.1) leaves it out, such as participant support or rent. So far only activity costs read it; budget lines and revenue charges still set their own ([cyc-seattle/platform#485](https://github.com/cyc-seattle/platform/issues/485)). `organization_cost_accounts` lists which account each calculated cost (coach wages, payroll tax, and so on) is recorded in, one row per cost type. Directus can't make a pair of columns unique, so nothing stops a second row for a cost type, and the engine then uses whichever it reads last. Staff levels and boat rates name no account; a boat class can name the account its upkeep goes to. QuickBooks Classes split those accounts by program, which the engine's per-product P&L shows. `assets` is the asset list: each boat and piece of equipment CSC owns, by `kind`: a sailboat, a powerboat such as a coach boat, a motor, or other, such as a trailer or the van. `value_cents` is its book value, as in QuickBooks account 1500. A sailboat or powerboat also has a `boats` row, with its class, such as Opti or RIB, per `AGENTS.md`'s subtype pattern; its class is its model, so the Data Studio hides `model` for one. The engine counts the boats of each class that CSC has on each day: from `acquired_on`, or from the start when it's empty, until `disposed_on`. A boat CSC plans to buy is a row with the date it's expected. Motors and other assets are listed, not counted. A boat class with boats can't be deleted. Each asset's `location_id` names the storage area it's kept in, such as Docks, Dry Storage or Yard Arm, which has its usable `area_sq_ft`; Sail Team's Inventory compares what each area holds with it. A storage area with assets can't be deleted. The powerboat classes, RIB and Support, take 0 sailors, and their `account_id` books their upkeep to Coach boats; a class with none books it to boat maintenance. Catalog Writers change the list, and Catalog Readers and planners see it.
+Each account links to the Form 990 line it's reported on, in `form_990_lines`: the lines of Parts VIII (revenue), IX (functional expenses) and X (balance sheet), with the IRS's names, such as IX 2, grants and other assistance to domestic individuals. The catalog-rules hook adds them, and only an admin changes them. The frozen-plans hook then links each account to the line its old part and line named, and works out every draft again. It keeps any account it can't link listed, and logs a warning for it at each start, until its line is there. A part and line are unique. A lettered line, such as 1e, links to the line it's part of, such as 1, through `parent_id`, as on the form. Reports group revenue by source by that top line, compared exactly, never by reading a line number: Part VIII line 1 is contributions and grants, line 2 program service revenue, and every other Part VIII line other revenue, and the engine warns about a revenue or expense account a line is booked to with no Form 990 line (cyc-seattle/platform#478).
+
+A program area has one revenue account, and a product in an area books its sales there. A product's own `revenue_account_id` is for products in no area, and the Data Studio hides it once an area is set. The Data Studio asks for an area on a program and hides it on other kinds, but the database doesn't require one, since prod's programs had none when areas arrived. The engine warns about a program with no area, and the Google sync's audit about a product whose own account differs from its area's. A program area with products can't be deleted. Who holds a job in an area, such as Director, is a Crew term for the area ([crew-schema.md](crew-schema.md)), which the CRM policies can see. Anyone who signs in can see each area's name. `organizations` is in the [directory](#directory); our own, of kind `own`, hold their fiscal year, and only they can have a plan or a Financial Plan. `organization_cost_accounts` lists which account each calculated cost (coach wages, payroll tax, and so on) is recorded in, one row per cost type. Directus can't make a pair of columns unique, so nothing stops a second row for a cost type, and the engine then uses whichever it reads last. Staff levels and boat rates name no account; a boat class can name the account its upkeep goes to. QuickBooks Classes split those accounts by program, which the engine's per-product P&L shows. `assets` is the asset list: each boat and piece of equipment CSC owns, by `kind`: a sailboat, a powerboat such as a RIB, a motor, or other, such as a trailer or the van. `value_cents` is its book value, as in QuickBooks account 1500. A sailboat or powerboat also has a `boats` row, with its class, such as Opti or RIB, per `AGENTS.md`'s subtype pattern; its class is its model, so the Data Studio hides `model` for one. The engine counts the boats of each class that CSC has on each day: from `acquired_on`, or from the start when it's empty, until `disposed_on`. A boat CSC plans to buy is a row with the date it's expected. Motors and other assets are listed, not counted. A boat class with boats can't be deleted. Each asset's `location_id` names the storage area it's kept in, such as Docks, Dry Storage or Yard Arm, which has its usable `area_sq_ft`; Sail Team's Inventory compares what each area holds with it. A storage area with assets can't be deleted. The powerboat classes, RIB and Support, take 0 sailors, and their `account_id` books their upkeep to Powerboats; a class with none books it to boat maintenance. Catalog Writers change the list, and Catalog Readers and planners see it.
 
 ### Directory
 
@@ -344,12 +354,12 @@ erDiagram
     offerings |o--o{ plan_offerings : "became"
     plan_terms |o--o{ plan_offerings : "term of, in the Operations Plan"
     plan_offerings |o--o{ plan_activities : runs
+    plan_offerings ||--o{ plan_trips : "travels for"
+    plan_trips |o--o{ plan_activities : "travel days"
     plans ||--o{ plan_activity_blocks : contains
     plan_activity_blocks |o--o{ plan_activities : "shares the costs of"
     plan_activities ||--o{ plan_activity_staff : "staffed by"
     plan_activities ||--o{ plan_activity_boats : uses
-    plan_activities ||--o{ plan_activity_costs : costs
-    accounts ||--o{ plan_activity_costs : "booked to"
     boat_classes ||--o{ plan_activity_boats : "boat class"
     staff_levels |o--o{ plan_programs : coaches
     staff_levels |o--o{ plan_activity_staff : "staff at"
@@ -364,8 +374,7 @@ erDiagram
         uuid product_id FK "the program"
         uuid staff_level_id FK
         decimal sailors_per_coach
-        decimal sailboats_per_coach_boat
-        decimal indirect_cost_rate "set by a Plan Admin"
+        decimal sailboats_per_powerboat
         json notes "the planner's short notes"
     }
     plan_sessions {
@@ -390,6 +399,7 @@ erDiagram
     }
     plan_activities {
         uuid offering_id FK "none: its block's offerings share it"
+        uuid trip_id FK "travel days"
         date date
         time start_time
         time end_time
@@ -416,11 +426,12 @@ erDiagram
         int chartered "costs the charter rate a day"
         int sailor_owned "participants bring"
     }
-    plan_activity_costs {
-        uuid activity_id FK
-        string name "such as Food"
-        uuid account_id FK
-        int amount_cents "the whole cost"
+    plan_trips {
+        uuid offering_id FK
+        string name
+        int nights
+        int airfare_cents "per coach"
+        int miles
     }
     plan_labor_lines {
         string name
@@ -440,7 +451,6 @@ erDiagram
         uuid cost_center_id
         int amount_cents
         int fiscal_year
-        boolean in_mtdc "true unless 2 CFR 200.1 leaves it out"
         string note "at most 280 characters"
     }
 ```
@@ -453,17 +463,17 @@ The engine and a Financial Plan's results name a plan offering by its planned se
 
 An offering can be in one of its Financial Plan's terms, by `term_id`, or in none, such as Adult Learn to Sail (cyc-seattle/platform#251).
 
-Each activity is a dated row. The planner enters them, or a tool such as a scheduler or an agent writes them; nothing creates them automatically. Setup, clean up and travel are activities of their own, of kinds `setup`, `clean_up` and `travel`, so they show on the calendar and their staff are paid for them ([cyc-seattle/platform#471](https://github.com/cyc-seattle/platform/issues/471)).
+Each activity is a dated row. The planner enters them, or a tool such as a scheduler or an agent writes them; nothing creates them automatically. Setup, clean up and travel are activities of their own, of kinds `setup`, `clean_up` and `travel`, so they show on the calendar and their staff are paid for them ([cyc-seattle/platform#471](https://github.com/cyc-seattle/platform/issues/471)). A travel day is linked to its trip.
 
-Each program has one `plan_programs` row in its area's Program Plan: the staff level that coaches it, how many sailors one coach at that level can take, how many of its sailboats one coach boat can watch (US Sailing's number differs by the sailors' experience), its indirect cost rate, and its `notes`. The indirect cost rate is the share of the program's direct costs (MTDC) it pays toward the shared costs, fixed for the year ([docs/planning-engine.md](planning-engine.md#indirect-costs)). A director's bonus counts it, so only a Plan Admin sets it. Like a plan's own `notes`, a program's are the planner's short notes for their AI, and the engine never reads them ([cyc-seattle/platform#149](https://github.com/cyc-seattle/platform/issues/149)). Being in a plan, they're copied with it, so two drafts can try different settings. Directus can't make a pair of columns unique, so nothing stops a second row for a program, and the engine then uses whichever it reads last.
+Each program has one `plan_programs` row in its area's Program Plan: the staff level that coaches it, how many sailors one coach at that level can take, how many of its sailboats one powerboat can watch (US Sailing's number differs by the sailors' experience), and its `notes`. Its indirect cost rate is in the Operations Plan. Like a plan's own `notes`, a program's are the planner's short notes for their AI, and the engine never reads them ([cyc-seattle/platform#149](https://github.com/cyc-seattle/platform/issues/149)). Being in a plan, they're copied with it, so two drafts can try different settings. Directus can't make a pair of columns unique, so nothing stops a second row for a program, and the engine then uses whichever it reads last.
 
-Each activity's rows say what it's given: `plan_activity_staff`, a number at a staff level or one salaried position, paid out of the salary or by the hour; `plan_activity_boats`, its boats of a class, sailboats or powerboats such as coach boats: the organization's own, the ones it charters, and the ones participants bring; and `plan_activity_costs`, its other costs, such as airfare, lodging, miles, an entry fee or food, each the whole amount on one account, which the planner works out ([cyc-seattle/platform#477](https://github.com/cyc-seattle/platform/issues/477)). The planner, or their AI, writes them. Nothing derives them, and nothing records which rule made them.
+Each activity's rows say what it's given: `plan_activity_staff`, a number at a staff level or one salaried position, paid out of the salary or by the hour; and `plan_activity_boats`, its boats of a class, sailboats or powerboats such as RIBs: the organization's own, the ones it charters, and the ones participants bring. The planner, or their AI, writes them. Nothing derives them, and nothing records which rule made them.
 
-A block, in `plan_activity_blocks`, is the activities on one date whose offerings share the costs of the ones with no offering, such as Summer Camp on July 13: its setup, its clean up, and a shared activity holding the coach boats every camp uses, beside each camp's own activity with its own staff and sailboats. Each activity is in at most one block, through `block_id`. An activity with no offering belongs to its block. Every foreign key restricts delete, so an activity's rows go before the activity, and its `block_id` before the block.
+A block, in `plan_activity_blocks`, is the activities on one date whose offerings share the costs of the ones with no offering, such as Summer Camp on July 13: its setup, its clean up, and a shared activity holding the powerboats every camp uses, beside each camp's own activity with its own staff and sailboats. Each activity is in at most one block, through `block_id`. An activity with no offering belongs to its block. Every foreign key restricts delete, so an activity's rows go before the activity, and its `block_id` before the block.
 
 A program area's plan holds only offerings of that area's programs, and the engine warns about any other.
 
-A budget line counts in its `fiscal_year`. Capital belongs in the Operations Plan's ranked `plan_capital_items`. A budget line on an asset account is capital too, and is the organization's: fundraising pays for it, so it never reaches an area or an offering, and the engine moves it to the organization with a warning. A cost on a product or a program area is divided among its offerings by MTDC (modified total direct costs: an offering's own costs, less a few kinds a federal grant rule leaves out). Clearing `in_mtdc` leaves a cost out of MTDC, as [2 CFR 200.1](https://www.ecfr.gov/current/title-2/section-200.1) does for equipment, rent, participant support and the rest.
+A budget line counts in its `fiscal_year`. Capital belongs in the Operations Plan's ranked `plan_capital_items`. A budget line on an asset account is capital too, and is the organization's, so it never reaches an area or an offering, and the engine moves it to the organization with a warning. A cost on a product or a program area is divided among its offerings by MTDC (modified total direct costs: an offering's direct costs, less those on accounts excluded from MTDC). Whether a cost counts is set on its account: clearing an account's `included_in_mtdc` leaves every cost on it out, as [2 CFR 200.1](https://www.ecfr.gov/current/title-2/section-200.1) does for equipment, rent, participant support and the rest.
 
 `plan_labor_lines` hold labor not tied to an activity, such as head-instructor weeks, training and boat-maintenance labor, priced at a staff level.
 
@@ -471,11 +481,14 @@ A budget line counts in its `fiscal_year`. Capital belongs in the Operations Pla
 
 ```mermaid
 erDiagram
+    plans ||--o| plan_rates : contains
     plans ||--o{ plan_payroll_taxes : contains
     plans ||--o{ plan_staff_levels : contains
     staff_levels ||--o{ plan_staff_levels : "rate for"
     plans ||--o{ plan_salaried_positions : contains
     plans ||--o{ plan_pools : contains
+    plans ||--o{ plan_indirect_cost_rates : contains
+    products ||--o{ plan_indirect_cost_rates : "rate for"
     plans ||--o{ plan_bonus_owners : contains
     plans ||--o{ plan_closed_dates : contains
     plans ||--o{ plan_terms : contains
@@ -495,6 +508,10 @@ erDiagram
     plan_terms |o--o{ plan_bonus_owners : "paid in"
     products ||--o{ plan_bonus_owner_products : "owned by"
 
+    plan_rates {
+        int lodging_per_night_cents
+        int mileage_rate_cents
+    }
     plan_payroll_taxes {
         string name
         decimal wage_share "share of wages, or"
@@ -527,20 +544,24 @@ erDiagram
     }
     plan_pools {
         string name
+        string function "program|management|fundraising; every line in it takes it"
+    }
+    plan_indirect_cost_rates {
+        uuid product_id FK "a program or not"
+        decimal indirect_cost_rate "share of MTDC; may be 0"
     }
     plan_revenue_charges {
         string name
         decimal rate "share of each offering's revenue"
         json product_kinds
         uuid account_id FK "revenue adds revenue, expense a cost"
-        boolean in_mtdc "true unless 2 CFR 200.1 leaves it out"
         string note "at most 280 characters"
     }
     plan_bonus_owners {
         string role_name
         decimal bonus_rate
         uuid account_id FK
-        string basis "after_shared_costs|before_shared_costs"
+        string basis "after_indirect_costs|before_indirect_costs"
         uuid position_id FK "the position it pays"
         uuid term_id FK "the one term it's paid in, or every term"
     }
@@ -568,11 +589,11 @@ erDiagram
     }
 ```
 
-`plan_payroll_taxes` lists each payroll tax, its own line on the P&L: a share of wages, such as Social Security, or an amount for each paid hour, such as L&I. A row sets one of the two. Plan Admins edit them in the Data Studio. Each staff level, salaried position and boat class also has one rate for the year, so each has a single row. The staff levels themselves are in the [catalog](hr-schema.md): a `plan_staff_levels` row is one level's hourly rate, $0 for a volunteer, and a Program Plan's program, activity staff, or labor line picks its level from the catalog. The engine prices it at the rate in the same Financial Plan's Operations Plan, and warns when there's none. A boat class's rates are its fuel and upkeep for each hour one of the organization's boats is on the water, and what one costs to charter for a day.
+`plan_rates` holds the year's rates, in at most one row per version. `plan_payroll_taxes` lists each payroll tax, its own line on the P&L: a share of wages, such as Social Security, or an amount for each paid hour, such as L&I. A row sets one of the two. Plan Admins edit them in the Data Studio. Each staff level, salaried position and boat class also has one rate for the year, so each has a single row. The staff levels themselves are in the [catalog](hr-schema.md): a `plan_staff_levels` row is one level's hourly rate, $0 for a volunteer, and a Program Plan's program, activity staff, or labor line picks its level from the catalog. The engine prices it at the rate in the same Financial Plan's Operations Plan, and warns when there's none. A boat class's rates are its fuel and upkeep for each hour one of the organization's boats is on the water, and what one costs to charter for a day.
 
 The plans don't say how many boats the organization has: the [asset list](#core-catalog) does, the same for every plan. The engine warns when the activities give out more of the organization's boats of a class at once than it has that day; chartered boats don't count.
 
-`plan_revenue_charges` lists the charges set as a share of revenue, such as scholarships, the program buffer, B&O tax, and card fees. Each applies to every offering of the product kinds it names, at its rate × the offering's revenue. A charge on a revenue account adds revenue, such as the card fees families pay; on an expense account, it adds a cost. Clearing `in_mtdc` leaves it out of MTDC, as for scholarships, which are participant support.
+`plan_revenue_charges` lists the charges set as a share of revenue, such as scholarships, the program buffer, B&O tax, and card fees. Each applies to every offering of the product kinds it names, at its rate × the offering's revenue. A charge on a revenue account adds revenue, such as the card fees families pay; on an expense account, it adds a cost. Its account says whether it counts in MTDC: scholarships, the program buffer and B&O tax are on accounts excluded from it.
 
 The Operations Plan also holds the offerings of products in no area: merchandise, storage and charters. It also holds each program area's storage rent, such as the dinghy float, as a line charged to the area and booked to the Storage account under 7350 Occupancy/Rent, which sail-team's Storage tab reads (cyc-seattle/platform#251).
 
@@ -583,11 +604,11 @@ by staff level and name no one; who holds a job, and what they're paid, is a Cre
 ([crew-schema.md](crew-schema.md)). A person merge stops on a duplicate named in a position, since a
 frozen Financial Plan never changes.
 
-A pool is a group of shared costs that no single offering owns, such as general and administrative (G&A) costs or program admin. It holds the lines put in it, and the part of a salaried person's pay that isn't charged to a program. The programs pay toward the pools at their indirect cost rates, and what the rates leave unallocated stays with the organization ([Indirect costs](planning-engine.md#indirect-costs)).
+An indirect cost pool, in `plan_pools`, is a group of indirect costs, such as Management and general or program admin. Its `function` is every line's in it, whatever the line's account says, so program admin is program services though its salary is on accounts management salary uses too ([Function](planning-engine.md#function)). A frozen Financial Plan's results keep the functions they were calculated with. It holds the lines put in it, and the part of a salaried person's pay that isn't charged to a program. Each product pays toward the pools at its indirect cost rate, in `plan_indirect_cost_rates`, and what the rates don't recover is under-recovered, and stays with the organization ([Indirect costs](planning-engine.md#indirect-costs)). A director's bonus counts the rate, so only a Plan Admin sets it, and the board may set 0 for a product that isn't a program. The database refuses a rate outside an Operations Plan, and a second rate for a product.
 
-A bonus owner's bonus is `bonus_rate` × the net of its products for the year, after or before its indirect costs (`basis`), if that net is above zero. Every bonus is in the Operations Plan, which the database enforces. `position_id` names the salaried position the bonus pays, so the engine can add up that person's pay. `term_id` limits it to one term, such as Winter; empty pays it in every term.
+A bonus owner's bonus is `bonus_rate` × the net of its products for the year, after or before its indirect costs (`basis`), if that net is above zero. Scholarships never lower it, and after indirect costs it pays its own ([Bonuses](planning-engine.md#bonuses)). Every bonus is in the Operations Plan, which the database enforces. `position_id` names the salaried position the bonus pays, so the engine can add up that person's pay. `term_id` limits it to one term, such as Winter; empty pays it in every term.
 
-`plan_capital_items` is the ranked list of what the organization means to buy, such as a coach boat, with the most needed first. Planners drag the rows into order in the Data Studio. Each is capital on the organization, and the engine says how far down the list the year's money goes.
+`plan_capital_items` is the ranked list of what the organization means to buy, such as a powerboat, with the most needed first. Planners drag the rows into order in the Data Studio. Each is capital on the organization, and the engine says how far down the list the year's money goes.
 
 `plan_terms` lists the year's terms, such as Spring, each with its first and last day. A term's name never holds the year, which is its Financial Plan's, and the year term, which covers the whole year, has none. An Operations Plan has each name once, and one term with no name, which the database enforces. A plan offering names its term by `term_id`, which it must have. Terms are in the Operations Plan, so every Program Plan shares them. A term's dates don't limit its offerings' dates, but the engine warns about a planned session that starts outside its offering's term, unless it's the year term ([Terms](planning-engine.md#terms)). `term_id` on a plan term is the catalog term it became, which Sync from plan writes back. A plan frozen before terms (cyc-seattle/platform#251) has none.
 
@@ -618,14 +639,11 @@ erDiagram
         uuid financial_plan_id FK "unique"
         timestamp calculated_at
         string platform_version "the engine that worked them out, such as 3.0.0+engine.4bf7ee983f42"
-        int operating_revenue_cents
-        int operating_expense_cents
-        int operating_net_cents
-        int fundraising_revenue_cents
-        int fundraising_expense_cents
-        int fundraising_net_cents
-        int capital_cents
-        int total_cents
+        int revenue_cents "net of cost of goods sold"
+        int expenses_cents
+        int change_in_net_assets_cents
+        int capital_purchases_cents
+        int net_change_in_cash_cents
     }
     plan_result_lines {
         uuid financial_plan_id FK
@@ -637,8 +655,9 @@ erDiagram
         string function
         int amount_cents
         text line "the engine's name for it"
-        text line_name "such as G&A share: Payroll tax"
+        text line_name "such as Payroll tax"
         text explanation
+        uuid pool_id "for indirect costs, the pool"
     }
     plan_result_pnl {
         uuid financial_plan_id FK
@@ -653,7 +672,7 @@ erDiagram
         int enrollment
         int days
         int sailor_days
-        int allocation_holds
+        int allocated_capacity
         int breakeven_enrollment
         uuid term_id "for program_area_term; null is no term"
         string term_name
@@ -718,11 +737,11 @@ A new engine doesn't work out a draft's results again (cyc-seattle/platform#284)
 
 Freezing a Financial Plan clears its draft results in the same statement, and the hook works them out again a moment after the freeze answers, recording its engine on them. Then they never change.
 
-`plan_results` holds the organization's totals. Each line and P&L row names, in `plan_id`, the plan that holds what it's charged to: an offering goes with its own plan, and a product or program area with that area's Program Plan. Everything else, including pools and the organization, goes with the Operations Plan. So one Program Plan's P&L, with its wages, powerboats and indirect costs, is one filter. A warning names the plan it's about, if there is one, and the date. Its `category` is `allocation` when the blocks break a limit or run on a closed day, and `data` when a row is missing or wrong ([Warnings](planning-engine.md#warnings)). Its `severity` is `error` when the plan can't run as allocated for the sailors expected, and otherwise `warning`. A program area's P&L by term goes with the area's Program Plan, and a bonus with the plan that pays it. Each P&L by term and each bonus keeps its term's name and first day, as they were when it was worked out. Positions are the whole calculation's. The hook writes `plan_results` last, so a Financial Plan that has it has all its results. If the engine fails, it stays frozen with no results, and the hook logs why. An admin can fill them in with `POST /frozen-plans/results/<Financial Plan id>`. If copying a parent fails, `POST /frozen-plans/copy/<Financial Plan id>` tries again, and does nothing for one that already has plans.
+`plan_results` holds the organization's totals, with no dimension in their names: revenue, net of cost of goods sold, expenses, the change in net assets, capital purchases and the net change in cash. Breakdowns, such as revenue by source or expenses by function, come from the lines. Results calculated before cyc-seattle/platform#478 kept their totals, added together. Each line and P&L row names, in `plan_id`, the plan that holds what it's charged to: an offering goes with its own plan, and a product or program area with that area's Program Plan. Everything else, including pools and the organization, goes with the Operations Plan. So one Program Plan's P&L, with its wages, powerboats and indirect costs, is one filter. A warning names the plan it's about, if there is one, and the date. Its `category` is `allocation` when the blocks break a limit or run on a closed day, and `data` when a row is missing or wrong ([Warnings](planning-engine.md#warnings)). Its `severity` is `error` when the plan can't run as allocated for the sailors expected, and otherwise `warning`. A program area's P&L by term goes with the area's Program Plan, and a bonus with the plan that pays it. Each P&L by term and each bonus keeps its term's name and first day, as they were when it was worked out. Positions are the whole calculation's. The hook writes `plan_results` last, so a Financial Plan that has it has all its results. If the engine fails, it stays frozen with no results, and the hook logs why. An admin can fill them in with `POST /frozen-plans/results/<Financial Plan id>`. If copying a parent fails, `POST /frozen-plans/copy/<Financial Plan id>` tries again, and does nothing for one that already has plans.
 
 Only the hook writes results. Its filter refuses any write to them through the API, even an admin's, and the triggers refuse a result row unless the hook's transaction has set `cyc.writing_results`, and the Financial Plan has no results yet. They refuse to delete a draft's results without it too, apart from the delete of the draft, or of one of its plans, taking its results with it. No result row is ever changed, and a frozen one's are deleted only when it's turned back into a draft. Anyone with a Plan policy can see them, a draft's the same way as a frozen one's. A draft with no `plan_results` row is still being worked out, or the engine failed on it.
 
-Each result line's `line_name` says in plain words what it is, such as "Coach wages" or "G&A share: Payroll tax". `line` is the engine's name for it.
+Each result line's `line_name` says in plain words what it is, such as "Coach wages" or "Payroll tax". `line` is the engine's name for it. An offering's indirect costs, and what the rates under- or over-recover, name their pool in `pool_id`, so nothing reads it from a name. Like a result's other ids of plan rows, it has no foreign key, so deleting a draft's pool never has to change its results, which only the hook writes. Results calculated before it have it from their line keys, and keep the names they were calculated with.
 
 ### The plan-to-catalog sync
 

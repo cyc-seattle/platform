@@ -74,6 +74,7 @@ export const defaultViews: DefaultView[] = [
 
   // Catalog
   { collection: "accounts", sort: ["number"], fields: ["number", "name", "type", "parent_id"] },
+  { collection: "form_990_lines", sort: ["part", "line"], fields: ["part", "line", "name"] },
   {
     collection: "boat_classes",
     sort: ["name"],
@@ -227,7 +228,12 @@ export const defaultViews: DefaultView[] = [
   {
     collection: "plan_programs",
     sort: ["plan_id.financial_plan_id.name", "product_id.name"],
-    fields: ["product_id", "plan_id", "staff_level_id", "sailors_per_coach", "sailboats_per_coach_boat"],
+    fields: ["product_id", "plan_id", "staff_level_id", "sailors_per_coach", "sailboats_per_powerboat"],
+  },
+  {
+    collection: "plan_trips",
+    sort: ["offering_id.offering_id.session_id.name", "name"],
+    fields: ["name", "offering_id", "nights", "miles", "airfare_cents"],
   },
   {
     collection: "plan_activities",
@@ -250,11 +256,6 @@ export const defaultViews: DefaultView[] = [
     fields: ["activity_id", "boat_class_id", "count", "chartered", "sailor_owned", "plan_id"],
   },
   {
-    collection: "plan_activity_costs",
-    sort: ["activity_id.date", "activity_id.start_time"],
-    fields: ["activity_id", "name", "amount_cents", "account_id", "plan_id"],
-  },
-  {
     collection: "plan_labor_lines",
     sort: ["plan_id.financial_plan_id.name", "name"],
     fields: ["name", "plan_id", "cost_center_type", "staff_level_id", "hours", "account_id"],
@@ -270,6 +271,11 @@ export const defaultViews: DefaultView[] = [
     fields: ["sort", "name", "amount_cents", "account_id", "plan_id"],
   },
   {
+    collection: "plan_rates",
+    sort: ["plan_id.financial_plan_id.name"],
+    fields: ["plan_id", "lodging_per_night_cents", "mileage_rate_cents"],
+  },
+  {
     collection: "plan_payroll_taxes",
     sort: ["plan_id.financial_plan_id.name", "sort", "name"],
     fields: ["name", "plan_id", "wage_share", "hourly_cents"],
@@ -277,7 +283,7 @@ export const defaultViews: DefaultView[] = [
   {
     collection: "plan_revenue_charges",
     sort: ["plan_id.financial_plan_id.name", "name"],
-    fields: ["name", "rate", "product_kinds", "account_id", "in_mtdc", "plan_id"],
+    fields: ["name", "rate", "product_kinds", "account_id", "plan_id"],
   },
   {
     collection: "plan_staff_levels",
@@ -305,7 +311,16 @@ export const defaultViews: DefaultView[] = [
       "charter_per_day_cents",
     ],
   },
-  { collection: "plan_pools", sort: ["plan_id.financial_plan_id.name", "name"], fields: ["name", "plan_id"] },
+  {
+    collection: "plan_pools",
+    sort: ["plan_id.financial_plan_id.name", "name"],
+    fields: ["name", "function", "plan_id"],
+  },
+  {
+    collection: "plan_indirect_cost_rates",
+    sort: ["plan_id.financial_plan_id.name", "product_id.name"],
+    fields: ["product_id", "indirect_cost_rate", "plan_id"],
+  },
   {
     collection: "plan_bonus_owners",
     sort: ["plan_id.financial_plan_id.name", "role_name"],
@@ -330,7 +345,7 @@ export const defaultViews: DefaultView[] = [
   {
     collection: "plan_results",
     sort: ["-calculated_at"],
-    fields: ["financial_plan_id", "calculated_at", "operating_net_cents", "total_cents"],
+    fields: ["financial_plan_id", "calculated_at", "change_in_net_assets_cents", "net_change_in_cash_cents"],
   },
   {
     collection: "plan_result_lines",

@@ -5,7 +5,6 @@ import { describe, expect, it } from "vitest";
 import { discoverSchemaFiles } from "../src/directus/client.ts";
 import { familyPolicies } from "../stacks/backend/community-rules.ts";
 import {
-  ADMIN_ONLY_FIELDS,
   WRITTEN_BACK,
   CREW_PAY_FIELDS,
   crewRules,
@@ -245,6 +244,7 @@ describe("the Catalog policies", () => {
     "products",
     "program_areas",
     "accounts",
+    "form_990_lines",
     "qualifications",
     "qualification_covers",
     "boat_classes",
@@ -272,9 +272,11 @@ describe("the Catalog policies", () => {
     expect(named("Catalog Reader").rules.every((rule) => rule.action === "read")).toBe(true);
   });
 
-  it("let a Catalog Writer change the whole catalog, and only see the directory", () => {
+  it("let a Catalog Writer change the whole catalog but the Form 990 lines, and only see the directory", () => {
     for (const action of ["create", "update", "delete"]) {
-      expect([...collections("Catalog Writer", action)].sort()).toEqual([...catalog].sort());
+      expect([...collections("Catalog Writer", action)].sort()).toEqual(
+        catalog.filter((c) => c !== "form_990_lines").sort(),
+      );
     }
     expect([...collections("Catalog Writer", "read")].sort()).toEqual([...catalog, ...directory].sort());
   });
@@ -328,21 +330,23 @@ const plans = [
   "plan_programs",
   "plan_offerings",
   "plan_sessions",
+  "plan_trips",
   "plan_activities",
   "plan_activity_blocks",
   "plan_activity_staff",
   "plan_activity_boats",
-  "plan_activity_costs",
   "plan_labor_lines",
   "plan_budget_lines",
   "plan_capital_items",
   "plan_revenue_charges",
+  "plan_rates",
   "plan_payroll_taxes",
   "plan_staff_levels",
   "plan_salaried_positions",
   "plan_salaried_bookings",
   "plan_boat_rates",
   "plan_pools",
+  "plan_indirect_cost_rates",
   "plan_bonus_owners",
   "plan_bonus_owner_products",
   "plan_closed_dates",
@@ -414,18 +418,6 @@ describe("the Plan policies", () => {
     }
   });
 
-  it("let only a Plan Admin set a program's indirect cost rate", () => {
-    for (const action of ["create", "update"]) {
-      const rule = writes("Plan Writer").find((r) => r.action === action && r.collection === "plan_programs");
-      expect(rule?.fields).toContain("sailors_per_coach");
-      expect(rule?.fields).not.toContain("indirect_cost_rate");
-    }
-    expect(writes("Plan Admin").find((r) => r.action === "update" && r.collection === "plan_programs")).toEqual({
-      collection: "plan_programs",
-      action: "update",
-    });
-  });
-
   it("let a Plan Writer start and delete a draft, and name it, but not freeze it, date it, or archive it", () => {
     const sets = writes("Plan Writer").filter((rule) => rule.collection === "financial_plans");
     expect(sets).toEqual([
@@ -455,9 +447,7 @@ describe("the Plan policies", () => {
     for (const action of ["create", "update", "delete"]) {
       const rules = writes("Plan Admin").filter((rule) => rule.action === action && rows.includes(rule.collection));
       expect(rules.map((rule) => rule.collection).sort()).toEqual([...rows].sort());
-      const scoped = rules.filter(
-        (rule) => !(action === "update" && (rule.collection in ADMIN_ONLY_FIELDS || rule.collection in WRITTEN_BACK)),
-      );
+      const scoped = rules.filter((rule) => !(action === "update" && rule.collection in WRITTEN_BACK));
       expect(scoped.every((rule) => JSON.stringify(rule.permissions) === JSON.stringify(inPlan("operations")))).toBe(
         true,
       );
@@ -505,10 +495,10 @@ describe("frozenPlansConfig", () => {
     expect(links).toEqual({
       plan_offerings: { term_id: "plan_terms", plan_session_id: "plan_sessions" },
       plan_bonus_owners: { term_id: "plan_terms", position_id: "plan_salaried_positions" },
-      plan_activities: { offering_id: "plan_offerings", block_id: "plan_activity_blocks" },
+      plan_trips: { offering_id: "plan_offerings" },
+      plan_activities: { offering_id: "plan_offerings", trip_id: "plan_trips", block_id: "plan_activity_blocks" },
       plan_activity_staff: { activity_id: "plan_activities", position_id: "plan_salaried_positions" },
       plan_activity_boats: { activity_id: "plan_activities" },
-      plan_activity_costs: { activity_id: "plan_activities" },
       plan_salaried_positions: { remainder_pool_id: "plan_pools" },
       plan_salaried_bookings: { position_id: "plan_salaried_positions" },
       plan_bonus_owner_products: { bonus_owner_id: "plan_bonus_owners" },

@@ -1,6 +1,6 @@
 import { dayOf, minutesOf } from "./dates.ts";
 import type { Context } from "./context.ts";
-import type { ActivityKind, PlanActivity, OfferingInPlan } from "./types.ts";
+import type { ActivityKind, PlanActivity, OfferingInPlan, PlanTrip } from "./types.ts";
 
 /** The kinds that are the time around an activity, which make no day of an offering's and take no participants. */
 export const AROUND: ReadonlySet<ActivityKind> = new Set(["travel", "setup", "clean_up"]);
@@ -14,6 +14,7 @@ export function kindName(kind: ActivityKind): string {
 export interface ScheduledActivity {
   /** Null for an activity its block's offerings share. */
   offering: OfferingInPlan | null;
+  trip: PlanTrip | null;
   stored: PlanActivity;
   date: string;
   /** Minutes after midnight, or null when the activity has no times. */
@@ -36,6 +37,7 @@ export function activityName(ctx: Context, a: Pick<ScheduledActivity, "offering"
  * needs a block, whose offerings share it.
  */
 export function scheduleActivities(ctx: Context): ScheduledActivity[] {
+  const trips = new Map(ctx.data.plan_trips.map((t) => [t.id, t]));
   const closed = new Map<string, string>();
   for (const c of ctx.data.plan_closed_dates ?? []) {
     // The closed days are the Operations Plan's, not an area's.
@@ -78,6 +80,7 @@ export function scheduleActivities(ctx: Context): ScheduledActivity[] {
     }
     result.push({
       offering,
+      trip: activity.trip_id == null ? null : (trips.get(activity.trip_id) ?? null),
       stored: activity,
       date: activity.date,
       start_minutes: start,

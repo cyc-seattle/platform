@@ -10,6 +10,8 @@ import {
   ACTIVE_STAYS,
   ARCHIVED_NOT_ACTIVE,
   BONUS_IN_OPERATIONS,
+  ONE_RATE,
+  RATE_IN_OPERATIONS,
   copyOrder,
   copyParent,
   withPlanned,
@@ -19,6 +21,7 @@ import {
   IN_FORCE_NOT_ARCHIVED,
   installTriggers,
   seedPayrollTaxes,
+  linkForm990Accounts,
   seedStaffLevels,
   NEEDS_OPERATIONS,
   ONE_PER_AREA,
@@ -117,6 +120,7 @@ async function plans(db: PGlite, year = 2027) {
     status: "draft",
   });
   const operations = await w.insert("plans", { financial_plan_id: set, kind: "operations" });
+  await w.insert("plan_rates", { plan_id: operations });
   const frozen = await w.insert("plans", { financial_plan_id: set, kind: "program_area", program_area_id: area });
   // The catalog offering both Financial Plans' offerings plan.
   const session = await w.insert("sessions", {
@@ -189,10 +193,10 @@ describe("the frozen-plans triggers", { timeout: 30_000 }, () => {
             `INSERT INTO plan_result_warnings (id, financial_plan_id, plan_id, code, message) VALUES ($1, $2, $3, 'x', 'y')`,
             [randomUUID(), set, plan],
           );
-          await tx.query(`INSERT INTO plan_results (id, financial_plan_id, total_cents) VALUES ($1, $2, 0)`, [
-            randomUUID(),
-            set,
-          ]);
+          await tx.query(
+            `INSERT INTO plan_results (id, financial_plan_id, net_change_in_cash_cents) VALUES ($1, $2, 0)`,
+            [randomUUID(), set],
+          );
         });
         return undefined;
       } catch (error) {
@@ -211,15 +215,15 @@ describe("the frozen-plans triggers", { timeout: 30_000 }, () => {
 
     it("let only the hook write or clear a draft's results", async () => {
       const { draftSet } = await plans(db, 2202);
-      expect(await w.refusedInsert("plan_results", { financial_plan_id: draftSet, total_cents: 0 })).toEqual(
-        refusal(RESULTS_BY_HOOK),
-      );
+      expect(
+        await w.refusedInsert("plan_results", { financial_plan_id: draftSet, net_change_in_cash_cents: 0 }),
+      ).toEqual(refusal(RESULTS_BY_HOOK));
       expect(await hookWrites(draftSet)).toBeUndefined();
       expect(await hookWrites(draftSet)).toEqual(refusal(RESULTS_BY_HOOK));
       const [{ id }] = (
         await db.query<{ id: string }>(`SELECT id FROM plan_results WHERE financial_plan_id = $1`, [draftSet])
       ).rows as [{ id: string }];
-      expect(await w.update("plan_results", id, { total_cents: 1 })).toEqual(refusal(RESULTS_BY_HOOK));
+      expect(await w.update("plan_results", id, { net_change_in_cash_cents: 1 })).toEqual(refusal(RESULTS_BY_HOOK));
       expect(await w.remove("plan_results", id)).toEqual(refusal(RESULTS_BY_HOOK));
       await db.transaction(async (tx) => {
         await tx.exec("SET LOCAL cyc.writing_results = 'on'");
@@ -252,6 +256,41 @@ describe("the frozen-plans triggers", { timeout: 30_000 }, () => {
       ).toEqual([]);
       expect(await w.remove("financial_plans", draftSet)).toBeUndefined();
       expect((await db.query(`SELECT 1 FROM plan_results WHERE financial_plan_id = $1`, [draftSet])).rows).toEqual([]);
+    });
+
+    it("let a draft's pool, Operations Plan and Financial Plan be deleted with result lines that name the pool", async () => {
+      const { draftSet, organization } = await plans(db, 2208);
+      const operations = await w.insert("plans", { financial_plan_id: draftSet, kind: "operations" });
+      const account = await w.insert("accounts", { number: "6100", name: "Office", type: "expense" });
+      // Each step writes the draft's results again, naming the pool it has then, as the hook does after a change.
+      const lines = async (pool: string | null) => {
+        await db.transaction(async (tx) => {
+          await tx.exec("SET LOCAL cyc.writing_results = 'on'");
+          await tx.query(`DELETE FROM plan_results WHERE financial_plan_id = $1`, [draftSet]);
+          await tx.query(`DELETE FROM plan_result_lines WHERE financial_plan_id = $1`, [draftSet]);
+          await tx.query(
+            `INSERT INTO plan_result_lines (id, financial_plan_id, plan_id, cost_center_type, cost_center_name, account_id,
+              amount_cents, line, line_name, pool_id)
+              VALUES ($1, $2, $3, 'org', 'Organization', $4, 100, 'unrecovered:x', 'Office', $5)`,
+            [randomUUID(), draftSet, operations, account, pool],
+          );
+          await tx.query(
+            `INSERT INTO plan_results (id, financial_plan_id, net_change_in_cash_cents) VALUES ($1, $2, 0)`,
+            [randomUUID(), draftSet],
+          );
+        });
+      };
+      const pool = async () => w.insert("plan_pools", { plan_id: operations, name: `Pool ${organization}` });
+      const first = await pool();
+      await lines(first);
+      expect(await w.remove("plan_pools", first)).toBeUndefined();
+      await lines(await pool());
+      expect(await w.remove("plans", operations)).toBeUndefined();
+      await w.insert("plans", { financial_plan_id: draftSet, kind: "operations" });
+      expect(await w.remove("financial_plans", draftSet)).toBeUndefined();
+      expect((await db.query(`SELECT 1 FROM plan_result_lines WHERE financial_plan_id = $1`, [draftSet])).rows).toEqual(
+        [],
+      );
     });
 
     it("clear a frozen one's results when it's unfrozen, and nothing else of it changes", async () => {
@@ -293,7 +332,7 @@ describe("the frozen-plans triggers", { timeout: 30_000 }, () => {
       const [{ id }] = (
         await db.query<{ id: string }>(`SELECT id FROM plan_results WHERE financial_plan_id = $1`, [set])
       ).rows as [{ id: string }];
-      expect(await w.update("plan_results", id, { total_cents: 1 })).toEqual(refusal(RESULTS_BY_HOOK));
+      expect(await w.update("plan_results", id, { net_change_in_cash_cents: 1 })).toEqual(refusal(RESULTS_BY_HOOK));
       expect(await w.remove("plan_results", id)).toEqual(refusal(RESULTS_BY_HOOK));
     });
   });
@@ -399,6 +438,37 @@ describe("the frozen-plans triggers", { timeout: 30_000 }, () => {
       expect((await w.read("plan_programs", settings))?.["staff_level_id"]).toBe(levels[0]!["id"]);
       // The triggers are back on.
       expect(await w.update("plan_staff_levels", rate, { hourly_rate_cents: 1 })).toEqual(refusal(REFUSED));
+    });
+
+    it("link each listed account to its Form 990 line, keep the ones it can't, and queue every draft", async () => {
+      const { draftSet } = await plans(db, 2211);
+      const line = async (part: string, number: string) =>
+        w.insert("form_990_lines", { part, line: number, name: `${part} ${number}` });
+      const grants = await line("IX", "2");
+      const account = async (number: string) => w.insert("accounts", { number, name: number, type: "expense" });
+      const scholarships = await account("6120");
+      const other = await account("6990");
+      await db.exec(`CREATE TABLE cyc_seed_form_990_accounts (account_id uuid PRIMARY KEY, part text, line text)`);
+      await db.query(`INSERT INTO cyc_seed_form_990_accounts VALUES ($1, 'IX', '2'), ($2, 'IX', '99')`, [
+        scholarships,
+        other,
+      ]);
+      const link = () => db.transaction((tx) => linkForm990Accounts(connect(tx)));
+      const first = await link();
+      expect(first.drafts).toContain(draftSet);
+      expect(first.unlinked).toEqual([{ number: "6990", name: "6990", part: "IX", line: "99" }]);
+      expect((await w.read("accounts", scholarships))?.["form_990_line_id"]).toBe(grants);
+      // The one it couldn't link stays listed, and links once its line is there.
+      expect((await db.query(`SELECT account_id FROM cyc_seed_form_990_accounts`)).rows).toEqual([
+        { account_id: other },
+      ]);
+      expect((await link()).drafts).toEqual([]);
+      await line("IX", "99");
+      expect((await link()).unlinked).toEqual([]);
+      expect((await db.query(`SELECT to_regclass('cyc_seed_form_990_accounts') AS seed`)).rows).toEqual([
+        { seed: null },
+      ]);
+      expect(await link()).toEqual({ drafts: [], unlinked: [] });
     });
 
     it("let the payroll taxes migration's seed add a frozen plan's taxes, once", async () => {
@@ -777,6 +847,21 @@ describe("the frozen-plans triggers", { timeout: 30_000 }, () => {
     });
   });
 
+  describe("on an indirect cost rate", () => {
+    it("refuse one in a Program Plan, and a second for a product, and take one in an Operations Plan", async () => {
+      const { draft, draftSet, product } = await plans(db, 2510);
+      const operations = await w.insert("plans", { financial_plan_id: draftSet, kind: "operations" });
+      const rate = { product_id: product, indirect_cost_rate: 0.3 };
+      expect(await w.refusedInsert("plan_indirect_cost_rates", { plan_id: draft, ...rate })).toEqual(
+        refusal(RATE_IN_OPERATIONS),
+      );
+      await w.insert("plan_indirect_cost_rates", { plan_id: operations, ...rate });
+      expect(await w.refusedInsert("plan_indirect_cost_rates", { plan_id: operations, ...rate })).toEqual(
+        refusal(ONE_RATE),
+      );
+    });
+  });
+
   it("stay in place when a schema apply changes a table", async () => {
     const { frozenOffering } = await plans(db, 2124);
     await db.exec(`ALTER TABLE plan_offerings ADD COLUMN extra integer`);
@@ -786,7 +871,7 @@ describe("the frozen-plans triggers", { timeout: 30_000 }, () => {
   });
 
   it("install again in place, without a second trigger", async () => {
-    await db.exec(`DROP TRIGGER cyc_frozen_plans ON plan_activity_costs`);
+    await db.exec(`DROP TRIGGER cyc_frozen_plans ON plan_trips`);
     await db.transaction((tx) => installTriggers(config(false), connect(tx)));
     const { rows } = await db.query<{ count: number }>(
       `SELECT count(*)::int AS count FROM pg_trigger WHERE tgname = 'cyc_frozen_plans' AND tgrelid = 'plan_offerings'::regclass`,
@@ -811,7 +896,7 @@ describe("installing the frozen-plans triggers", { timeout: 30_000 }, () => {
     const again = () => db.transaction((tx) => installTriggers(config(false), connect(tx)));
     expect(await again()).toEqual({ missing: [], installed: false });
     // A table a schema apply made again has lost its trigger.
-    await db.exec(`DROP TRIGGER cyc_frozen_plans ON plan_activity_costs`);
+    await db.exec(`DROP TRIGGER cyc_frozen_plans ON plan_trips`);
     expect(await again()).toEqual({ missing: [], installed: true });
     // So has a config that changed, such as the CI stack's flag.
     expect(await db.transaction((tx) => installTriggers(config(true), connect(tx)))).toEqual({
@@ -832,10 +917,10 @@ describe("installing the frozen-plans triggers", { timeout: 30_000 }, () => {
 
   it("reports a table that lacks its trigger", async () => {
     const db = await database(config(false));
-    await db.exec(`DROP TRIGGER cyc_frozen_plans ON plan_activity_costs`);
+    await db.exec(`DROP TRIGGER cyc_frozen_plans ON plan_trips`);
     const status = await db.transaction((tx) => triggerStatus(config(false), connect(tx)));
     expect(status.tables).toMatchObject({
-      plan_activity_costs: false,
+      plan_trips: false,
       plan_offerings: true,
       plans: true,
       financial_plans: true,
