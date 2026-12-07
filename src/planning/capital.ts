@@ -28,14 +28,13 @@ export function bookCapitalItems(ctx: Context, booker: CostCenterBooker): void {
       line_key: `capital:${item.id}`,
       line_name: item.name,
       explanation: item.name,
-      mtdc_share: 0,
     });
   }
 }
 
 /**
- * The capital purchases in rank order, each with the running total and whether the year's operating
- * and fundraising nets cover it. Capital entered as a budget line comes after the ranked items, with
+ * The capital purchases in rank order, each with the running total and whether the year's change in net assets
+ * covers it. Capital entered as a budget line comes after the ranked items, with
  * a warning, since it has no rank.
  */
 export function rankCapital(ctx: Context, lines: CostLine[], organization: OrganizationTotals): CapitalRank[] {
@@ -49,7 +48,7 @@ export function rankCapital(ctx: Context, lines: CostLine[], organization: Organ
       l.line_key.slice("budget:".length),
     );
   }
-  const available = organization.operating.net_cents + organization.fundraising.net_cents;
+  const available = organization.change_in_net_assets_cents;
   let running = 0;
   return [
     ...rankedItems(ctx).map((i) => ({

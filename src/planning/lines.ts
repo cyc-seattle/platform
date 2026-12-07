@@ -83,9 +83,7 @@ function checkCostCenter(ctx: Context, type: CostCenterType, key: Id | null, lin
  */
 function warnCostShift(
   ctx: Context,
-  line: Pick<PlanBudgetLine, "plan_id" | "id" | "name" | "cost_center_type" | "account_id"> & {
-    in_mtdc?: boolean;
-  },
+  line: Pick<PlanBudgetLine, "plan_id" | "id" | "name" | "cost_center_type" | "account_id">,
 ): void {
   if (ctx.planOf.get(line.plan_id)?.kind !== "program_area") return;
   const warn = (message: string) => ctx.warn("cost_off_programs", message, line.id, { plan_id: line.plan_id });
@@ -94,10 +92,7 @@ function warnCostShift(
   if (capital && line.cost_center_type === "org") {
     warn(`${line.name} is capital, so ${org} pays for it.`);
   } else if (line.cost_center_type === "org") warn(`${line.name} is charged to ${org}.`);
-  else if (line.cost_center_type === "pool") warn(`${line.name} is charged to shared costs.`);
-  if (line.in_mtdc === false) {
-    warn(`${line.name} is left out of the shared-cost split, so other areas pay more.`);
-  }
+  else if (line.cost_center_type === "pool") warn(`${line.name} is charged to an indirect cost pool.`);
 }
 
 /**
@@ -123,7 +118,6 @@ export function bookBudgetLines(ctx: Context, booker: CostCenterBooker): void {
       line_key: `budget:${line.id}`,
       line_name: line.name,
       explanation: line.name,
-      mtdc_share: line.in_mtdc ? 1 : 0,
     });
   }
 }

@@ -26,6 +26,7 @@ const OFFERINGS = "plan_offerings";
 const CATALOG_OFFERINGS = "offerings";
 const PLAN_SESSIONS = "plan_sessions";
 const PLAN_TERMS = "plan_terms";
+const RATES = "plan_indirect_cost_rates";
 
 const REFUSED = "A frozen plan can't be changed. Start a new Financial Plan from the one it's in.";
 const NOT_EDITOR = "Only someone who can edit this Financial Plan can do this.";
@@ -48,6 +49,8 @@ const IN_FORCE_NOT_ARCHIVED = "The plan in force can't be archived, and nor can 
 const ARCHIVED_NOT_ACTIVE = "An archived Financial Plan can't be made active. Bring it back from the archive first.";
 const ACTIVE_STAYS = "An active Financial Plan can't be deleted. Clear the date it's active from first.";
 const BONUS_IN_OPERATIONS = "A bonus goes in the Operations Plan.";
+const RATE_IN_OPERATIONS = "An indirect cost rate goes in the Operations Plan.";
+const ONE_RATE = "An Operations Plan has one indirect cost rate for each product.";
 const SHORT_NOTES = "Each note is one line of at most 280 characters.";
 const ONE_TERM_NAME =
   "An Operations Plan has each term name once, and one term with no name, which covers the whole year.";
@@ -91,6 +94,8 @@ const REASONS = {
   [IN_FORCE_NOT_ARCHIVED]: 400,
   [ARCHIVED_NOT_ACTIVE]: 400,
   [BONUS_IN_OPERATIONS]: 400,
+  [RATE_IN_OPERATIONS]: 400,
+  [ONE_RATE]: 400,
   [SHORT_NOTES]: 400,
   [ONE_TERM_NAME]: 400,
 };
@@ -381,6 +386,18 @@ BEGIN
   ) THEN
     ${raise(BONUS_IN_OPERATIONS)};
   END IF;
+  IF TG_TABLE_NAME = ${literal(RATES)} THEN
+    IF EXISTS (SELECT 1 FROM ${PLANS} p WHERE p.id = NEW.plan_id AND p.kind <> 'operations') THEN
+      ${raise(RATE_IN_OPERATIONS)};
+    END IF;
+    PERFORM pg_advisory_xact_lock(hashtextextended('cyc_plan_rates|' || NEW.plan_id, 0));
+    IF EXISTS (
+      SELECT 1 FROM ${RATES} r WHERE r.plan_id = NEW.plan_id AND r.id <> NEW.id
+        AND r.product_id = (to_jsonb(NEW) ->> 'product_id')::uuid
+    ) THEN
+      ${raise(ONE_RATE)};
+    END IF;
+  END IF;
   ${checkNotes("NEW")}
   IF TG_TABLE_NAME = ${literal(PLAN_TERMS)} THEN
     PERFORM pg_advisory_xact_lock(hashtextextended('cyc_plan_terms|' || NEW.plan_id, 0));
@@ -588,6 +605,8 @@ $fn$`;
     ...trigger(SETS, "cyc_frozen_plans_set", all),
     // One Financial Plan for an organization's year active from each date, should two writes race the trigger.
     `CREATE UNIQUE INDEX IF NOT EXISTS cyc_one_set_per_date ON ${SETS} (organization_id, fiscal_year, effective_from) WHERE effective_from IS NOT NULL`,
+    // One rate for each product in a plan, should two writes race the trigger.
+    `CREATE UNIQUE INDEX IF NOT EXISTS cyc_one_rate_per_product ON ${RATES} (plan_id, product_id)`,
     ...config.results.flatMap((table) => trigger(table, "cyc_frozen_plans_result", all)),
     ...config.rows.flatMap((table) =>
       trigger(table, "cyc_frozen_plans_row", all, Object.entries(config.links[table] ?? {}).flat()),
@@ -721,11 +740,50 @@ async function seedPayrollTaxes(db) {
   return (await db.query(`SELECT id FROM ${SETS} WHERE status = 'draft'`)).map((row) => row.id);
 }
 
+/** Where the glossary names migration (cyc0047) lists each account's Form 990 part and line. */
+const FORM_990_SEED = "cyc_seed_form_990_accounts";
+/** The action the catalog-rules hook emits once the Form 990 lines are in (./catalog-rules.cjs). */
+const FORM_990_LINES_READY = "cyc.form-990-lines.ready";
+
+/**
+ * Links each account the glossary names migration listed to the Form 990 line with its part and line, once the
+ * catalog-rules hook has added the lines, inside one transaction the caller opens. A listed account it can't link stays
+ * listed, so its values aren't lost, and the list goes once it's empty. Returns every draft, whose results now read
+ * the accounts' lines, when it linked any, and the accounts it couldn't link.
+ */
+async function linkForm990Accounts(db) {
+  const [{ ready }] = await db.query(
+    `SELECT to_regclass('${FORM_990_SEED}') IS NOT NULL AND to_regclass('form_990_lines') IS NOT NULL
+      AND EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema()
+        AND table_name = 'accounts' AND column_name = 'form_990_line_id') AS ready`,
+  );
+  if (!ready) return { drafts: [], unlinked: [] };
+  // The start's run and the catalog-rules hook's can overlap.
+  await db.exec("SELECT pg_advisory_xact_lock(hashtext('cyc_form_990_accounts'))");
+  const linked = await db.query(
+    `UPDATE accounts a SET form_990_line_id = l.id FROM ${FORM_990_SEED} s
+      JOIN form_990_lines l ON l.part = s.part AND l.line = s.line WHERE s.account_id = a.id RETURNING a.id`,
+  );
+  await db.exec(
+    `DELETE FROM ${FORM_990_SEED} s WHERE NOT EXISTS (
+      SELECT 1 FROM accounts a WHERE a.id = s.account_id AND a.form_990_line_id IS NULL)`,
+  );
+  const unlinked = await db.query(
+    `SELECT a.number, a.name, s.part, s.line FROM ${FORM_990_SEED} s JOIN accounts a ON a.id = s.account_id
+      ORDER BY a.number`,
+  );
+  if (unlinked.length === 0) await db.exec(`DROP TABLE ${FORM_990_SEED}`);
+  const drafts =
+    linked.length === 0 ? [] : (await db.query(`SELECT id FROM ${SETS} WHERE status = 'draft'`)).map((row) => row.id);
+  return { drafts, unlinked };
+}
+
 // The catalog the engine reads as it is now.
 const CATALOG = [
   "products",
   "program_areas",
   "accounts",
+  "form_990_lines",
   "qualifications",
   "qualification_covers",
   "boat_classes",
@@ -833,7 +891,7 @@ function resultRows(data, out, operations) {
       program_area_term: () => areas.get(id)?.name,
       pool: () => pools.get(id)?.name,
     })[type]?.() ?? "Organization";
-  const { operating, fundraising } = out.organization;
+  const totals = out.organization;
   return {
     plan_result_lines: out.lines.map((l) => ({
       owner: ownerOf(l.cost_center_type, l.cost_center_id),
@@ -846,6 +904,7 @@ function resultRows(data, out, operations) {
       line: l.line_key,
       line_name: l.line_name,
       explanation: l.explanation,
+      pool_id: l.pool_id ?? null,
     })),
     plan_result_pnl: out.pnl.map((p) => ({
       owner: ownerOf(p.level, p.subject_id),
@@ -859,7 +918,7 @@ function resultRows(data, out, operations) {
       enrollment: p.enrollment,
       days: p.days,
       sailor_days: p.sailor_days,
-      allocation_holds: p.allocation_holds,
+      allocated_capacity: p.allocated_capacity,
       breakeven_enrollment: p.breakeven_enrollment,
       ...termOf(p.term_id),
     })),
@@ -908,14 +967,11 @@ function resultRows(data, out, operations) {
     })),
     totals: {
       calculated_at: new Date().toISOString(),
-      operating_revenue_cents: operating.revenue_cents,
-      operating_expense_cents: operating.expense_cents,
-      operating_net_cents: operating.net_cents,
-      fundraising_revenue_cents: fundraising.revenue_cents,
-      fundraising_expense_cents: fundraising.expense_cents,
-      fundraising_net_cents: fundraising.net_cents,
-      capital_cents: out.organization.capital_cents,
-      total_cents: out.organization.total_cents,
+      revenue_cents: totals.revenue_cents,
+      expenses_cents: totals.expenses_cents,
+      change_in_net_assets_cents: totals.change_in_net_assets_cents,
+      capital_purchases_cents: totals.capital_purchases_cents,
+      net_change_in_cash_cents: totals.net_change_in_cash_cents,
     },
   };
 }
@@ -1340,6 +1396,23 @@ const CATALOG_TIMING = { delayMs: 30_000, maxWaitMs: 120_000 };
 const BEFORE_TTL_MS = 60_000;
 
 function register({ filter, action, init }, { services, env, database, getSchema, logger }) {
+  const linkAccounts = async () => {
+    try {
+      const { drafts: changed, unlinked } = await database.transaction((trx) => linkForm990Accounts(connect(trx)));
+      if (changed.length > 0) {
+        logger.info("frozen-plans: linked the accounts to their Form 990 lines");
+        // Linked by SQL, which skips Directus's actions.
+        drafts.mark(changed);
+      }
+      for (const a of unlinked) {
+        logger.warn(
+          `frozen-plans: account ${a.number} ${a.name} is on Form 990 ${a.part} ${a.line}, which isn't a line`,
+        );
+      }
+    } catch (error) {
+      logger.error(error, "frozen-plans: couldn't link the accounts to their Form 990 lines");
+    }
+  };
   // Written beside this file by `backend`, from ./policies.ts.
   // eslint-disable-next-line @typescript-eslint/no-require-imports -- Directus loads this file as CommonJS.
   const config = require("./config.json");
@@ -1380,6 +1453,7 @@ function register({ filter, action, init }, { services, env, database, getSchema
     } catch (error) {
       logger.error(error, "frozen-plans: couldn't add the plans' payroll taxes");
     }
+    await linkAccounts();
   };
   let pending;
   const reinstall = () => {
@@ -1387,6 +1461,7 @@ function register({ filter, action, init }, { services, env, database, getSchema
     pending = setTimeout(install, DEBOUNCE_MS);
   };
   for (const event of SCHEMA_EVENTS) action(event, reinstall);
+  action(FORM_990_LINES_READY, linkAccounts);
 
   filter("database.error", (error) => databaseError(error));
 
@@ -1617,6 +1692,7 @@ module.exports.databaseError = databaseError;
 module.exports.installTriggers = installTriggers;
 module.exports.seedStaffLevels = seedStaffLevels;
 module.exports.seedPayrollTaxes = seedPayrollTaxes;
+module.exports.linkForm990Accounts = linkForm990Accounts;
 module.exports.triggerStatus = triggerStatus;
 module.exports.fingerprint = fingerprint;
 module.exports.triggerStatements = triggerStatements;
@@ -1648,5 +1724,7 @@ module.exports.IN_FORCE_NOT_ARCHIVED = IN_FORCE_NOT_ARCHIVED;
 module.exports.ARCHIVED_NOT_ACTIVE = ARCHIVED_NOT_ACTIVE;
 module.exports.ACTIVE_STAYS = ACTIVE_STAYS;
 module.exports.BONUS_IN_OPERATIONS = BONUS_IN_OPERATIONS;
+module.exports.RATE_IN_OPERATIONS = RATE_IN_OPERATIONS;
+module.exports.ONE_RATE = ONE_RATE;
 module.exports.SHORT_NOTES = SHORT_NOTES;
 module.exports.holdsPolicy = holdsPolicy;

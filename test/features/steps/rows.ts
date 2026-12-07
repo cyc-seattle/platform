@@ -526,11 +526,10 @@ export const builders: Record<string, (fixed: Row) => Promise<Row>> = {
       cost_center_type: "org",
       amount_cents: 10_000,
       fiscal_year: 2027,
-      in_mtdc: true,
     }),
   plan_capital_items: async (fixed) =>
     inPlan(fixed, {
-      name: `Coach boat ${key("capital")}`,
+      name: `Powerboat ${key("capital")}`,
       account_id: row["accounts"],
       amount_cents: 2_000_000,
       sort: 1,
@@ -548,8 +547,8 @@ export const builders: Record<string, (fixed: Row) => Promise<Row>> = {
       rate: 0.02,
       product_kinds: ["program"],
       account_id: row["accounts"],
-      in_mtdc: false,
     }),
+  plan_indirect_cost_rates: async (fixed) => inPlan(fixed, { product_id: row["products"], indirect_cost_rate: 0.3 }),
   plan_salaried_positions: async (fixed) =>
     inPlan(fixed, {
       name: `Position ${key("position")}`,
@@ -677,6 +676,7 @@ export const changes: Record<string, () => Row> = {
   plan_rates: () => ({ mileage_rate_cents: 71 }),
   plan_payroll_taxes: () => ({ wage_share: 0.0145 }),
   plan_revenue_charges: () => ({ rate: 0.03 }),
+  plan_indirect_cost_rates: () => ({ indirect_cost_rate: 0.35 }),
   plan_salaried_positions: () => ({ annual_salary_cents: 5_100_000 }),
   plan_salaried_bookings: () => ({ hours: 45 }),
   plan_boat_rates: () => ({ maintenance_per_boat_hour_cents: 110 }),
@@ -813,6 +813,7 @@ export const PLAN_ROWS = [
   "plan_rates",
   "plan_payroll_taxes",
   "plan_revenue_charges",
+  "plan_indirect_cost_rates",
   "plan_salaried_positions",
   "plan_salaried_bookings",
   "plan_boat_rates",
@@ -832,6 +833,7 @@ export const OPERATIONS_PLAN_ROWS = [
   "plan_rates",
   "plan_payroll_taxes",
   "plan_revenue_charges",
+  "plan_indirect_cost_rates",
   "plan_salaried_positions",
   "plan_salaried_bookings",
   "plan_boat_rates",

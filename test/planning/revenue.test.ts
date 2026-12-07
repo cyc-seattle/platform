@@ -1,5 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { A, area, charge, emptyPlan, offering, pnlOf, product, total, computePlan } from "./fixtures.ts";
+import {
+  A,
+  area,
+  charge,
+  emptyPlan,
+  excludeFromMtdc,
+  offering,
+  pnlOf,
+  product,
+  total,
+  computePlan,
+} from "./fixtures.ts";
 
 function setup(o: Partial<Parameters<typeof offering>[1]> = {}) {
   const p = product();
@@ -43,10 +54,10 @@ describe("revenue", () => {
     expect(pnlOf(out, o.id).mtdc_cents).toBe(0);
   });
 
-  it("leaves a charge out of MTDC when it says so", () => {
+  it("leaves a charge out of MTDC when its account is excluded", () => {
     const { off: o, data } = setup();
-    data.plan_revenue_charges = [charge({ rate: 0.02, in_mtdc: false }), charge({ rate: 0.03 })];
-    expect(pnlOf(computePlan(data), o.id).mtdc_cents).toBe(15_000);
+    data.plan_revenue_charges = [charge({ rate: 0.02, account_id: A.scholarships }), charge({ rate: 0.03 })];
+    expect(pnlOf(computePlan(excludeFromMtdc(data, A.scholarships)), o.id).mtdc_cents).toBe(15_000);
   });
 
   it("books revenue to the program area's account", () => {

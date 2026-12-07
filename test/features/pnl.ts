@@ -35,12 +35,25 @@ const DECIMALS = new Set([
   "share",
   "hours",
   "sailors_per_coach",
-  "sailboats_per_coach_boat",
+  "sailboats_per_powerboat",
   "cogs_rate",
   "ga_share",
   "bonus_rate",
   "footprint_sq_ft",
+  "indirect_cost_rate",
 ]);
+
+/** The Form 990 lines the catalog-rules hook added, by part and line, such as "IX 2". */
+async function form990Lines(): Promise<Map<string, string>> {
+  const rows = await (await admin()).ok("GET", "/items/form_990_lines?limit=-1&fields=id,part,line");
+  return new Map((rows as Row[]).map((r) => [`${String(r["part"])} ${String(r["line"])}`, String(r["id"])]));
+}
+
+/** An account's fields, with its Form 990 line's id in place of its part and line. */
+function withLine({ form_990, ...account }: (typeof ACCOUNTS)[AccountName], lines: Map<string, string>): Row {
+  const [part, line] = form_990 ?? FORM_990[account.type] ?? [];
+  return { ...account, form_990_line_id: part === undefined ? null : (lines.get(`${part} ${line}`) ?? null) };
+}
 
 // Directus refuses an empty `_in`, so an empty list matches no row instead.
 const anyOf = (ids: string[]) => ({ _in: ids.length > 0 ? ids : [randomUUID()] });
@@ -76,6 +89,7 @@ const PLAN_ROWS = [
   "plan_salaried_bookings",
   "plan_boat_rates",
   "plan_pools",
+  "plan_indirect_cost_rates",
   "plan_bonus_owners",
   "plan_bonus_owner_products",
   "plan_closed_dates",
@@ -95,42 +109,49 @@ type AccountName =
   | "donations"
   | "salaries"
   | "office"
-  | "coachBoats"
+  | "powerboats"
   | "coachWages"
   | "payrollTax"
   | "bonus"
-  | "ribs"
+  | "powerboatUpkeep"
   | "boatUpkeep"
-  | "boatCharters";
+  | "boatCharters"
+  | "cogs";
 
-const ACCOUNTS: Record<AccountName, { type: string; default_function?: string }> = {
+/** Rent and scholarships are left out of MTDC, and scholarships are grants to individuals on Form 990. */
+const ACCOUNTS: Record<AccountName, Row & { type: string; form_990?: [string, string] }> = {
   programs: { type: "revenue" },
   merchandise: { type: "revenue" },
   costs: { type: "expense" },
-  storage: { type: "expense" },
-  scholarships: { type: "expense" },
+  storage: { type: "expense", included_in_mtdc: false },
+  scholarships: { type: "expense", included_in_mtdc: false, form_990: ["IX", "2"] },
   cardFees: { type: "expense" },
   cardFeesCollected: { type: "revenue" },
   donations: { type: "revenue", default_function: "fundraising" },
   salaries: { type: "expense" },
   office: { type: "expense", default_function: "management" },
-  coachBoats: { type: "asset" },
+  powerboats: { type: "asset" },
   coachWages: { type: "expense" },
   payrollTax: { type: "expense" },
   bonus: { type: "expense" },
-  ribs: { type: "expense" },
+  powerboatUpkeep: { type: "expense" },
   boatUpkeep: { type: "expense" },
   boatCharters: { type: "expense" },
+  cogs: { type: "expense" },
 };
 
-/** The costs the engine works out, and the account each goes to. */
+/** The Form 990 line, by part and line, of each kind of account, which the engine warns about one without. */
+const FORM_990: Record<string, [string, string]> = { revenue: ["VIII", "2a"], expense: ["IX", "24a"] };
+
+/** The costs the engine calculates, and the account each goes to. */
 const COST_ACCOUNTS: Record<string, AccountName> = {
   salaries: "salaries",
   coach_wages: "coachWages",
   payroll_tax: "payrollTax",
-  ribs: "ribs",
+  powerboats: "powerboatUpkeep",
   boat_maintenance: "boatUpkeep",
   resources: "boatCharters",
+  cogs: "cogs",
 };
 
 /**
@@ -174,6 +195,7 @@ export class PnlPlan {
       ).id;
       // Directus doesn't answer a batch in the order it was sent, so the ids are made here.
       for (const name of Object.keys(ACCOUNTS) as AccountName[]) this.accounts[name] = randomUUID();
+      const lines = await form990Lines();
       await adminCreateMany(
         "accounts",
         Object.entries(this.accounts).map(([name, id]) => ({
@@ -181,7 +203,7 @@ export class PnlPlan {
           number: key("account"),
           name: `${name} ${runId}`,
           retired: false,
-          ...ACCOUNTS[name as AccountName],
+          ...withLine(ACCOUNTS[name as AccountName], lines),
         })),
       );
       await adminCreateMany(
@@ -305,7 +327,6 @@ export class PnlPlan {
       account_id: await this.account(account),
       amount_cents: amount,
       fiscal_year: PLAN_YEAR,
-      in_mtdc: true,
       ...center,
       ...extra,
     });
@@ -324,7 +345,7 @@ export class PnlPlan {
     return this.poolId;
   }
 
-  async charge(name: string, rate: number, account: AccountName, kinds: string[], excluded: boolean): Promise<void> {
+  async charge(name: string, rate: number, account: AccountName, kinds: string[]): Promise<void> {
     await adminCreate("plan_revenue_charges", {
       id: randomUUID(),
       plan_id: await this.operationsPlan(),
@@ -332,7 +353,6 @@ export class PnlPlan {
       rate,
       product_kinds: kinds,
       account_id: await this.account(account),
-      in_mtdc: !excluded,
     });
   }
 
@@ -401,11 +421,14 @@ export class PnlPlan {
     return settings.id;
   }
 
-  /** Gives every program so far `rate` as its indirect cost rate, in its area's Program Plan. */
+  /** Gives `product` `rate` as its indirect cost rate, in the Operations Plan. Returns the row's id. */
+  async productRate(product: string, rate: number): Promise<string> {
+    return this.operationsRow("plan_indirect_cost_rates", { product_id: product, indirect_cost_rate: rate });
+  }
+
+  /** Gives every program so far `rate` as its indirect cost rate. */
   async indirectCostRate(rate: number): Promise<void> {
-    for (const [product, area] of this.programAreas) {
-      await this.programSettings(area, product, { indirect_cost_rate: rate });
-    }
+    for (const product of this.programAreas.keys()) await this.productRate(product, rate);
   }
 
   /** A block in `plan` on `date`. Returns its id. */
@@ -542,6 +565,7 @@ export class PnlPlan {
       offerings: await read("offerings", { product_id: anyOf(this.products) }),
       program_areas: await read("program_areas", { id: anyOf(this.areas) }),
       accounts: await read("accounts", { id: { _in: Object.values(this.accounts) } }),
+      form_990_lines: await read("form_990_lines", {}),
       // The engine doesn't read qualifications (#208).
       qualifications: [],
       qualification_covers: [],

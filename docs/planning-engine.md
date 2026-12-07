@@ -52,12 +52,12 @@ It returns:
 
 - `lines`: every cost and revenue line for the year, on its offering, product, program area, pool or
   the organization, by account. Amounts are positive cents, but for the credit when the indirect cost
-  rates allocate more than the shared costs (see [Indirect costs](#indirect-costs)); the account's type
+  rates over-recover (see [Indirect costs](#indirect-costs)); the account's type
   says whether it's revenue or expense. Each has a `line_key`, and a `line_name` that says in plain words what it is.
   See [Line names](#line-names).
 - `pnl`: each offering's revenue, costs by account, and net, then each product's and each program
   area's, which add up their offerings. Each also has its MTDC, enrollment, days and sailor-days.
-  An offering's also has its `max_enrollment`, `allocation_holds` and `breakeven_enrollment`. See
+  An offering's also has its `capacity`, `allocated_capacity` and `breakeven_enrollment`. See
   [A full program](#a-full-program).
   Last come each program area's terms. See [Terms](#terms).
 - `bonuses`: each bonus owner's net and bonus in each term. See [Bonuses](#bonuses).
@@ -82,14 +82,12 @@ Plan policy can read them.
 
 ## Terms
 
-- **Pool:** a group of shared costs, such as general and administrative (G&A) costs or program
-  admin, that no single offering owns.
-- **Indirect cost rate:** the share of a program's MTDC it pays toward the shared costs, set for each
-  program in the plan and fixed for the year. A program's indirect costs are its rate × its MTDC.
-- **Non-program:** every offering whose product isn't a program, such as merchandise, storage and
-  charters.
-- **MTDC** (modified total direct costs): an offering's own costs, less a few kinds a federal grant
-  rule leaves out.
+[The glossary](glossary.md) defines every term, and the standard it comes from. The ones this page leans on:
+
+- **Indirect cost pool:** a group of indirect costs, such as Management and general or program admin.
+- **MTDC** (modified total direct costs): an offering's direct costs, less those on accounts excluded from MTDC.
+- **Indirect cost rate:** the share of its offerings' MTDC a product pays as indirect costs, set for each product in
+  the Operations Plan and fixed for the year.
 
 ## Order
 
@@ -100,8 +98,8 @@ Plan policy can read them.
 4. **Lines.** Budget lines, capital items, labor lines and salaried positions. Costs on a product or area are divided among
    its offerings last, once every offering's own costs are in.
 5. **Payroll taxes** on every wage and paid hour.
-6. **Indirect costs**, each program's rate × its offerings' MTDC.
-7. **Bonuses**, with their taxes on wages.
+6. **Bonuses**, with their taxes on wages, each carrying its own indirect costs.
+7. **Indirect costs**, each product's rate × its offerings' MTDC, bonuses included.
 
 ## Rules
 
@@ -115,7 +113,7 @@ Plan policy can read them.
 - The engine checks coaches and boats only across the blocks of one Financial Plan, so a block in
   late December of one plan and a block in January of the next aren't checked against each other.
 - Each staff level, salaried position and boat class has one rate for the year.
-- Each cost the engine calculates (coach wages, salaries, payroll tax, coach boats (`ribs`), boat maintenance,
+- Each cost the engine calculates (coach wages, salaries, payroll tax, powerboats, boat maintenance,
   boat charters (`resources`), travel and COGS) is recorded in the account set for it in
   `organization_cost_accounts`. If no account is set, the engine leaves that cost out and shows a
   warning.
@@ -144,15 +142,15 @@ everything it's given, however many participants are expected
 ([cyc-seattle/platform#287](https://github.com/cyc-seattle/platform/issues/287)). The checks make
 sure the organization has the boats for every offering to run full
 ([cyc-seattle/platform#294](https://github.com/cyc-seattle/platform/issues/294)), that there are the
-staff the participants expected need, and that enough coach boats are on the water for the sailboats there.
+staff the participants expected need, and that enough powerboats are on the water for the sailboats there.
 
 A block is the activities on one date whose offerings share the costs of the ones with no offering,
-such as Summer Camp's setup, clean up and coach boats on July 13.
+such as Summer Camp's setup, clean up and powerboats on July 13.
 
 - Enrollment, the sailors expected, is a whole number of kids: `target_enrollment`, or none when it's
   empty. Kids who join or leave partway through aren't counted. Revenue and
   every cost set per sailor use it, and it splits the costs a block's offerings share.
-- An offering's most sailors, its max enrollment, is its `capacity`, or its enrollment when it has
+- An offering's capacity, the most enrollments it takes, is its `capacity`, or its target enrollment when it has
   none. The checks use it.
 - Each activity's staff are paid for its paid time, and its boats are out for its time on the water.
 - An activity with an offering is costed to it. The costs of one with no offering are split among its
@@ -166,7 +164,7 @@ such as Summer Camp's setup, clean up and coach boats on July 13.
   those hours cost nothing, and the engine warns.
 - The organization's boats cost `count` × time on the water × their class's
   (`fuel_per_hour_cents` + `maintenance_per_boat_hour_cents`), booked to the class's `account_id`,
-  such as Coach boats for RIBs, or else to boat maintenance. Boats sailors bring (`sailor_owned`)
+  such as the Powerboats account for RIBs, or else to boat maintenance. Boats sailors bring (`sailor_owned`)
   cost nothing.
 - Chartered boats cost their class's `charter_per_day_cents` once a day: for the most of the class
   chartered at once that day, shared among the activities that
@@ -180,14 +178,14 @@ such as Summer Camp's setup, clean up and coach boats on July 13.
 
 ### A full program
 
-- An offering's `allocation_holds` is the most participants its activities' boats can seat. An
+- An offering's `allocated_capacity` is the most participants its activities' boats can seat. An
   activity's seats are Σ (boats, the organization's, chartered and the participants' own, × the
-  class's `max_capacity`), if it uses boats; a coach boat's class takes 0. In each block, or alone
+  class's `max_capacity`), if it uses boats; a powerboat's class takes 0. In each block, or alone
   for an activity in none, where an activity uses boats: the most seats of the offering's own
   activities, plus what the most seats of an activity with no offering leave once every other
-  offering at its max has filled its own. Coaches don't limit it, since more can always be hired.
-  It's the fewest over its blocks, and null when none of them use boats. It can be more than the max
-  enrollment.
+  offering at its capacity has filled its own. Coaches don't limit it, since more can always be hired.
+  It's the fewest over its blocks, and null when none of them use boats. It can be more than its
+  capacity.
 - Its `breakeven_enrollment` is the fewest sailors, from 1 up to its `capacity`, at which its net after
   indirect costs is zero or more. The engine recalculates only the offering's slice: it, its
   activities, trips and own lines, and its blocks with the activities that share them, less its
@@ -227,7 +225,7 @@ Allocation warnings:
 - `over_inventory_boats`: more of the organization's boats of one class out at once on a date than
   the boats of that class, sail or power, it has that day: those on the asset list acquired on or
   before it, or with no acquired date, and not yet disposed of. Every class with a `max_capacity` of
-  0, such as a RIB or a support boat, is a coach boat, and coach boats are counted together, since
+  0, such as a RIB or a support boat, is a powerboat, and powerboats are counted together, since
   any can stand in for another. A sailboat class out beyond what the organization has is covered by spare
   boats of another class that every program in the block can sail, its catalog program's `boat_classes`:
   those the organization has that day, less the most of them out at once that day, and less those
@@ -243,7 +241,7 @@ Allocation warnings:
   offering to run full, when the boats given aren't already more than it has
   (`over_inventory_boats`). It's an error when they're too few even for the sailors expected: each
   offering's enrollment in place of its max. For each activity that uses boats, with every
-  offering at its max enrollment:
+  offering at its capacity:
   - Its sailboats, the classes with a `max_capacity` above 0, are the organization's it's given. If
     their seats, with the chartered ones and the boats participants bring, are fewer than the
     participants it seats (its offering's, or for one with no offering, those its block's own
@@ -258,47 +256,47 @@ Allocation warnings:
   The most of a class the activities need at once on a date, counted as for `over_inventory_boats`, is
   checked against the boats of that class the organization has that day. Spare boats of a class its programs can sail
   stand in, as for `over_inventory_boats`, counted against the most of them needed at once. A class it has none of
-  that day isn't checked, since it can charter more. Coach boats have a check of their own,
-  `short_of_coach_boats`. Qualifications aren't checked (#208).
+  that day isn't checked, since it can charter more. Powerboats have a check of their own,
+  `short_of_powerboats`. Qualifications aren't checked (#208).
 
 - `short_of_staff`, an error: at some moment, a block's activities under way have fewer staff than
   the participants expected then need: Σ (each of their offerings' enrollment ÷ its program's
   `sailors_per_coach`), rounded up. Every staff row on them counts, at any level or a salaried
   position. Travel, setup and clean up need none. Staff are hired to match enrollment, so there's no
-  check of every offering at its max. A program with no `sailors_per_coach` needs none.
-- `short_of_coach_boats`: too few coach boats on the water for the sailboats there. A coach boat can
+  check of every offering at its capacity. A program with no `sailors_per_coach` needs none.
+- `short_of_powerboats`: too few powerboats on the water for the sailboats there. A powerboat can
   watch any program's sailboats, so the check counts every activity on the water at once, across plans:
   at each moment, the activities out then need Σ (each one's sailboats ÷ its programs'
-  `sailboats_per_coach_boat`), rounded up. An activity with more than one program, one with no
+  `sailboats_per_powerboat`), rounded up. An activity with more than one program, one with no
   offering, uses the lowest number of them. An activity's sailboats are:
   - for the error, the fewest it's given that seat the participants expected: the boats
     participants bring first, then the class that seats the most, and more of that class if
-    they're still too few. It's short when they need more than the coach boats given, the
+    they're still too few. It's short when they need more than the powerboats given, the
     organization's and chartered;
-  - for the warning, with every offering at its max, every sailboat it's given, the organization's,
-    chartered and the participants' own, and more as `short_of_boats` adds. Coach boats given grow
-    with enrollment, as staff do, so it's short only when they need more than the coach boats the
+  - for the warning, with every offering at its capacity, every sailboat it's given, the organization's,
+    chartered and the participants' own, and more as `short_of_boats` adds. Powerboats given grow
+    with enrollment, as staff do, so it's short only when they need more than the powerboats the
     organization has that day.
 
-  The coach boats given still set what the activities pay. A program with no `sailboats_per_coach_boat`
-  needs none, with a `no_sailboats_per_coach_boat` data warning.
+  The powerboats given still set what the activities pay. A program with no `sailboats_per_powerboat`
+  needs none, with a `no_sailboats_per_powerboat` data warning.
 
-  Each warning about staff or coach boats names the days and the times of day that are short, and
-  what's short: "Mon-Fri July 5-9, 9:00 am-4:00 pm: 7 coach boats needed. CSC has 6.", with
+  Each warning about staff or powerboats names the days and the times of day that are short, and
+  what's short: "Mon-Fri July 5-9, 9:00 am-4:00 pm: 7 powerboats needed. CSC has 6.", with
   "when full" after "needed" for the warning. The error gives how many the organization has when
-  that's fewer than needed, and otherwise how many are given: "3 coach boats needed. 2 given.".
+  that's fewer than needed, and otherwise how many are given: "3 powerboats needed. 2 given.".
   A run of days short the same way at the same times is one warning, dated its first day. A span
   of a day is the time the activities out are short, joined while it's short without a break, with the
   most needed in it. One about staff names the offerings under way then: "Tue July 13, 9:00 am-12:00 pm:
   2027 Summer Guppies · Week 2 needs 2 staff. It has 1."
 
-- Results worked out before `short_of_coach_boats` may have a `short_of_boats` about coach boats,
+- Results worked out before `short_of_powerboats` may have a `short_of_boats` about powerboats,
   which needed one for each coach. Results worked out before cyc-seattle/platform#471 may have a
-  `short_of_staff` warning "when full", and a `short_of_coach_boats` warning "when full" against the
-  coach boats given.
+  `short_of_staff` warning "when full", and a `short_of_powerboats` warning "when full" against the
+  powerboats given.
 
 - Results frozen before cyc-seattle/platform#294 may have `over_capacity`, for a block whose coaches
-  or boats were too few for every offering at its max.
+  or boats were too few for every offering at its capacity.
 - Results frozen before cyc-seattle/platform#318 may have `no_program_settings`, for a program in a
   block with no staff level or sailors per coach.
 - Results worked out before cyc-seattle/platform#323 may have `capacity_below_max`, for an offering
@@ -311,8 +309,8 @@ Data warnings about staff and boats:
 
 - `no_max_capacity`: an activity's boat class with no `max_capacity`. Its boats take no participants and
   aren't scaled.
-- `no_sailboats_per_coach_boat`: a program with an activity that uses boats and no `sailboats_per_coach_boat`.
-  It needs no coach boats.
+- `no_sailboats_per_powerboat`: a program with an activity that uses boats and no `sailboats_per_powerboat`.
+  It needs no powerboats.
 - `no_charter_rate`: an activity's chartered boats, whose class has no `charter_per_day_cents`.
   Results frozen before it was renamed call it `no_sailors_per_boat`, and may also have
   `no_fleet_quantity`, which the engine no longer gives.
@@ -321,11 +319,14 @@ Data warnings about staff and boats:
 - `no_hourly_rate`, `trip_without_staff`, `unknown_block`,
   `block_date_mismatch`, an activity in a block on another date, and `activity_without_offering`, an
   activity with no offering or block.
+- `no_form_990_line`: a revenue or expense account a line is booked to with no Form 990 line, which reports group
+  revenue and expenses by.
 
 ### Revenue
 
-- An offering's revenue is its `price_cents` × its enrollment.
-- COGS is `cogs_rate` × revenue.
+- An offering's revenue is its `price_cents`, its fee or price, × its target enrollment.
+- COGS is `cogs_rate` × revenue. It's netted from sales (Form 990 Part VIII line 10), so it has no function, and the
+  organization's totals take it off revenue.
 - A product in a program area books its revenue to the area's account, and one in no area to its
   own. If a product in an area has its own account, and it differs, the engine warns.
 - Each of the Operations Plan's `plan_revenue_charges` applies to every offering whose product is one
@@ -333,7 +334,6 @@ Data warnings about staff and boats:
   account on the offering. A charge on a revenue account adds revenue, such as the card fees families
   pay. One on an expense account adds a cost, such as scholarships or the card company's fees.
   Charges are figured on revenue before any other charge.
-- A charge counts toward MTDC when it's `in_mtdc`, the default.
 
 ### Budget and labor lines
 
@@ -346,7 +346,7 @@ Data warnings about staff and boats:
 
 ### Capital
 
-Capital is something lasting the organization buys, such as a coach boat. Planners list it in the
+Capital is something lasting the organization buys, such as a powerboat. Planners list it in the
 Operations Plan's `plan_capital_items`, each with its `sort`, its rank: 1 is the most needed.
 
 - Each item is a line on its asset account, on the organization, keyed `capital:<item id>`. It
@@ -354,9 +354,8 @@ Operations Plan's `plan_capital_items`, each with its `sort`, its rank: 1 is the
   kind of account is left out, with a warning (`capital_not_asset`).
 - `capital` lists the items by `sort`, then name, with an item with no `sort` last. Each has its
   rank, its amount, its running total (its amount and every item's above it), and whether it's
-  covered: whether the operating net plus the fundraising net is at least its running total. So
-  the money left after the year's operations and fundraising buys the items in rank order, as far
-  as it goes.
+  covered: whether the change in net assets is at least its running total. So the year's change in net assets buys
+  the items in rank order, as far as it goes.
 - Capital entered as a budget line on an asset account has no rank. It comes after the items, by
   name, with a warning (`capital_unranked`).
 
@@ -367,8 +366,8 @@ The engine warns about:
 - a program with no program area, or another kind of product with one
 - an offering in an area plan whose product is in another area, and an offering in the Operations
   Plan whose product is in an area
-- a line in a Program Plan that moves a cost off the area's programs (`cost_off_programs`): one left
-  out of MTDC, one charged to a pool or to the organization, or capital charged to the organization
+- a line in a Program Plan that moves a cost off the area's programs (`cost_off_programs`): one charged to an
+  indirect cost pool or to the organization, or capital charged to the organization
   (capital charged anywhere else has `capital_off_org`). A Plan Admin looks these over
   before making a plan active (cyc-seattle/platform#251). The Operations Plan's lines never get
   one, and the engine costs the line as it's given.
@@ -380,7 +379,7 @@ The engine warns about:
   block out of its salary, and its `plan_salaried_bookings` hours, are charged at that rate to the offerings
   or products they were for. A booking names a product or a program area, whose offerings share it
   by MTDC. A booking that names both, or neither, is left out with a warning.
-- First, the `ga_share` part of the salary goes to G&A. If the hours charged to programs add up to
+- First, the `ga_share` part of the salary goes to management and general. If the hours charged to programs add up to
   more than what's left, the engine scales them down and shows a warning.
 - The rest of the salary, including the `ga_share` part, goes to the position's `remainder_pool_id`
   pool, or to the organization if it has none.
@@ -427,32 +426,42 @@ salaries and wages, fringe benefits, materials and supplies, services, travel, a
 of each subaward. It leaves out equipment, capital spending, rent and rentals, participant support,
 scholarships and fellowships, tuition remission, patient care, and each subaward over $50,000.
 
-- A budget line with `in_mtdc` cleared is left out, and so is a boat charter. Clear it for any cost the rule
-  leaves out. Equipment means an item that costs $10,000 or more and lasts more than a year; anything
-  cheaper is a supply, and counts.
-- Every other cost of the offering's own counts, including COGS and payroll tax.
-- Indirect costs and bonuses never count.
+- Whether a cost counts is set on its account: a cost on an account with `included_in_mtdc` cleared is left out,
+  whatever line it's on. Clear it for an account the rule leaves out, such as rent, equipment, scholarships and
+  taxes. Equipment means an item that costs $10,000 or more and lasts more than a year; anything cheaper is a
+  supply, and counts.
+- Boat charters, the `resources` cost type, are left out by their cost type, whatever their account says. That's a
+  stopgap until the treasurer gives them an account of their own: prod books charters, travel and the program buffer
+  to one account, and travel counts.
+- Every other direct cost counts, including COGS and payroll tax.
+- A bonus and its payroll tax count, as incentive pay
+  ([2 CFR 200.430(f)](https://www.ecfr.gov/current/title-2/section-200.430)). See [Bonuses](#bonuses).
+- Indirect costs never count.
 
 ### Indirect costs
 
-Each program pays a fixed rate on its own MTDC toward the shared costs, so one program's year never
-changes another's indirect costs, or its director's bonus
+Each product, a program or not, pays a fixed rate on its own MTDC toward the indirect costs, so one program's year
+never changes another's indirect costs, or its director's bonus
 ([cyc-seattle/platform#296](https://github.com/cyc-seattle/platform/issues/296)). A Plan Admin sets
-the rate at budget time from the year before's shared costs ÷ its programs' MTDC.
+the rate at budget time from the year before's full-recovery rate, and the board may set 0 for a product that isn't a
+program.
 
-- The shared costs are everything in every pool.
-- A program's offering's indirect costs are its program's `indirect_cost_rate`, in its
-  `plan_programs` row, × the offering's MTDC (see [MTDC](#mtdc)). A program with no rate pays none, and the engine warns
-  (`no_indirect_cost_rate`). Only a Plan Admin sets the rate.
+- The indirect costs are everything in every indirect cost pool.
+- An offering's indirect costs are its product's `indirect_cost_rate`, in the Operations Plan's
+  `plan_indirect_cost_rates`, × the offering's MTDC (see [MTDC](#mtdc)). A product with no rate pays none, and the
+  engine warns (`no_indirect_cost_rate`). The database allows one rate for each product; the engine warns about any
+  more (`many_indirect_cost_rates`), and counts the first. Only a Plan Admin sets the rate.
 - The indirect costs are split over the pools' lines by their size, keeping each line's account and
-  function, keyed `pool:<pool id>:<the original line key>`. So a program's P&L shows its indirect
-  costs by pool and account.
-- What the rates leave unallocated of each pooled line stays on the organization's books, keyed
-  `unrecovered:<pool id>:<the original line key>`. When the rates allocate more than the shared
-  costs, it's a credit there. Either way the organization's net is the same whatever the rates.
-- Non-program's offerings pay no indirect costs, so their P&L shows their own margin, and it stays
-  with the organization.
-- With no shared costs, no program pays its rate, and the engine warns (`no_shared_costs`).
+  function, keyed `pool:<pool id>:<the original line key>`. Each is named for the pooled line, and its `pool_id`
+  names its pool, so a product's P&L shows its indirect costs by pool and account.
+- What the rates recover is rate × MTDC over every offering. What they don't recover of each pooled line is
+  under-recovered, and stays on the organization's books, keyed `unrecovered:<pool id>:<the original line key>`,
+  with its `pool_id`. When the rates recover more than the indirect costs, it's over-recovered, a credit there.
+  Either way the change in net assets is the same whatever the rates.
+- With no indirect costs, no product pays its rate, and the engine warns (`no_indirect_costs`).
+- Results calculated before the rates were set for each product
+  ([cyc-seattle/platform#478](https://github.com/cyc-seattle/platform/issues/478)) charged only programs, from
+  `plan_programs`, and named an offering's share "<pool> share: <line>".
 - Results calculated before the rates spread the pools by MTDC, after non-program's net offset them;
   their `offset:` lines are the part non-program's net covered. For a while the rates were on fees
   ([cyc-seattle/platform#304](https://github.com/cyc-seattle/platform/pull/304)): results calculated
@@ -484,34 +493,44 @@ the rate at budget time from the year before's shared costs ÷ its programs' MTD
   the products themselves.
 - A bonus owner with a `term_id` is paid only in that term, on its offerings there. A term the
   Operations Plan doesn't have pays nothing, with a warning (`unknown_bonus_term`).
-- `basis` `after_shared_costs`, the default, counts each offering's indirect costs;
-  `before_shared_costs` doesn't.
-- No bonus counts in any bonus's base.
+- `basis` `after_indirect_costs`, the default, counts each offering's indirect costs;
+  `before_indirect_costs` doesn't.
+- Scholarships never lower a base ([cyc-seattle/platform#479](https://github.com/cyc-seattle/platform/issues/479)):
+  a line on an account linked to Form 990 Part IX line 2, grants and other assistance to domestic individuals, is
+  left out of it. The program's own net still shows them.
+- No bonus counts in any bonus's base, nor do the indirect costs of another bonus.
+- A bonus and its tax on wages count in MTDC (see [MTDC](#mtdc)), so after indirect costs a bonus carries its own:
+  with N the base before the bonus, b the `bonus_rate`, and k the indirect cost rate on each dollar of bonus, the
+  bonus is B = b × (N − k × B), so B = b × N ÷ (1 + b × k). k is the rates of the base's offerings, weighted as
+  the bonus is divided among them, × 1 plus the share of wages the payroll taxes take, counting only accounts
+  included in MTDC. Before indirect costs, k is 0.
 - Each term's bonus is divided among that term's offerings by revenue. If none has revenue,
   they share it evenly; if there are none, it's left out. Either way the engine warns.
-- `bonuses` has a row for each owner and term: the net, which can be below zero, and the bonus.
+- `bonuses` has a row for each owner and term: the net the bonus is on, which can be below zero, and the bonus.
   Its `program_area_id` is the area of all the owner's products, or null when they're in more than
   one.
 - Each tax on wages × the bonus is booked on the same offerings. A bonus pays for no hours, so no tax
   by the hour is charged on it.
-- Neither the bonus nor its tax counts in MTDC.
 - A bonus owner in a program area's plan counts only that area's products. The engine warns about
   any other, and leaves it out.
 
 ### Function
 
-Each line's `function` is `program`, `management` or `fundraising`:
+Each expense line's `function` is `program`, `management` or `fundraising`. Only an expense has one
+(ASC 958-720-45), so revenue, cost of goods sold, which is netted from sales, and capital have none. Otherwise:
 
+- a line in an indirect cost pool takes its pool's `function`, whatever its account or its own `function` says:
+  budget and labor lines, and salary remainders, alike. Program admin's is `program`, though its salary is on
+  accounts management salary uses too (cyc-seattle/platform#478).
 - a line's own `function` wins
 - a cost charged to an offering, a product or a program area is `program`, whatever its account's
   `default_function`, so coach wages and their payroll tax on an offering count in its program costs
-- any other cost, on a pool or the organization, takes its account's `default_function`, or
-  `management` without one
-- revenue takes its account's `default_function`, or none
-- indirect costs keep the function of the pooled line they're split over, so a G&A share stays
-  `management`
+- any other cost, on the organization, takes its account's `default_function`, or `management` without one
+- indirect costs, and what the rates under- or over-recover, keep the function of the pooled line they're split
+  over, so a share of Management and general stays `management`, and a share of program admin `program`
 
-A frozen Financial Plan keeps the functions it was calculated with.
+A frozen Financial Plan keeps the functions it was calculated with. Its pools have a `function` too, `program` for one
+named Program admin and `management` for the rest, but its results keep what they stored.
 
 ### Line names
 
@@ -525,25 +544,28 @@ Each line's `line_name` says what it is:
   of its salary "<position>: rest of salary"
 - each payroll tax is its own name, such as "Social Security" or "L&I"
 - a bonus is "Bonus: <role>", and each tax on it "<tax> on bonus: <role>"
-- an offering's indirect costs are "<pool> share: <the pooled line>", such as "G&A share: Medicare"
-- what the rates leave unallocated on the organization is "<pool> unallocated: <the pooled line>", or
-  "<pool> over-allocated: <the pooled line>" when they allocate more
+- an offering's indirect costs, and what the rates under- or over-recover on the organization, are named for the
+  pooled line, such as "Medicare", with the pool in `pool_id`. Nothing reads data from a name.
 
 ### The organization's totals
 
-Operating revenue pays for operating costs, and fundraising pays for capital. `organization` adds up
-every line:
+`organization` adds up every line, with no dimension in its totals' names
+([glossary](glossary.md#statements-and-net-assets)):
 
-- **Capital** is every line on an asset account, such as buying a coach boat.
-- **Fundraising** is revenue and expense whose function is `fundraising` (see [Function](#function)).
-  Give donation and grant accounts the `fundraising` default.
-- **Operating** is every other revenue and expense.
+- **Revenue** is every line on a revenue account, less cost of goods sold, which is netted from sales.
+- **Expenses** are every other line on an expense account.
+- **Change in net assets** is revenue less expenses.
+- **Capital purchases** are every line on an asset account, such as buying a powerboat.
+- **Net change in cash** is the change in net assets less capital purchases. It assumes cash moves in the year it's
+  earned or spent, with no loans or depreciation (ASC 230).
 
-It gives operating revenue, expenses and net, then fundraising's, then capital, then the total:
-operating net plus fundraising net, less capital.
+Breakdowns, such as revenue by source or expenses by function, come from the lines, grouped by account and
+`function`. `revenueSource` gives an account's source from its Form 990 line's top line, the line a lettered line is
+part of, compared exactly: Part VIII line 1 is contributions and grants, line 2 program service revenue, and every
+other Part VIII line other revenue. Nothing matches a prefix or splits a line number. Cost of goods sold, line 10b, is
+netted from sales.
 
-Its `indirect` gives the shared costs (`shared_cents`), what the indirect cost rates allocate of them
-(`recovered_cents`), and what they leave unallocated (`unrecovered_cents`, below zero when
-over-allocated). Its `full_recovery_rate` is the shared costs ÷ every program's offerings' MTDC: the
-one rate that would allocate them all. A Plan Admin sets next year's rates from
-it.
+Its `indirect` gives the indirect costs (`indirect_cents`), what the indirect cost rates recover of them
+(`recovered_cents`), and what's under-recovered (`under_recovered_cents`, below zero when over-recovered). Its
+`full_recovery_rate` is the indirect costs ÷ every product's offerings' MTDC (2 CFR 200 Appendix IV): the one rate
+that would recover them all. A Plan Admin sets next year's rates from it.

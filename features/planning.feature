@@ -20,7 +20,7 @@ Feature: Plans
 
   A Plan Writer can start a draft Financial Plan, and change any Program Plan in any draft, for
   every program area. A Plan Admin also sets the rules everyone plans within: they can change the
-  Operations Plan in a draft, such as wages, rates, terms, and shared costs. They also freeze a
+  Operations Plan in a draft, such as wages, rates, terms, and indirect costs. They also freeze a
   Financial Plan, make one active, and archive one. A Plan Writer can see the Operations Plan but
   can't change it. Which people have which policy is up to their groups.
 
@@ -43,14 +43,18 @@ Feature: Plans
   worked out again a moment after every change to it, whether the change was made in the app, in
   the Data Studio, or by an AI. A frozen Financial Plan keeps the P&L it had when it was frozen, and
   that never changes either. Each line of a frozen P&L says in plain words what it is.
-  Shared costs are the costs that several offerings share, such as the office. Each program pays
-  toward them at its indirect cost rate, a share of its direct costs. A Plan Admin sets each program's rate in the plan, from the year before,
-  and it stays fixed for the year, so one program's year never changes what another pays, or its
-  director's bonus. What the rates leave unallocated of the shared costs stays with the organization. Some charges are set as
-  a share of revenue, such as scholarships or card fees. The Operations Plan lists each one, with
-  its rate and the kinds of product it applies to. Revenue from programs and other sales pays for
-  the organization's running costs. Fundraising pays for capital, such as a new coach boat, so
-  capital is never charged to a program area.
+  Indirect costs are the costs in the indirect cost pools, such as Management and general, which
+  holds the office. Each product, a program or not, pays toward them at its indirect cost rate, a
+  share of its MTDC: its direct costs, less those on accounts left out of MTDC, such as rent,
+  scholarships and charters. A Plan Admin sets each product's rate in the Operations Plan, from the
+  year before, and it stays fixed for the year, so one program's year never changes what another
+  pays, or its director's bonus. The board may set 0 for a product that isn't a program. What the
+  rates don't recover of the indirect costs is under-recovered, and stays with the organization.
+  Some charges are set as a share of revenue, such as scholarships or card fees. The Operations Plan
+  lists each one, with its rate and the kinds of product it applies to. The organization's totals
+  show its revenue, with merchandise sales less their cost of goods sold, its expenses, and the
+  change in net assets, then its capital purchases, such as a new powerboat, and the net change in
+  cash. A capital purchase is never charged to a program area.
 
   CSC pays program bonuses per term, so the P&L also shows each program area's P&L for each term
   the Operations Plan lists, such as Summer. A term's name leaves out the year, which is the Financial
@@ -71,10 +75,10 @@ Feature: Plans
   Guppies, add a Junior Instructor", or "Guppies can sail the Harpoon, up to 10 kids, instead of
   Sailqubes". A Program Plan's notes cover all of its programs, such as "J-Pod and K-Pod share
   coaches on Wednesdays". The Operations Plan's notes cover the whole organization, such as "keep
-  one coach boat ashore for repairs on summer weekdays". The P&L never reads the notes.
+  one powerboat ashore for repairs on summer weekdays". The P&L never reads the notes.
 
   The schedule is planned in activities. Each activity lists its staff (the people who work it) and
-  its boats of each class, sailboats and powerboats such as coach boats: the organization's own, the
+  its boats of each class, sailboats and powerboats such as RIBs: the organization's own, the
   ones it charters, and the ones participants bring. Its staff are paid from its start to its end.
   Setup, clean up and travel are activities of their own, so they show on the calendar and are paid
   like any other.
@@ -93,7 +97,7 @@ Feature: Plans
 
   A planner is warned when the blocks break a limit: more of the organization's boats of a class out
   at once than it has that day, too few of its sailboats of a class for every offering to fill, too
-  few staff at once for the participants expected, or too few coach boats on the water for the sailboats there.
+  few staff at once for the participants expected, or too few powerboats on the water for the sailboats there.
   An activity with no staff isn't a warning: a program such as open boating runs without one. Each
   warning says which plan and date it's about. A full program needs sailboats enough for all its
   sailors, each boat taking its class's most sailors, and staff enough for its sailors: each coach
@@ -101,12 +105,12 @@ Feature: Plans
   for, not a hard rule: any coach in the block counts, and so does a salaried coach, such as a
   director. Staff are hired to match enrollment, so too few for every offering full isn't a warning.
 
-  Coach boats keep sailors safe, and one can watch only so many sailboats: US Sailing's number
-  differs by the sailors' experience, so each program has its own. A coach boat can watch any
+  Powerboats keep sailors safe, and one can watch only so many sailboats: US Sailing's number
+  differs by the sailors' experience, so each program has its own. A powerboat can watch any
   program's sailboats, so every activity on the water at once counts together. Guppies' coaches can
-  sail with them while the other programs' coach boats watch over them. Any of the organization's
-  powerboats can be a coach boat, and a boat of another class a program can sail can stand in for
-  one it's given, if it's spare that day. A warning about staff or coach boats names the days and
+  sail with them while the other programs' powerboats watch over them. Any of the
+  organization's powerboats, of any class, counts, and a boat of another class a program can sail can stand in for
+  one it's given, if it's spare that day. A warning about staff or powerboats names the days and
   the times of day that are short.
 
   Too few staff or boats for the participants expected is an error, since the plan can't run as it
@@ -116,8 +120,7 @@ Feature: Plans
   charter more of a class it doesn't own.
 
   A planner is also warned about each Program Plan line that moves a cost off the area's programs:
-  a line left out of the split of shared costs, a line charged to the shared costs or to the
-  organization, or a line for capital. A Plan Admin looks over these before they make a
+  a line charged to an indirect cost pool or to the organization, or a line for capital. A Plan Admin looks over these before they make a
   plan active. Lines in the Operations Plan never get these warnings, because only a Plan Admin
   changes the Operations Plan.
 
@@ -380,14 +383,13 @@ Feature: Plans
       Then the planner is warned that the line moves a cost off the area's programs
 
       Examples:
-        | that                                    |
-        | left out of the split of shared costs   |
-        | charged to the shared costs             |
-        | charged to the organization             |
-        | for capital                             |
+        | that                              |
+        | charged to an indirect cost pool  |
+        | charged to the organization       |
+        | for capital                       |
 
     Example: The same line in the Operations Plan
-      Given a draft Financial Plan whose Operations Plan has a line left out of the split of shared costs
+      Given a draft Financial Plan whose Operations Plan has a line charged to the organization
       When a planner calculates the P&L
       Then the planner isn't warned about the line
 
@@ -493,7 +495,7 @@ Feature: Plans
 
     Example: Each term pays its own indirect costs
       Given a program area with an offering in "Summer" and one in "Fall", each costing $1,000
-      And $1,000 of office costs shared by every offering
+      And $1,000 of office costs in an indirect cost pool
       And every program's indirect cost rate is 50%
       When a planner calculates the P&L
       Then the program area's P&L for "Summer" includes $500 of the office costs
@@ -543,64 +545,86 @@ Feature: Plans
       Then the offering takes in $300 of card fees from families
       And the offering pays $300 of card fees
 
-  Rule: A charge set as a share of revenue counts toward the split of a program area's costs only if the Operations Plan says so
+  Rule: A cost on an account left out of MTDC doesn't count toward the split of a program area's costs
 
     Example: Scholarships don't change an offering's share of the storage
       Given two offerings with the same direct costs
-      And scholarships on the first offering only, which don't count toward the split
+      And scholarships on the first offering only, on an account left out of MTDC
       And $1,000 of storage charged to the program area
       When a planner calculates the P&L
       Then each offering pays $500 of the storage
 
   Rule: Capital is never charged to a program area or an offering
 
-    Example: Buying a coach boat shows only in the organization's totals
-      Given the Operations Plan buys a $20,000 coach boat
+    Example: Buying a powerboat shows only in the organization's totals
+      Given the Operations Plan buys a $20,000 powerboat
       When a planner calculates the P&L
-      Then no offering or program area pays for the coach boat
-      And the organization's totals show $20,000 of capital
+      Then no offering or program area pays for the powerboat
+      And the organization's totals show $20,000 of capital purchases
 
-    Example: A coach boat charged to a program area goes to the organization's totals instead
-      Given a $20,000 coach boat charged to a program area
+    Example: A powerboat charged to a program area goes to the organization's totals instead
+      Given a $20,000 powerboat charged to a program area
       When a planner calculates the P&L
-      Then the program area doesn't pay for the coach boat
-      And the organization's totals show $20,000 of capital
+      Then the program area doesn't pay for the powerboat
+      And the organization's totals show $20,000 of capital purchases
       And the planner is warned that capital can't be charged to a program area
 
-  Rule: The organization's totals show the operating net, then fundraising and capital, then the total
+  Rule: The organization's totals show revenue, expenses and the change in net assets, then capital purchases and the net change in cash
 
-    Example: Fundraising pays for capital below the operating net
+    Example: A capital purchase comes out of the change in net assets
       Given programs that take in $100,000 and cost $90,000
       And donations of $30,000, which cost $5,000 to raise
-      And the Operations Plan buys a $20,000 coach boat
+      And the Operations Plan buys a $20,000 powerboat
       When a planner calculates the P&L
       Then the organization's totals are:
-        | line            | amount   |
-        | operating net   | $10,000  |
-        | fundraising net | $25,000  |
-        | capital         | -$20,000 |
-        | total           | $15,000  |
+        | line                 | amount   |
+        | revenue              | $130,000 |
+        | expenses             | $95,000  |
+        | change in net assets | $35,000  |
+        | capital purchases    | $20,000  |
+        | net change in cash   | $15,000  |
+
+    Example: Merchandise sales are less their cost of goods sold
+      Given the Operations Plan sells $1,000 of merchandise that cost the club $400
+      When a planner calculates the P&L
+      Then the organization's totals are:
+        | line                 | amount |
+        | revenue              | $600   |
+        | expenses             | $0     |
+        | change in net assets | $600   |
 
   Rule: The Operations Plan can pay a director a bonus on a program area's programs
 
     Example: A director's bonus on their area's programs
       Given the Operations Plan pays a program area's director 50% of its programs' net
-      And its programs make $10,000 after their costs and shared costs
+      And its programs make $10,000 after their direct and indirect costs
       When a planner calculates the P&L
       Then the director's bonus is $5,000
 
-  Rule: A bonus is figured on the net after shared costs, or before them, as the plan says
+  Rule: A bonus is figured on the net after indirect costs, or before them, as the plan says
 
-    Scenario Outline: A director's bonus before and after shared costs
+    A bonus counts in MTDC, so after indirect costs it pays its own: with b the bonus's share and r the
+    indirect cost rate, the bonus is b × (revenue − direct costs − r × MTDC) ÷ (1 + b × r).
+
+    Scenario Outline: A director's bonus before and after indirect costs
       Given a director who earns 50% of their programs' net <counted>
-      And their programs take in $30,000 and cost $20,000, with an indirect cost rate of 20%
+      And their programs take in $30,600 and cost $20,000, with an indirect cost rate of 20%
       When a planner calculates the P&L
       Then the director's bonus is <bonus>
 
       Examples:
-        | counted             | bonus  |
-        | after shared costs  | $3,000 |
-        | before shared costs | $5,000 |
+        | counted               | bonus  |
+        | after indirect costs  | $3,000 |
+        | before indirect costs | $5,300 |
+
+  Rule: A scholarship never lowers a director's bonus
+
+    Example: A director's bonus on programs that give scholarships
+      Given a director who earns 50% of their programs' net before indirect costs
+      And their programs take in $30,000 and cost $20,000, with an indirect cost rate of 20%
+      And the Operations Plan sets scholarships at 2% of programs' revenue
+      When a planner calculates the P&L
+      Then the director's bonus is $5,000
 
   Rule: A bonus is paid on each term's net on its own, so a loss in one term doesn't lower another term's bonus
 
@@ -723,7 +747,7 @@ Feature: Plans
       Given RIBs that cost $6 an hour in fuel and $4 an hour in upkeep
       And an offering for up to 16 sailors that expects 5, with a practice from 9am to noon, in a block with 2 of the organization's RIBs
       When a planner calculates the P&L
-      Then the offering pays $60 for coach boats
+      Then the offering pays $60 for powerboats
 
     Example: 8 chartered FJs for 16 sailors, when 10 are expected
       Given FJs that charter for $50 a day
@@ -748,22 +772,22 @@ Feature: Plans
       Then the first offering pays $88 of coaches' wages
       And the second offering pays $72 of coaches' wages
 
-  Rule: Coach boats are on the water only for their own activity's time
+  Rule: Powerboats are on the water only for their own activity's time
 
-    Example: Two camps share coach boats, which aren't out during setup
+    Example: Two camps share powerboats, which aren't out during setup
       Given RIBs that cost $6 an hour in fuel and $4 an hour in upkeep
       And two offerings practicing from 9am to noon in one block, with a setup from 8am to 9am
       And the block shares 2 of the organization's RIBs from 9am to noon
       When a planner calculates the P&L
-      Then the two offerings pay $60 for coach boats between them
+      Then the two offerings pay $60 for powerboats between them
 
-  Rule: The organization's coach boats cost fuel and upkeep for their time on the water
+  Rule: The organization's powerboats cost fuel and upkeep for their time on the water
 
     Example: Two RIBs for a morning practice
       Given RIBs that cost $6 an hour in fuel and $4 an hour in upkeep
       And an offering with a practice from 9am to noon, in a block with 2 of the organization's RIBs
       When a planner calculates the P&L
-      Then the offering pays $60 for coach boats
+      Then the offering pays $60 for powerboats
 
   Rule: A chartered boat costs its class's charter rate for each day it's chartered
 
@@ -892,7 +916,7 @@ Feature: Plans
       When a planner calculates the P&L
       Then the planner isn't warned about Sailqubes
 
-    Example: Any of the organization's powerboats can be a coach boat
+    Example: Every class of the organization's powerboats counts
       Given the organization has 6 RIBs and 1 support boat
       And two blocks on the morning of July 13, with 4 RIBs and 3 RIBs
       When a planner calculates the P&L
@@ -961,36 +985,36 @@ Feature: Plans
       When a planner calculates the P&L
       Then the planner isn't warned about staff
 
-  Rule: A planner is warned when too few coach boats are on the water for the sailboats there
+  Rule: A planner is warned when too few powerboats are on the water for the sailboats there
 
-    Example: Guppies rely on another program's coach boats
-      Given Guppies have a coach boat for every 3 sailboats
-      And Minnows have a coach boat for every 8 sailboats
+    Example: Guppies rely on another program's powerboats
+      Given Guppies have a powerboat for every 3 sailboats
+      And Minnows have a powerboat for every 8 sailboats
       And the organization has 6 RIBs
       And a Guppies block with 6 Optis, and a Minnows block with 8 Optis and 3 RIBs, both on the morning of July 13
       When a planner calculates the P&L
-      Then the planner isn't warned about coach boats
+      Then the planner isn't warned about powerboats
 
-    Example: Too few coach boats on the water at once is an error
-      Given Guppies have a coach boat for every 3 sailboats
-      And Minnows have a coach boat for every 8 sailboats
+    Example: Too few powerboats on the water at once is an error
+      Given Guppies have a powerboat for every 3 sailboats
+      And Minnows have a powerboat for every 8 sailboats
       And the organization has 6 RIBs
       And a Guppies block with 6 Optis, and a Minnows block with 8 Optis and 2 RIBs, both on the morning of July 13
       When a planner calculates the P&L
-      Then the planner is shown an error that on "Tue July 13, 9:00 am-12:00 pm" 3 coach boats are needed, but 2 are given
+      Then the planner is shown an error that on "Tue July 13, 9:00 am-12:00 pm" 3 powerboats are needed, but 2 are given
 
-    Example: Too few of the organization's coach boats for every offering to fill is a warning
-      Given Guppies have a coach boat for every 3 sailboats
+    Example: Too few of the organization's powerboats for every offering to fill is a warning
+      Given Guppies have a powerboat for every 3 sailboats
       And the organization has 2 RIBs
       And a Guppies offering for up to 9 sailors that expects 3, in a block with 9 Optis and 2 RIBs on the morning of July 13
       When a planner calculates the P&L
-      Then the planner is warned that on "Tue July 13, 9:00 am-12:00 pm" 3 coach boats are needed when it's full, but the organization has 2
+      Then the planner is warned that on "Tue July 13, 9:00 am-12:00 pm" 3 powerboats are needed when it's full, but the organization has 2
 
-    Example: A program with no number of sailboats for each coach boat needs none
+    Example: A program with no number of sailboats for each powerboat needs none
       Given the organization has 6 RIBs
       And a Guppies block with 6 Optis, and a Minnows block with 8 Optis and 2 RIBs, both on the morning of July 13
       When a planner calculates the P&L
-      Then the planner isn't warned about coach boats
+      Then the planner isn't warned about powerboats
 
   Rule: A planner sees the most sailors each offering's block can take
 
@@ -1014,8 +1038,8 @@ Feature: Plans
       When a planner calculates the P&L
       Then the offering pays for itself at 6 sailors
 
-    Example: It pays its indirect costs on its direct costs
-      Given $1,000 of office costs shared by every offering
+    Example: It pays its indirect costs on its MTDC
+      Given $1,000 of office costs in an indirect cost pool
       And an offering for up to 16 sailors at $500 a sailor, with $2,000 of its own costs
       And every program's indirect cost rate is 50%
       When a planner calculates the P&L
@@ -1048,18 +1072,18 @@ Feature: Plans
       When a planner calculates the P&L
       Then the planner is warned that the practice is on a closed day
 
-  Rule: Each program pays its indirect cost rate on its direct costs, and the organization keeps the rest
+  Rule: Each product pays its indirect cost rate on its MTDC, and the organization keeps what's under-recovered
 
-    Example: Two Program Plans pay their rates, and the organization keeps what's unallocated
-      Given $1,000 of office costs shared by every offering
+    Example: Two Program Plans pay their rates, and the organization keeps what's under-recovered
+      Given $1,000 of office costs in an indirect cost pool
       And a draft Financial Plan with two Program Plans whose offerings each cost $1,000
       And every program's indirect cost rate is 30%
       When a planner calculates the P&L
       Then each Program Plan's offering pays $300 of the office costs
-      And the organization's totals show $400 of unallocated indirect costs
+      And the organization's totals show $400 of under-recovered indirect costs
 
-    Example: Storage doesn't count toward a program's indirect costs
-      Given $1,000 of office costs shared by every offering
+    Example: Storage is left out of MTDC, so it doesn't count toward a program's indirect costs
+      Given $1,000 of office costs in an indirect cost pool
       And a program area with two offerings with the same direct costs
       And $3,000 of storage charged to the program area
       And every program's indirect cost rate is 10%
@@ -1067,36 +1091,43 @@ Feature: Plans
       Then each offering pays $100 of the office costs
 
     Example: One program's year doesn't change what another pays
-      Given $1,000 of office costs shared by every offering
+      Given $1,000 of office costs in an indirect cost pool
       And a program area with two offerings with the same direct costs
       And every program's indirect cost rate is 30%
       When the second offering costs twice as much
       Then the first offering still pays $300 of the office costs
 
-    Example: The full rate is the shared costs over every program's direct costs
-      Given $1,000 of office costs shared by every offering
+    Example: The full-recovery rate is the indirect costs over every product's MTDC
+      Given $1,000 of office costs in an indirect cost pool
       And a program area with two offerings that each cost $2,000
       When a planner calculates the P&L
-      Then the full rate, which would allocate every shared cost, is 25%
+      Then the full-recovery rate is 25%
 
-    Example: A program with no indirect cost rate pays none of the shared costs
-      Given $1,000 of office costs shared by every offering
+    Example: Merchandise pays the indirect cost rate the board sets for it
+      Given $1,000 of office costs in an indirect cost pool
+      And the Operations Plan sells merchandise that costs $1,000 to run
+      And merchandise's indirect cost rate is 20%
+      When a planner calculates the P&L
+      Then the merchandise pays $200 of the office costs
+
+    Example: A program with no indirect cost rate pays none of the indirect costs
+      Given $1,000 of office costs in an indirect cost pool
       And a program area with two offerings with the same direct costs
       When a planner calculates the P&L
       Then no offering pays the office costs
       And the planner is warned that a program has no indirect cost rate
 
-  Rule: Only a Plan Admin sets a program's indirect cost rate, since a director's bonus counts it
+  Rule: Only a Plan Admin sets a product's indirect cost rate, since a director's bonus counts it
 
     Example: A Plan Writer can't set a program's indirect cost rate
       Given a user with the Plan Writer policy
       And a draft Financial Plan
-      Then they can't set the indirect cost rate of one of a Program Plan's programs
+      Then they can't set the indirect cost rate of one of its programs
 
     Example: A Plan Admin sets a program's indirect cost rate
       Given a user with the Plan Writer and Plan Admin policies
       And a draft Financial Plan
-      Then they can set the indirect cost rate of one of a Program Plan's programs
+      Then they can set the indirect cost rate of one of its programs
 
   Rule: A draft's P&L is up to date after every change to it
 
@@ -1128,13 +1159,13 @@ Feature: Plans
 
   Rule: Each line of a frozen P&L says in plain words what it is
 
-    Example: An offering's share of the office is named for its pool and its line
+    Example: An offering's share of the office is named for its line, under its pool
       Given a user with the Plan Writer and Plan Admin policies
-      And $1,000 of office costs in a pool named "G&A"
+      And $1,000 of office costs in a pool named "Management and general"
       And a draft Financial Plan whose offering costs $10,000
       And every program's indirect cost rate is 10%
       When they freeze the Financial Plan
-      Then the Financial Plan's P&L names the offering's share of the office "G&A share: Office"
+      Then the Financial Plan's P&L names the offering's share of the office "Office", in the pool "Management and general"
 
   Rule: No one can write a Financial Plan's P&L by hand, even an admin
 

@@ -64,6 +64,13 @@ export function installTriggers(
  */
 export function seedStaffLevels(db: Database): Promise<string[]>;
 export function seedPayrollTaxes(db: Database): Promise<string[]>;
+/**
+ * Links each account cyc0047 listed to its Form 990 line, keeping the ones it can't. Returns every draft when it
+ * linked any, and the accounts it couldn't link.
+ */
+export function linkForm990Accounts(
+  db: Database,
+): Promise<{ drafts: string[]; unlinked: { number: string; name: string; part: string; line: string }[] }>;
 
 export interface TriggerStatus {
   /** The installed triggers' {@link fingerprint}, or null when there are none. */
@@ -101,6 +108,8 @@ export const IN_FORCE_NOT_ARCHIVED: string;
 export const ARCHIVED_NOT_ACTIVE: string;
 export const ACTIVE_STAYS: string;
 export const BONUS_IN_OPERATIONS: string;
+export const RATE_IN_OPERATIONS: string;
+export const ONE_RATE: string;
 export const SHORT_NOTES: string;
 /** Whether `user` holds the policy named `name`, given to them or to their role. */
 export function holdsPolicy(

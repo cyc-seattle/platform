@@ -51,12 +51,25 @@ export interface Account {
   number: string;
   name: string;
   type: "revenue" | "expense" | "asset" | "liability" | "net_assets";
-  form_990_part: string | null;
-  form_990_line: string | null;
+  /** The `form_990_lines` row it's reported on. */
+  form_990_line_id: Id | null;
   default_function: AccountFunction | null;
   parent_id: Id | null;
   contra_account_id: Id | null;
   retired: boolean;
+  /** Whether its costs count in MTDC. Cleared for a cost 2 CFR 200.1 leaves out, such as rent or scholarships. */
+  included_in_mtdc: boolean;
+}
+
+/** A line of IRS Form 990, such as Part IX line 2, grants and other assistance to domestic individuals. */
+export interface Form990Line {
+  id: Id;
+  part: "VIII" | "IX" | "X";
+  /** Such as 2 or 11g. */
+  line: string;
+  name: string;
+  /** The line it's part of, such as 11 for 11g; null for a line of its own. */
+  parent_id: Id | null;
 }
 
 export interface Qualification {
@@ -139,7 +152,7 @@ export interface Organization {
 
 /** A cost the engine calculates. The organization sets which account each is recorded in. */
 export type CostType =
-  "coach_wages" | "salaries" | "payroll_tax" | "ribs" | "boat_maintenance" | "resources" | "travel" | "cogs";
+  "coach_wages" | "salaries" | "payroll_tax" | "powerboats" | "boat_maintenance" | "resources" | "travel" | "cogs";
 
 export interface OrganizationCostAccount {
   id: Id;
@@ -192,10 +205,8 @@ export interface PlanProgram extends PlanRow {
   /** The staff level that coaches it. */
   staff_level_id: Id | null;
   sailors_per_coach: number | null;
-  /** How many of its sailboats on the water one coach boat can safely watch; none when it's empty. */
-  sailboats_per_coach_boat?: number | null;
-  /** The share of its offerings' MTDC they pay toward the shared costs, fixed for the year. */
-  indirect_cost_rate?: number | null;
+  /** How many of its sailboats on the water one powerboat can safely watch; none when it's empty. */
+  sailboats_per_powerboat?: number | null;
   /** The planner's short notes, which only their AI reads. */
   notes: string[] | null;
 }
@@ -272,8 +283,6 @@ export interface PlanBudgetLine extends PlanRow {
   cost_center_id: Id | null;
   amount_cents: number;
   fiscal_year: number;
-  /** Whether it counts toward MTDC; cleared for a cost 2 CFR 200.1 leaves out, such as equipment or participant support. */
-  in_mtdc: boolean;
   note: string | null;
 }
 
@@ -347,17 +356,26 @@ export interface PlanBoatRate extends PlanRow {
   charter_per_day_cents?: number | null;
 }
 
-/** A group of shared costs, such as G&A, divided among all of the plan's offerings by MTDC. */
+/** An indirect cost pool, such as Management and general, which the indirect cost rates recover. */
 export interface PlanPool extends PlanRow {
   name: string;
+  /** The function of every line in it, such as `program` for program admin. */
+  function: AccountFunction;
+}
+
+/** A product's indirect cost rate for the year, in the Operations Plan. Only a Plan Admin sets it. */
+export interface PlanIndirectCostRate extends PlanRow {
+  product_id: Id;
+  /** The share of its offerings' MTDC they pay as indirect costs, such as 0.37. It may be 0. */
+  indirect_cost_rate: number;
 }
 
 export interface PlanBonusOwner extends PlanRow {
   role_name: string;
   bonus_rate: number;
   account_id: Id;
-  /** Whether the net is counted after the pools are shared out (the default), or before. */
-  basis?: "after_shared_costs" | "before_shared_costs" | null;
+  /** Whether the net is counted after indirect costs (the default), or before. */
+  basis?: "after_indirect_costs" | "before_indirect_costs" | null;
   /** A `plan_salaried_positions` id: the position the bonus pays. */
   position_id?: Id | null;
   /** A `plan_terms` id: the one term it's paid in. Empty pays in every term, and on the year. */
@@ -378,8 +396,6 @@ export interface PlanRevenueCharge extends PlanRow {
   product_kinds: ProductKind[] | null;
   /** A revenue account adds revenue; an expense account adds a cost. */
   account_id: Id;
-  /** Whether it counts toward MTDC; cleared for one 2 CFR 200.1 leaves out, such as scholarships. */
-  in_mtdc: boolean;
   note: string | null;
 }
 
@@ -419,6 +435,7 @@ export interface PlanData {
   products: Product[];
   program_areas: ProgramArea[];
   accounts: Account[];
+  form_990_lines: Form990Line[];
   qualifications: Qualification[];
   qualification_covers: QualificationCover[];
   /** The catalog's programs, and the boat classes each can sail, which can stand in for each other. */
@@ -455,6 +472,7 @@ export interface PlanData {
   plan_salaried_bookings: PlanSalariedBooking[];
   plan_boat_rates: PlanBoatRate[];
   plan_pools: PlanPool[];
+  plan_indirect_cost_rates: PlanIndirectCostRate[];
   plan_bonus_owners: PlanBonusOwner[];
   plan_bonus_owner_products: PlanBonusOwnerProduct[];
   plan_closed_dates?: PlanClosedDate[];
@@ -476,9 +494,11 @@ export interface CostLine {
   /** Always positive: the account's type says whether it's revenue or expense. */
   amount_cents: number;
   line_key: string;
-  /** What the line is, in plain words, such as "G&A share: Payroll tax". */
+  /** What the line is, in plain words, such as "Payroll tax". */
   line_name: string;
   explanation: string;
+  /** For indirect costs, and what the rates under- or over-recover, the pool whose line it is. */
+  pool_id: Id | null;
 }
 
 /** Revenue, expenses and net, in cents. */
@@ -504,17 +524,18 @@ export interface Pnl extends Totals {
   days: number;
   /** Enrollment × days. */
   sailor_days: number;
-  /** The most sailors an offering takes: its `capacity`, or else its enrollment. Null for a product or area. */
-  max_enrollment: number | null;
+  /** The most enrollments an offering takes: its `capacity`, or else its target enrollment. Null for a product or area. */
+  capacity: number | null;
   /**
-   * The most sailors an offering's blocks' boats can seat, with every other offering in them full. Coaches don't
-   * limit it, since more can be hired. Null when none of its blocks use boats, and for a product or area.
+   * The most participants an offering's allocated boats can seat, with every other offering in its activity blocks
+   * full. Staff don't limit it, since more can be hired. Null when none of its activities use boats, and for a
+   * product or area.
    */
-  allocation_holds: number | null;
+  allocated_capacity: number | null;
   /**
-   * The fewest sailors, from 1 up to its capacity, at which an offering's net after shared costs is
-   * zero or more, with its share of shared costs as planned. Null when it isn't, even when full, when
-   * it has no capacity, and for a product or area.
+   * The fewest enrollments, from 1 up to its capacity, at which an offering's net is zero or more, with its
+   * indirect costs at its rate. Null when it isn't, even when full, when it has no capacity, and for a product or
+   * area.
    */
   breakeven_enrollment: number | null;
 }
@@ -557,34 +578,37 @@ export interface EngineWarning {
 }
 
 /**
- * The organization's year: operating revenue pays for operating costs, and fundraising for capital.
- * Capital is buying something lasting, on an asset account, and never reaches a program area.
+ * The organization's year (docs/glossary.md). Revenue is net of cost of goods sold. A capital purchase is on an asset
+ * account, and never reaches a program area. Breakdowns, such as revenue by source or expenses by function, come from
+ * the lines.
  */
 export interface OrganizationTotals {
-  operating: Totals;
-  fundraising: Totals;
-  /** Spent on capital, positive. */
-  capital_cents: number;
-  /** Operating net, plus fundraising net, less capital. */
-  total_cents: number;
+  revenue_cents: number;
+  expenses_cents: number;
+  /** Revenue less expenses. */
+  change_in_net_assets_cents: number;
+  /** Positive. */
+  capital_purchases_cents: number;
+  /** Change in net assets less capital purchases, with cash moving in the year it's earned or spent. */
+  net_change_in_cash_cents: number;
   indirect: IndirectTotals;
 }
 
-/** The year's shared costs, and what the programs' indirect cost rates allocate of them. */
+/** The year's indirect costs, and what the indirect cost rates recover of them (2 CFR 200 Appendix IV). */
 export interface IndirectTotals {
-  /** Everything in every pool. */
-  shared_cents: number;
-  /** Allocated: what the rates charge the programs' offerings. */
+  /** Everything in every indirect cost pool. */
+  indirect_cents: number;
+  /** What the rates charge the offerings. */
   recovered_cents: number;
-  /** Unallocated: what's left on the organization, shared less allocated. Below zero when over-allocated. */
-  unrecovered_cents: number;
-  /** The one rate that would allocate every shared cost: shared ÷ the programs' MTDC. Null with no MTDC. */
+  /** What's left on the organization: indirect costs less recovered. Below zero when over-recovered. */
+  under_recovered_cents: number;
+  /** The one rate that would recover every indirect cost: indirect costs ÷ every product's MTDC. Null with no MTDC. */
   full_recovery_rate: number | null;
 }
 
 /**
- * One planned purchase in the ranked capital list: what's left of the year's money after operations
- * and fundraising pays for each in rank order, as far as it goes.
+ * One planned purchase in the ranked capital list: the year's change in net assets pays for each in rank order, as
+ * far as it goes.
  */
 export interface CapitalRank {
   rank: number;
@@ -595,7 +619,7 @@ export interface CapitalRank {
   amount_cents: number;
   /** This item's amount plus every item ranked above it. */
   running_cents: number;
-  /** Whether the operating net plus the fundraising net covers `running_cents`. */
+  /** Whether the change in net assets covers `running_cents`. */
   funded: boolean;
 }
 

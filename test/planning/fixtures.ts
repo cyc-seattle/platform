@@ -16,6 +16,7 @@ import type {
   OfferingInPlan,
   PlanOffering,
   PlanPayrollTax,
+  PlanIndirectCostRate,
   PlanPool,
   PlanProgram,
   PlanRates,
@@ -49,21 +50,29 @@ function account(
     number,
     name: id,
     type,
-    form_990_part: null,
-    form_990_line: null,
+    // Every revenue and expense account has a Form 990 line, or the engine warns.
+    form_990_line_id: type === "revenue" ? F990.programService : type === "expense" ? F990.otherExpenses : null,
     default_function,
     parent_id: null,
     contra_account_id: null,
     retired: false,
+    included_in_mtdc: true,
   };
 }
+
+/** The Form 990 lines the fixtures' accounts are on. */
+export const F990 = {
+  programService: "990-VIII-2a",
+  otherExpenses: "990-IX-24a",
+  grantsToIndividuals: "990-IX-2",
+} as const;
 
 export const A = {
   programRevenue: "acct-program-revenue",
   charterRevenue: "acct-charter-revenue",
   coachWages: "acct-coach-wages",
   salaries: "acct-salaries",
-  ribs: "acct-ribs",
+  powerboats: "acct-powerboats",
   boats: "acct-boats",
   resources: "acct-resources",
   travel: "acct-travel",
@@ -128,7 +137,7 @@ export function emptyPlan(overrides: Partial<PlanData> = {}): PlanData {
         ["coach_wages", A.coachWages],
         ["salaries", A.salaries],
         ["payroll_tax", A.payrollTax],
-        ["ribs", A.ribs],
+        ["powerboats", A.powerboats],
         ["boat_maintenance", A.boats],
         ["resources", A.resources],
         ["travel", A.travel],
@@ -144,7 +153,7 @@ export function emptyPlan(overrides: Partial<PlanData> = {}): PlanData {
       account(A.salaries, "5110", "expense"),
       account(A.payrollTax, "5120", "expense"),
       account(A.bonus, "5130", "expense", "program"),
-      account(A.ribs, "5200", "expense", "program"),
+      account(A.powerboats, "5200", "expense", "program"),
       account(A.boats, "5210", "expense", "program"),
       account(A.resources, "5220", "expense", "program"),
       account(A.travel, "5300", "expense", "program"),
@@ -156,6 +165,19 @@ export function emptyPlan(overrides: Partial<PlanData> = {}): PlanData {
       account(A.depreciation, "6200", "expense"),
       account(A.equipment, "6300", "expense"),
     ],
+    form_990_lines: [
+      { id: "990-VIII-2", part: "VIII", line: "2", name: "Program service revenue", parent_id: null },
+      { id: F990.programService, part: "VIII", line: "2a", name: "Program service revenue", parent_id: "990-VIII-2" },
+      { id: "990-IX-24", part: "IX", line: "24", name: "Other expenses", parent_id: null },
+      { id: F990.otherExpenses, part: "IX", line: "24a", name: "Other expenses", parent_id: "990-IX-24" },
+      {
+        id: F990.grantsToIndividuals,
+        part: "IX",
+        line: "2",
+        name: "Grants and other assistance to domestic individuals",
+        parent_id: null,
+      },
+    ],
     qualifications: [],
     qualification_covers: [],
     boat_classes: [],
@@ -165,6 +187,7 @@ export function emptyPlan(overrides: Partial<PlanData> = {}): PlanData {
     staff_levels: [],
     plans: [],
     plan_programs: [],
+    plan_indirect_cost_rates: [],
     plan_offerings: [],
     plan_trips: [],
     plan_activities: [],
@@ -209,7 +232,6 @@ export function charge(overrides: Partial<PlanRevenueCharge> = {}): PlanRevenueC
     rate: 0,
     product_kinds: ["program"],
     account_id: A.cardFees,
-    in_mtdc: true,
     note: null,
     ...overrides,
   };
@@ -304,25 +326,40 @@ export function program(productId: string, overrides: Partial<PlanProgram> = {})
     product_id: productId,
     staff_level_id: null,
     sailors_per_coach: null,
-    sailboats_per_coach_boat: null,
+    sailboats_per_powerboat: null,
     notes: null,
     ...overrides,
   };
 }
 
-/** Gives every program in the plan `rate` as its indirect cost rate, adding a settings row where it has none. */
+/** Excludes each account from MTDC. */
+export function excludeFromMtdc(data: PlanData, ...accountIds: string[]): PlanData {
+  data.accounts = data.accounts.map((a) => (accountIds.includes(a.id) ? { ...a, included_in_mtdc: false } : a));
+  return data;
+}
+
+/** A product's indirect cost rate, in the Operations Plan. */
+export function indirectCostRate(productId: string, rate: number): PlanIndirectCostRate {
+  return { ...versioned("rate"), product_id: productId, indirect_cost_rate: rate };
+}
+
+/** Gives `productId` `rate` as its indirect cost rate, in place of any it has. */
+export function setRate(data: PlanData, productId: string, rate: number): PlanData {
+  data.plan_indirect_cost_rates = [
+    ...data.plan_indirect_cost_rates.filter((r) => r.product_id !== productId),
+    indirectCostRate(productId, rate),
+  ];
+  return data;
+}
+
+/** Gives every product in the plan `rate` as its indirect cost rate. */
 export function withRate(data: PlanData, rate: number): PlanData {
-  for (const p of data.products.filter((p) => p.kind === "program")) {
-    const row = data.plan_programs.find((r) => r.product_id === p.id);
-    if (row) row.indirect_cost_rate = rate;
-    else data.plan_programs.push(program(p.id, { indirect_cost_rate: rate }));
-  }
+  for (const p of data.products) setRate(data, p.id, rate);
   return data;
 }
 
 /**
- * Gives every program the one rate that allocates every shared cost, so the programs' offerings share
- * them by their MTDC.
+ * Gives every product the one rate that recovers every indirect cost, so the offerings share them by their MTDC.
  */
 export function allocateAll(data: PlanData): PlanData {
   return withRate(data, computePlan(withRate(data, 0)).organization.indirect.full_recovery_rate ?? 0);
@@ -472,7 +509,6 @@ export function budgetLine(overrides: Partial<PlanBudgetLine> = {}): PlanBudgetL
     cost_center_id: null,
     amount_cents: 0,
     fiscal_year: 2027,
-    in_mtdc: true,
     note: null,
     ...overrides,
   };
@@ -506,7 +542,7 @@ export function position(overrides: Partial<PlanSalariedPosition> = {}): PlanSal
 }
 
 export function pool(overrides: Partial<PlanPool> = {}): PlanPool {
-  return { ...versioned("pool"), name: "G&A", ...overrides };
+  return { ...versioned("pool"), name: "Management and general", function: "management", ...overrides };
 }
 
 export function rates(overrides: Partial<PlanRates> = {}): PlanRates {

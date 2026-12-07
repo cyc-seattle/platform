@@ -5,6 +5,7 @@ import {
   databaseError,
   fingerprint,
   installCatalogRules,
+  seedForm990Lines,
 } from "../stacks/backend/catalog-rules.cjs";
 
 // The catalog's rules, which the catalog-rules hook installs once the schema apply has made the tables
@@ -43,6 +44,8 @@ async function before() {
     INSERT INTO offerings VALUES (1, 'guppies', '${WEEK1}'), (2, 'opti', '${WEEK1}'), (3, 'guppies', '${WEEK2}');
     CREATE TABLE terms (id integer PRIMARY KEY, year integer NOT NULL, name varchar,
       archived_at timestamptz);
+    CREATE TABLE form_990_lines (id uuid PRIMARY KEY, part varchar NOT NULL, line varchar NOT NULL,
+      name varchar NOT NULL, parent_id uuid REFERENCES form_990_lines (id));
   `);
   return db;
 }
@@ -213,5 +216,51 @@ describe("the catalog's rules", { timeout: 30_000 }, () => {
     const db = await before();
     await install(db);
     expect(await install(db)).toEqual({ missing: [], installed: [] });
+  });
+
+  describe("Form 990 lines", () => {
+    it("links each lettered line to the line it's part of, as on the form", async () => {
+      const db = await before();
+      await install(db);
+      await seed(db);
+      expect(
+        await rows(
+          db,
+          `SELECT c.line, p.line AS parent FROM form_990_lines c LEFT JOIN form_990_lines p ON p.id = c.parent_id
+            ORDER BY c.line`,
+        ),
+      ).toEqual([
+        { line: "2", parent: null },
+        { line: "24", parent: null },
+        { line: "24e", parent: "24" },
+      ]);
+    });
+
+    const LINES = [
+      { part: "IX", line: "2", name: "Grants and other assistance to domestic individuals" },
+      { part: "IX", line: "24", name: "Other expenses" },
+      { part: "IX", line: "24e", name: "All other expenses", parent: "24" },
+    ];
+    const seed = (db: PGlite) =>
+      db.transaction((tx) =>
+        seedForm990Lines(
+          {
+            query: async (sql) => (await tx.query<Record<string, unknown>>(sql)).rows,
+            exec: (sql) => tx.exec(sql),
+          },
+          LINES,
+        ),
+      );
+    it("adds each line once, refuses a second with a part and line, and waits for the index", async () => {
+      const early = await before();
+      expect(await seed(early)).toEqual({ ready: false, added: 0 });
+      const db = await before();
+      await install(db);
+      expect(await seed(db)).toEqual({ ready: true, added: 3 });
+      expect(await seed(db)).toEqual({ ready: true, added: 0 });
+      await expect(
+        db.exec(`INSERT INTO form_990_lines VALUES (gen_random_uuid(), 'IX', '2', 'Again')`),
+      ).rejects.toThrow();
+    });
   });
 });

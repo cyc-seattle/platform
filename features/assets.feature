@@ -1,6 +1,6 @@
 Feature: CSC's boats and equipment
   The asset list is the boats and equipment CSC owns: sailboats, such as Optis and 420s, powerboats,
-  such as the coach boats, motors, and other things, such as trailers and the van. Each can have a
+  such as RIBs, motors, and other things, such as trailers and the van. Each can have a
   name, a make and model, the number that identifies it (a boat's hull number, a vehicle's VIN, or a
   serial number), a registration number, its book value, the date CSC got it, and the date CSC
   disposed of it. One with no disposed date is still CSC's. A boat, sail or power, has a boat class

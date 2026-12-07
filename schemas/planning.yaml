@@ -405,7 +405,7 @@ collections:
       hidden: false
       icon: workspaces
       item_duplication_fields: null
-      note: Shared costs no single offering owns, such as G&A, divided among the year's offerings by MTDC.
+      note: An indirect cost pool, such as Management and general. The indirect cost rates recover its costs from the offerings.
       preview_url: null
       singleton: false
       sort: null
@@ -416,6 +416,32 @@ collections:
       versioning: false
     schema:
       name: plan_pools
+  - collection: plan_indirect_cost_rates
+    meta:
+      accountability: all
+      archive_app_filter: true
+      archive_field: null
+      archive_value: null
+      autosave_revision_interval: null
+      collapse: open
+      collection: plan_indirect_cost_rates
+      color: null
+      display_template: "{{product_id.name}}: {{indirect_cost_rate}}"
+      group: Planning
+      hidden: false
+      icon: percent
+      item_duplication_fields: null
+      note: Each product's indirect cost rate for the year, which only a Plan Admin sets.
+      preview_url: null
+      singleton: false
+      sort: null
+      sort_field: null
+      status: active
+      translations: null
+      unarchive_value: null
+      versioning: false
+    schema:
+      name: plan_indirect_cost_rates
   - collection: plan_bonus_owners
     meta:
       accountability: all
@@ -795,7 +821,7 @@ collections:
       hidden: false
       icon: view_agenda
       item_duplication_fields: null
-      note: Activities on one date whose offerings share the costs of the ones with no offering, such as Summer Camp's setup and coach boats on July 13.
+      note: Activities on one date whose offerings share the costs of the ones with no offering, such as Summer Camp's setup and powerboats on July 13.
       preview_url: null
       singleton: false
       sort: null
@@ -1139,7 +1165,7 @@ fields:
       group: null
       hidden: false
       interface: input
-      note: null
+      note: The most enrollments it takes. Empty means its target enrollment.
       options: null
       readonly: false
       required: false
@@ -2254,7 +2280,7 @@ fields:
             value: product
           - text: Program area
             value: program_area
-          - text: Pool
+          - text: Indirect cost pool
             value: pool
           - text: Whole club
             value: org
@@ -2271,7 +2297,7 @@ fields:
             value: product
           - text: Program area
             value: program_area
-          - text: Pool
+          - text: Indirect cost pool
             value: pool
           - text: Whole club
             value: org
@@ -2819,7 +2845,7 @@ fields:
             value: product
           - text: Program area
             value: program_area
-          - text: Pool
+          - text: Indirect cost pool
             value: pool
           - text: Whole club
             value: org
@@ -2836,7 +2862,7 @@ fields:
             value: product
           - text: Program area
             value: program_area
-          - text: Pool
+          - text: Indirect cost pool
             value: pool
           - text: Whole club
             value: org
@@ -2996,48 +3022,6 @@ fields:
       foreign_key_table: null
       foreign_key_column: null
   - collection: plan_budget_lines
-    field: in_mtdc
-    type: boolean
-    meta:
-      collection: plan_budget_lines
-      conditions: null
-      display: null
-      display_options: null
-      field: in_mtdc
-      group: null
-      hidden: false
-      interface: boolean
-      note: Counts toward modified total direct costs (MTDC). Clear it for a cost 2 CFR 200.1 leaves out, such as equipment.
-      options: null
-      readonly: false
-      required: false
-      searchable: true
-      sort: 11
-      special: null
-      translations:
-        - language: en-US
-          translation: MTDC
-      validation: null
-      validation_message: null
-      width: full
-    schema:
-      name: in_mtdc
-      table: plan_budget_lines
-      data_type: boolean
-      default_value: true
-      max_length: null
-      numeric_precision: null
-      numeric_scale: null
-      is_nullable: false
-      is_unique: false
-      is_indexed: false
-      is_primary_key: false
-      is_generated: false
-      generation_expression: null
-      has_auto_increment: false
-      foreign_key_table: null
-      foreign_key_column: null
-  - collection: plan_budget_lines
     field: note
     type: string
     meta:
@@ -3175,7 +3159,7 @@ fields:
       group: null
       hidden: false
       interface: input
-      note: What to buy, such as a coach boat.
+      note: What to buy, such as a powerboat.
       options: null
       readonly: false
       required: true
@@ -3691,48 +3675,6 @@ fields:
       has_auto_increment: false
       foreign_key_table: accounts
       foreign_key_column: id
-  - collection: plan_revenue_charges
-    field: in_mtdc
-    type: boolean
-    meta:
-      collection: plan_revenue_charges
-      conditions: null
-      display: null
-      display_options: null
-      field: in_mtdc
-      group: null
-      hidden: false
-      interface: boolean
-      note: Counts toward MTDC. Clear it for a charge 2 CFR 200.1 leaves out, such as scholarships.
-      options: null
-      readonly: false
-      required: false
-      searchable: true
-      sort: 8
-      special: null
-      translations:
-        - language: en-US
-          translation: MTDC
-      validation: null
-      validation_message: null
-      width: full
-    schema:
-      name: in_mtdc
-      table: plan_revenue_charges
-      data_type: boolean
-      default_value: true
-      max_length: null
-      numeric_precision: null
-      numeric_scale: null
-      is_nullable: false
-      is_unique: false
-      is_indexed: false
-      is_primary_key: false
-      is_generated: false
-      generation_expression: null
-      has_auto_increment: false
-      foreign_key_table: null
-      foreign_key_column: null
   - collection: plan_revenue_charges
     field: note
     type: string
@@ -4582,7 +4524,7 @@ fields:
       group: null
       hidden: false
       interface: input
-      note: The share of its salary that is general and administrative (G&A). 0.2 means 20%.
+      note: The share of its salary that is management and general. 0.2 means 20%.
       options: null
       readonly: false
       required: false
@@ -4591,7 +4533,7 @@ fields:
       special: null
       translations:
         - language: en-US
-          translation: G&A share
+          translation: Management and general share
       validation: null
       validation_message: null
       width: full
@@ -5340,6 +5282,241 @@ fields:
       has_auto_increment: false
       foreign_key_table: null
       foreign_key_column: null
+  - collection: plan_pools
+    field: function
+    type: string
+    meta:
+      collection: plan_pools
+      conditions: null
+      display: labels
+      display_options:
+        choices:
+          - text: Program
+            value: program
+          - text: Management
+            value: management
+          - text: Fundraising
+            value: fundraising
+      field: function
+      group: null
+      hidden: false
+      interface: select-dropdown
+      note: The function of every line in it, such as Program for program admin. Its shares on the offerings keep it.
+      options:
+        choices:
+          - text: Program
+            value: program
+          - text: Management
+            value: management
+          - text: Fundraising
+            value: fundraising
+      readonly: false
+      required: true
+      searchable: true
+      sort: 4
+      special: null
+      translations: null
+      validation:
+        function:
+          _in:
+            - program
+            - management
+            - fundraising
+      validation_message: "Must be one of: program, management, fundraising."
+      width: full
+    schema:
+      name: function
+      table: plan_pools
+      data_type: character varying
+      default_value: management
+      max_length: 255
+      numeric_precision: null
+      numeric_scale: null
+      is_nullable: false
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: null
+      foreign_key_column: null
+  - collection: plan_indirect_cost_rates
+    field: id
+    type: uuid
+    meta:
+      collection: plan_indirect_cost_rates
+      conditions: null
+      display: null
+      display_options: null
+      field: id
+      group: null
+      hidden: true
+      interface: input
+      note: null
+      options: null
+      readonly: true
+      required: false
+      searchable: true
+      sort: 1
+      special:
+        - uuid
+      translations: null
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: id
+      table: plan_indirect_cost_rates
+      data_type: uuid
+      default_value: null
+      max_length: null
+      numeric_precision: null
+      numeric_scale: null
+      is_nullable: false
+      is_unique: true
+      is_indexed: false
+      is_primary_key: true
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: null
+      foreign_key_column: null
+  - collection: plan_indirect_cost_rates
+    field: plan_id
+    type: uuid
+    meta:
+      collection: plan_indirect_cost_rates
+      conditions: null
+      display: related-values
+      display_options:
+        template: "{{kind}} {{program_area_id.name}}"
+      field: plan_id
+      group: null
+      hidden: false
+      interface: select-dropdown-m2o
+      note: The plan this row belongs to.
+      options: null
+      readonly: false
+      required: true
+      searchable: true
+      sort: 2
+      special:
+        - m2o
+      translations:
+        - language: en-US
+          translation: Plan
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: plan_id
+      table: plan_indirect_cost_rates
+      data_type: uuid
+      default_value: null
+      max_length: null
+      numeric_precision: null
+      numeric_scale: null
+      is_nullable: false
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: plans
+      foreign_key_column: id
+  - collection: plan_indirect_cost_rates
+    field: product_id
+    type: uuid
+    meta:
+      collection: plan_indirect_cost_rates
+      conditions: null
+      display: related-values
+      display_options:
+        template: "{{name}}"
+      field: product_id
+      group: null
+      hidden: false
+      interface: select-dropdown-m2o
+      note: The product the rate is for, a program or not.
+      options:
+        filter:
+          programs:
+            _none:
+              archived_at:
+                _nnull: true
+      readonly: false
+      required: true
+      searchable: true
+      sort: 3
+      special:
+        - m2o
+      translations:
+        - language: en-US
+          translation: Product
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: product_id
+      table: plan_indirect_cost_rates
+      data_type: uuid
+      default_value: null
+      max_length: null
+      numeric_precision: null
+      numeric_scale: null
+      is_nullable: false
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: products
+      foreign_key_column: id
+  - collection: plan_indirect_cost_rates
+    field: indirect_cost_rate
+    type: decimal
+    meta:
+      collection: plan_indirect_cost_rates
+      conditions: null
+      display: null
+      display_options: null
+      field: indirect_cost_rate
+      group: null
+      hidden: false
+      interface: input
+      note: The share of its offerings' MTDC (modified total direct costs) they pay as indirect costs. 0.37 means 37%. It may be 0.
+      options: null
+      readonly: false
+      required: true
+      searchable: true
+      sort: 4
+      special: null
+      translations:
+        - language: en-US
+          translation: Indirect cost rate
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: indirect_cost_rate
+      table: plan_indirect_cost_rates
+      data_type: numeric
+      default_value: 0
+      max_length: null
+      numeric_precision: 12
+      numeric_scale: 4
+      is_nullable: false
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: null
+      foreign_key_column: null
   - collection: plan_bonus_owners
     field: id
     type: uuid
@@ -5558,21 +5735,21 @@ fields:
       display: labels
       display_options:
         choices:
-          - text: After shared costs
-            value: after_shared_costs
-          - text: Before shared costs
-            value: before_shared_costs
+          - text: After indirect costs
+            value: after_indirect_costs
+          - text: Before indirect costs
+            value: before_indirect_costs
       field: basis
       group: null
       hidden: false
       interface: select-dropdown
-      note: Whether the net is counted after each offering's share of the pools, such as G&A, or before it.
+      note: Whether the net is counted after each offering's indirect costs, or before them. Scholarships never lower it.
       options:
         choices:
-          - text: After shared costs
-            value: after_shared_costs
-          - text: Before shared costs
-            value: before_shared_costs
+          - text: After indirect costs
+            value: after_indirect_costs
+          - text: Before indirect costs
+            value: before_indirect_costs
       readonly: false
       required: false
       searchable: true
@@ -5584,15 +5761,15 @@ fields:
       validation:
         basis:
           _in:
-            - after_shared_costs
-            - before_shared_costs
-      validation_message: "Must be one of: after_shared_costs, before_shared_costs."
+            - after_indirect_costs
+            - before_indirect_costs
+      validation_message: "Must be one of: after_indirect_costs, before_indirect_costs."
       width: full
     schema:
       name: basis
       table: plan_bonus_owners
       data_type: character varying
-      default_value: after_shared_costs
+      default_value: after_indirect_costs
       max_length: 255
       numeric_precision: null
       numeric_scale: null
@@ -6869,18 +7046,18 @@ fields:
       foreign_key_table: null
       foreign_key_column: null
   - collection: plan_results
-    field: operating_revenue_cents
+    field: revenue_cents
     type: integer
     meta:
       collection: plan_results
       conditions: null
       display: cents-as-dollars
       display_options: null
-      field: operating_revenue_cents
+      field: revenue_cents
       group: null
       hidden: false
       interface: input
-      note: "In cents: 12500 is $125.00."
+      note: "Every revenue line, with sales net of cost of goods sold. In cents: 12500 is $125.00."
       options: null
       readonly: true
       required: true
@@ -6889,12 +7066,12 @@ fields:
       special: null
       translations:
         - language: en-US
-          translation: Operating revenue
+          translation: Revenue
       validation: null
       validation_message: null
       width: full
     schema:
-      name: operating_revenue_cents
+      name: revenue_cents
       table: plan_results
       data_type: integer
       default_value: null
@@ -6911,18 +7088,18 @@ fields:
       foreign_key_table: null
       foreign_key_column: null
   - collection: plan_results
-    field: operating_expense_cents
+    field: expenses_cents
     type: integer
     meta:
       collection: plan_results
       conditions: null
       display: cents-as-dollars
       display_options: null
-      field: operating_expense_cents
+      field: expenses_cents
       group: null
       hidden: false
       interface: input
-      note: "In cents: 12500 is $125.00."
+      note: "Every expense line but cost of goods sold. In cents: 12500 is $125.00."
       options: null
       readonly: true
       required: true
@@ -6931,12 +7108,12 @@ fields:
       special: null
       translations:
         - language: en-US
-          translation: Operating expenses
+          translation: Expenses
       validation: null
       validation_message: null
       width: full
     schema:
-      name: operating_expense_cents
+      name: expenses_cents
       table: plan_results
       data_type: integer
       default_value: null
@@ -6953,18 +7130,18 @@ fields:
       foreign_key_table: null
       foreign_key_column: null
   - collection: plan_results
-    field: operating_net_cents
+    field: change_in_net_assets_cents
     type: integer
     meta:
       collection: plan_results
       conditions: null
       display: cents-as-dollars
       display_options: null
-      field: operating_net_cents
+      field: change_in_net_assets_cents
       group: null
       hidden: false
       interface: input
-      note: "In cents: 12500 is $125.00."
+      note: "Revenue less expenses. In cents: 12500 is $125.00."
       options: null
       readonly: true
       required: true
@@ -6973,12 +7150,12 @@ fields:
       special: null
       translations:
         - language: en-US
-          translation: Operating net
+          translation: Change in net assets
       validation: null
       validation_message: null
       width: full
     schema:
-      name: operating_net_cents
+      name: change_in_net_assets_cents
       table: plan_results
       data_type: integer
       default_value: null
@@ -6995,18 +7172,18 @@ fields:
       foreign_key_table: null
       foreign_key_column: null
   - collection: plan_results
-    field: fundraising_revenue_cents
+    field: capital_purchases_cents
     type: integer
     meta:
       collection: plan_results
       conditions: null
       display: cents-as-dollars
       display_options: null
-      field: fundraising_revenue_cents
+      field: capital_purchases_cents
       group: null
       hidden: false
       interface: input
-      note: "In cents: 12500 is $125.00."
+      note: "Every line on an asset account. In cents: 12500 is $125.00."
       options: null
       readonly: true
       required: true
@@ -7015,12 +7192,12 @@ fields:
       special: null
       translations:
         - language: en-US
-          translation: Fundraising revenue
+          translation: Capital purchases
       validation: null
       validation_message: null
       width: full
     schema:
-      name: fundraising_revenue_cents
+      name: capital_purchases_cents
       table: plan_results
       data_type: integer
       default_value: null
@@ -7037,18 +7214,18 @@ fields:
       foreign_key_table: null
       foreign_key_column: null
   - collection: plan_results
-    field: fundraising_expense_cents
+    field: net_change_in_cash_cents
     type: integer
     meta:
       collection: plan_results
       conditions: null
       display: cents-as-dollars
       display_options: null
-      field: fundraising_expense_cents
+      field: net_change_in_cash_cents
       group: null
       hidden: false
       interface: input
-      note: "In cents: 12500 is $125.00."
+      note: "Change in net assets less capital purchases. In cents: 12500 is $125.00."
       options: null
       readonly: true
       required: true
@@ -7057,138 +7234,12 @@ fields:
       special: null
       translations:
         - language: en-US
-          translation: Fundraising expenses
+          translation: Net change in cash
       validation: null
       validation_message: null
       width: full
     schema:
-      name: fundraising_expense_cents
-      table: plan_results
-      data_type: integer
-      default_value: null
-      max_length: null
-      numeric_precision: 32
-      numeric_scale: 0
-      is_nullable: false
-      is_unique: false
-      is_indexed: false
-      is_primary_key: false
-      is_generated: false
-      generation_expression: null
-      has_auto_increment: false
-      foreign_key_table: null
-      foreign_key_column: null
-  - collection: plan_results
-    field: fundraising_net_cents
-    type: integer
-    meta:
-      collection: plan_results
-      conditions: null
-      display: cents-as-dollars
-      display_options: null
-      field: fundraising_net_cents
-      group: null
-      hidden: false
-      interface: input
-      note: "In cents: 12500 is $125.00."
-      options: null
-      readonly: true
-      required: true
-      searchable: true
-      sort: 10
-      special: null
-      translations:
-        - language: en-US
-          translation: Fundraising net
-      validation: null
-      validation_message: null
-      width: full
-    schema:
-      name: fundraising_net_cents
-      table: plan_results
-      data_type: integer
-      default_value: null
-      max_length: null
-      numeric_precision: 32
-      numeric_scale: 0
-      is_nullable: false
-      is_unique: false
-      is_indexed: false
-      is_primary_key: false
-      is_generated: false
-      generation_expression: null
-      has_auto_increment: false
-      foreign_key_table: null
-      foreign_key_column: null
-  - collection: plan_results
-    field: capital_cents
-    type: integer
-    meta:
-      collection: plan_results
-      conditions: null
-      display: cents-as-dollars
-      display_options: null
-      field: capital_cents
-      group: null
-      hidden: false
-      interface: input
-      note: "Spent on capital, such as a coach boat. In cents: 12500 is $125.00."
-      options: null
-      readonly: true
-      required: true
-      searchable: true
-      sort: 11
-      special: null
-      translations:
-        - language: en-US
-          translation: Capital
-      validation: null
-      validation_message: null
-      width: full
-    schema:
-      name: capital_cents
-      table: plan_results
-      data_type: integer
-      default_value: null
-      max_length: null
-      numeric_precision: 32
-      numeric_scale: 0
-      is_nullable: false
-      is_unique: false
-      is_indexed: false
-      is_primary_key: false
-      is_generated: false
-      generation_expression: null
-      has_auto_increment: false
-      foreign_key_table: null
-      foreign_key_column: null
-  - collection: plan_results
-    field: total_cents
-    type: integer
-    meta:
-      collection: plan_results
-      conditions: null
-      display: cents-as-dollars
-      display_options: null
-      field: total_cents
-      group: null
-      hidden: false
-      interface: input
-      note: "Operating net, plus fundraising net, less capital. In cents: 12500 is $125.00."
-      options: null
-      readonly: true
-      required: true
-      searchable: true
-      sort: 12
-      special: null
-      translations:
-        - language: en-US
-          translation: Total
-      validation: null
-      validation_message: null
-      width: full
-    schema:
-      name: total_cents
+      name: net_change_in_cash_cents
       table: plan_results
       data_type: integer
       default_value: null
@@ -7304,7 +7355,7 @@ fields:
             value: product
           - text: Program area
             value: program_area
-          - text: Pool
+          - text: Indirect cost pool
             value: pool
           - text: Organization
             value: org
@@ -7321,7 +7372,7 @@ fields:
             value: product
           - text: Program area
             value: program_area
-          - text: Pool
+          - text: Indirect cost pool
             value: pool
           - text: Organization
             value: org
@@ -7767,7 +7818,7 @@ fields:
       group: null
       hidden: false
       interface: input
-      note: "What the line is, in plain words, such as G&A share: Payroll tax."
+      note: What the line is, in plain words, such as Payroll tax.
       options: null
       readonly: true
       required: false
@@ -7784,6 +7835,46 @@ fields:
       name: line_name
       table: plan_result_lines
       data_type: text
+      default_value: null
+      max_length: null
+      numeric_precision: null
+      numeric_scale: null
+      is_nullable: true
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: null
+      foreign_key_column: null
+  - collection: plan_result_lines
+    field: pool_id
+    type: uuid
+    meta:
+      collection: plan_result_lines
+      conditions: null
+      display: null
+      display_options: null
+      field: pool_id
+      group: null
+      hidden: true
+      interface: input
+      note: null
+      options: null
+      readonly: true
+      required: false
+      searchable: true
+      sort: 15
+      special: null
+      translations: null
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: pool_id
+      table: plan_result_lines
+      data_type: uuid
       default_value: null
       max_length: null
       numeric_precision: null
@@ -8120,7 +8211,7 @@ fields:
       group: null
       hidden: false
       interface: input
-      note: "Modified total direct costs, which shared costs are divided by. In cents: 12500 is $125.00."
+      note: "Modified total direct costs: direct costs less those on accounts excluded from MTDC, which the indirect cost rate applies to. In cents: 12500 is $125.00."
       options: null
       readonly: true
       required: true
@@ -8483,18 +8574,18 @@ fields:
       foreign_key_table: null
       foreign_key_column: null
   - collection: plan_result_pnl
-    field: allocation_holds
+    field: allocated_capacity
     type: integer
     meta:
       collection: plan_result_pnl
       conditions: null
       display: null
       display_options: null
-      field: allocation_holds
+      field: allocated_capacity
       group: null
       hidden: false
       interface: input
-      note: The most sailors an offering's blocks' boats can seat, with every other offering in them full. Empty for a product or program area, or when none of its blocks use boats.
+      note: The most participants an offering's allocated boats can seat, with every other offering in its activity blocks full. Empty for a product or program area, or when none of its activities use boats.
       options: null
       readonly: true
       required: false
@@ -8503,12 +8594,12 @@ fields:
       special: null
       translations:
         - language: en-US
-          translation: Most sailors its blocks take
+          translation: Allocated capacity
       validation: null
       validation_message: null
       width: full
     schema:
-      name: allocation_holds
+      name: allocated_capacity
       table: plan_result_pnl
       data_type: integer
       default_value: null
@@ -8536,7 +8627,7 @@ fields:
       group: null
       hidden: false
       interface: input
-      note: The fewest sailors, up to its capacity, at which an offering pays for itself, with its share of shared costs as planned. Empty when it doesn't even when full, and for a product or program area.
+      note: The fewest enrollments, up to its capacity, at which an offering pays for itself, with its indirect costs at its rate. Empty when it doesn't even when full, and for a product or program area.
       options: null
       readonly: true
       required: false
@@ -11180,18 +11271,18 @@ fields:
       foreign_key_table: null
       foreign_key_column: null
   - collection: plan_programs
-    field: sailboats_per_coach_boat
+    field: sailboats_per_powerboat
     type: decimal
     meta:
       collection: plan_programs
       conditions: null
       display: null
       display_options: null
-      field: sailboats_per_coach_boat
+      field: sailboats_per_powerboat
       group: null
       hidden: false
       interface: input
-      note: How many of its sailboats on the water one coach boat can safely watch. US Sailing's ratios differ by the sailors' experience. Leave it empty if it needs no coach boats.
+      note: How many of its sailboats on the water one powerboat can safely watch. US Sailing's ratios differ by the sailors' experience. Leave it empty if it needs no powerboats.
       options: null
       readonly: false
       required: false
@@ -11203,47 +11294,7 @@ fields:
       validation_message: null
       width: full
     schema:
-      name: sailboats_per_coach_boat
-      table: plan_programs
-      data_type: numeric
-      default_value: null
-      max_length: null
-      numeric_precision: 12
-      numeric_scale: 4
-      is_nullable: true
-      is_unique: false
-      is_indexed: false
-      is_primary_key: false
-      is_generated: false
-      generation_expression: null
-      has_auto_increment: false
-      foreign_key_table: null
-      foreign_key_column: null
-  - collection: plan_programs
-    field: indirect_cost_rate
-    type: decimal
-    meta:
-      collection: plan_programs
-      conditions: null
-      display: null
-      display_options: null
-      field: indirect_cost_rate
-      group: null
-      hidden: false
-      interface: input
-      note: Share of its direct costs (MTDC). 0.37 = 37%.
-      options: null
-      readonly: false
-      required: false
-      searchable: true
-      sort: 8
-      special: null
-      translations: null
-      validation: null
-      validation_message: null
-      width: full
-    schema:
-      name: indirect_cost_rate
+      name: sailboats_per_powerboat
       table: plan_programs
       data_type: numeric
       default_value: null
@@ -12897,6 +12948,48 @@ relations:
       constraint_name: plan_pools_plan_id_foreign
       on_update: NO ACTION
       on_delete: CASCADE
+  - collection: plan_indirect_cost_rates
+    field: plan_id
+    related_collection: plans
+    meta:
+      junction_field: null
+      many_collection: plan_indirect_cost_rates
+      many_field: plan_id
+      one_allowed_collections: null
+      one_collection: plans
+      one_collection_field: null
+      one_deselect_action: nullify
+      one_field: null
+      sort_field: null
+    schema:
+      table: plan_indirect_cost_rates
+      column: plan_id
+      foreign_key_table: plans
+      foreign_key_column: id
+      constraint_name: plan_indirect_cost_rates_plan_id_foreign
+      on_update: NO ACTION
+      on_delete: CASCADE
+  - collection: plan_indirect_cost_rates
+    field: product_id
+    related_collection: products
+    meta:
+      junction_field: null
+      many_collection: plan_indirect_cost_rates
+      many_field: product_id
+      one_allowed_collections: null
+      one_collection: products
+      one_collection_field: null
+      one_deselect_action: nullify
+      one_field: null
+      sort_field: null
+    schema:
+      table: plan_indirect_cost_rates
+      column: product_id
+      foreign_key_table: products
+      foreign_key_column: id
+      constraint_name: plan_indirect_cost_rates_product_id_foreign
+      on_update: NO ACTION
+      on_delete: RESTRICT
   - collection: plan_bonus_owners
     field: plan_id
     related_collection: plans

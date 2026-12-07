@@ -9,7 +9,7 @@ import {
   pnlOf,
   pool,
   product,
-  allocateAll,
+  withRate,
   total,
   computePlan,
 } from "./fixtures.ts";
@@ -66,7 +66,7 @@ describe("bonus owners", () => {
     expect(total(out, { line: "bonus", cost_center_id: l.id })).toBeGreaterThan(0);
   });
 
-  it("nets what the pools allocate", () => {
+  it("nets the indirect costs, its own included", () => {
     const { data } = twoProducts(1200);
     const ga = pool();
     data.plan_pools = [ga];
@@ -77,8 +77,8 @@ describe("bonus owners", () => {
         cost_center_id: ga.id,
       }),
     );
-    // 100000 + 1000 − 1200 − 51000
-    expect(total(computePlan(allocateAll(data)), { line: "bonus" })).toBe(4880);
+    // 0.1 × (100000 + 1000 − 1200 − 0.5 × 1200) ÷ (1 + 0.1 × 0.5), since the bonus counts in MTDC.
+    expect(total(computePlan(withRate(data, 0.5)), { line: "bonus" })).toBe(9448);
   });
 });
 
