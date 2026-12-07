@@ -72,11 +72,11 @@ describe("function", () => {
     expect(out.lines.find((l) => l.account_id === A.rent)?.function).toBe("management");
   });
 
-  it("keeps revenue's account default on an offering", () => {
+  it("gives revenue no function, whatever its account's default, since only expenses have one", () => {
     const { data } = oneOffering();
     defaultTo(data, A.programRevenue, "fundraising");
     const revenue = computePlan(data).lines.find((l) => l.account_id === A.programRevenue);
-    expect(revenue?.function).toBe("fundraising");
+    expect(revenue?.function).toBeNull();
   });
 
   it("lets a line's own function win over its cost center", () => {

@@ -1,6 +1,18 @@
 import { describe, expect, it } from "vitest";
 import { type Account, type PlanData } from "../../src/planning/index.ts";
-import { A, area, budgetLine, emptyPlan, offering, pnlOf, position, product, total, computePlan } from "./fixtures.ts";
+import {
+  A,
+  area,
+  budgetLine,
+  emptyPlan,
+  excludeFromMtdc,
+  offering,
+  pnlOf,
+  position,
+  product,
+  total,
+  computePlan,
+} from "./fixtures.ts";
 
 const capitalAccount: Account = {
   id: "acct-boats-owned",
@@ -13,6 +25,7 @@ const capitalAccount: Account = {
   parent_id: null,
   contra_account_id: null,
   retired: false,
+  included_in_mtdc: true,
 };
 const donations: Account = { ...capitalAccount, id: "acct-donations", number: "4500", type: "revenue" };
 
@@ -45,10 +58,9 @@ describe("program areas", () => {
         cost_center_type: "program_area",
         cost_center_id: summer.id,
         amount_cents: 300_000,
-        in_mtdc: false,
       }),
     );
-    const out = computePlan(data);
+    const out = computePlan(excludeFromMtdc(data, A.rent));
     expect(total(out, { line: "budget:storage", cost_center_id: "o0" })).toBe(200_000);
     expect(total(out, { line: "budget:storage", cost_center_id: "o1" })).toBe(100_000);
   });
@@ -157,12 +169,12 @@ describe("the plans an offering belongs in", () => {
 });
 
 describe("the organization's totals", () => {
-  it("show operating net, then fundraising and capital, then the total", () => {
+  it("show revenue net of cost of goods sold, expenses, the change in net assets, capital purchases and the change in cash", () => {
     const p = product();
     const data = emptyPlan({
       accounts: [...emptyPlan().accounts, capitalAccount, donations],
       products: [p],
-      plan_offerings: [offering(p.id, { id: "o", target_enrollment: 10, price_cents: 1_000_000 })],
+      plan_offerings: [offering(p.id, { id: "o", target_enrollment: 10, price_cents: 1_000_000, cogs_rate: 0.1 })],
       plan_budget_lines: [
         budgetLine({ cost_center_type: "offering", cost_center_id: "o", amount_cents: 9_000_000 }),
         budgetLine({ account_id: donations.id, function: "fundraising", amount_cents: 3_000_000 }),
@@ -170,13 +182,22 @@ describe("the organization's totals", () => {
         budgetLine({ account_id: capitalAccount.id, amount_cents: 2_000_000 }),
       ],
     });
-    expect(computePlan(data).organization).toEqual({
-      operating: { revenue_cents: 10_000_000, expense_cents: 9_000_000, net_cents: 1_000_000 },
-      fundraising: { revenue_cents: 3_000_000, expense_cents: 500_000, net_cents: 2_500_000 },
-      capital_cents: 2_000_000,
-      total_cents: 1_500_000,
-      indirect: { shared_cents: 0, recovered_cents: 0, unrecovered_cents: 0, full_recovery_rate: 0 },
+    const out = computePlan(data);
+    expect(out.organization).toEqual({
+      revenue_cents: 12_000_000,
+      expenses_cents: 9_500_000,
+      change_in_net_assets_cents: 2_500_000,
+      capital_purchases_cents: 2_000_000,
+      net_change_in_cash_cents: 500_000,
+      indirect: { indirect_cents: 0, recovered_cents: 0, under_recovered_cents: 0, full_recovery_rate: 0 },
     });
+    // Only an expense has a function, and cost of goods sold isn't one.
+    expect(
+      out.lines
+        .filter((l) => l.function === null)
+        .map((l) => l.account_id)
+        .sort(),
+    ).toEqual([A.cogs, A.programRevenue, capitalAccount.id, donations.id].sort());
   });
 
   it("move capital charged to a program area to the organization, and warn", () => {
@@ -193,7 +214,7 @@ describe("the organization's totals", () => {
     const out = computePlan(data);
     expect(total(out, { account_id: capitalAccount.id, cost_center_type: "org" })).toBe(2_000_000);
     expect(pnlOf(out, summer.id, "program_area").by_account.map((a) => a.account_id)).not.toContain(capitalAccount.id);
-    expect(out.organization.capital_cents).toBe(2_000_000);
+    expect(out.organization.capital_purchases_cents).toBe(2_000_000);
     expect(out.warnings.map((w) => w.code)).toContain("capital_off_org");
   });
 });

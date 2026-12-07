@@ -13,6 +13,7 @@ const equipment: Account = {
   parent_id: null,
   contra_account_id: null,
   retired: false,
+  included_in_mtdc: true,
 };
 const donations: Account = {
   ...equipment,
@@ -26,7 +27,7 @@ function item(overrides: Partial<PlanCapitalItem> = {}): PlanCapitalItem {
   return {
     id: nextId("capital"),
     plan_id: "v-ops",
-    name: "Coach boat",
+    name: "Powerboat",
     amount_cents: 0,
     account_id: equipment.id,
     sort: null,
@@ -48,7 +49,7 @@ describe("capital items", () => {
       plan(0, [item({ amount_cents: 2_000_000 }), item({ name: "Sails", amount_cents: 300_000 })]),
     );
     expect(total(out, { cost_center_type: "org", account_id: equipment.id })).toBe(2_300_000);
-    expect(out.organization.capital_cents).toBe(2_300_000);
+    expect(out.organization.capital_purchases_cents).toBe(2_300_000);
   });
 
   it("ranks the items by their rank, then name, with a running total", () => {
@@ -56,11 +57,11 @@ describe("capital items", () => {
       plan(0, [
         item({ name: "Sails", sort: 2, amount_cents: 300_000 }),
         item({ name: "Trailer", amount_cents: 100_000 }),
-        item({ name: "Coach boat", sort: 1, amount_cents: 2_000_000 }),
+        item({ name: "Powerboat", sort: 1, amount_cents: 2_000_000 }),
       ]),
     );
     expect(out.capital.map((c) => [c.rank, c.name, c.running_cents])).toEqual([
-      [1, "Coach boat", 2_000_000],
+      [1, "Powerboat", 2_000_000],
       [2, "Sails", 2_300_000],
       [3, "Trailer", 2_400_000],
     ]);
@@ -69,13 +70,13 @@ describe("capital items", () => {
   it("covers items in rank order while the operating and fundraising nets last", () => {
     const out = computePlan(
       plan(2_100_000, [
-        item({ name: "Coach boat", sort: 1, amount_cents: 2_000_000 }),
+        item({ name: "Powerboat", sort: 1, amount_cents: 2_000_000 }),
         item({ name: "Sails", sort: 2, amount_cents: 300_000 }),
         item({ name: "Paint", sort: 3, amount_cents: 50_000 }),
       ]),
     );
     expect(out.capital.map((c) => [c.name, c.funded])).toEqual([
-      ["Coach boat", true],
+      ["Powerboat", true],
       ["Sails", false],
       ["Paint", false],
     ]);

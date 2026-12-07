@@ -190,10 +190,10 @@ describe("the frozen-plans triggers", { timeout: 30_000 }, () => {
             `INSERT INTO plan_result_warnings (id, financial_plan_id, plan_id, code, message) VALUES ($1, $2, $3, 'x', 'y')`,
             [randomUUID(), set, plan],
           );
-          await tx.query(`INSERT INTO plan_results (id, financial_plan_id, total_cents) VALUES ($1, $2, 0)`, [
-            randomUUID(),
-            set,
-          ]);
+          await tx.query(
+            `INSERT INTO plan_results (id, financial_plan_id, net_change_in_cash_cents) VALUES ($1, $2, 0)`,
+            [randomUUID(), set],
+          );
         });
         return undefined;
       } catch (error) {
@@ -212,15 +212,15 @@ describe("the frozen-plans triggers", { timeout: 30_000 }, () => {
 
     it("let only the hook write or clear a draft's results", async () => {
       const { draftSet } = await plans(db, 2202);
-      expect(await w.refusedInsert("plan_results", { financial_plan_id: draftSet, total_cents: 0 })).toEqual(
-        refusal(RESULTS_BY_HOOK),
-      );
+      expect(
+        await w.refusedInsert("plan_results", { financial_plan_id: draftSet, net_change_in_cash_cents: 0 }),
+      ).toEqual(refusal(RESULTS_BY_HOOK));
       expect(await hookWrites(draftSet)).toBeUndefined();
       expect(await hookWrites(draftSet)).toEqual(refusal(RESULTS_BY_HOOK));
       const [{ id }] = (
         await db.query<{ id: string }>(`SELECT id FROM plan_results WHERE financial_plan_id = $1`, [draftSet])
       ).rows as [{ id: string }];
-      expect(await w.update("plan_results", id, { total_cents: 1 })).toEqual(refusal(RESULTS_BY_HOOK));
+      expect(await w.update("plan_results", id, { net_change_in_cash_cents: 1 })).toEqual(refusal(RESULTS_BY_HOOK));
       expect(await w.remove("plan_results", id)).toEqual(refusal(RESULTS_BY_HOOK));
       await db.transaction(async (tx) => {
         await tx.exec("SET LOCAL cyc.writing_results = 'on'");
@@ -294,7 +294,7 @@ describe("the frozen-plans triggers", { timeout: 30_000 }, () => {
       const [{ id }] = (
         await db.query<{ id: string }>(`SELECT id FROM plan_results WHERE financial_plan_id = $1`, [set])
       ).rows as [{ id: string }];
-      expect(await w.update("plan_results", id, { total_cents: 1 })).toEqual(refusal(RESULTS_BY_HOOK));
+      expect(await w.update("plan_results", id, { net_change_in_cash_cents: 1 })).toEqual(refusal(RESULTS_BY_HOOK));
       expect(await w.remove("plan_results", id)).toEqual(refusal(RESULTS_BY_HOOK));
     });
   });

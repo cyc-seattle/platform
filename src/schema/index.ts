@@ -57,6 +57,7 @@ export interface Schema {
   plan_budget_lines: PlanBudgetLines[];
   plan_capital_items: PlanCapitalItems[];
   plan_closed_dates: PlanClosedDates[];
+  plan_indirect_cost_rates: PlanIndirectCostRates[];
   plan_labor_lines: PlanLaborLines[];
   plan_offerings: PlanOfferings[];
   plan_payroll_taxes: PlanPayrollTaxes[];
@@ -132,6 +133,8 @@ export interface Accounts {
   contra_account_id: string | Accounts | null;
   /** Kept for history, and closed to new lines. */
   retired: boolean;
+  /** Its costs count in MTDC (modified total direct costs), which indirect cost rates apply to. Clear it for a cost 2 CFR 200.1 leaves out, such as rent, equipment, scholarships, taxes or charters. */
+  included_in_mtdc: boolean;
 }
 
 /** One day an offering meets, with its times. */
@@ -170,7 +173,7 @@ export interface Announcements {
   published_on: string;
 }
 
-/** Each boat, motor and piece of equipment CSC owns: sailboats, powerboats such as the coach boats, motors, and others such as trailers. Planning counts the boats of each class CSC has on each day. */
+/** Each boat, motor and piece of equipment CSC owns: sailboats, powerboats such as RIBs, motors, and others such as trailers. Planning counts the boats of each class CSC has on each day. */
 export interface Assets {
   id: string;
   /** A sailboat or powerboat also needs a row in Boats. Directus can't check that, so keep them matching. */
@@ -218,11 +221,11 @@ export interface AuditFindings {
 export interface BoatClasses {
   id: string;
   name: string;
-  /** The most sailors one boat can safely take, such as 4 in an FJ. 0 for a coach boat. */
+  /** The most sailors one boat can safely take, such as 4 in an FJ. 0 for a powerboat. */
   max_capacity: number;
   /** Dry-storage area one boat takes. */
   footprint_sq_ft: string | null;
-  /** Where the fuel and upkeep of CSC's own boats of the class are booked, such as Coach boats for a RIB. Empty books them to boat maintenance. */
+  /** Where the fuel and upkeep of CSC's own boats of the class are booked, such as Powerboats for a RIB. Empty books them to boat maintenance. */
   account_id: string | Accounts | null;
 }
 
@@ -757,7 +760,7 @@ export interface Offerings {
   product_id: string | Products;
   /** What one sailor pays. In cents: 12500 is $125.00. */
   price_cents: number | null;
-  /** How many sailors it takes. Empty means no limit. */
+  /** The most enrollments it takes. Empty means no limit. */
   capacity: number | null;
   /** Set when it's cancelled. The website stops showing it. */
   archived_at: string | null;
@@ -780,7 +783,7 @@ export interface OrganizationCostAccounts {
     | "coach_wages"
     | "salaries"
     | "payroll_tax"
-    | "ribs"
+    | "powerboats"
     | "boat_maintenance"
     | "resources"
     | "travel"
@@ -862,7 +865,7 @@ export interface PlanActivities {
   block_id: string | PlanActivityBlocks | null;
 }
 
-/** Activities on one date whose offerings share the costs of the ones with no offering, such as Summer Camp's setup and coach boats on July 13. */
+/** Activities on one date whose offerings share the costs of the ones with no offering, such as Summer Camp's setup and powerboats on July 13. */
 export interface PlanActivityBlocks {
   id: string;
   /** The plan this row belongs to. */
@@ -935,8 +938,8 @@ export interface PlanBonusOwners {
   /** A share of its products' net. 0.05 means 5%. */
   bonus_rate: string;
   account_id: string | Accounts;
-  /** Whether the net is counted after each offering's share of the pools, such as G&A, or before it. */
-  basis: "after_shared_costs" | "before_shared_costs" | null;
+  /** Whether the net is counted after each offering's indirect costs, or before them. Scholarships never lower it. */
+  basis: "after_indirect_costs" | "before_indirect_costs" | null;
   /** The salaried position this bonus pays, if any, from the Operations Plan. */
   position_id: string | PlanSalariedPositions | null;
   /** Term it's paid in. Empty: every term. */
@@ -957,8 +960,6 @@ export interface PlanBudgetLines {
   /** In cents: 12500 is $125.00. */
   amount_cents: number;
   fiscal_year: number;
-  /** Counts toward modified total direct costs (MTDC). Clear it for a cost 2 CFR 200.1 leaves out, such as equipment. */
-  in_mtdc: boolean;
   /** Up to 280 characters. Bold, italic, code and links work. */
   note: string | null;
 }
@@ -968,7 +969,7 @@ export interface PlanCapitalItems {
   id: string;
   /** The plan this row belongs to. */
   plan_id: string | Plans;
-  /** What to buy, such as a coach boat. */
+  /** What to buy, such as a powerboat. */
   name: string;
   /** In cents: 12500 is $125.00. */
   amount_cents: number;
@@ -990,6 +991,17 @@ export interface PlanClosedDates {
   date: string;
   /** Why it's closed, such as Labor Day. */
   name: string;
+}
+
+/** Each product's indirect cost rate for the year, which only a Plan Admin sets. */
+export interface PlanIndirectCostRates {
+  id: string;
+  /** The plan this row belongs to. */
+  plan_id: string | Plans;
+  /** The product the rate is for, a program or not. */
+  product_id: string | Products;
+  /** The share of its offerings' MTDC (modified total direct costs) they pay as indirect costs. 0.37 means 37%. It may be 0. */
+  indirect_cost_rate: string;
 }
 
 /** Labor not tied to an activity, such as training, priced at a staff level. */
@@ -1019,6 +1031,7 @@ export interface PlanOfferings {
   offering_id: string | Offerings | null;
   /** The term it runs in, from the Operations Plan. */
   term_id: string | PlanTerms;
+  /** The most enrollments it takes. Empty means its target enrollment. */
   capacity: number | null;
   /** Whole kids. Or set Fill rate instead. */
   target_enrollment: number | null;
@@ -1050,7 +1063,7 @@ export interface PlanPayrollTaxes {
   sort: number | null;
 }
 
-/** Shared costs no single offering owns, such as G&A, divided among the year's offerings by MTDC. */
+/** An indirect cost pool, such as Management and general. The indirect cost rates recover its costs from the offerings. */
 export interface PlanPools {
   id: string;
   /** The plan this row belongs to. */
@@ -1069,10 +1082,8 @@ export interface PlanPrograms {
   staff_level_id: string | StaffLevels | null;
   /** How many sailors one coach at its staff level can safely take. */
   sailors_per_coach: string | null;
-  /** How many of its sailboats on the water one coach boat can safely watch. US Sailing's ratios differ by the sailors' experience. Leave it empty if it needs no coach boats. */
-  sailboats_per_coach_boat: string | null;
-  /** Share of its direct costs (MTDC). 0.37 = 37%. */
-  indirect_cost_rate: string | null;
+  /** How many of its sailboats on the water one powerboat can safely watch. US Sailing's ratios differ by the sailors' experience. Leave it empty if it needs no powerboats. */
+  sailboats_per_powerboat: string | null;
   /** The program's rules, for your AI to follow in each of its offerings. Short notes, one a line, each up to 280 characters. Bold, italic, code and links work. */
   notes: string[] | null;
 }
@@ -1146,8 +1157,10 @@ export interface PlanResultLines {
   financial_plan_id: string | FinancialPlans;
   /** The plan it's charged in, or about. */
   plan_id: string | Plans | null;
-  /** What the line is, in plain words, such as G&A share: Payroll tax. */
+  /** What the line is, in plain words, such as Payroll tax. */
   line_name: string | null;
+  /** For indirect costs, and what the indirect cost rates under- or over-recover, the indirect cost pool whose line it is. */
+  pool_id: string | PlanPools | null;
 }
 
 /** A Financial Plan's P&L for each offering, product, and program area. A draft's are worked out again a moment after each change to it, and a frozen one's when it's frozen, and then never change. */
@@ -1162,7 +1175,7 @@ export interface PlanResultPnl {
   expense_cents: number;
   /** In cents: 12500 is $125.00. */
   net_cents: number;
-  /** Modified total direct costs, which shared costs are divided by. In cents: 12500 is $125.00. */
+  /** Modified total direct costs: direct costs less those on accounts excluded from MTDC, which the indirect cost rate applies to. In cents: 12500 is $125.00. */
   mtdc_cents: number;
   enrollment: number;
   days: number;
@@ -1176,9 +1189,9 @@ export interface PlanResultPnl {
   term_name: string | null;
   /** The term's first day, which puts the terms in order. */
   term_starts_on: string | null;
-  /** The most sailors an offering's blocks' boats can seat, with every other offering in them full. Empty for a product or program area, or when none of its blocks use boats. */
-  allocation_holds: number | null;
-  /** The fewest sailors, up to its capacity, at which an offering pays for itself, with its share of shared costs as planned. Empty when it doesn't even when full, and for a product or program area. */
+  /** The most participants an offering's allocated boats can seat, with every other offering in its activity blocks full. Empty for a product or program area, or when none of its activities use boats. */
+  allocated_capacity: number | null;
+  /** The fewest enrollments, up to its capacity, at which an offering pays for itself, with its indirect costs at its rate. Empty when it doesn't even when full, and for a product or program area. */
   breakeven_enrollment: number | null;
 }
 
@@ -1237,22 +1250,16 @@ export interface PlanResults {
   calculated_at: string;
   /** The version of the planning engine that worked these numbers out. */
   platform_version: string | null;
-  /** In cents: 12500 is $125.00. */
-  operating_revenue_cents: number;
-  /** In cents: 12500 is $125.00. */
-  operating_expense_cents: number;
-  /** In cents: 12500 is $125.00. */
-  operating_net_cents: number;
-  /** In cents: 12500 is $125.00. */
-  fundraising_revenue_cents: number;
-  /** In cents: 12500 is $125.00. */
-  fundraising_expense_cents: number;
-  /** In cents: 12500 is $125.00. */
-  fundraising_net_cents: number;
-  /** Spent on capital, such as a coach boat. In cents: 12500 is $125.00. */
-  capital_cents: number;
-  /** Operating net, plus fundraising net, less capital. In cents: 12500 is $125.00. */
-  total_cents: number;
+  /** Every revenue line, with sales net of cost of goods sold. In cents: 12500 is $125.00. */
+  revenue_cents: number;
+  /** Every expense line but cost of goods sold. In cents: 12500 is $125.00. */
+  expenses_cents: number;
+  /** Revenue less expenses. In cents: 12500 is $125.00. */
+  change_in_net_assets_cents: number;
+  /** Every line on an asset account. In cents: 12500 is $125.00. */
+  capital_purchases_cents: number;
+  /** Change in net assets less capital purchases. In cents: 12500 is $125.00. */
+  net_change_in_cash_cents: number;
   /** The Financial Plan these results are for. */
   financial_plan_id: string | FinancialPlans;
 }
@@ -1269,8 +1276,6 @@ export interface PlanRevenueCharges {
   product_kinds: ("program" | "charter" | "storage_lease" | "merchandise" | "event_hosting" | "other")[] | null;
   /** A revenue account adds revenue, such as card fees families pay. An expense account adds a cost. */
   account_id: string | Accounts;
-  /** Counts toward MTDC. Clear it for a charge 2 CFR 200.1 leaves out, such as scholarships. */
-  in_mtdc: boolean;
   /** Up to 280 characters. Bold, italic, code and links work. */
   note: string | null;
 }
@@ -1297,7 +1302,7 @@ export interface PlanSalariedPositions {
   /** In cents: 12500 is $125.00. */
   annual_salary_cents: number;
   paid_hours_per_year: number | null;
-  /** The share of its salary that is general and administrative (G&A). 0.2 means 20%. */
+  /** The share of its salary that is management and general. 0.2 means 20%. */
   ga_share: string | null;
   /** The pool that takes the salary its hours don't charge to programs. */
   remainder_pool_id: string | PlanPools | null;

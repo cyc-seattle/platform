@@ -1,8 +1,9 @@
 import type { Context, Entry } from "./context.ts";
 import type { Id } from "./types.ts";
 
+/** Indirect costs never count in an offering's base. Bonuses do (2 CFR 200.430(f)). */
 function counts(entry: Entry): boolean {
-  return entry.stage === "direct";
+  return entry.stage !== "pool";
 }
 
 /** Sums the entries an offering's base counts, weighting each by `weigh`. */
@@ -15,9 +16,11 @@ function sumEntries(ctx: Context, offeringId: Id, weigh: (e: Entry) => number): 
   return total;
 }
 
-/** Modified total direct costs: an offering's direct expenses, less those excluded from MTDC. */
+/** Modified total direct costs: an offering's direct costs, less those on accounts excluded from MTDC. */
 export function mtdc(ctx: Context, offeringId: Id): number {
-  return sumEntries(ctx, offeringId, (e) => (ctx.accountType(e.account_id) === "expense" ? e.mtdc_share : 0));
+  return sumEntries(ctx, offeringId, (e) =>
+    ctx.accountType(e.account_id) === "expense" && ctx.includedInMtdc(e.account_id) ? 1 : 0,
+  );
 }
 
 export function revenue(ctx: Context, offeringId: Id): number {

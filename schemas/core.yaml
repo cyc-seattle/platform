@@ -18,7 +18,7 @@ collections:
       icon: inventory_2
       item_duplication_fields: null
       note: >-
-        Each boat, motor and piece of equipment CSC owns: sailboats, powerboats such as the coach boats, motors, and
+        Each boat, motor and piece of equipment CSC owns: sailboats, powerboats such as RIBs, motors, and
         others such as trailers. Planning counts the boats of each class CSC has on each day.
       preview_url: null
       singleton: false
@@ -1749,6 +1749,48 @@ fields:
       has_auto_increment: false
       foreign_key_table: null
       foreign_key_column: null
+  - collection: accounts
+    field: included_in_mtdc
+    type: boolean
+    meta:
+      collection: accounts
+      conditions: null
+      display: null
+      display_options: null
+      field: included_in_mtdc
+      group: null
+      hidden: false
+      interface: boolean
+      note: Its costs count in MTDC (modified total direct costs), which indirect cost rates apply to. Clear it for a cost 2 CFR 200.1 leaves out, such as rent, equipment, scholarships, taxes or charters.
+      options: null
+      readonly: false
+      required: true
+      searchable: true
+      sort: 11
+      special: null
+      translations:
+        - language: en-US
+          translation: Included in MTDC
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: included_in_mtdc
+      table: accounts
+      data_type: boolean
+      default_value: true
+      max_length: null
+      numeric_precision: null
+      numeric_scale: null
+      is_nullable: false
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: null
+      foreign_key_column: null
   - collection: boat_classes
     field: id
     type: uuid
@@ -1842,7 +1884,7 @@ fields:
       group: null
       hidden: false
       interface: input
-      note: The most sailors one boat can safely take, such as 4 in an FJ. 0 for a coach boat.
+      note: The most sailors one boat can safely take, such as 4 in an FJ. 0 for a powerboat.
       options: null
       readonly: false
       required: true
@@ -1927,7 +1969,7 @@ fields:
       group: null
       hidden: false
       interface: select-dropdown-m2o
-      note: "Where the fuel and upkeep of CSC's own boats of the class are booked, such as Coach boats for a RIB. Empty books them to boat maintenance."
+      note: "Where the fuel and upkeep of CSC's own boats of the class are booked, such as Powerboats for a RIB. Empty books them to boat maintenance."
       options:
         filter:
           type:
@@ -3727,8 +3769,8 @@ fields:
             value: salaries
           - text: Payroll tax
             value: payroll_tax
-          - text: Coach boats
-            value: ribs
+          - text: Powerboats
+            value: powerboats
           - text: Boat maintenance
             value: boat_maintenance
           - text: Boat charters
@@ -3752,8 +3794,8 @@ fields:
             value: salaries
           - text: Payroll tax
             value: payroll_tax
-          - text: Coach boats
-            value: ribs
+          - text: Powerboats
+            value: powerboats
           - text: Boat maintenance
             value: boat_maintenance
           - text: Boat charters
@@ -3776,12 +3818,12 @@ fields:
             - coach_wages
             - salaries
             - payroll_tax
-            - ribs
+            - powerboats
             - boat_maintenance
             - resources
             - travel
             - cogs
-      validation_message: "Must be one of: coach_wages, salaries, payroll_tax, ribs, boat_maintenance, resources, travel, cogs."
+      validation_message: "Must be one of: coach_wages, salaries, payroll_tax, powerboats, boat_maintenance, resources, travel, cogs."
       width: full
     schema:
       name: cost_type
@@ -4178,7 +4220,7 @@ fields:
       group: null
       hidden: false
       interface: input
-      note: How many sailors it takes. Empty means no limit.
+      note: The most enrollments it takes. Empty means no limit.
       options: null
       readonly: false
       required: false

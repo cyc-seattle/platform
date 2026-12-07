@@ -8,6 +8,7 @@ import {
   block,
   blocks,
   budgetLine,
+  charge,
   emptyPlan,
   offering,
   pnlOf,
@@ -15,9 +16,9 @@ import {
   position,
   product,
   payrollTax,
-  allocateAll,
   staffLevel,
   total,
+  withRate,
   computePlan,
 } from "./fixtures.ts";
 
@@ -65,23 +66,39 @@ function programs(rows: { revenue: number; cost: number }[], extra: Partial<Plan
 }
 
 describe("bonus bases", () => {
-  // Takes in 3000000, costs 2000000, and takes all of a 600000 pool.
-  function withPool(basis: "after_shared_costs" | "before_shared_costs" | null) {
+  // Takes in 3000000, costs 2000000, and pays 0.3 of its MTDC toward a 600000 pool.
+  function withPool(basis: "after_indirect_costs" | "before_indirect_costs" | null, extra: Partial<PlanData> = {}) {
     const ga = pool();
     const data = programs([{ revenue: 3_000_000, cost: 2_000_000 }], {
       plan_bonus_owners: [owner({ basis })],
       plan_pools: [ga],
+      ...extra,
     });
     data.plan_budget_lines.push(budgetLine({ amount_cents: 600_000, cost_center_type: "pool", cost_center_id: ga.id }));
-    return computePlan(allocateAll(data));
+    return computePlan(withRate(data, 0.3));
   }
 
-  it("counts the net after shared costs by default", () => {
-    expect(total(withPool(null), { line: "bonus:" })).toBe(200_000);
+  it("counts the net after indirect costs by default, the bonus's own included", () => {
+    // B = 0.5 × (3000000 − 2000000 − 0.3 × 2000000) ÷ (1 + 0.5 × 0.3), since the bonus counts in MTDC.
+    const out = withPool(null);
+    expect(total(out, { line: "bonus:" })).toBe(173_913);
+    expect(out.bonuses.map((b) => b.net_cents)).toEqual([347_826]);
   });
 
-  it("counts the net before shared costs when the plan says so", () => {
-    expect(total(withPool("before_shared_costs"), { line: "bonus:" })).toBe(500_000);
+  it("counts the net before indirect costs when the plan says so", () => {
+    expect(total(withPool("before_indirect_costs"), { line: "bonus:" })).toBe(500_000);
+  });
+
+  it("never lets a scholarship lower it", () => {
+    const scholarships = (part: string | null) =>
+      withPool("before_indirect_costs", {
+        plan_revenue_charges: [charge({ name: "Scholarships", rate: 0.1, account_id: A.scholarships })],
+        accounts: emptyPlan().accounts.map((a) =>
+          a.id === A.scholarships ? { ...a, form_990_part: part, form_990_line: "2" } : a,
+        ),
+      });
+    expect(total(scholarships("IX"), { line: "bonus:" })).toBe(500_000);
+    expect(total(scholarships(null), { line: "bonus:" })).toBe(350_000);
   });
 
   it("never counts one bonus in another's base", () => {
@@ -118,33 +135,34 @@ describe("payroll tax on a bonus", () => {
     expect(lines.map((l) => [l.line_name, l.amount_cents])).toEqual([["Social Security on bonus: Director", 31_000]]);
   });
 
-  it("doesn't count toward MTDC", () => {
+  it("counts in MTDC, so it pays its own indirect costs", () => {
     const p = product();
-    const q = product();
     const ga = pool();
     const first = offering(p.id, { target_enrollment: 1, price_cents: 1_000_000 });
-    const second = offering(q.id, { target_enrollment: 1, price_cents: 0 });
     const data = emptyPlan({
-      products: [p, q],
-      plan_offerings: [first, second],
+      products: [p],
+      plan_offerings: [first],
       plan_pools: [ga],
       plan_payroll_taxes: [payrollTax()],
       plan_bonus_owners: [owner()],
       plan_bonus_owner_products: [owns(p.id)],
       plan_budget_lines: [
-        ...[first, second].map((o) =>
-          budgetLine({
-            account_id: A.rent,
-            amount_cents: 100_000,
-            cost_center_type: "offering",
-            cost_center_id: o.id,
-          }),
-        ),
+        budgetLine({
+          account_id: A.rent,
+          amount_cents: 100_000,
+          cost_center_type: "offering",
+          cost_center_id: first.id,
+        }),
         budgetLine({ amount_cents: 100_000, cost_center_type: "pool", cost_center_id: ga.id }),
       ],
     });
-    const out = computePlan(allocateAll(data));
-    expect(pnlOf(out, first.id).mtdc_cents).toBe(pnlOf(out, second.id).mtdc_cents);
+    const out = computePlan(withRate(data, 0.2));
+    // B = 0.5 × (1000000 − 100000 − 0.2 × 100000) ÷ (1 + 0.5 × 0.2 × 1.1), with its 10% tax in MTDC too.
+    expect(total(out, { line: "bonus:" })).toBe(396_396);
+    expect(total(out, { line: "bonus_payroll_tax:" })).toBe(39_640);
+    expect(pnlOf(out, first.id).mtdc_cents).toBe(536_036);
+    expect(total(out, { line: "pool:", cost_center_id: first.id })).toBe(107_207);
+    expect(out.bonuses.map((b) => b.net_cents)).toEqual([792_793]);
   });
 });
 

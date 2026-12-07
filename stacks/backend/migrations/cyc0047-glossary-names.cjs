@@ -1,0 +1,202 @@
+// A Directus custom migration, mounted into Directus's migrations folder. Directus runs it once, at
+// start, before it serves, and records it in directus_migrations. CommonJS, with no imports.
+//
+// The planning glossary's names and rules (cyc-seattle/platform#478, docs/glossary.md):
+// - Whether a cost counts in MTDC is set on its account (accounts.included_in_mtdc), not on each line. An account is
+//   excluded when every draft budget line and charge on revenue on it had in_mtdc cleared, and it isn't an account the
+//   engine books a calculated cost to. The boat charters account is excluded too, which the engine did by itself.
+//   Any other account with a cleared line is listed in a notice, for a Plan Admin to settle. in_mtdc goes.
+// - Each product's indirect cost rate moves from plan_programs to plan_indirect_cost_rates, in its Financial Plan's
+//   Operations Plan, with a rate of 0 for each product other than a program that a plan offers.
+// - sailboats_per_coach_boat becomes sailboats_per_powerboat, allocation_holds allocated_capacity, cost type ribs
+//   powerboats, the bonus basis *_shared_costs *_indirect_costs, and three warning codes follow.
+// - plan_results keeps totals with no dimension in their names: capital_cents becomes capital_purchases_cents,
+//   total_cents net_change_in_cash_cents, and revenue_cents, expenses_cents and change_in_net_assets_cents are the
+//   operating and fundraising totals added together, which go.
+//
+// It changes frozen Financial Plans, which the frozen-plans rules forbid, so each table's triggers are off for its
+// statements. ALTER TABLE locks each table until the migration commits, so no other write gets in while they're off.
+// The schema apply runs after this and refuses a column it didn't make without Directus's record of it, so this makes
+// only the table and columns it fills, with their records, and the apply adds the rest.
+//
+// It's one statement, so Postgres runs it in one transaction. Each step does nothing once done, or on a new database.
+
+/** Whether `table` has `column`. */
+const has = (table, column) =>
+  `EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = '${table}'
+    AND column_name = '${column}')`;
+
+/** Renames a column, and Directus's record of it, when it's still there. */
+const rename = (table, from, to) => `
+  IF ${has(table, from)} THEN
+    ALTER TABLE ${table} DISABLE TRIGGER USER;
+    ALTER TABLE ${table} RENAME COLUMN ${from} TO ${to};
+    ALTER TABLE ${table} ENABLE TRIGGER USER;
+    IF to_regclass('directus_fields') IS NOT NULL THEN
+      UPDATE directus_fields SET field = '${to}' WHERE collection = '${table}' AND field = '${from}';
+    END IF;
+  END IF;`;
+
+/** Each warning code renamed. */
+const CODES = {
+  no_shared_costs: "no_indirect_costs",
+  no_sailboats_per_coach_boat: "no_sailboats_per_powerboat",
+  short_of_coach_boats: "short_of_powerboats",
+};
+
+/** The plan_results totals that go, operating's and fundraising's. */
+const OLD_TOTALS = ["revenue", "expense", "net"].flatMap((t) => [`operating_${t}_cents`, `fundraising_${t}_cents`]);
+
+const SQL = `
+DO $migration$
+DECLARE
+  mixed text;
+BEGIN
+  -- MTDC on the account.
+  IF to_regclass('accounts') IS NOT NULL AND NOT ${has("accounts", "included_in_mtdc")} THEN
+    ALTER TABLE accounts ADD COLUMN included_in_mtdc boolean NOT NULL DEFAULT true;
+    IF to_regclass('directus_fields') IS NOT NULL THEN
+      INSERT INTO directus_fields (collection, field) VALUES ('accounts', 'included_in_mtdc');
+    END IF;
+  END IF;
+  IF ${has("plan_budget_lines", "in_mtdc")} AND ${has("plan_revenue_charges", "in_mtdc")} THEN
+    CREATE TEMPORARY TABLE cyc_mtdc_lines ON COMMIT DROP AS
+      SELECT l.account_id, l.in_mtdc FROM (
+        SELECT plan_id, account_id, in_mtdc FROM plan_budget_lines
+        UNION ALL SELECT plan_id, account_id, in_mtdc FROM plan_revenue_charges
+      ) l
+      JOIN plans p ON p.id = l.plan_id
+      JOIN financial_plans f ON f.id = p.financial_plan_id
+      WHERE f.status = 'draft';
+    UPDATE accounts SET included_in_mtdc = false WHERE id IN (
+      SELECT account_id FROM cyc_mtdc_lines GROUP BY account_id HAVING bool_and(NOT in_mtdc)
+      EXCEPT SELECT account_id FROM organization_cost_accounts WHERE cost_type <> 'resources'
+    );
+    UPDATE accounts SET included_in_mtdc = false
+      WHERE id IN (SELECT account_id FROM organization_cost_accounts WHERE cost_type = 'resources');
+    SELECT string_agg(a.number || ' ' || a.name, ', ' ORDER BY a.number) INTO mixed
+      FROM accounts a
+      WHERE a.included_in_mtdc AND a.id IN (SELECT account_id FROM cyc_mtdc_lines WHERE NOT in_mtdc);
+    IF mixed IS NOT NULL THEN
+      RAISE NOTICE 'Accounts with lines both in and out of MTDC, still included: %', mixed;
+    END IF;
+    ALTER TABLE plan_budget_lines DISABLE TRIGGER USER;
+    ALTER TABLE plan_revenue_charges DISABLE TRIGGER USER;
+    ALTER TABLE plan_budget_lines DROP COLUMN in_mtdc;
+    ALTER TABLE plan_revenue_charges DROP COLUMN in_mtdc;
+    ALTER TABLE plan_budget_lines ENABLE TRIGGER USER;
+    ALTER TABLE plan_revenue_charges ENABLE TRIGGER USER;
+    IF to_regclass('directus_fields') IS NOT NULL THEN
+      DELETE FROM directus_fields
+        WHERE collection IN ('plan_budget_lines', 'plan_revenue_charges') AND field = 'in_mtdc';
+    END IF;
+  END IF;
+
+  -- An indirect cost rate for each product, in the Operations Plan.
+  IF ${has("plan_programs", "indirect_cost_rate")} AND to_regclass('plan_indirect_cost_rates') IS NULL THEN
+    CREATE TABLE plan_indirect_cost_rates (
+      id uuid PRIMARY KEY,
+      plan_id uuid NOT NULL
+        CONSTRAINT plan_indirect_cost_rates_plan_id_foreign REFERENCES plans (id) ON DELETE CASCADE,
+      product_id uuid NOT NULL
+        CONSTRAINT plan_indirect_cost_rates_product_id_foreign REFERENCES products (id) ON DELETE RESTRICT,
+      indirect_cost_rate numeric(12, 4) NOT NULL DEFAULT 0
+    );
+    CREATE TEMPORARY TABLE cyc_rates ON COMMIT DROP AS
+      SELECT DISTINCT ON (o.id, r.product_id) o.id AS plan_id, r.product_id, r.indirect_cost_rate
+        FROM plan_programs r
+        JOIN plans p ON p.id = r.plan_id
+        JOIN plans o ON o.financial_plan_id = p.financial_plan_id AND o.kind = 'operations'
+        WHERE r.indirect_cost_rate IS NOT NULL
+        ORDER BY o.id, r.product_id, r.id;
+    INSERT INTO cyc_rates
+      SELECT DISTINCT o.id, pr.id, 0::numeric
+        FROM plan_offerings po
+        LEFT JOIN offerings c ON c.id = po.offering_id
+        JOIN products pr ON pr.id = coalesce(po.product_id, c.product_id)
+        JOIN plans p ON p.id = po.plan_id
+        JOIN plans o ON o.financial_plan_id = p.financial_plan_id AND o.kind = 'operations'
+        WHERE pr.kind <> 'program'
+          AND NOT EXISTS (SELECT 1 FROM cyc_rates x WHERE x.plan_id = o.id AND x.product_id = pr.id);
+    INSERT INTO plan_indirect_cost_rates (id, plan_id, product_id, indirect_cost_rate)
+      SELECT gen_random_uuid(), plan_id, product_id, indirect_cost_rate FROM cyc_rates;
+    ALTER TABLE plan_programs DISABLE TRIGGER USER;
+    ALTER TABLE plan_programs DROP COLUMN indirect_cost_rate;
+    ALTER TABLE plan_programs ENABLE TRIGGER USER;
+    IF to_regclass('directus_fields') IS NOT NULL THEN
+      DELETE FROM directus_fields WHERE collection = 'plan_programs' AND field = 'indirect_cost_rate';
+      INSERT INTO directus_collections (collection) VALUES ('plan_indirect_cost_rates');
+      INSERT INTO directus_fields (collection, field, special) VALUES
+        ('plan_indirect_cost_rates', 'id', 'uuid'),
+        ('plan_indirect_cost_rates', 'plan_id', 'm2o'),
+        ('plan_indirect_cost_rates', 'product_id', 'm2o'),
+        ('plan_indirect_cost_rates', 'indirect_cost_rate', NULL);
+      INSERT INTO directus_relations (many_collection, many_field, one_collection, one_field) VALUES
+        ('plan_indirect_cost_rates', 'plan_id', 'plans', NULL),
+        ('plan_indirect_cost_rates', 'product_id', 'products', NULL);
+    END IF;
+  END IF;
+
+  -- Powerboats, capacity and indirect costs.
+  ${rename("plan_programs", "sailboats_per_coach_boat", "sailboats_per_powerboat")}
+  ${rename("plan_result_pnl", "allocation_holds", "allocated_capacity")}
+  IF to_regclass('organization_cost_accounts') IS NOT NULL THEN
+    UPDATE organization_cost_accounts SET cost_type = 'powerboats' WHERE cost_type = 'ribs';
+  END IF;
+  IF ${has("plan_bonus_owners", "basis")} THEN
+    ALTER TABLE plan_bonus_owners DISABLE TRIGGER USER;
+    UPDATE plan_bonus_owners SET basis = replace(basis, '_shared_costs', '_indirect_costs')
+      WHERE basis IN ('after_shared_costs', 'before_shared_costs');
+    ALTER TABLE plan_bonus_owners ALTER COLUMN basis SET DEFAULT 'after_indirect_costs';
+    ALTER TABLE plan_bonus_owners ENABLE TRIGGER USER;
+  END IF;
+  IF to_regclass('plan_result_warnings') IS NOT NULL THEN
+    ALTER TABLE plan_result_warnings DISABLE TRIGGER USER;
+    UPDATE plan_result_warnings w SET code = c.code FROM (VALUES
+      ${Object.entries(CODES)
+        .map(([from, to]) => `('${from}', '${to}')`)
+        .join(",\n      ")}
+    ) AS c (old, code) WHERE w.code = c.old;
+    ALTER TABLE plan_result_warnings ENABLE TRIGGER USER;
+  END IF;
+
+  -- The organization's totals.
+  ${rename("plan_results", "capital_cents", "capital_purchases_cents")}
+  ${rename("plan_results", "total_cents", "net_change_in_cash_cents")}
+  IF ${has("plan_results", "operating_net_cents")} THEN
+    ALTER TABLE plan_results DISABLE TRIGGER USER;
+    ALTER TABLE plan_results
+      ADD COLUMN revenue_cents integer NOT NULL DEFAULT 0,
+      ADD COLUMN expenses_cents integer NOT NULL DEFAULT 0,
+      ADD COLUMN change_in_net_assets_cents integer NOT NULL DEFAULT 0;
+    UPDATE plan_results SET
+      revenue_cents = operating_revenue_cents + fundraising_revenue_cents,
+      expenses_cents = operating_expense_cents + fundraising_expense_cents,
+      change_in_net_assets_cents = operating_net_cents + fundraising_net_cents;
+    ALTER TABLE plan_results
+      ALTER COLUMN revenue_cents DROP DEFAULT,
+      ALTER COLUMN expenses_cents DROP DEFAULT,
+      ALTER COLUMN change_in_net_assets_cents DROP DEFAULT,
+      ${OLD_TOTALS.map((c) => `DROP COLUMN ${c}`).join(",\n      ")};
+    ALTER TABLE plan_results ENABLE TRIGGER USER;
+    IF to_regclass('directus_fields') IS NOT NULL THEN
+      DELETE FROM directus_fields WHERE collection = 'plan_results'
+        AND field IN (${OLD_TOTALS.map((c) => `'${c}'`).join(", ")});
+      INSERT INTO directus_fields (collection, field) VALUES
+        ('plan_results', 'revenue_cents'),
+        ('plan_results', 'expenses_cents'),
+        ('plan_results', 'change_in_net_assets_cents');
+    END IF;
+  END IF;
+END
+$migration$;
+`;
+
+async function up(knex) {
+  await knex.raw(SQL);
+}
+
+// One way: in_mtdc's lines and the operating and fundraising totals are gone.
+async function down() {}
+
+module.exports = { up, down, SQL, CODES };

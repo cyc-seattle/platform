@@ -9,14 +9,7 @@ import { indirectCostRates, allocateIndirectCosts, type IndirectCosts } from "./
 import { bookRevenue, countDays } from "./revenue.ts";
 import { bookSalaries, type PositionCharges } from "./salaried.ts";
 import { compareTerms, offeringTerms, type OfferingTerms } from "./terms.ts";
-import {
-  enrollmentOf,
-  maxEnrollmentOf,
-  round2,
-  Staffing,
-  type DoubleBooked,
-  type SalariedCoaching,
-} from "./staffing.ts";
+import { enrollmentOf, capacityOf, round2, Staffing, type DoubleBooked, type SalariedCoaching } from "./staffing.ts";
 import type {
   CostLine,
   EngineOutput,
@@ -74,7 +67,7 @@ function withOfferings(input: PlanData): CalcData {
   };
 }
 
-/** Warns when an offering needs more sailors than expected to pay for itself, or never does. */
+/** Warns when an offering needs more than its target enrollment to pay for itself, or never does. */
 function offeringWarnings(offering: OfferingInPlan, name: string, row: Pnl): EngineWarning[] {
   const about = { subject_id: offering.id, plan_id: offering.plan_id };
   const warnings: EngineWarning[] = [];
@@ -101,11 +94,11 @@ function offeringWarnings(offering: OfferingInPlan, name: string, row: Pnl): Eng
 }
 
 /**
- * The fewest sailors, from 1 up to the offering's capacity, at which its net after shared costs is
- * zero or more. Recalculating the whole plan for each number would take seconds, so only the offering's
- * own slice is, with its indirect cost rate on the slice's MTDC at that number, and whatever lies outside
- * it, such as its bonus, stays as planned. Its revenue grows by the same amount with each sailor, and
- * its share of each block's costs by less and less, so once it pays for itself, more sailors still do.
+ * The fewest enrollments, from 1 up to the offering's capacity, at which its net is zero or more. Recalculating the
+ * whole plan for each number would take seconds, so only the offering's own slice is, with its indirect cost rate on
+ * the slice's MTDC at that number, and whatever lies outside it, such as its bonus, stays as planned. Its revenue
+ * grows by the same amount with each enrollment, and its share of each activity block's costs by less and less, so
+ * once it pays for itself, more enrollments still do.
  * That lets a bisection find the number in a few calculations, not one for each (cyc-seattle/platform#426).
  */
 function breakeven(data: CalcData, offering: OfferingInPlan, planned: number, rate: number): number | null {
@@ -167,17 +160,17 @@ function sliceOf(data: CalcData, offering: OfferingInPlan): CalcData {
   };
 }
 
-/** The plan with each offering's expected sailors, or the number `enrollment` gives it instead. */
+/** The plan with each offering's target enrollment, or the number `enrollment` gives it instead. */
 function calculate(data: CalcData, enrollment: Map<Id, number>, checks = true): EngineOutput {
   const ctx = new Context(data);
   for (const o of data.plan_offerings) {
     ctx.enrollment.set(o.id, enrollment.get(o.id) ?? enrollmentOf(o));
-    ctx.maxEnrollment.set(o.id, maxEnrollmentOf(o));
+    ctx.capacity.set(o.id, capacityOf(o));
   }
   checkAreas(ctx);
   const terms = offeringTerms(ctx);
 
-  const { activities, coaching, doubleBooked, holds } = new Staffing(ctx).run(scheduleActivities(ctx), checks);
+  const { activities, coaching, doubleBooked, allocated } = new Staffing(ctx).run(scheduleActivities(ctx), checks);
   countDays(ctx, activities);
   bookRevenue(ctx);
 
@@ -189,9 +182,11 @@ function calculate(data: CalcData, enrollment: Map<Id, number>, checks = true): 
   booker.flush();
   bookPayrollTax(ctx);
 
+  // With no indirect costs, no rate is charged, so no bonus's base takes them.
+  const pooled = ctx.entries.some((e) => e.cost_center_type === "pool" && e.amount !== 0);
+  const bonuses = bookBonuses(ctx, terms, pooled ? indirectCostRates(data) : new Map());
   const mtdcByOffering = new Map(ctx.data.plan_offerings.map((o) => [o.id, mtdc(ctx, o.id)]));
   const indirect = allocateIndirectCosts(ctx);
-  const bonuses = bookBonuses(ctx, terms);
   const bonusByPosition = new Map<Id, number>();
   for (const b of bonuses) {
     if (b.position_id == null) continue;
@@ -202,7 +197,7 @@ function calculate(data: CalcData, enrollment: Map<Id, number>, checks = true): 
   const organization = organizationTotals(ctx, lines, indirect);
   return {
     lines,
-    pnl: summarize(ctx, lines, mtdcByOffering, holds, terms),
+    pnl: summarize(ctx, lines, mtdcByOffering, allocated, terms),
     organization,
     activities,
     positions: summarizePositions(ctx, coaching, charged, bonusByPosition, doubleBooked),
@@ -302,33 +297,30 @@ function summarizePositions(
 }
 
 /**
- * The organization's year from every line. Capital is any line on an asset account; fundraising is
- * revenue and expense whose function is `fundraising`; everything else is operating.
+ * The organization's year from every line. A capital purchase is any line on an asset account. Cost of goods sold is
+ * netted from sales (Form 990 Part VIII line 10), so it lowers revenue, and isn't an expense.
  */
 function organizationTotals(ctx: Context, lines: CostLine[], indirect: IndirectCosts): OrganizationTotals {
-  const operating = { revenue_cents: 0, expense_cents: 0, net_cents: 0 };
-  const fundraising = { revenue_cents: 0, expense_cents: 0, net_cents: 0 };
+  let revenue = 0;
+  let expenses = 0;
   let capital = 0;
   for (const l of lines) {
     const type = ctx.accountType(l.account_id);
-    if (type === "asset") {
-      capital += l.amount_cents;
-      continue;
-    }
-    const totals = l.function === "fundraising" ? fundraising : operating;
-    if (type === "revenue") totals.revenue_cents += l.amount_cents;
-    else if (type === "expense") totals.expense_cents += l.amount_cents;
+    if (type === "asset") capital += l.amount_cents;
+    else if (type === "revenue") revenue += l.amount_cents;
+    else if (type === "expense" && ctx.isCogs(l.account_id)) revenue -= l.amount_cents;
+    else if (type === "expense") expenses += l.amount_cents;
   }
-  for (const t of [operating, fundraising]) t.net_cents = t.revenue_cents - t.expense_cents;
   return {
-    operating,
-    fundraising,
-    capital_cents: capital,
-    total_cents: operating.net_cents + fundraising.net_cents - capital,
+    revenue_cents: revenue,
+    expenses_cents: expenses,
+    change_in_net_assets_cents: revenue - expenses,
+    capital_purchases_cents: capital,
+    net_change_in_cash_cents: revenue - expenses - capital,
     indirect: {
-      shared_cents: Math.round(indirect.shared),
-      recovered_cents: Math.round(indirect.allocated),
-      unrecovered_cents: Math.round(indirect.shared) - Math.round(indirect.allocated),
+      indirect_cents: Math.round(indirect.indirect),
+      recovered_cents: Math.round(indirect.recovered),
+      under_recovered_cents: Math.round(indirect.indirect) - Math.round(indirect.recovered),
       full_recovery_rate: indirect.full_recovery_rate,
     },
   };
@@ -348,6 +340,7 @@ function sumLines(ctx: Context): CostLine[] {
       line_key: e.line_key,
       line_name: e.line_name,
       explanation: e.explanation,
+      pool_id: e.pool_id,
       exact: 0,
     };
     line.exact += e.amount;
@@ -378,7 +371,7 @@ function summarize(
   ctx: Context,
   lines: CostLine[],
   mtdcByOffering: Map<Id, number>,
-  holds: Map<Id, number>,
+  allocated: Map<Id, number>,
   terms: OfferingTerms,
 ): Pnl[] {
   const pnl = (
@@ -386,7 +379,7 @@ function summarize(
     key: Id,
     own: CostLine[],
     counts: Pick<Pnl, "mtdc_cents" | "enrollment" | "days" | "sailor_days">,
-    limits: Pick<Pnl, "max_enrollment" | "allocation_holds"> = { max_enrollment: null, allocation_holds: null },
+    limits: Pick<Pnl, "capacity" | "allocated_capacity"> = { capacity: null, allocated_capacity: null },
   ): Pnl => {
     const byAccount = new Map<Id, number>();
     let revenue = 0;
@@ -422,7 +415,7 @@ function summarize(
       o.id,
       lines.filter((l) => l.cost_center_type === "offering" && l.cost_center_id === o.id),
       { mtdc_cents: Math.round(mtdcByOffering.get(o.id) ?? 0), enrollment, days, sailor_days: enrollment * days },
-      { max_enrollment: ctx.maxEnrollment.get(o.id) ?? 0, allocation_holds: holds.get(o.id) ?? null },
+      { capacity: ctx.capacity.get(o.id) ?? 0, allocated_capacity: allocated.get(o.id) ?? null },
     );
   });
 

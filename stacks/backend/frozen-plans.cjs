@@ -833,7 +833,7 @@ function resultRows(data, out, operations) {
       program_area_term: () => areas.get(id)?.name,
       pool: () => pools.get(id)?.name,
     })[type]?.() ?? "Organization";
-  const { operating, fundraising } = out.organization;
+  const totals = out.organization;
   return {
     plan_result_lines: out.lines.map((l) => ({
       owner: ownerOf(l.cost_center_type, l.cost_center_id),
@@ -846,6 +846,7 @@ function resultRows(data, out, operations) {
       line: l.line_key,
       line_name: l.line_name,
       explanation: l.explanation,
+      pool_id: l.pool_id ?? null,
     })),
     plan_result_pnl: out.pnl.map((p) => ({
       owner: ownerOf(p.level, p.subject_id),
@@ -859,7 +860,7 @@ function resultRows(data, out, operations) {
       enrollment: p.enrollment,
       days: p.days,
       sailor_days: p.sailor_days,
-      allocation_holds: p.allocation_holds,
+      allocated_capacity: p.allocated_capacity,
       breakeven_enrollment: p.breakeven_enrollment,
       ...termOf(p.term_id),
     })),
@@ -908,14 +909,11 @@ function resultRows(data, out, operations) {
     })),
     totals: {
       calculated_at: new Date().toISOString(),
-      operating_revenue_cents: operating.revenue_cents,
-      operating_expense_cents: operating.expense_cents,
-      operating_net_cents: operating.net_cents,
-      fundraising_revenue_cents: fundraising.revenue_cents,
-      fundraising_expense_cents: fundraising.expense_cents,
-      fundraising_net_cents: fundraising.net_cents,
-      capital_cents: out.organization.capital_cents,
-      total_cents: out.organization.total_cents,
+      revenue_cents: totals.revenue_cents,
+      expenses_cents: totals.expenses_cents,
+      change_in_net_assets_cents: totals.change_in_net_assets_cents,
+      capital_purchases_cents: totals.capital_purchases_cents,
+      net_change_in_cash_cents: totals.net_change_in_cash_cents,
     },
   };
 }

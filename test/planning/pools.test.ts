@@ -8,8 +8,8 @@ import {
   pnlOf,
   pool,
   product,
-  program,
   allocateAll,
+  setRate,
   total,
   withRate,
   computePlan,
@@ -48,7 +48,7 @@ function withPool(data: ReturnType<typeof plan>["data"], amount: number, name = 
 }
 
 describe("indirect costs", () => {
-  it("charges each program's offerings its rate × their own MTDC, over the pools' lines, keeping their accounts", () => {
+  it("charges each product's offerings its rate × their own MTDC, over the pools' lines, keeping their accounts", () => {
     const { big, small, hire, data } = plan();
     const ga = withPool(data, 12_000);
     const out = computePlan(withRate(data, 0.3));
@@ -58,44 +58,45 @@ describe("indirect costs", () => {
     expect(total(out, { line: `pool:${ga.id}:budget` })).toBe(12_000);
     expect(total(out, { cost_center_type: "pool" })).toBe(0);
     expect(out.organization.indirect).toEqual({
-      shared_cents: 12_000,
+      indirect_cents: 12_000,
       recovered_cents: 12_000,
-      unrecovered_cents: 0,
+      under_recovered_cents: 0,
       full_recovery_rate: 0.3,
     });
+    // Named for the pooled line, with its pool in a field of its own.
+    const share = out.lines.find((l) => l.cost_center_id === big.id && l.line_key.startsWith("pool:"));
+    expect([share?.line_name, share?.pool_id]).toEqual(["A line", ga.id]);
   });
 
-  it("gives each program its own rate", () => {
+  it("gives each product its own rate", () => {
     const { big, small, data } = plan();
     withPool(data, 12_000);
-    data.plan_programs.push(
-      program(big.product_id, { indirect_cost_rate: 0.2 }),
-      program(small.product_id, { indirect_cost_rate: 0.5 }),
-    );
+    setRate(data, big.product_id, 0.2);
+    setRate(data, small.product_id, 0.5);
     const out = computePlan(data);
     expect(total(out, { account_id: A.insurance, cost_center_id: big.id })).toBe(6000);
     expect(total(out, { account_id: A.insurance, cost_center_id: small.id })).toBe(5000);
   });
 
-  it("leaves what the rates don't allocate on the organization, unallocated", () => {
+  it("leaves what the rates don't recover on the organization, under-recovered", () => {
     const { big, data } = plan();
     const ga = withPool(data, 12_000);
     const out = computePlan(withRate(data, 0.1));
     expect(total(out, { account_id: A.insurance, cost_center_id: big.id })).toBe(3000);
     const left = out.lines.filter((l) => l.line_key.startsWith(`unrecovered:${ga.id}:budget`));
-    expect(left.map((l) => [l.cost_center_type, l.amount_cents, l.line_name])).toEqual([
-      ["org", 8000, "G&A unallocated: A line"],
+    expect(left.map((l) => [l.cost_center_type, l.amount_cents, l.line_name, l.pool_id])).toEqual([
+      ["org", 8000, "A line", ga.id],
     ]);
-    expect(out.organization.indirect.unrecovered_cents).toBe(8000);
+    expect(out.organization.indirect.under_recovered_cents).toBe(8000);
   });
 
-  it("credits the organization with what the rates over-allocate", () => {
+  it("credits the organization with what the rates over-recover", () => {
     const { data } = plan();
     const ga = withPool(data, 12_000);
     const out = computePlan(withRate(data, 0.4));
     const left = out.lines.filter((l) => l.line_key.startsWith(`unrecovered:${ga.id}:budget`));
-    expect(left.map((l) => [l.amount_cents, l.line_name])).toEqual([[-4000, "G&A over-allocated: A line"]]);
-    expect(out.organization.indirect.unrecovered_cents).toBe(-4000);
+    expect(left.map((l) => [l.amount_cents, l.line_name])).toEqual([[-4000, "A line"]]);
+    expect(out.organization.indirect.under_recovered_cents).toBe(-4000);
   });
 
   it("doesn't change one program's charge when another program's year changes", () => {
@@ -114,18 +115,21 @@ describe("indirect costs", () => {
     expect(total(computePlan(data), { cost_center_id: big.id, account_id: A.insurance })).toBe(before);
   });
 
-  it("leaves non-program's net with non-program, and takes it off no program's charge", () => {
+  it("charges a product other than a program its own rate, which may be 0", () => {
     const { big, hire, data } = plan({ revenue: 5000, costs: 1000 });
     withPool(data, 12_000);
-    const out = computePlan(withRate(data, 0.3));
-    expect(total(out, { account_id: A.insurance, cost_center_id: big.id })).toBe(9000);
-    expect(pnlOf(out, hire.id).net_cents).toBe(4000);
+    withRate(data, 0.3);
+    expect(total(computePlan(data), { account_id: A.insurance, cost_center_id: big.id })).toBe(9000);
+    expect(pnlOf(computePlan(data), hire.id).net_cents).toBe(3700);
+    setRate(data, hire.product_id, 0);
+    expect(pnlOf(computePlan(data), hire.id).net_cents).toBe(4000);
+    expect(computePlan(data).organization.indirect.full_recovery_rate).toBeCloseTo(12_000 / 41_000);
   });
 
   it("leaves the organization's net as it is, whatever the rates", () => {
     const { data } = plan({ revenue: 5000 });
     withPool(data, 12_000);
-    const net = (rate: number) => computePlan(withRate(data, rate)).organization.operating.net_cents;
+    const net = (rate: number) => computePlan(withRate(data, rate)).organization.change_in_net_assets_cents;
     expect(net(0.5)).toBe(net(0));
   });
 
@@ -145,7 +149,7 @@ describe("indirect costs", () => {
     expect(total(computePlan(allocateAll(data)), { line: `pool:${second.id}`, cost_center_id: big.id })).toBe(750);
   });
 
-  it("warns about a program with no rate, and charges it none", () => {
+  it("warns about a product with no rate, and charges it none", () => {
     const { big, data } = plan();
     withPool(data, 12_000);
     const out = computePlan(data);
@@ -154,18 +158,24 @@ describe("indirect costs", () => {
     expect(out.warnings.map((w) => w.code)).toContain("no_indirect_cost_rate");
   });
 
-  it("charges nothing, with a warning, when there are no shared costs", () => {
+  it("charges nothing, with a warning, when there are no indirect costs", () => {
     const { big, data } = plan();
     const out = computePlan(withRate(data, 0.3));
     expect(pnlOf(out, big.id).expense_cents).toBe(30_000);
-    expect(out.warnings.map((w) => w.code)).toContain("no_shared_costs");
+    expect(out.warnings.map((w) => w.code)).toContain("no_indirect_costs");
   });
 
-  it("charges nothing on a cost left out of MTDC", () => {
+  it("charges nothing on a cost on an account excluded from MTDC", () => {
     const { big, data } = plan();
     withPool(data, 12_000);
+    data.accounts = data.accounts.map((a) => (a.id === A.equipment ? { ...a, included_in_mtdc: false } : a));
     data.plan_budget_lines.push(
-      budgetLine({ amount_cents: 50_000, in_mtdc: false, cost_center_type: "offering", cost_center_id: big.id }),
+      budgetLine({
+        account_id: A.equipment,
+        amount_cents: 50_000,
+        cost_center_type: "offering",
+        cost_center_id: big.id,
+      }),
     );
     const out = computePlan(withRate(data, 0.3));
     expect(total(out, { account_id: A.insurance, cost_center_id: big.id, line: "pool:" })).toBe(9000);
@@ -181,7 +191,7 @@ describe("indirect costs", () => {
     expect(total(out, { line: "pool:", cost_center_id: big.id })).toBe(9900);
   });
 
-  it("gives no rate that allocates every shared cost when no program's offering has MTDC", () => {
+  it("gives no rate that recovers every indirect cost when no offering has MTDC", () => {
     const ga = pool();
     const data = emptyPlan({
       plan_pools: [ga],

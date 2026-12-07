@@ -5,6 +5,7 @@ import {
   block,
   budgetLine,
   emptyPlan,
+  excludeFromMtdc,
   laborLine,
   offering,
   pnlOf,
@@ -48,23 +49,22 @@ describe("budget lines", () => {
     expect(computePlan(data).lines).toEqual([]);
   });
 
-  it("books a capital purchase as a cost in the year it's bought, outside MTDC when flagged", () => {
+  it("books a capital purchase as a cost in the year it's bought, outside MTDC when its account is excluded", () => {
     const { spring, data } = twoOfferings();
     data.plan_budget_lines = [
       budgetLine({
         account_id: A.equipment,
         amount_cents: 2_400_000,
-        in_mtdc: false,
         cost_center_type: "offering",
         cost_center_id: spring.id,
       }),
     ];
-    const out = computePlan(data);
+    const out = computePlan(excludeFromMtdc(data, A.equipment));
     expect(total(out, { account_id: A.equipment })).toBe(2_400_000);
     expect(pnlOf(out, spring.id).mtdc_cents).toBe(0);
   });
 
-  it("spreads a product's line to its offerings by MTDC, which leaves out lines excluded from it", () => {
+  it("spreads a product's line to its offerings by MTDC, which leaves out costs on accounts excluded from it", () => {
     const { p, spring, summer, data } = twoOfferings();
     data.plan_budget_lines = [
       budgetLine({
@@ -84,11 +84,10 @@ describe("budget lines", () => {
         amount_cents: 90_000,
         cost_center_type: "offering",
         cost_center_id: summer.id,
-        in_mtdc: false,
       }),
       budgetLine({ amount_cents: 8000, cost_center_type: "product", cost_center_id: p.id }),
     ];
-    const out = computePlan(data);
+    const out = computePlan(excludeFromMtdc(data, A.scholarships));
     expect(total(out, { account_id: A.insurance, cost_center_id: spring.id })).toBe(6000);
     expect(total(out, { account_id: A.insurance, cost_center_id: summer.id })).toBe(2000);
     expect(pnlOf(out, summer.id).mtdc_cents).toBe(10_000 + 2000);
@@ -169,7 +168,7 @@ describe("payroll tax", () => {
 describe("line names", () => {
   it("say in plain words what each line is", () => {
     const p = product();
-    const ga = pool({ name: "G&A" });
+    const ga = pool({ name: "Management and general" });
     const level = staffLevel({ hourly_rate_cents: 2000 });
     const director = position({ name: "Director", remainder_pool_id: ga.id });
     const o = offering(p.id, { target_enrollment: 1, price_cents: 100_000 });
@@ -187,17 +186,15 @@ describe("line names", () => {
         budgetLine({ name: "Office", amount_cents: 1000, cost_center_type: "pool", cost_center_id: ga.id }),
       ],
     });
-    const names = new Set(computePlan(allocateAll(data)).lines.map((l) => l.line_name));
-    for (const name of [
-      "Revenue",
-      "Director: coaching",
-      "Payroll tax",
-      "G&A share: Office",
-      "G&A share: Payroll tax",
-    ]) {
+    const lines = computePlan(allocateAll(data)).lines;
+    const names = new Set(lines.map((l) => l.line_name));
+    for (const name of ["Revenue", "Director: coaching", "Payroll tax", "Office", "Director: rest of salary"]) {
       expect(names, name).toContain(name);
     }
-    expect(names).toContain("G&A share: Director: rest of salary");
+    // An offering's indirect costs are named for the pooled line, with the pool in its own field.
+    const shares = lines.filter((l) => l.cost_center_id === o.id && l.pool_id !== null);
+    expect(shares.map((l) => l.line_name).sort()).toEqual(["Director: rest of salary", "Office", "Payroll tax"]);
+    expect(shares.every((l) => l.pool_id === ga.id)).toBe(true);
   });
 });
 
@@ -220,16 +217,12 @@ describe("lines that move a cost off a program area's programs", () => {
       .warnings.filter((w) => w.code === "cost_off_programs")
       .map((w) => ({ message: w.message, plan_id: w.plan_id }));
 
-  it("warns about a Program Plan line left out of the split, or charged to the shared costs or the organization", () => {
-    expect(shifts(planWith({ cost_center_type: "org", in_mtdc: false }))).toEqual([
+  it("warns about a Program Plan line charged to an indirect cost pool or the organization", () => {
+    expect(shifts(planWith({ cost_center_type: "org" }))).toEqual([
       { message: "Storage is charged to A club.", plan_id: "v1" },
-      {
-        message: "Storage is left out of the shared-cost split, so other areas pay more.",
-        plan_id: "v1",
-      },
     ]);
     expect(shifts(planWith({ cost_center_type: "pool", cost_center_id: "ga" }))).toEqual([
-      { message: "Storage is charged to shared costs.", plan_id: "v1" },
+      { message: "Storage is charged to an indirect cost pool.", plan_id: "v1" },
     ]);
   });
 
@@ -240,6 +233,6 @@ describe("lines that move a cost off a program area's programs", () => {
   });
 
   it("never warns about the Operations Plan's lines", () => {
-    expect(shifts(planWith({ cost_center_type: "org", in_mtdc: false }, "v2"))).toEqual([]);
+    expect(shifts(planWith({ cost_center_type: "org" }, "v2"))).toEqual([]);
   });
 });

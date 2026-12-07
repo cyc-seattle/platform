@@ -35,7 +35,7 @@ const DECIMALS = new Set([
   "share",
   "hours",
   "sailors_per_coach",
-  "sailboats_per_coach_boat",
+  "sailboats_per_powerboat",
   "cogs_rate",
   "ga_share",
   "bonus_rate",
@@ -76,6 +76,7 @@ const PLAN_ROWS = [
   "plan_salaried_bookings",
   "plan_boat_rates",
   "plan_pools",
+  "plan_indirect_cost_rates",
   "plan_bonus_owners",
   "plan_bonus_owner_products",
   "plan_closed_dates",
@@ -95,40 +96,41 @@ type AccountName =
   | "donations"
   | "salaries"
   | "office"
-  | "coachBoats"
+  | "powerboats"
   | "coachWages"
   | "payrollTax"
   | "bonus"
-  | "ribs"
+  | "powerboatUpkeep"
   | "boatUpkeep"
   | "boatCharters";
 
-const ACCOUNTS: Record<AccountName, { type: string; default_function?: string }> = {
+/** Rent, scholarships and charters are left out of MTDC, and scholarships are grants to individuals on Form 990. */
+const ACCOUNTS: Record<AccountName, Row & { type: string }> = {
   programs: { type: "revenue" },
   merchandise: { type: "revenue" },
   costs: { type: "expense" },
-  storage: { type: "expense" },
-  scholarships: { type: "expense" },
+  storage: { type: "expense", included_in_mtdc: false },
+  scholarships: { type: "expense", included_in_mtdc: false, form_990_part: "IX", form_990_line: "2" },
   cardFees: { type: "expense" },
   cardFeesCollected: { type: "revenue" },
   donations: { type: "revenue", default_function: "fundraising" },
   salaries: { type: "expense" },
   office: { type: "expense", default_function: "management" },
-  coachBoats: { type: "asset" },
+  powerboats: { type: "asset" },
   coachWages: { type: "expense" },
   payrollTax: { type: "expense" },
   bonus: { type: "expense" },
-  ribs: { type: "expense" },
+  powerboatUpkeep: { type: "expense" },
   boatUpkeep: { type: "expense" },
-  boatCharters: { type: "expense" },
+  boatCharters: { type: "expense", included_in_mtdc: false },
 };
 
-/** The costs the engine works out, and the account each goes to. */
+/** The costs the engine calculates, and the account each goes to. */
 const COST_ACCOUNTS: Record<string, AccountName> = {
   salaries: "salaries",
   coach_wages: "coachWages",
   payroll_tax: "payrollTax",
-  ribs: "ribs",
+  powerboats: "powerboatUpkeep",
   boat_maintenance: "boatUpkeep",
   resources: "boatCharters",
 };
@@ -305,7 +307,6 @@ export class PnlPlan {
       account_id: await this.account(account),
       amount_cents: amount,
       fiscal_year: PLAN_YEAR,
-      in_mtdc: true,
       ...center,
       ...extra,
     });
@@ -324,7 +325,7 @@ export class PnlPlan {
     return this.poolId;
   }
 
-  async charge(name: string, rate: number, account: AccountName, kinds: string[], excluded: boolean): Promise<void> {
+  async charge(name: string, rate: number, account: AccountName, kinds: string[]): Promise<void> {
     await adminCreate("plan_revenue_charges", {
       id: randomUUID(),
       plan_id: await this.operationsPlan(),
@@ -332,7 +333,6 @@ export class PnlPlan {
       rate,
       product_kinds: kinds,
       account_id: await this.account(account),
-      in_mtdc: !excluded,
     });
   }
 
@@ -401,11 +401,14 @@ export class PnlPlan {
     return settings.id;
   }
 
-  /** Gives every program so far `rate` as its indirect cost rate, in its area's Program Plan. */
+  /** Gives `product` `rate` as its indirect cost rate, in the Operations Plan. Returns the row's id. */
+  async productRate(product: string, rate: number): Promise<string> {
+    return this.operationsRow("plan_indirect_cost_rates", { product_id: product, indirect_cost_rate: rate });
+  }
+
+  /** Gives every program so far `rate` as its indirect cost rate. */
   async indirectCostRate(rate: number): Promise<void> {
-    for (const [product, area] of this.programAreas) {
-      await this.programSettings(area, product, { indirect_cost_rate: rate });
-    }
+    for (const product of this.programAreas.keys()) await this.productRate(product, rate);
   }
 
   /** A block in `plan` on `date`. Returns its id. */

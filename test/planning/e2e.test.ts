@@ -24,6 +24,8 @@ import {
   trip,
   weekly,
   withRate,
+  excludeFromMtdc,
+  setRate,
   computePlan,
 } from "./fixtures.ts";
 
@@ -242,7 +244,7 @@ function realisticPlan(): PlanData {
       { id: "opti", name: "Opti", max_capacity: 1, footprint_sq_ft: 40 },
       { id: "420", name: "420", max_capacity: 2, footprint_sq_ft: 90 },
       { id: "keelboat", name: "Keelboat", max_capacity: 4, footprint_sq_ft: 300 },
-      { id: "rib", name: "RIB", max_capacity: 0, footprint_sq_ft: null, account_id: A.ribs },
+      { id: "rib", name: "RIB", max_capacity: 0, footprint_sq_ft: null, account_id: A.powerboats },
     ],
     ...assetList([
       { boat_class_id: "opti", count: 30 },
@@ -257,19 +259,19 @@ function realisticPlan(): PlanData {
         ...v("racing-settings"),
         staff_level_id: instructor2.staff_level_id,
         sailors_per_coach: 6,
-        sailboats_per_coach_boat: 10,
+        sailboats_per_powerboat: 10,
       }),
       program(camp.id, {
         ...v("camp-settings"),
         staff_level_id: instructor1.staff_level_id,
         sailors_per_coach: 8,
-        sailboats_per_coach_boat: 8,
+        sailboats_per_powerboat: 8,
       }),
       program(adult.id, {
         ...v("adult-settings"),
         staff_level_id: instructor1.staff_level_id,
         sailors_per_coach: 4,
-        sailboats_per_coach_boat: 6,
+        sailboats_per_powerboat: 6,
       }),
     ],
     plan_activities: activities,
@@ -371,7 +373,6 @@ function realisticPlan(): PlanData {
         name: "New RIB",
         account_id: A.equipment,
         amount_cents: 2_500_000,
-        in_mtdc: false,
       }),
       budgetLine({
         ...v("depreciation"),
@@ -386,7 +387,6 @@ function realisticPlan(): PlanData {
         name: "Camp scholarships",
         account_id: A.scholarships,
         amount_cents: 400_000,
-        in_mtdc: false,
         cost_center_type: "offering",
         cost_center_id: campWeeks[0]!.id,
       }),
@@ -411,7 +411,9 @@ function sum(lines: CostLine[], test: (l: CostLine) => boolean): number {
 }
 
 describe("a realistic plan, end to end", () => {
-  const data = withRate(realisticPlan(), 0.25);
+  // The programs pay 0.25 of their MTDC, and the board sets 0 for the rest.
+  const data = withRate(excludeFromMtdc(realisticPlan(), A.equipment, A.scholarships), 0.25);
+  for (const p of data.products) if (p.kind !== "program") setRate(data, p.id, 0);
   const out = computePlan(data);
   const { lines } = out;
   const offeringsOf = (productId: string) =>
@@ -490,11 +492,14 @@ describe("a realistic plan, end to end", () => {
   });
 
   it("gives the most sailors each offering's blocks take, and whether it pays for itself", () => {
-    expect(pnlOf(out, "racing-fall")).toMatchObject({ max_enrollment: 24, allocation_holds: 24 });
-    expect(pnlOf(out, "camp-week-1")).toMatchObject({ max_enrollment: 30, allocation_holds: 30 });
+    expect(pnlOf(out, "racing-fall")).toMatchObject({ capacity: 24, allocated_capacity: 24 });
+    expect(pnlOf(out, "camp-week-1")).toMatchObject({ capacity: 30, allocated_capacity: 30 });
     // Every program loses money before fundraising, even when full.
     expect(pnlOf(out, "racing-fall").breakeven_enrollment).toBeNull();
-    expect(pnlOf(out, "summer-camp", "product")).toMatchObject({ allocation_holds: null, breakeven_enrollment: null });
+    expect(pnlOf(out, "summer-camp", "product")).toMatchObject({
+      allocated_capacity: null,
+      breakeven_enrollment: null,
+    });
   });
 
   it("adds a product's offerings up into its P&L", () => {

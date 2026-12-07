@@ -5,7 +5,6 @@ import { describe, expect, it } from "vitest";
 import { discoverSchemaFiles } from "../src/directus/client.ts";
 import { familyPolicies } from "../stacks/backend/community-rules.ts";
 import {
-  ADMIN_ONLY_FIELDS,
   WRITTEN_BACK,
   CREW_PAY_FIELDS,
   crewRules,
@@ -344,6 +343,7 @@ const plans = [
   "plan_salaried_bookings",
   "plan_boat_rates",
   "plan_pools",
+  "plan_indirect_cost_rates",
   "plan_bonus_owners",
   "plan_bonus_owner_products",
   "plan_closed_dates",
@@ -415,18 +415,6 @@ describe("the Plan policies", () => {
     }
   });
 
-  it("let only a Plan Admin set a program's indirect cost rate", () => {
-    for (const action of ["create", "update"]) {
-      const rule = writes("Plan Writer").find((r) => r.action === action && r.collection === "plan_programs");
-      expect(rule?.fields).toContain("sailors_per_coach");
-      expect(rule?.fields).not.toContain("indirect_cost_rate");
-    }
-    expect(writes("Plan Admin").find((r) => r.action === "update" && r.collection === "plan_programs")).toEqual({
-      collection: "plan_programs",
-      action: "update",
-    });
-  });
-
   it("let a Plan Writer start and delete a draft, and name it, but not freeze it, date it, or archive it", () => {
     const sets = writes("Plan Writer").filter((rule) => rule.collection === "financial_plans");
     expect(sets).toEqual([
@@ -456,9 +444,7 @@ describe("the Plan policies", () => {
     for (const action of ["create", "update", "delete"]) {
       const rules = writes("Plan Admin").filter((rule) => rule.action === action && rows.includes(rule.collection));
       expect(rules.map((rule) => rule.collection).sort()).toEqual([...rows].sort());
-      const scoped = rules.filter(
-        (rule) => !(action === "update" && (rule.collection in ADMIN_ONLY_FIELDS || rule.collection in WRITTEN_BACK)),
-      );
+      const scoped = rules.filter((rule) => !(action === "update" && rule.collection in WRITTEN_BACK));
       expect(scoped.every((rule) => JSON.stringify(rule.permissions) === JSON.stringify(inPlan("operations")))).toBe(
         true,
       );
