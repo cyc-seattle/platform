@@ -1150,6 +1150,8 @@ export interface PlanResultBonuses {
   financial_plan_id: string | FinancialPlans;
   /** The plan it's charged in, or about. */
   plan_id: string | Plans | null;
+  /** How the bonus is calculated from its bonus base, the result first, one step a line. */
+  bonus_explanation: string | null;
 }
 
 /** The capital list in rank order, in a Financial Plan, with what the year's money covers. A draft's are worked out again a moment after each change to it, and a frozen one's when it's frozen, and then never change. */
@@ -1221,6 +1223,12 @@ export interface PlanResultPnl {
   allocated_capacity: number | null;
   /** The fewest enrollments, up to its capacity, at which an offering pays for itself, with its indirect costs at its rate. Empty when it doesn't even when full, and for a product or program area. */
   breakeven_enrollment: number | null;
+  /** How revenue is calculated, the result first, one step a line. */
+  revenue_explanation: string | null;
+  /** How expenses are calculated, the result first, one step a line. */
+  expense_explanation: string | null;
+  /** How an offering's break even is found, the fees at it and at one fewer against the costs. Empty without one, such as for a program. */
+  breakeven_explanation: string | null;
 }
 
 /** Each salaried position's pay for the year, in a Financial Plan. A draft's are worked out again a moment after each change to it, and a frozen one's when it's frozen, and then never change. */
@@ -1251,6 +1259,8 @@ export interface PlanResultPositions {
   double_booked_hours: string | null;
   /** Dates this position coaches two or more groups at once. */
   double_booked_dates: number | null;
+  /** How total pay is calculated, and where the salary goes, one step a line. */
+  total_pay_explanation: string | null;
 }
 
 /** What a Financial Plan's P&L warns about. A draft's are worked out again a moment after each change to it, and a frozen one's when it's frozen, and then never change. */
