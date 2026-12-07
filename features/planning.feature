@@ -1182,6 +1182,37 @@ Feature: Plans
       When they freeze the Financial Plan
       Then the Financial Plan's P&L names the offering's share of the office "Office", in the pool "Management and general"
 
+  Rule: Each figure of a frozen P&L says how it's calculated, the result first, one step a line
+
+    Each amount is rounded to the cent when it's calculated, so every step adds up exactly as written.
+
+    Example: An offering's expenses and its share of the office say how they're calculated
+      Given a user with the Plan Writer and Plan Admin policies
+      And $1,000 of office costs in a pool named "Management and general"
+      And a draft Financial Plan whose offering costs $10,000
+      And every program's indirect cost rate is 10%
+      When they freeze the Financial Plan
+      Then the Financial Plan's P&L explains the offering's expenses:
+        | step                                                                     |
+        | $11,000.00 = $10,000.00 direct costs + $1,000.00 indirect costs          |
+        | $1,000.00 = 10% indirect cost rate × $10,000.00 MTDC                     |
+        | $10,000.00 MTDC = $10,000.00 direct costs − $0.00 excluded direct costs  |
+      And the Financial Plan's P&L explains the offering's share of the office:
+        | step                                                                               |
+        | $1,000.00 = $1,000.00 indirect costs × $1,000.00 Office ÷ $1,000.00 indirect costs |
+
+    Example: An offering's revenue and a director's bonus say how they're calculated
+      Given a user with the Plan Writer and Plan Admin policies
+      And a draft Financial Plan that pays a director 10% of an offering in "Summer" that takes in $10,000
+      When they freeze the Financial Plan
+      Then the Financial Plan's P&L explains the offering's revenue:
+        | step                                              |
+        | $10,000.00 = $10,000.00 fee × 1 target enrollment |
+      And the Financial Plan's P&L explains the director's bonus for "Summer":
+        | step                                                                      |
+        | $1,000.00 = 10% × $10,000.00 bonus base in Summer                         |
+        | $10,000.00 bonus base in Summer = $10,000.00 revenue − $0.00 direct costs |
+
   Rule: No one can write a Financial Plan's P&L by hand, even an admin
 
     Example: A Plan Writer can't write a Financial Plan's P&L

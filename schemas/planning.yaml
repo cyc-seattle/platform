@@ -8683,6 +8683,132 @@ fields:
       has_auto_increment: false
       foreign_key_table: null
       foreign_key_column: null
+  - collection: plan_result_pnl
+    field: revenue_explanation
+    type: text
+    meta:
+      collection: plan_result_pnl
+      conditions: null
+      display: null
+      display_options: null
+      field: revenue_explanation
+      group: null
+      hidden: false
+      interface: input-multiline
+      note: How revenue is calculated, the result first, one step a line.
+      options: null
+      readonly: true
+      required: false
+      searchable: true
+      sort: 21
+      special: null
+      translations:
+        - language: en-US
+          translation: Revenue explanation
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: revenue_explanation
+      table: plan_result_pnl
+      data_type: text
+      default_value: null
+      max_length: null
+      numeric_precision: null
+      numeric_scale: null
+      is_nullable: true
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: null
+      foreign_key_column: null
+  - collection: plan_result_pnl
+    field: expense_explanation
+    type: text
+    meta:
+      collection: plan_result_pnl
+      conditions: null
+      display: null
+      display_options: null
+      field: expense_explanation
+      group: null
+      hidden: false
+      interface: input-multiline
+      note: How expenses are calculated, the result first, one step a line.
+      options: null
+      readonly: true
+      required: false
+      searchable: true
+      sort: 22
+      special: null
+      translations:
+        - language: en-US
+          translation: Expenses explanation
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: expense_explanation
+      table: plan_result_pnl
+      data_type: text
+      default_value: null
+      max_length: null
+      numeric_precision: null
+      numeric_scale: null
+      is_nullable: true
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: null
+      foreign_key_column: null
+  - collection: plan_result_pnl
+    field: breakeven_explanation
+    type: text
+    meta:
+      collection: plan_result_pnl
+      conditions: null
+      display: null
+      display_options: null
+      field: breakeven_explanation
+      group: null
+      hidden: false
+      interface: input-multiline
+      note: How an offering's break even is found, the fees at it and at one fewer against the costs. Empty without one, such as for a program.
+      options: null
+      readonly: true
+      required: false
+      searchable: true
+      sort: 23
+      special: null
+      translations:
+        - language: en-US
+          translation: Break even explanation
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: breakeven_explanation
+      table: plan_result_pnl
+      data_type: text
+      default_value: null
+      max_length: null
+      numeric_precision: null
+      numeric_scale: null
+      is_nullable: true
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: null
+      foreign_key_column: null
   - collection: plan_result_bonuses
     field: id
     type: uuid
@@ -9180,6 +9306,48 @@ fields:
       has_auto_increment: false
       foreign_key_table: plans
       foreign_key_column: id
+  - collection: plan_result_bonuses
+    field: bonus_explanation
+    type: text
+    meta:
+      collection: plan_result_bonuses
+      conditions: null
+      display: null
+      display_options: null
+      field: bonus_explanation
+      group: null
+      hidden: false
+      interface: input-multiline
+      note: How the bonus is calculated from its bonus base, the result first, one step a line.
+      options: null
+      readonly: true
+      required: false
+      searchable: true
+      sort: 11
+      special: null
+      translations:
+        - language: en-US
+          translation: Bonus explanation
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: bonus_explanation
+      table: plan_result_bonuses
+      data_type: text
+      default_value: null
+      max_length: null
+      numeric_precision: null
+      numeric_scale: null
+      is_nullable: true
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: null
+      foreign_key_column: null
   - collection: plan_result_positions
     field: id
     type: uuid
@@ -9840,6 +10008,48 @@ fields:
       max_length: null
       numeric_precision: 32
       numeric_scale: 0
+      is_nullable: true
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: null
+      foreign_key_column: null
+  - collection: plan_result_positions
+    field: total_pay_explanation
+    type: text
+    meta:
+      collection: plan_result_positions
+      conditions: null
+      display: null
+      display_options: null
+      field: total_pay_explanation
+      group: null
+      hidden: false
+      interface: input-multiline
+      note: How total pay is calculated, and where the salary goes, one step a line.
+      options: null
+      readonly: true
+      required: false
+      searchable: true
+      sort: 19
+      special: null
+      translations:
+        - language: en-US
+          translation: Total pay explanation
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: total_pay_explanation
+      table: plan_result_positions
+      data_type: text
+      default_value: null
+      max_length: null
+      numeric_precision: null
+      numeric_scale: null
       is_nullable: true
       is_unique: false
       is_indexed: false

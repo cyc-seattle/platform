@@ -1907,6 +1907,32 @@ Step(
     expect(pool?.["name"]).toBe(poolName);
   },
 );
+// Explanations: the steps each figure is calculated in (cyc-seattle/platform#475).
+const stepsOf = (table: { step: string }[]) => table.map((r) => r.step).join("\n");
+const offeringPnl = async () =>
+  (await financialPlanResults(financialPlan!)).pnl.find(
+    (r) => r["level"] === "offering" && r["subject_id"] === offering!["id"],
+  );
+Step("the Financial Plan's P&L explains the offering's revenue:", async (_, table: { step: string }[]) => {
+  expect((await offeringPnl())?.["revenue_explanation"]).toBe(stepsOf(table));
+});
+Step("the Financial Plan's P&L explains the offering's expenses:", async (_, table: { step: string }[]) => {
+  expect((await offeringPnl())?.["expense_explanation"]).toBe(stepsOf(table));
+});
+Step("the Financial Plan's P&L explains the offering's share of the office:", async (_, table: { step: string }[]) => {
+  const { lines } = await financialPlanResults(financialPlan!);
+  const share = lines.find(
+    (l) => l["cost_center_id"] === offering!["id"] && l["account_id"] === p.lines["office"]!["account_id"],
+  );
+  expect(share?.["explanation"]).toBe(stepsOf(table));
+});
+Step(
+  "the Financial Plan's P&L explains the director's bonus for {string}:",
+  async (_, term: string, table: { step: string }[]) => {
+    const { bonuses } = await financialPlanResults(financialPlan!);
+    expect(bonuses.find((r) => r["term_name"] === term)?.["bonus_explanation"]).toBe(stepsOf(table));
+  },
+);
 Step("they can't change a frozen Financial Plan's P&L", async () => {
   await planRows();
   const [results] = await read("plan_results", { financial_plan_id: { _eq: row["financial_plans@frozen"] } }, "id");
