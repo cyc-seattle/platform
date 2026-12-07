@@ -1,6 +1,95 @@
 // Checks that every explanation the engine writes adds up exactly as written (cyc-seattle/platform#475).
-import { evaluateCents, isArithmetic } from "../../src/planning/explain.ts";
+import { add, div, mul, ratio, sub, toCents, type Ratio } from "../../src/planning/explain.ts";
 import type { EngineOutput } from "../../src/planning/index.ts";
+
+/** A decimal, such as "1,234.56", exactly. */
+function decimal(text: string): Ratio {
+  const [whole, fraction = ""] = text.replace(/,/g, "").split(".");
+  return ratio(BigInt(`${whole}${fraction}`), 10n ** BigInt(fraction.length));
+}
+
+type Token = { op: string } | { value: Ratio };
+
+/**
+ * The numbers and operators in a step's arithmetic. A number counts only where an operand can start, so a label with
+ * digits in it, such as "Summer Camp week 1", is words.
+ */
+function tokenize(text: string): Token[] {
+  const tokens: Token[] = [];
+  let expectOperand = true;
+  let i = 0;
+  while (i < text.length) {
+    const ch = text[i]!;
+    if (expectOperand) {
+      if (ch === "(" || ch === "−" || ch === "-") {
+        tokens.push({ op: ch === "(" ? "(" : "neg" });
+        i++;
+        continue;
+      }
+      const match = /^\$?(\d[\d,]*(?:\.\d+)?)(%?)/.exec(text.slice(i));
+      if (match !== null) {
+        let value = decimal(match[1]!);
+        if (match[2] === "%") value = div(value, ratio(100n, 1n));
+        tokens.push({ value });
+        expectOperand = false;
+        i += match[0].length;
+        continue;
+      }
+      if (ch !== " ") expectOperand = false;
+      i++;
+      continue;
+    }
+    if ("×÷+−)".includes(ch)) {
+      tokens.push({ op: ch });
+      expectOperand = ch !== ")";
+    }
+    i++;
+  }
+  return tokens;
+}
+
+/** Evaluates `+ − × ÷` and parentheses, in the usual order, exactly. */
+function evaluate(tokens: Token[]): Ratio {
+  let pos = 0;
+  const isOp = (t: Token | undefined, op: string) => t !== undefined && "op" in t && t.op === op;
+  const factor = (): Ratio => {
+    const t = tokens[pos++];
+    if (t === undefined) throw new Error("A step ends too soon");
+    if ("value" in t) return t.value;
+    if (t.op === "neg") return mul(ratio(-1n, 1n), factor());
+    if (t.op === "(") {
+      const value = expr();
+      if (isOp(tokens[pos], ")")) pos++;
+      return value;
+    }
+    throw new Error(`Unexpected ${t.op} in a step`);
+  };
+  const term = (): Ratio => {
+    let value = factor();
+    while (isOp(tokens[pos], "×") || isOp(tokens[pos], "÷")) {
+      const op = (tokens[pos++] as { op: string }).op;
+      value = op === "×" ? mul(value, factor()) : div(value, factor());
+    }
+    return value;
+  };
+  const expr = (): Ratio => {
+    let value = term();
+    while (isOp(tokens[pos], "+") || isOp(tokens[pos], "−")) {
+      const op = (tokens[pos++] as { op: string }).op;
+      value = op === "+" ? add(value, term()) : sub(value, term());
+    }
+    return value;
+  };
+  return expr();
+}
+
+/** A written step's arithmetic, such as "$420.00 fee × 27 target enrollment", in whole cents. */
+export function evaluateCents(text: string): number {
+  return toCents(evaluate(tokenize(text)));
+}
+
+/** Whether a step's right side is arithmetic, not a name such as "Lodging on October 16". */
+const isArithmetic = (text: string) => /^\s*[−\-(]?\s*\$?\d/.test(text);
 
 /** Dollars as written, such as "$1,234.56" or "−$1.00", in cents. */
 function cents(text: string): number {

@@ -41,25 +41,39 @@ export const percent = (rate: number, label?: string): Operand => ({ kind: "perc
 
 const withCommas = (digits: string): string => digits.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 
+/** The quanta each kind of number is written to: money to a ten-thousandth of a cent, so a rate such as L&I's
+ * $0.45235 an hour stays exact, counts to 4 decimals, and rates to a hundred-millionth of a percent. */
+const MONEY_PLACES = 4;
+const COUNT_PLACES = 4;
+const RATE_PLACES = 10;
+
+/** `value` × 10^places, as the whole number it's written as. */
+const quantize = (value: number, places: number): bigint => BigInt(Math.round(value * 10 ** places));
+
+/** A whole number of 10^-places, written as a decimal with at least `min` places, and commas. */
+function decimalText(q: bigint, places: number, min: number): string {
+  const negative = q < 0n;
+  const digits = (negative ? -q : q).toString().padStart(places + 1, "0");
+  const whole = digits.slice(0, digits.length - places);
+  let fraction = places === 0 ? "" : digits.slice(digits.length - places).replace(/0+$/, "");
+  fraction = fraction.padEnd(min, "0");
+  return `${negative ? "−" : ""}${withCommas(whole)}${fraction === "" ? "" : `.${fraction}`}`;
+}
+
 /** Cents as dollars, always with cents, such as "$1,340.00", or "$0.45235" for a rate in fractions of a cent. */
 export function formatMoney(cents: number): string {
-  const sign = cents < 0 ? "−" : "";
-  const abs = Math.abs(cents);
-  let text = (abs / 100).toFixed(Number.isInteger(abs) ? 2 : 6);
-  if (!Number.isInteger(abs)) text = text.replace(/0+$/, "").replace(/\.(\d)$/, ".$10");
-  const [whole, fraction] = text.split(".");
-  return `${sign}$${withCommas(whole!)}.${fraction}`;
+  const text = decimalText(quantize(cents, MONEY_PLACES), MONEY_PLACES + 2, 2);
+  return text.startsWith("−") ? `−$${text.slice(1)}` : `$${text}`;
 }
 
 /** A count with up to 4 decimals, such as "2,080" or "87.5". */
 export function formatCount(value: number): string {
-  const [whole, fraction] = String(Number(value.toFixed(4))).split(".");
-  return `${value < 0 && whole === "0" ? "-" : ""}${withCommas(whole!)}${fraction === undefined ? "" : `.${fraction}`}`;
+  return decimalText(quantize(value, COUNT_PLACES), COUNT_PLACES, 0);
 }
 
 /** A rate as a percentage, such as "6.2%". */
 export function formatPercent(rate: number): string {
-  return `${formatCount(Number((rate * 100).toPrecision(12)))}%`;
+  return `${decimalText(quantize(rate, RATE_PLACES), RATE_PLACES - 2, 0)}%`;
 }
 
 function formatOperand(o: Operand): string {
@@ -85,9 +99,9 @@ export function formatFormula(f: Formula): string {
   return text;
 }
 
-// Exact arithmetic on what's written, so a step's result is the same however it's checked.
+// Exact arithmetic on the numbers as they're written, so a step's result is the same however it's checked.
 
-interface Ratio {
+export interface Ratio {
   n: bigint;
   d: bigint;
 }
@@ -98,26 +112,20 @@ const gcd = (a: bigint, b: bigint): bigint => {
   return x;
 };
 
-function ratio(n: bigint, d: bigint): Ratio {
+export function ratio(n: bigint, d: bigint): Ratio {
   if (d === 0n) throw new Error("Division by zero in an explanation");
   if (d < 0n) [n, d] = [-n, -d];
   const g = gcd(n, d) || 1n;
   return { n: n / g, d: d / g };
 }
 
-const add = (a: Ratio, b: Ratio) => ratio(a.n * b.d + b.n * a.d, a.d * b.d);
-const sub = (a: Ratio, b: Ratio) => ratio(a.n * b.d - b.n * a.d, a.d * b.d);
-const mul = (a: Ratio, b: Ratio) => ratio(a.n * b.n, a.d * b.d);
-const div = (a: Ratio, b: Ratio) => ratio(a.n * b.d, a.d * b.n);
-
-/** A decimal, such as "1,234.56", exactly. */
-function decimal(text: string): Ratio {
-  const [whole, fraction = ""] = text.replace(/,/g, "").split(".");
-  return ratio(BigInt(`${whole}${fraction}`), 10n ** BigInt(fraction.length));
-}
+export const add = (a: Ratio, b: Ratio) => ratio(a.n * b.d + b.n * a.d, a.d * b.d);
+export const sub = (a: Ratio, b: Ratio) => ratio(a.n * b.d - b.n * a.d, a.d * b.d);
+export const mul = (a: Ratio, b: Ratio) => ratio(a.n * b.n, a.d * b.d);
+export const div = (a: Ratio, b: Ratio) => ratio(a.n * b.d, a.d * b.n);
 
 /** Rounds dollars to whole cents, half away from zero. */
-function toCents(dollars: Ratio): number {
+export function toCents(dollars: Ratio): number {
   const n = dollars.n * 100n;
   const negative = n < 0n;
   const abs = negative ? -n : n;
@@ -125,101 +133,31 @@ function toCents(dollars: Ratio): number {
   return Number(negative ? -cents : cents);
 }
 
-type Token = { op: string } | { value: Ratio };
-
-/**
- * The numbers and operators in a step's arithmetic. A number counts only where an operand can start, so a label with
- * digits in it, such as "Summer Camp week 1", is words.
- */
-function tokenize(text: string): Token[] {
-  const tokens: Token[] = [];
-  let expectOperand = true;
-  let i = 0;
-  while (i < text.length) {
-    const ch = text[i]!;
-    if (expectOperand) {
-      if (ch === "(") {
-        tokens.push({ op: "(" });
-        i++;
-        continue;
-      }
-      if (ch === "−" || ch === "-") {
-        tokens.push({ op: "neg" });
-        i++;
-        continue;
-      }
-      const match = /^\$?(\d[\d,]*(?:\.\d+)?)(%?)/.exec(text.slice(i));
-      if (match !== null) {
-        let value = decimal(match[1]!);
-        if (match[2] === "%") value = div(value, ratio(100n, 1n));
-        tokens.push({ value });
-        expectOperand = false;
-        i += match[0].length;
-        continue;
-      }
-      // Words where an operand would be, such as a date in a name, aren't arithmetic.
-      if (ch !== " ") expectOperand = false;
-      i++;
-      continue;
-    }
-    if ("×÷+−)".includes(ch)) {
-      tokens.push({ op: ch });
-      expectOperand = ch !== ")";
-    }
-    i++;
+/** An operand's value as it's written: money in dollars, a rate as a fraction. */
+function valueOf(o: Operand): Ratio {
+  switch (o.kind) {
+    case "money":
+      return ratio(quantize(o.cents, MONEY_PLACES), 10n ** BigInt(MONEY_PLACES + 2));
+    case "count":
+      return ratio(quantize(o.value, COUNT_PLACES), 10n ** BigInt(COUNT_PLACES));
+    case "percent":
+      return ratio(quantize(o.rate, RATE_PLACES), 10n ** BigInt(RATE_PLACES));
+    case "sum":
+      return o.parts.map(valueOf).reduce(add, ratio(0n, 1n));
   }
-  return tokens;
 }
 
-/** Evaluates `+ − × ÷` and parentheses, in the usual order, exactly. */
-function evaluateTokens(tokens: Token[]): Ratio {
-  let pos = 0;
-  const peek = () => tokens[pos];
-  const isOp = (t: Token | undefined, op: string) => t !== undefined && "op" in t && t.op === op;
-  const factor = (): Ratio => {
-    const t = tokens[pos++];
-    if (t === undefined) throw new Error("An explanation's step ends too soon");
-    if ("value" in t) return t.value;
-    if (t.op === "neg") return mul(ratio(-1n, 1n), factor());
-    if (t.op === "(") {
-      const value = expr();
-      if (isOp(peek(), ")")) pos++;
-      return value;
-    }
-    throw new Error(`Unexpected ${t.op} in an explanation's step`);
-  };
-  const term = (): Ratio => {
-    let value = factor();
-    while (isOp(peek(), "×") || isOp(peek(), "÷")) {
-      const op = (tokens[pos++] as { op: string }).op;
-      value = op === "×" ? mul(value, factor()) : div(value, factor());
-    }
-    return value;
-  };
-  const expr = (): Ratio => {
-    let value = term();
-    while (isOp(peek(), "+") || isOp(peek(), "−")) {
-      const op = (tokens[pos++] as { op: string }).op;
-      value = op === "+" ? add(value, term()) : sub(value, term());
-    }
-    return value;
-  };
-  return expr();
-}
-
-/** Whether a step's right side is arithmetic, not a name such as "Hotel on Sat Oct 17". */
-export function isArithmetic(text: string): boolean {
-  return /^\s*[−\-(]?\s*\$?\d/.test(text);
-}
-
-/** A written step's arithmetic, such as "$420.00 fee × 27 target enrollment", in whole cents. */
-export function evaluateCents(text: string): number {
-  return toCents(evaluateTokens(tokenize(text)));
+/** A formula's result in whole cents: its `times` multiplied, divided by each of `per`, less each of `minus`. */
+export function formulaCents(f: Formula): number {
+  let value = f.times.map(valueOf).reduce(mul, ratio(1n, 1n));
+  for (const o of f.per ?? []) value = div(value, valueOf(o));
+  for (const o of f.minus ?? []) value = sub(value, valueOf(o));
+  return toCents(value);
 }
 
 /** A term's amount: its formula as written, rounded to the cent, with any rounding a split put on it. */
 export function termCents(term: Term): number {
-  return evaluateCents(formatFormula(term.formula)) + (term.rounding ?? 0);
+  return formulaCents(term.formula) + (term.rounding ?? 0);
 }
 
 /** Adds up terms with the same key: the count at `adds` sums, and the rest stays as the first had it. */
@@ -293,7 +231,7 @@ export function differenceStep(
  */
 export function splitTerms(total: number, shares: Term[]): Term[] {
   if (shares.length === 0) return [];
-  const amounts = shares.map((s) => evaluateCents(formatFormula(s.formula)));
+  const amounts = shares.map((s) => formulaCents(s.formula));
   const rest = amounts.slice(0, -1).reduce((t, a) => t + a, 0);
   const last = shares.length - 1;
   return shares.map((s, i) => (i === last ? { ...s, rounding: total - rest - amounts[last]! } : s));

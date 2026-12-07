@@ -1,8 +1,8 @@
 // The explanations the maintainer approved (cyc-seattle/platform#475), on the realistic plan.
 import { describe, expect, it } from "vitest";
-import { evaluateCents, formatCount, formatMoney, formatPercent } from "../../src/planning/explain.ts";
+import { formatCount, formatMoney, formatPercent, formulaCents, money, percent } from "../../src/planning/explain.ts";
 import type { EngineOutput } from "../../src/planning/index.ts";
-import { stepProblems } from "./explained.ts";
+import { evaluateCents, stepProblems } from "./explained.ts";
 import { computePlan, pnlOf } from "./fixtures.ts";
 import { realisticRated } from "./realistic.ts";
 
@@ -120,7 +120,12 @@ describe("explanation arithmetic", () => {
     expect(formatCount(2080)).toBe("2,080");
   });
 
-  it("calculates a step exactly as written, rounding half away from zero", () => {
+  it("calculates an amount from its formula, rounding half away from zero", () => {
+    expect(formulaCents({ times: [percent(0.25), money(648_050)] })).toBe(162_013);
+    expect(formulaCents({ times: [money(1_000)], minus: [money(1)] })).toBe(999);
+  });
+
+  it("checks a written step exactly as written", () => {
     expect(evaluateCents("25% indirect cost rate × $6,480.50 MTDC")).toBe(162_013);
     expect(evaluateCents("$70,000.00 salary × 84 hours ÷ 2,080 paid hours")).toBe(282_692);
     expect(evaluateCents("$1,500.00 shared with Summer Camp week 1 × 2 ÷ 3 target enrollment")).toBe(100_000);
