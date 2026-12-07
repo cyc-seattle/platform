@@ -10,6 +10,8 @@ import {
   ACTIVE_STAYS,
   ARCHIVED_NOT_ACTIVE,
   BONUS_IN_OPERATIONS,
+  ONE_RATE,
+  RATE_IN_OPERATIONS,
   copyOrder,
   copyParent,
   withPlanned,
@@ -253,6 +255,41 @@ describe("the frozen-plans triggers", { timeout: 30_000 }, () => {
       ).toEqual([]);
       expect(await w.remove("financial_plans", draftSet)).toBeUndefined();
       expect((await db.query(`SELECT 1 FROM plan_results WHERE financial_plan_id = $1`, [draftSet])).rows).toEqual([]);
+    });
+
+    it("let a draft's pool, Operations Plan and Financial Plan be deleted with result lines that name the pool", async () => {
+      const { draftSet, organization } = await plans(db, 2208);
+      const operations = await w.insert("plans", { financial_plan_id: draftSet, kind: "operations" });
+      const account = await w.insert("accounts", { number: "6100", name: "Office", type: "expense" });
+      // Each step writes the draft's results again, naming the pool it has then, as the hook does after a change.
+      const lines = async (pool: string | null) => {
+        await db.transaction(async (tx) => {
+          await tx.exec("SET LOCAL cyc.writing_results = 'on'");
+          await tx.query(`DELETE FROM plan_results WHERE financial_plan_id = $1`, [draftSet]);
+          await tx.query(`DELETE FROM plan_result_lines WHERE financial_plan_id = $1`, [draftSet]);
+          await tx.query(
+            `INSERT INTO plan_result_lines (id, financial_plan_id, plan_id, cost_center_type, cost_center_name, account_id,
+              amount_cents, line, line_name, pool_id)
+              VALUES ($1, $2, $3, 'org', 'Organization', $4, 100, 'unrecovered:x', 'Office', $5)`,
+            [randomUUID(), draftSet, operations, account, pool],
+          );
+          await tx.query(
+            `INSERT INTO plan_results (id, financial_plan_id, net_change_in_cash_cents) VALUES ($1, $2, 0)`,
+            [randomUUID(), draftSet],
+          );
+        });
+      };
+      const pool = async () => w.insert("plan_pools", { plan_id: operations, name: `Pool ${organization}` });
+      const first = await pool();
+      await lines(first);
+      expect(await w.remove("plan_pools", first)).toBeUndefined();
+      await lines(await pool());
+      expect(await w.remove("plans", operations)).toBeUndefined();
+      await w.insert("plans", { financial_plan_id: draftSet, kind: "operations" });
+      expect(await w.remove("financial_plans", draftSet)).toBeUndefined();
+      expect((await db.query(`SELECT 1 FROM plan_result_lines WHERE financial_plan_id = $1`, [draftSet])).rows).toEqual(
+        [],
+      );
     });
 
     it("clear a frozen one's results when it's unfrozen, and nothing else of it changes", async () => {
@@ -775,6 +812,21 @@ describe("the frozen-plans triggers", { timeout: 30_000 }, () => {
         refusal(BONUS_IN_OPERATIONS),
       );
       await w.insert("plan_bonus_owner_products", { plan_id: operations, bonus_owner_id: owner });
+    });
+  });
+
+  describe("on an indirect cost rate", () => {
+    it("refuse one in a Program Plan, and a second for a product, and take one in an Operations Plan", async () => {
+      const { draft, draftSet, product } = await plans(db, 2510);
+      const operations = await w.insert("plans", { financial_plan_id: draftSet, kind: "operations" });
+      const rate = { product_id: product, indirect_cost_rate: 0.3 };
+      expect(await w.refusedInsert("plan_indirect_cost_rates", { plan_id: draft, ...rate })).toEqual(
+        refusal(RATE_IN_OPERATIONS),
+      );
+      await w.insert("plan_indirect_cost_rates", { plan_id: operations, ...rate });
+      expect(await w.refusedInsert("plan_indirect_cost_rates", { plan_id: operations, ...rate })).toEqual(
+        refusal(ONE_RATE),
+      );
     });
   });
 

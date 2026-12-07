@@ -33,7 +33,7 @@ export function computePlan(input: PlanData): EngineOutput {
   const output = calculate(data, new Map());
   // Only for offerings' names: its own warnings are already in the output.
   const names = new Context(data);
-  const rates = indirectCostRates(data);
+  const rates = indirectCostRates(names);
   for (const row of output.pnl) {
     if (row.level !== "offering") continue;
     const offering = data.plan_offerings.find((o) => o.id === row.subject_id);
@@ -184,9 +184,10 @@ function calculate(data: CalcData, enrollment: Map<Id, number>, checks = true): 
 
   // With no indirect costs, no rate is charged, so no bonus's base takes them.
   const pooled = ctx.entries.some((e) => e.cost_center_type === "pool" && e.amount !== 0);
-  const bonuses = bookBonuses(ctx, terms, pooled ? indirectCostRates(data) : new Map());
+  const rates = indirectCostRates(ctx);
+  const bonuses = bookBonuses(ctx, terms, pooled ? rates : new Map());
   const mtdcByOffering = new Map(ctx.data.plan_offerings.map((o) => [o.id, mtdc(ctx, o.id)]));
-  const indirect = allocateIndirectCosts(ctx);
+  const indirect = allocateIndirectCosts(ctx, rates);
   const bonusByPosition = new Map<Id, number>();
   for (const b of bonuses) {
     if (b.position_id == null) continue;

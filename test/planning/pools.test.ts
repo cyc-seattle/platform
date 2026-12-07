@@ -9,6 +9,7 @@ import {
   pool,
   product,
   allocateAll,
+  indirectCostRate,
   setRate,
   total,
   withRate,
@@ -147,6 +148,16 @@ describe("indirect costs", () => {
     withPool(data, 1_000_000, "First");
     const second = withPool(data, 1000, "Second");
     expect(total(computePlan(allocateAll(data)), { line: `pool:${second.id}`, cost_center_id: big.id })).toBe(750);
+  });
+
+  it("warns about a product with two rates, and counts the first", () => {
+    const { big, data } = plan();
+    withPool(data, 12_000);
+    withRate(data, 0.3);
+    data.plan_indirect_cost_rates.push(indirectCostRate(big.product_id, 0.9));
+    const out = computePlan(data);
+    expect(total(out, { account_id: A.insurance, cost_center_id: big.id })).toBe(9000);
+    expect(out.warnings.map((w) => w.code)).toContain("many_indirect_cost_rates");
   });
 
   it("warns about a product with no rate, and charges it none", () => {

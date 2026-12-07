@@ -7,12 +7,16 @@
 //   engine books a calculated cost to. The boat charters account is excluded too, which the engine did by itself.
 //   Any other account with a cleared line is listed in a notice, for a Plan Admin to settle. in_mtdc goes.
 // - Each product's indirect cost rate moves from plan_programs to plan_indirect_cost_rates, in its Financial Plan's
-//   Operations Plan, with a rate of 0 for each product other than a program that a plan offers.
+//   Operations Plan, with a rate of 0 for each product other than a program that a plan offers. A program with two
+//   different rates in one Financial Plan stops the migration, since only a person knows which the board set.
 // - sailboats_per_coach_boat becomes sailboats_per_powerboat, allocation_holds allocated_capacity, cost type ribs
 //   powerboats, the bonus basis *_shared_costs *_indirect_costs, and three warning codes follow.
 // - plan_results keeps totals with no dimension in their names: capital_cents becomes capital_purchases_cents,
 //   total_cents net_change_in_cash_cents, and revenue_cents, expenses_cents and change_in_net_assets_cents are the
-//   operating and fundraising totals added together, which go.
+//   operating and fundraising totals added together, which go, with cost of goods sold taken off revenue and
+//   expenses, as the engine now nets it from sales.
+// - Each result line of indirect costs, or of what the rates under- or over-recover, gets its pool in pool_id, from
+//   its key. Its name stays as it was calculated.
 //
 // It changes frozen Financial Plans, which the frozen-plans rules forbid, so each table's triggers are off for its
 // statements. ALTER TABLE locks each table until the migration commits, so no other write gets in while they're off.
@@ -51,6 +55,7 @@ const SQL = `
 DO $migration$
 DECLARE
   mixed text;
+  clash text;
 BEGIN
   -- MTDC on the account.
   IF to_regclass('accounts') IS NOT NULL AND NOT ${has("accounts", "included_in_mtdc")} THEN
@@ -103,12 +108,16 @@ BEGIN
       indirect_cost_rate numeric(12, 4) NOT NULL DEFAULT 0
     );
     CREATE TEMPORARY TABLE cyc_rates ON COMMIT DROP AS
-      SELECT DISTINCT ON (o.id, r.product_id) o.id AS plan_id, r.product_id, r.indirect_cost_rate
+      SELECT DISTINCT o.id AS plan_id, r.product_id, r.indirect_cost_rate
         FROM plan_programs r
         JOIN plans p ON p.id = r.plan_id
         JOIN plans o ON o.financial_plan_id = p.financial_plan_id AND o.kind = 'operations'
-        WHERE r.indirect_cost_rate IS NOT NULL
-        ORDER BY o.id, r.product_id, r.id;
+        WHERE r.indirect_cost_rate IS NOT NULL;
+    SELECT string_agg(DISTINCT 'product ' || product_id || ' in plan ' || plan_id, ', ') INTO clash
+      FROM (SELECT plan_id, product_id FROM cyc_rates GROUP BY plan_id, product_id HAVING count(*) > 1) c;
+    IF clash IS NOT NULL THEN
+      RAISE EXCEPTION 'Programs with two indirect cost rates in one Financial Plan: %. Keep one, then restart.', clash;
+    END IF;
     INSERT INTO cyc_rates
       SELECT DISTINCT o.id, pr.id, 0::numeric
         FROM plan_offerings po
@@ -169,9 +178,19 @@ BEGIN
       ADD COLUMN revenue_cents integer NOT NULL DEFAULT 0,
       ADD COLUMN expenses_cents integer NOT NULL DEFAULT 0,
       ADD COLUMN change_in_net_assets_cents integer NOT NULL DEFAULT 0;
-    UPDATE plan_results SET
-      revenue_cents = operating_revenue_cents + fundraising_revenue_cents,
-      expenses_cents = operating_expense_cents + fundraising_expense_cents,
+    -- Each Financial Plan's cost of goods sold, which the old totals counted as an expense.
+    CREATE TEMPORARY TABLE cyc_cogs ON COMMIT DROP AS
+      SELECT l.financial_plan_id, sum(l.amount_cents)::integer AS cents
+        FROM plan_result_lines l
+        JOIN financial_plans f ON f.id = l.financial_plan_id
+        JOIN organization_cost_accounts a
+          ON a.organization_id = f.organization_id AND a.cost_type = 'cogs' AND a.account_id = l.account_id
+        GROUP BY l.financial_plan_id;
+    UPDATE plan_results r SET
+      revenue_cents = operating_revenue_cents + fundraising_revenue_cents
+        - coalesce((SELECT cents FROM cyc_cogs c WHERE c.financial_plan_id = r.financial_plan_id), 0),
+      expenses_cents = operating_expense_cents + fundraising_expense_cents
+        - coalesce((SELECT cents FROM cyc_cogs c WHERE c.financial_plan_id = r.financial_plan_id), 0),
       change_in_net_assets_cents = operating_net_cents + fundraising_net_cents;
     ALTER TABLE plan_results
       ALTER COLUMN revenue_cents DROP DEFAULT,
@@ -186,6 +205,18 @@ BEGIN
         ('plan_results', 'revenue_cents'),
         ('plan_results', 'expenses_cents'),
         ('plan_results', 'change_in_net_assets_cents');
+    END IF;
+  END IF;
+
+  -- The pool of each indirect cost line, from its key.
+  IF to_regclass('plan_result_lines') IS NOT NULL AND NOT ${has("plan_result_lines", "pool_id")} THEN
+    ALTER TABLE plan_result_lines DISABLE TRIGGER USER;
+    ALTER TABLE plan_result_lines ADD COLUMN pool_id uuid;
+    UPDATE plan_result_lines SET pool_id = substring(line FROM '^(?:pool|unrecovered):([0-9a-f-]{36}):')::uuid
+      WHERE line ~ '^(pool|unrecovered):[0-9a-f-]{36}:';
+    ALTER TABLE plan_result_lines ENABLE TRIGGER USER;
+    IF to_regclass('directus_fields') IS NOT NULL THEN
+      INSERT INTO directus_fields (collection, field) VALUES ('plan_result_lines', 'pool_id');
     END IF;
   END IF;
 END

@@ -1159,8 +1159,7 @@ export interface PlanResultLines {
   plan_id: string | Plans | null;
   /** What the line is, in plain words, such as Payroll tax. */
   line_name: string | null;
-  /** For indirect costs, and what the indirect cost rates under- or over-recover, the indirect cost pool whose line it is. */
-  pool_id: string | PlanPools | null;
+  pool_id: string | null;
 }
 
 /** A Financial Plan's P&L for each offering, product, and program area. A draft's are worked out again a moment after each change to it, and a frozen one's when it's frozen, and then never change. */

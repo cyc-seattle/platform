@@ -1,6 +1,6 @@
 import type { Context, Entry } from "./context.ts";
 import { mtdc } from "./measures.ts";
-import type { Id, CalcData } from "./types.ts";
+import type { Id } from "./types.ts";
 
 /** The year's indirect costs, and how much of them the indirect cost rates recover. */
 export interface IndirectCosts {
@@ -12,9 +12,24 @@ export interface IndirectCosts {
   full_recovery_rate: number | null;
 }
 
-/** Each product's indirect cost rate, from its `plan_indirect_cost_rates` row. A product with none has no rate. */
-export function indirectCostRates(data: CalcData): Map<Id, number> {
-  return new Map((data.plan_indirect_cost_rates ?? []).map((r) => [r.product_id, r.indirect_cost_rate]));
+/**
+ * Each product's indirect cost rate, from its `plan_indirect_cost_rates` row. A product with none has no rate. The
+ * database allows one row for each product; the engine warns about any more, and counts the first.
+ */
+export function indirectCostRates(ctx: Context): Map<Id, number> {
+  const rates = new Map<Id, number>();
+  for (const r of ctx.data.plan_indirect_cost_rates ?? []) {
+    if (!rates.has(r.product_id)) rates.set(r.product_id, r.indirect_cost_rate);
+    else {
+      const name = ctx.products.get(r.product_id)?.name ?? r.product_id;
+      ctx.warn(
+        "many_indirect_cost_rates",
+        `${name} has more than one indirect cost rate. Only the first counts.`,
+        r.id,
+      );
+    }
+  }
+  return rates;
 }
 
 /**
@@ -24,8 +39,7 @@ export function indirectCostRates(data: CalcData): Map<Id, number> {
  * with the organization, or, when the rates recover more, is a credit there. The `unrecovered:` key predates the
  * word under-recovered, and stays so stored results keep it.
  */
-export function allocateIndirectCosts(ctx: Context): IndirectCosts {
-  const rates = indirectCostRates(ctx.data);
+export function allocateIndirectCosts(ctx: Context, rates: Map<Id, number>): IndirectCosts {
   const pooled: Entry[] = [];
   const kept: Entry[] = [];
   for (const e of ctx.entries) (e.cost_center_type === "pool" ? pooled : kept).push(e);

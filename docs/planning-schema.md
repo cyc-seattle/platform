@@ -593,7 +593,7 @@ by staff level and name no one; who holds a job, and what they're paid, is a Cre
 ([crew-schema.md](crew-schema.md)). A person merge stops on a duplicate named in a position, since a
 frozen Financial Plan never changes.
 
-An indirect cost pool, in `plan_pools`, is a group of indirect costs, such as Management and general or program admin. It holds the lines put in it, and the part of a salaried person's pay that isn't charged to a program. Each product pays toward the pools at its indirect cost rate, in `plan_indirect_cost_rates`, and what the rates don't recover is under-recovered, and stays with the organization ([Indirect costs](planning-engine.md#indirect-costs)). A director's bonus counts the rate, so only a Plan Admin sets it, and the board may set 0 for a product that isn't a program. Directus can't make a pair of columns unique, so nothing stops a second rate for a product, and the engine then uses whichever it reads last.
+An indirect cost pool, in `plan_pools`, is a group of indirect costs, such as Management and general or program admin. It holds the lines put in it, and the part of a salaried person's pay that isn't charged to a program. Each product pays toward the pools at its indirect cost rate, in `plan_indirect_cost_rates`, and what the rates don't recover is under-recovered, and stays with the organization ([Indirect costs](planning-engine.md#indirect-costs)). A director's bonus counts the rate, so only a Plan Admin sets it, and the board may set 0 for a product that isn't a program. The database refuses a rate outside an Operations Plan, and a second rate for a product.
 
 A bonus owner's bonus is `bonus_rate` × the net of its products for the year, after or before its indirect costs (`basis`), if that net is above zero. Scholarships never lower it, and after indirect costs it pays its own ([Bonuses](planning-engine.md#bonuses)). Every bonus is in the Operations Plan, which the database enforces. `position_id` names the salaried position the bonus pays, so the engine can add up that person's pay. `term_id` limits it to one term, such as Winter; empty pays it in every term.
 
@@ -623,7 +623,6 @@ erDiagram
     plans |o--o{ plan_result_bonuses : "paid in"
     plans |o--o{ plan_result_warnings : about
     accounts ||--o{ plan_result_lines : "booked to"
-    plan_pools |o--o{ plan_result_lines : "indirect costs of"
 
     plan_results {
         uuid financial_plan_id FK "unique"
@@ -647,7 +646,7 @@ erDiagram
         text line "the engine's name for it"
         text line_name "such as Payroll tax"
         text explanation
-        uuid pool_id FK "for indirect costs, the pool"
+        uuid pool_id "for indirect costs, the pool"
     }
     plan_result_pnl {
         uuid financial_plan_id FK
@@ -731,7 +730,7 @@ Freezing a Financial Plan clears its draft results in the same statement, and th
 
 Only the hook writes results. Its filter refuses any write to them through the API, even an admin's, and the triggers refuse a result row unless the hook's transaction has set `cyc.writing_results`, and the Financial Plan has no results yet. They refuse to delete a draft's results without it too, apart from the delete of the draft, or of one of its plans, taking its results with it. No result row is ever changed, and a frozen one's are deleted only when it's turned back into a draft. Anyone with a Plan policy can see them, a draft's the same way as a frozen one's. A draft with no `plan_results` row is still being worked out, or the engine failed on it.
 
-Each result line's `line_name` says in plain words what it is, such as "Coach wages" or "Payroll tax". `line` is the engine's name for it. An offering's indirect costs, and what the rates under- or over-recover, name their pool in `pool_id`, so nothing reads it from a name.
+Each result line's `line_name` says in plain words what it is, such as "Coach wages" or "Payroll tax". `line` is the engine's name for it. An offering's indirect costs, and what the rates under- or over-recover, name their pool in `pool_id`, so nothing reads it from a name. Like a result's other ids of plan rows, it has no foreign key, so deleting a draft's pool never has to change its results, which only the hook writes. Results calculated before it have it from their line keys, and keep the names they were calculated with.
 
 ### The plan-to-catalog sync
 

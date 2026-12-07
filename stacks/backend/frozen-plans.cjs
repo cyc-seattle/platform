@@ -26,6 +26,7 @@ const OFFERINGS = "plan_offerings";
 const CATALOG_OFFERINGS = "offerings";
 const PLAN_SESSIONS = "plan_sessions";
 const PLAN_TERMS = "plan_terms";
+const RATES = "plan_indirect_cost_rates";
 
 const REFUSED = "A frozen plan can't be changed. Start a new Financial Plan from the one it's in.";
 const NOT_EDITOR = "Only someone who can edit this Financial Plan can do this.";
@@ -48,6 +49,8 @@ const IN_FORCE_NOT_ARCHIVED = "The plan in force can't be archived, and nor can 
 const ARCHIVED_NOT_ACTIVE = "An archived Financial Plan can't be made active. Bring it back from the archive first.";
 const ACTIVE_STAYS = "An active Financial Plan can't be deleted. Clear the date it's active from first.";
 const BONUS_IN_OPERATIONS = "A bonus goes in the Operations Plan.";
+const RATE_IN_OPERATIONS = "An indirect cost rate goes in the Operations Plan.";
+const ONE_RATE = "An Operations Plan has one indirect cost rate for each product.";
 const SHORT_NOTES = "Each note is one line of at most 280 characters.";
 const ONE_TERM_NAME =
   "An Operations Plan has each term name once, and one term with no name, which covers the whole year.";
@@ -91,6 +94,8 @@ const REASONS = {
   [IN_FORCE_NOT_ARCHIVED]: 400,
   [ARCHIVED_NOT_ACTIVE]: 400,
   [BONUS_IN_OPERATIONS]: 400,
+  [RATE_IN_OPERATIONS]: 400,
+  [ONE_RATE]: 400,
   [SHORT_NOTES]: 400,
   [ONE_TERM_NAME]: 400,
 };
@@ -381,6 +386,18 @@ BEGIN
   ) THEN
     ${raise(BONUS_IN_OPERATIONS)};
   END IF;
+  IF TG_TABLE_NAME = ${literal(RATES)} THEN
+    IF EXISTS (SELECT 1 FROM ${PLANS} p WHERE p.id = NEW.plan_id AND p.kind <> 'operations') THEN
+      ${raise(RATE_IN_OPERATIONS)};
+    END IF;
+    PERFORM pg_advisory_xact_lock(hashtextextended('cyc_plan_rates|' || NEW.plan_id, 0));
+    IF EXISTS (
+      SELECT 1 FROM ${RATES} r WHERE r.plan_id = NEW.plan_id AND r.id <> NEW.id
+        AND r.product_id = (to_jsonb(NEW) ->> 'product_id')::uuid
+    ) THEN
+      ${raise(ONE_RATE)};
+    END IF;
+  END IF;
   ${checkNotes("NEW")}
   IF TG_TABLE_NAME = ${literal(PLAN_TERMS)} THEN
     PERFORM pg_advisory_xact_lock(hashtextextended('cyc_plan_terms|' || NEW.plan_id, 0));
@@ -588,6 +605,8 @@ $fn$`;
     ...trigger(SETS, "cyc_frozen_plans_set", all),
     // One Financial Plan for an organization's year active from each date, should two writes race the trigger.
     `CREATE UNIQUE INDEX IF NOT EXISTS cyc_one_set_per_date ON ${SETS} (organization_id, fiscal_year, effective_from) WHERE effective_from IS NOT NULL`,
+    // One rate for each product in a plan, should two writes race the trigger.
+    `CREATE UNIQUE INDEX IF NOT EXISTS cyc_one_rate_per_product ON ${RATES} (plan_id, product_id)`,
     ...config.results.flatMap((table) => trigger(table, "cyc_frozen_plans_result", all)),
     ...config.rows.flatMap((table) =>
       trigger(table, "cyc_frozen_plans_row", all, Object.entries(config.links[table] ?? {}).flat()),
@@ -1646,5 +1665,7 @@ module.exports.IN_FORCE_NOT_ARCHIVED = IN_FORCE_NOT_ARCHIVED;
 module.exports.ARCHIVED_NOT_ACTIVE = ARCHIVED_NOT_ACTIVE;
 module.exports.ACTIVE_STAYS = ACTIVE_STAYS;
 module.exports.BONUS_IN_OPERATIONS = BONUS_IN_OPERATIONS;
+module.exports.RATE_IN_OPERATIONS = RATE_IN_OPERATIONS;
+module.exports.ONE_RATE = ONE_RATE;
 module.exports.SHORT_NOTES = SHORT_NOTES;
 module.exports.holdsPolicy = holdsPolicy;

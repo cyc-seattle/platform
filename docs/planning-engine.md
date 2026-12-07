@@ -444,7 +444,8 @@ program.
 - The indirect costs are everything in every indirect cost pool.
 - An offering's indirect costs are its product's `indirect_cost_rate`, in the Operations Plan's
   `plan_indirect_cost_rates`, × the offering's MTDC (see [MTDC](#mtdc)). A product with no rate pays none, and the
-  engine warns (`no_indirect_cost_rate`). Only a Plan Admin sets the rate.
+  engine warns (`no_indirect_cost_rate`). The database allows one rate for each product; the engine warns about any
+  more (`many_indirect_cost_rates`), and counts the first. Only a Plan Admin sets the rate.
 - The indirect costs are split over the pools' lines by their size, keeping each line's account and
   function, keyed `pool:<pool id>:<the original line key>`. Each is named for the pooled line, and its `pool_id`
   names its pool, so a product's P&L shows its indirect costs by pool and account.

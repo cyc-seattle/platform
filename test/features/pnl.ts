@@ -102,7 +102,8 @@ type AccountName =
   | "bonus"
   | "powerboatUpkeep"
   | "boatUpkeep"
-  | "boatCharters";
+  | "boatCharters"
+  | "cogs";
 
 /** Rent, scholarships and charters are left out of MTDC, and scholarships are grants to individuals on Form 990. */
 const ACCOUNTS: Record<AccountName, Row & { type: string }> = {
@@ -123,6 +124,7 @@ const ACCOUNTS: Record<AccountName, Row & { type: string }> = {
   powerboatUpkeep: { type: "expense" },
   boatUpkeep: { type: "expense" },
   boatCharters: { type: "expense", included_in_mtdc: false },
+  cogs: { type: "expense" },
 };
 
 /** The costs the engine calculates, and the account each goes to. */
@@ -133,6 +135,7 @@ const COST_ACCOUNTS: Record<string, AccountName> = {
   powerboats: "powerboatUpkeep",
   boat_maintenance: "boatUpkeep",
   resources: "boatCharters",
+  cogs: "cogs",
 };
 
 /**
