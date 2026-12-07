@@ -604,7 +604,8 @@ Feature: Plans
   Rule: A bonus is figured on the net after indirect costs, or before them, as the plan says
 
     A bonus counts in MTDC, so after indirect costs it pays its own: with b the bonus's share and r the
-    indirect cost rate, the bonus is b × (revenue − direct costs − r × MTDC) ÷ (1 + b × r).
+    indirect cost rate, the bonus is b × its bonus base, revenue − direct costs − r × (MTDC + the bonus), to the
+    cent.
 
     Scenario Outline: A director's bonus before and after indirect costs
       Given a director who earns 50% of their programs' net <counted>
