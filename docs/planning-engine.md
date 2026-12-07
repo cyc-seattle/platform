@@ -171,10 +171,13 @@ such as Summer Camp's setup, clean up and powerboats on July 13.
   charter them by how many each does. A RIB chartered for a morning activity and an afternoon one is
   one day. A charter is a rental, so it's left out of MTDC, and it's booked to boat charters
   (`resources`). With no charter rate, it costs nothing, and the engine warns (`no_charter_rate`).
-- A trip costs each coach's airfare, plus `nights` × the year's lodging rate for each coach, plus
-  `miles` × the year's mileage rate once. Its coaches are the staff on its busiest travel day: on its
-  travel activities, and on the activities with no offering their blocks share. With no staff there, it charges only the miles, and the engine warns. Sailors' own
-  travel isn't charged.
+- An activity's costs (`plan_activity_costs`), such as airfare, lodging, miles, an entry fee or food, are
+  each the whole `amount_cents` the planner enters, booked to its `account_id` as a line named for it. The
+  engine doesn't count people for them: the planner works out the number, such as 9 people's food at $50.
+  They're split like its staff and boats, and count toward MTDC as their account says. A cost on an activity
+  with no offering, in a block with no offering to pay for it, costs nothing, and the engine warns
+  (`cost_without_offerings`). The engine no longer reads `plan_trips` or `plan_rates`
+  ([cyc-seattle/platform#477](https://github.com/cyc-seattle/platform/issues/477)).
 
 ### A full program
 
@@ -188,7 +191,7 @@ such as Summer Camp's setup, clean up and powerboats on July 13.
   capacity.
 - Its `breakeven_enrollment` is the fewest sailors, from 1 up to its `capacity`, at which its net after
   indirect costs is zero or more. The engine recalculates only the offering's slice: it, its
-  activities, trips and own lines, and its blocks with the activities that share them, less its
+  activities with their costs, its own lines, and its blocks with the activities that share them, less its
   program's indirect cost rate × the slice's MTDC at n sailors. Its net at n sailors is the slice's net at n, plus
   its planned net less the slice's net at its enrollment, so bonuses and anything else outside the
   slice stay as planned. Staff and boats are what they're given, so each more sailor adds the same
@@ -316,9 +319,10 @@ Data warnings about staff and boats:
   `no_fleet_quantity`, which the engine no longer gives.
 - `unknown_staff_level`: an activity's staff, or a labor line, at a staff level with no rate in the
   Operations Plan. They cost nothing.
-- `no_hourly_rate`, `trip_without_staff`, `unknown_block`,
+- `no_hourly_rate`, `cost_without_offerings`, `unknown_block`,
   `block_date_mismatch`, an activity in a block on another date, and `activity_without_offering`, an
-  activity with no offering or block.
+  activity with no offering or block. Results frozen before costs were on activities may also have
+  `trip_without_staff`, and `no_rate` about the lodging or mileage rate.
 - `no_form_990_line`: a revenue or expense account a line is booked to with no Form 990 line, which reports group
   revenue and expenses by.
 
@@ -539,7 +543,8 @@ Each line's `line_name` says what it is:
 - revenue is "Revenue", COGS "Cost of goods sold", and a revenue charge its own name
 - coaches' wages are "Coach wages", the organization's boats "Boats: <boat class>", and charters
   "Boat charters: <boat class>"
-- a trip, a budget line or a labor line has its own name
+- an activity's cost, a budget line or a labor line has its own name, as a trip did before costs were on
+  activities
 - a salaried position's hours are "<position>: coaching" or "<position>: management", and the rest
   of its salary "<position>: rest of salary"
 - each payroll tax is its own name, such as "Social Security" or "L&I"

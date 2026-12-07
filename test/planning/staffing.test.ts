@@ -16,10 +16,9 @@ import {
   indirectCostRate,
   pool,
   program,
-  rates,
+  cost,
   staffLevel,
   total,
-  trip,
   type Given,
   computePlan,
 } from "./fixtures.ts";
@@ -963,78 +962,79 @@ describe("staffing", () => {
     expect(codes(data)).toContain("unknown_block");
   });
 
-  it("books a trip's airfare and lodging for each coach on its travel day's block, and its miles once", () => {
-    const level = staffLevel();
+  it("books an activity's costs to its offering, each its whole amount", () => {
     const p = product();
-    const off = offering(p.id, { target_enrollment: 4 });
-    const t = trip(off.id, { nights: 2, airfare_cents: 30_000, miles: 100 });
-    const travel = activity(off.id, { date: "2027-06-11", kind: "travel", trip_id: t.id });
+    const off = offering(p.id, { target_enrollment: 7 });
+    const overnight = activity(off.id, { date: "2027-06-11" });
     const data = emptyPlan({
       products: [p],
       plan_offerings: [off],
-      plan_trips: [t],
-      plan_activities: [travel],
-      plan_staff_levels: [level],
-      plan_rates: [rates({ lodging_per_night_cents: 10_000, mileage_rate_cents: 70 })],
-      ...block([travel], { staff: [{ staff_level_id: level.staff_level_id, count: 2 }] }),
+      plan_activities: [overnight],
+      plan_activity_costs: [
+        cost(overnight.id, { name: "Airfare", amount_cents: 60_000 }),
+        cost(overnight.id, { name: "Food", amount_cents: 45_000, account_id: A.resources }),
+      ],
     });
-    // 2 × 30000 + 2 × 2 × 10000 + 100 × 70
-    expect(total(computePlan(data), { line: "trip", account_id: A.travel })).toBe(107_000);
-    // Both coaches travel, though the 4 sailors expected need only one of them, at one to every 4.
-    data.plan_programs = [program(p.id, { staff_level_id: level.staff_level_id, sailors_per_coach: 4 })];
-    expect(total(computePlan(data), { line: "trip" })).toBe(107_000);
-    data.plan_programs = [];
-    data.plan_activity_staff = [];
     const out = computePlan(data);
-    expect(total(out, { line: "trip" })).toBe(7000);
+    expect(total(out, { line: "costs", account_id: A.travel, cost_center_id: off.id })).toBe(60_000);
+    expect(total(out, { line: "costs", account_id: A.resources, cost_center_id: off.id })).toBe(45_000);
+    expect(out.lines).toContainEqual(expect.objectContaining({ line_name: "Food" }));
+    // The planner's number stands, whatever the enrollment.
+    off.target_enrollment = 3;
+    expect(total(computePlan(data), { line: "costs", account_id: A.resources })).toBe(45_000);
+  });
+
+  it("counts a cost toward MTDC only if its account does", () => {
+    const p = product();
+    const off = offering(p.id, { target_enrollment: 7 });
+    const overnight = activity(off.id, { uses_boats: false });
+    const data = emptyPlan({
+      products: [p],
+      plan_offerings: [off],
+      plan_activities: [overnight],
+      plan_activity_costs: [
+        cost(overnight.id, { name: "Airfare", amount_cents: 60_000 }),
+        cost(overnight.id, { name: "Food", amount_cents: 45_000, account_id: A.resources }),
+      ],
+    });
+    data.accounts = data.accounts.map((a) => (a.id === A.resources ? { ...a, included_in_mtdc: false } : a));
+    expect(pnlOf(computePlan(data), off.id).mtdc_cents).toBe(60_000);
+  });
+
+  it("shares a cost on an activity with no offering among its block's offerings, by participants", () => {
+    const p = product();
+    const [x, y] = [offering(p.id, { target_enrollment: 6 }), offering(p.id, { target_enrollment: 2 })];
+    const [ax, ay] = [activity(x.id), activity(y.id)];
+    const shared = activity("", { offering_id: null, kind: "travel", uses_boats: false });
+    const data = emptyPlan({
+      products: [p],
+      plan_offerings: [x, y],
+      plan_activities: [ax, ay, shared],
+      plan_activity_costs: [cost(shared.id, { name: "Van rental", amount_cents: 40_000 })],
+      ...block([ax, ay, shared]),
+    });
+    const out = computePlan(data);
+    expect(total(out, { line: "costs", cost_center_id: x.id })).toBe(30_000);
+    expect(total(out, { line: "costs", cost_center_id: y.id })).toBe(10_000);
+  });
+
+  it("warns about a cost on an activity whose block has no offering to pay for it", () => {
+    const shared = activity("", { offering_id: null, kind: "travel", uses_boats: false });
+    const data = emptyPlan({
+      plan_activities: [shared],
+      plan_activity_costs: [cost(shared.id, { name: "Van rental", amount_cents: 40_000 })],
+      ...block([shared], {}, { name: "Regatta trip" }),
+    });
+    const out = computePlan(data);
+    expect(total(out, { line: "costs" })).toBe(0);
     expect(out.warnings).toContainEqual(
-      expect.objectContaining({ code: "trip_without_staff", category: "data", plan_id: "v1", date: "2027-06-11" }),
+      expect.objectContaining({
+        code: "cost_without_offerings",
+        message: "Van rental on Regatta trip has no offering in its block to pay for it, so it costs nothing.",
+        plan_id: "v1",
+        date: "2027-06-01",
+      }),
     );
-  });
-
-  it("takes a trip's coaches from its travel day's biggest block, without those who only set up", () => {
-    const level = staffLevel();
-    const p = product();
-    const off = offering(p.id, { target_enrollment: 4 });
-    const t = trip(off.id, { airfare_cents: 30_000 });
-    const [morning, evening] = [
-      activity(off.id, { date: "2027-06-11", start_time: "08:00", end_time: "12:00", kind: "travel", trip_id: t.id }),
-      activity(off.id, { date: "2027-06-11", start_time: "16:00", end_time: "20:00", kind: "travel", trip_id: t.id }),
-    ];
-    const staff = (n: number) => ({ staff: [{ staff_level_id: level.staff_level_id, count: n }] });
-    const data = emptyPlan({
-      products: [p],
-      plan_offerings: [off],
-      plan_trips: [t],
-      plan_activities: [morning, evening],
-      plan_staff_levels: [level],
-      // The morning's 2 load the trailer for an hour first.
-      ...blocks(block([morning], staff(2), {}, { setup: 60 }), block([evening], staff(1))),
-    });
-    // 2 coaches fly, not the 2 again who set up, nor the 1 of the evening's block.
-    expect(total(computePlan(data), { line: "trip" })).toBe(60_000);
-  });
-
-  it("takes a trip's coaches only from its travel days' blocks", () => {
-    const level = staffLevel();
-    const p = product();
-    const off = offering(p.id, { target_enrollment: 4 });
-    const t = trip(off.id, { airfare_cents: 30_000 });
-    // A regatta on the trip, staffed by 3, and a travel day staffed by 1.
-    const regatta = activity(off.id, { date: "2027-06-12", kind: "regatta", trip_id: t.id });
-    const travel = activity(off.id, { date: "2027-06-11", kind: "travel", trip_id: t.id });
-    const data = emptyPlan({
-      products: [p],
-      plan_offerings: [off],
-      plan_trips: [t],
-      plan_activities: [regatta, travel],
-      plan_staff_levels: [level],
-      ...blocks(
-        block([regatta], { staff: [{ staff_level_id: level.staff_level_id, count: 3 }] }),
-        block([travel], { staff: [{ staff_level_id: level.staff_level_id, count: 1 }] }),
-      ),
-    });
-    expect(total(computePlan(data), { line: "trip" })).toBe(30_000);
   });
 
   it("names the plan and the date of a warning about one block's rows", () => {

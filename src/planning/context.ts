@@ -12,7 +12,6 @@ import type {
   PlanPayrollTax,
   PlanPool,
   Plan,
-  PlanRates,
   Product,
   ProgramArea,
   WarningCategory,
@@ -100,7 +99,6 @@ export class Context {
   readonly capacity = new Map<Id, number>();
   /** Days per offering id: the dates it has an activity other than travel. */
   readonly days = new Map<Id, number>();
-  readonly rates: PlanRates | undefined;
   /** The year's payroll taxes, each with a share of wages or an amount an hour. */
   readonly payrollTaxes: PlanPayrollTax[];
   private readonly costAccounts: Map<CostType, Id>;
@@ -136,8 +134,6 @@ export class Context {
     this.areas = new Map(data.program_areas.map((a) => [a.id, a]));
     this.planOf = new Map(data.plans.map((p) => [p.id, p]));
     this.offeringsById = new Map(data.plan_offerings.map((o) => [o.id, o]));
-    this.rates = data.plan_rates[0];
-    if (data.plan_rates.length > 1) this.warn("many_rates", "Only the first set of rates counts.");
     this.payrollTaxes = this.checkPayrollTaxes(data.plan_payroll_taxes);
     this.costAccounts = new Map(
       data.organization_cost_accounts

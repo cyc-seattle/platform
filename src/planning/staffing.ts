@@ -898,7 +898,7 @@ export class Staffing {
 
     this.bookCharters(byDate(blocks));
 
-    this.bookTrips(blocks, scheduled);
+    this.bookCosts(blocks);
 
     return {
       coaching,
@@ -906,7 +906,6 @@ export class Staffing {
       allocated,
       activities: scheduled.map((a) => ({
         offering_id: a.offering?.id ?? null,
-        trip_id: a.trip?.id ?? null,
         activity_id: a.stored.id,
         date: a.date,
         kind: a.kind,
@@ -921,61 +920,23 @@ export class Staffing {
   }
 
   /**
-   * A trip's coaches each fly and stay; the miles are driven once. Its coaches are the most staff on
-   * one block, or one activity in none, on its travel days: on its travel activities, and on the
-   * shared activities, other than setup and clean up, their blocks pay for.
+   * Books each activity's costs, each its whole amount, as its staff and boats are. Its account says whether it
+   * counts toward MTDC.
    */
-  private bookTrips(blocks: Map<Id, Block>, scheduled: ScheduledActivity[]): void {
-    const { ctx } = this;
-    for (const trip of ctx.data.plan_trips) {
-      const offering = ctx.offeringsById.get(trip.offering_id);
-      if (offering === undefined) continue;
-      const travel = (a: ScheduledActivity) => a.kind === "travel" && a.trip?.id === trip.id;
-      // Staff who only set up or clean up don't travel.
-      const staffed = [...blocks.values()].filter((b) => !aroundOnly(b) && b.members.some(travel));
-      const coaches = Math.max(
-        0,
-        ...[...groupBy(staffed, (b) => b.group).values()].map((group) =>
-          sum(group.flatMap((b) => b.staff.map((s) => s.count))),
-        ),
-      );
-      if (coaches === 0 && ((trip.airfare_cents ?? 0) > 0 || (trip.nights ?? 0) > 0)) {
-        const first = scheduled
-          .filter(travel)
-          .map((a) => a.date)
-          .sort()[0];
+  private bookCosts(blocks: Map<Id, Block>): void {
+    for (const cost of this.ctx.data.plan_activity_costs ?? []) {
+      const block = blocks.get(cost.activity_id);
+      if (block === undefined) continue;
+      if (block.shares.size === 0) {
         this.warnOnce(
-          "trip_without_staff",
-          `${trip.name} has no staff on its travel days, so no coach airfare or lodging.`,
-          trip.id,
-          { plan_id: trip.plan_id, ...(first !== undefined && { date: first }) },
+          "cost_without_offerings",
+          `${cost.name} on ${block.name} has no offering in its block to pay for it, so it costs nothing.`,
+          cost.id,
+          { plan_id: block.plan_id, date: block.date },
         );
+        continue;
       }
-      const lodging = ctx.rates?.lodging_per_night_cents ?? null;
-      const mileage = ctx.rates?.mileage_rate_cents ?? null;
-      if ((trip.nights ?? 0) > 0 && lodging === null) {
-        this.warnOnce("no_rate", "Trips have nights, but no lodging rate.", "lodging_per_night_cents");
-      }
-      if ((trip.miles ?? 0) > 0 && mileage === null) {
-        this.warnOnce("no_rate", "Trips have miles, but no mileage rate.", "mileage_rate_cents");
-      }
-      const amount =
-        coaches * (trip.airfare_cents ?? 0) +
-        coaches * (trip.nights ?? 0) * (lodging ?? 0) +
-        (trip.miles ?? 0) * (mileage ?? 0);
-      if (amount === 0) continue;
-      const account = ctx.costAccount("travel");
-      if (account === undefined) continue;
-      ctx.book({
-        cost_center_type: "offering",
-        cost_center_id: offering.id,
-        account_id: account,
-        function: ctx.functionFor(account, null, "offering"),
-        amount,
-        line_key: `trip:${trip.id}`,
-        line_name: trip.name,
-        explanation: `${trip.name}: ${round2(coaches)} coaches, ${trip.nights ?? 0} nights, ${trip.miles ?? 0} miles`,
-      });
+      this.book(block, cost.account_id, cost.amount_cents, `costs:${cost.name}`, cost.name, cost.name);
     }
   }
 }

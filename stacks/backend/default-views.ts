@@ -256,6 +256,11 @@ export const defaultViews: DefaultView[] = [
     fields: ["activity_id", "boat_class_id", "count", "chartered", "sailor_owned", "plan_id"],
   },
   {
+    collection: "plan_activity_costs",
+    sort: ["activity_id.date", "activity_id.start_time"],
+    fields: ["activity_id", "name", "amount_cents", "account_id", "plan_id"],
+  },
+  {
     collection: "plan_labor_lines",
     sort: ["plan_id.financial_plan_id.name", "name"],
     fields: ["name", "plan_id", "cost_center_type", "staff_level_id", "hours", "account_id"],
