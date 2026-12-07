@@ -1,5 +1,6 @@
 import { AROUND } from "./activities.ts";
 import type { Context } from "./context.ts";
+import { count, money, percent, type Formula } from "./explain.ts";
 import type { ComputedActivity } from "./types.ts";
 
 /** Counts each offering's days: the dates it has an activity other than travel, setup or clean up. */
@@ -32,33 +33,31 @@ export function bookRevenue(ctx: Context): void {
       ctx.warn("no_revenue_account", `${product.name}'s revenue is left out.`, product.id);
       continue;
     }
-    const book = (account: string, amount: number, line: string, name: string, explanation: string): void =>
+    const book = (account: string, line: string, name: string, formula: Formula): void =>
       ctx.book({
         cost_center_type: "offering",
         cost_center_id: offering.id,
         account_id: account,
         function: ctx.functionFor(account, null, "offering"),
-        amount,
         line_key: `${line}:${offering.id}`,
         line_name: name,
-        explanation,
+        terms: [{ key: line, formula }],
       });
 
-    book(revenueAccount, total, "revenue", "Revenue", `${price}¢ × ${enrollment} target enrollment`);
+    // A program's offering has a fee, and anything else a price (cyc-seattle/platform#478).
+    const fee = product.kind === "program" ? "fee" : "price";
+    book(revenueAccount, "revenue", "Revenue", {
+      times: [money(price, fee), count(enrollment, "target enrollment")],
+    });
+    const revenue = money(total, "revenue");
     if (offering.cogs_rate != null && offering.cogs_rate > 0) {
       const cogs = ctx.costAccount("cogs");
       if (cogs !== undefined)
-        book(cogs, total * offering.cogs_rate, "cogs", "Cost of goods sold", `${offering.cogs_rate} × revenue`);
+        book(cogs, "cogs", "Cost of goods sold", { times: [percent(offering.cogs_rate), revenue] });
     }
     for (const charge of ctx.data.plan_revenue_charges) {
       if (!(charge.product_kinds ?? []).includes(product.kind)) continue;
-      book(
-        charge.account_id,
-        total * charge.rate,
-        `charge:${charge.id}`,
-        charge.name,
-        `${charge.name}: ${charge.rate} × revenue`,
-      );
+      book(charge.account_id, `charge:${charge.id}`, charge.name, { times: [percent(charge.rate), revenue] });
     }
   }
 }

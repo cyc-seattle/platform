@@ -1,4 +1,5 @@
 import type { Context, Entry } from "./context.ts";
+import { count, money, percent, type Term } from "./explain.ts";
 import type { PlanPayrollTax } from "./types.ts";
 
 /** What a payroll tax charges on wages of `amount` cents behind `hours` paid hours. */
@@ -6,9 +7,14 @@ export function payrollTax(tax: PlanPayrollTax, amount: number, hours: number): 
   return tax.wage_share != null ? amount * tax.wage_share : hours * (tax.hourly_cents ?? 0);
 }
 
-/** How a payroll tax is worked out, in words. */
-export function payrollTaxBasis(tax: PlanPayrollTax): string {
-  return tax.wage_share != null ? `${tax.wage_share} × wages` : `${tax.hourly_cents}¢ × paid hours`;
+/** A payroll tax on `wages` cents, or on `hours` paid hours, as a step: "6.2% × $4,926.13 wages". */
+export function payrollTaxTerm(tax: PlanPayrollTax, wages: number, hours: number, wagesLabel = "wages"): Term {
+  return tax.wage_share != null
+    ? { key: `payroll_tax:${tax.id}`, formula: { times: [percent(tax.wage_share), money(wages, wagesLabel)] } }
+    : {
+        key: `payroll_tax:${tax.id}`,
+        formula: { times: [count(Number(hours.toFixed(4)), "paid hours"), money(tax.hourly_cents ?? 0)] },
+      };
 }
 
 /**
@@ -23,6 +29,7 @@ export function bookPayrollTax(ctx: Context): void {
     string,
     Pick<Entry, "cost_center_type" | "cost_center_id" | "function"> & { amount: number; hours: number }
   >();
+  ctx.settle();
   for (const e of ctx.entries) {
     if (!e.wages) continue;
     const id = [e.cost_center_type, e.cost_center_id, e.function].join("|");
@@ -41,13 +48,13 @@ export function bookPayrollTax(ctx: Context): void {
         cost_center_id: w.cost_center_id,
         account_id: account,
         function: w.function,
-        amount: payrollTax(tax, w.amount, w.hours),
         line_key: `payroll_tax:${tax.id}`,
         line_name: tax.name,
-        explanation: payrollTaxBasis(tax),
+        terms: [payrollTaxTerm(tax, w.amount, w.hours)],
       });
     }
   }
+  ctx.settle();
 }
 
 /** A salary with no paid hours has none for a tax by the hour to be charged on. */

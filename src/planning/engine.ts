@@ -1,7 +1,18 @@
 import { scheduleActivities } from "./activities.ts";
 import { bookBonuses } from "./bonus.ts";
 import { bookCapitalItems, rankCapital } from "./capital.ts";
-import { Context } from "./context.ts";
+import { Context, entrySteps, type Entry } from "./context.ts";
+import {
+  count,
+  differenceStep,
+  formatMoney,
+  money,
+  percent,
+  sumStep,
+  termCents,
+  termSteps,
+  type Term,
+} from "./explain.ts";
 import { bookBudgetLines, bookLaborLines, CostCenterBooker } from "./lines.ts";
 import { mtdc } from "./measures.ts";
 import { bookPayrollTax, payrollTax } from "./payroll.ts";
@@ -39,7 +50,10 @@ export function computePlan(input: PlanData): EngineOutput {
     const offering = data.plan_offerings.find((o) => o.id === row.subject_id);
     if (offering === undefined) continue;
     const rate = output.organization.indirect.recovered_cents === 0 ? 0 : (rates.get(offering.product_id) ?? 0);
-    row.breakeven_enrollment = breakeven(data, offering, row.net_cents, rate);
+    const fees = names.products.get(offering.product_id)?.kind === "program" ? "fees" : "revenue";
+    const found = breakeven(data, offering, row.net_cents, rate, fees);
+    row.breakeven_enrollment = found.enrollment;
+    row.breakeven_explanation = found.steps === null ? null : found.steps.join("\n");
     output.warnings.push(...offeringWarnings(offering, names.offeringName(offering), row));
   }
   return output;
@@ -101,20 +115,46 @@ function offeringWarnings(offering: OfferingInPlan, name: string, row: Pnl): Eng
  * once it pays for itself, more enrollments still do.
  * That lets a bisection find the number in a few calculations, not one for each (cyc-seattle/platform#426).
  */
-function breakeven(data: CalcData, offering: OfferingInPlan, planned: number, rate: number): number | null {
-  if (offering.capacity == null) return null;
+function breakeven(
+  data: CalcData,
+  offering: OfferingInPlan,
+  planned: number,
+  rate: number,
+  fees: string,
+): { enrollment: number | null; steps: string[] | null } {
+  if (offering.capacity == null) return { enrollment: null, steps: null };
   const slice = sliceOf(data, offering);
-  const netAt = (n: number) => {
+  const at = new Map<number, { revenue: number; net: number }>();
+  const resultAt = (n: number) => {
+    const known = at.get(n);
+    if (known !== undefined) return known;
     const row = calculate(slice, new Map([[offering.id, n]]), false).pnl.find(
       (p) => p.level === "offering" && p.subject_id === offering.id,
     );
-    return row === undefined ? 0 : row.net_cents - rate * Math.max(0, row.mtdc_cents);
+    const indirect =
+      row === undefined
+        ? 0
+        : termCents({ key: "indirect", formula: { times: [percent(rate), money(Math.max(0, row.mtdc_cents))] } });
+    const result = { revenue: row?.revenue_cents ?? 0, net: row === undefined ? 0 : row.net_cents - indirect };
+    at.set(n, result);
+    return result;
   };
-  const outside = planned - netAt(enrollmentOf(offering));
-  const pays = (n: number) => netAt(n) + outside >= 0;
-  if (offering.capacity < 1) return null;
-  if (pays(1)) return 1;
-  if (!pays(offering.capacity)) return null;
+  const outside = planned - resultAt(enrollmentOf(offering)).net;
+  const netAt = (n: number) => resultAt(n).net + outside;
+  const pays = (n: number) => netAt(n) >= 0;
+  /** What `n` enrollment brings in, against what it costs. */
+  const step = (n: number, label = `${n} enrollment`) => {
+    const revenue = resultAt(n).revenue;
+    const costs = revenue - netAt(n);
+    return revenue >= costs
+      ? `${label}: ${formatMoney(revenue)} in ${fees} covers ${formatMoney(costs)} in costs`
+      : `${label}: ${formatMoney(revenue)} in ${fees} is ${formatMoney(costs - revenue)} short of ${formatMoney(costs)}`;
+  };
+  if (offering.capacity < 1) return { enrollment: null, steps: null };
+  if (pays(1)) return { enrollment: 1, steps: [step(1)] };
+  if (!pays(offering.capacity)) {
+    return { enrollment: null, steps: [step(offering.capacity, `${offering.capacity} enrollment, its capacity`)] };
+  }
   // It doesn't pay at `low`, and does at `high`.
   let low = 1;
   let high = offering.capacity;
@@ -123,7 +163,7 @@ function breakeven(data: CalcData, offering: OfferingInPlan, planned: number, ra
     if (pays(mid)) high = mid;
     else low = mid;
   }
-  return high;
+  return { enrollment: high, steps: [step(high), step(high - 1)] };
 }
 
 /**
@@ -199,7 +239,7 @@ function calculate(data: CalcData, enrollment: Map<Id, number>, checks = true): 
   const organization = organizationTotals(ctx, lines, indirect);
   return {
     lines,
-    pnl: summarize(ctx, lines, mtdcByOffering, allocated, terms),
+    pnl: summarize(ctx, lines, mtdcByOffering, allocated, terms, indirect.charges),
     organization,
     activities,
     positions: summarizePositions(ctx, coaching, charged, bonusByPosition, doubleBooked),
@@ -273,9 +313,18 @@ function summarizePositions(
   return ctx.data.plan_salaried_positions.map((position) => {
     const hourly = coaching.filter((c) => c.position_id === position.id && c.pay === "hourly");
     const charges = charged.get(position.id);
-    const hourlyCents = hourly.reduce((t, c) => t + c.wages, 0);
     const bonus = bonuses.get(position.id) ?? 0;
     const hourlyHours = hourly.reduce((t, c) => t + c.hours, 0);
+    const hourlyTerm: Term | null =
+      (position.hourly_coaching_rate_cents ?? 0) > 0 && hourlyHours > 0
+        ? {
+            key: "hourly",
+            formula: {
+              times: [count(Number(hourlyHours.toFixed(4)), "hours"), money(position.hourly_coaching_rate_cents!)],
+            },
+          }
+        : null;
+    const hourlyCents = hourlyTerm === null ? 0 : termCents(hourlyTerm);
     const total = position.annual_salary_cents + hourlyCents + bonus;
     // The hours behind its pay: its paid hours, and those it coaches by the hour at a rate of its own.
     const paidHours = (position.paid_hours_per_year ?? 0) + (hourlyCents > 0 ? hourlyHours : 0);
@@ -286,16 +335,59 @@ function summarizePositions(
       salaried_coaching_hours: charges?.coaching_hours ?? 0,
       salaried_coaching_cents: Math.round(charges?.coaching_cents ?? 0),
       hourly_coaching_hours: hourlyHours,
-      hourly_coaching_cents: Math.round(hourlyCents),
+      hourly_coaching_cents: hourlyCents,
       booking_hours: charges?.booking_hours ?? 0,
       booking_cents: Math.round(charges?.booking_cents ?? 0),
-      bonus_cents: Math.round(bonus),
-      total_pay_cents: Math.round(total),
+      bonus_cents: bonus,
+      total_pay_cents: total,
+      total_pay_explanation: totalPaySteps(position.annual_salary_cents, charges, hourlyTerm, bonus).join("\n"),
       payroll_tax_cents: Math.round(ctx.payrollTaxes.reduce((t, tax) => t + payrollTax(tax, total, paidHours), 0)),
       double_booked_hours: round2(doubleBooked.get(position.id)?.hours ?? 0),
       double_booked_dates: doubleBooked.get(position.id)?.dates ?? 0,
     };
   });
+}
+
+/**
+ * How a position's total pay is calculated: its salary, hourly coaching and bonus, then where its salary goes, its
+ * coaching and bookings at the salary's hourly equivalent and the rest to its pool.
+ */
+function totalPaySteps(
+  salary: number,
+  charges: PositionCharges | undefined,
+  hourly: Term | null,
+  bonus: number,
+): string[] {
+  const hourlyCents = hourly === null ? 0 : termCents(hourly);
+  const parts = [
+    ...(charges === undefined || charges.coaching_cents === 0
+      ? []
+      : [{ cents: charges.coaching_cents, label: "coaching" }]),
+    ...(charges?.bookings ?? []).map((b) => ({ cents: b.cents, label: b.name })),
+  ];
+  const rest = salary - parts.reduce((t, p) => t + p.cents, 0);
+  const pool = charges?.remainder_pool;
+  const split =
+    parts.length === 0
+      ? []
+      : [...parts, { cents: rest, label: pool == null ? "rest of salary" : `rest of salary in ${pool}` }];
+  const salarySteps = [
+    ...(charges?.coaching_cents ? charges.coaching_steps : []),
+    ...(charges?.bookings ?? []).flatMap((b) => b.steps),
+  ];
+  if (hourlyCents === 0 && bonus === 0) {
+    if (split.length === 0) return [`${formatMoney(salary)} = ${formatMoney(salary)} salary`];
+    return [sumStep(salary, split), ...salarySteps];
+  }
+  return [
+    sumStep(salary + hourlyCents + bonus, [
+      { cents: salary, label: "salary" },
+      ...(hourlyCents === 0 ? [] : [{ cents: hourlyCents, label: "hourly coaching" }]),
+      ...(bonus === 0 ? [] : [{ cents: bonus, label: "bonus" }]),
+    ]),
+    ...(split.length === 0 ? [] : [sumStep(salary, split, "salary"), ...salarySteps]),
+    ...(hourly === null ? [] : termSteps(hourly, hourlyCents)),
+  ];
 }
 
 /**
@@ -338,30 +430,47 @@ function checkForm990Lines(ctx: Context, lines: CostLine[]): void {
   }
 }
 
-/** Sums entries into lines by cost center, account, function and line key, in whole cents. */
+/** Each settled entry as a line, in whole cents, with its steps. */
 function sumLines(ctx: Context): CostLine[] {
-  const lines = new Map<string, CostLine & { exact: number }>();
+  ctx.settle();
+  const lines = new Map<string, { line: CostLine; entries: Entry[] }>();
   for (const e of ctx.entries) {
     const id = [e.cost_center_type, e.cost_center_id, e.account_id, e.function, e.line_key].join("|");
-    const line = lines.get(id) ?? {
-      cost_center_type: e.cost_center_type,
-      cost_center_id: e.cost_center_id,
-      account_id: e.account_id,
-      function: e.function,
-      amount_cents: 0,
-      line_key: e.line_key,
-      line_name: e.line_name,
-      explanation: e.explanation,
-      pool_id: e.pool_id,
-      exact: 0,
-    };
-    line.exact += e.amount;
-    lines.set(id, line);
+    const was = lines.get(id);
+    if (was !== undefined) {
+      was.line.amount_cents += e.amount;
+      was.entries.push(e);
+      continue;
+    }
+    lines.set(id, {
+      line: {
+        cost_center_type: e.cost_center_type,
+        cost_center_id: e.cost_center_id,
+        account_id: e.account_id,
+        function: e.function,
+        amount_cents: e.amount,
+        line_key: e.line_key,
+        line_name: e.line_name,
+        explanation: "",
+        pool_id: e.pool_id,
+      },
+      entries: [e],
+    });
   }
-  // Rounding each line key's running total across cost centers keeps its total to the cent. A pooled line's
-  // shares and what's left of it on the organization round as one.
-  const carried = new Map<string, number>();
   return [...lines.values()]
+    .map(({ line, entries }) => {
+      const steps =
+        entries.length === 1
+          ? entrySteps(entries[0]!)
+          : [
+              sumStep(
+                line.amount_cents,
+                entries.map((e) => ({ cents: e.amount })),
+              ),
+              ...entries.flatMap(entrySteps),
+            ];
+      return { ...line, explanation: steps.join("\n") };
+    })
     .sort(
       (a, b) =>
         (a.cost_center_id ?? "").localeCompare(b.cost_center_id ?? "") ||
@@ -369,12 +478,6 @@ function sumLines(ctx: Context): CostLine[] {
         a.account_id.localeCompare(b.account_id) ||
         a.cost_center_type.localeCompare(b.cost_center_type),
     )
-    .map(({ exact, ...line }) => {
-      const id = [line.account_id, line.function, line.line_key.replace(/^unrecovered:/, "pool:")].join("|");
-      const before = carried.get(id) ?? 0;
-      carried.set(id, before + exact);
-      return { ...line, amount_cents: Math.round(before + exact) - Math.round(before) };
-    })
     .filter((l) => l.amount_cents !== 0);
 }
 
@@ -385,6 +488,7 @@ function summarize(
   mtdcByOffering: Map<Id, number>,
   allocated: Map<Id, number>,
   terms: OfferingTerms,
+  charges: IndirectCosts["charges"],
 ): Pnl[] {
   const pnl = (
     level: Pnl["level"],
@@ -415,6 +519,16 @@ function summarize(
       ...counts,
       ...limits,
       breakeven_enrollment: null,
+      revenue_explanation: revenueSteps(ctx, level, own, revenue).join("\n"),
+      expense_explanation: expenseSteps(
+        ctx,
+        own,
+        expense,
+        counts.mtdc_cents,
+        level === "offering" ? (charges.get(key) ?? { cents: 0, term: null }) : undefined,
+        level === "offering" ? ctx.products.get(ctx.offeringsById.get(key)?.product_id ?? "")?.name : undefined,
+      ).join("\n"),
+      breakeven_explanation: null,
     };
   };
 
@@ -502,6 +616,78 @@ function summarize(
     }
   }
   return [...offeringPnl, ...productPnl, ...areaPnl, ...termPnl];
+}
+
+/**
+ * How a P&L's revenue is calculated. An offering's is its revenue lines; a product's, its offerings'; a program
+ * area's, its products'.
+ */
+function revenueSteps(ctx: Context, level: Pnl["level"], own: CostLine[], revenue: number): string[] {
+  const revenueLines = own.filter((l) => ctx.accountType(l.account_id) === "revenue");
+  if (revenueLines.length === 1) return revenueLines[0]!.explanation.split("\n");
+  if (level === "offering") {
+    if (revenueLines.length === 0) return [`${formatMoney(0)}: no revenue`];
+    return [
+      sumStep(
+        revenue,
+        revenueLines.map((l) => ({ cents: l.amount_cents, label: l.line_name })),
+      ),
+      ...revenueLines.flatMap((l) => l.explanation.split("\n")),
+    ];
+  }
+  const groupOf = (l: CostLine): string => {
+    if (l.cost_center_type !== "offering") return l.line_name;
+    const offering = ctx.offeringsById.get(l.cost_center_id ?? "");
+    if (offering === undefined) return l.line_name;
+    return level === "product"
+      ? ctx.offeringName(offering)
+      : (ctx.products.get(offering.product_id)?.name ?? l.line_name);
+  };
+  const groups = new Map<string, number>();
+  for (const l of revenueLines) groups.set(groupOf(l), (groups.get(groupOf(l)) ?? 0) + l.amount_cents);
+  if (groups.size === 0) return [`${formatMoney(0)}: no revenue`];
+  return [
+    sumStep(
+      revenue,
+      [...groups].map(([label, cents]) => ({ cents, label })),
+    ),
+  ];
+}
+
+/**
+ * How a P&L's expenses are calculated: direct costs + indirect costs, an offering's indirect costs as its rate × its
+ * MTDC, and MTDC as direct costs − excluded direct costs.
+ */
+function expenseSteps(
+  ctx: Context,
+  own: CostLine[],
+  expense: number,
+  mtdc: number,
+  charge: { cents: number; term: Term | null } | undefined,
+  product: string | undefined,
+): string[] {
+  const expenses = own.filter((l) => ctx.accountType(l.account_id) === "expense");
+  const indirect = expenses.filter((l) => l.line_key.startsWith("pool:")).reduce((t, l) => t + l.amount_cents, 0);
+  const direct = expense - indirect;
+  const steps = [
+    sumStep(expense, [
+      { cents: direct, label: "direct costs" },
+      { cents: indirect, label: "indirect costs" },
+    ]),
+  ];
+  if (charge !== undefined) {
+    if (charge.term !== null && charge.cents === indirect && indirect !== 0)
+      steps.push(...termSteps(charge.term, indirect));
+    else if (charge.term === null && indirect === 0)
+      steps.push(`${formatMoney(0)} indirect costs: ${product ?? "its product"} has no indirect cost rate`);
+    else if (indirect === 0) steps.push(`${formatMoney(0)} indirect costs: there are no indirect costs to recover`);
+  }
+  steps.push(
+    differenceStep({ cents: mtdc, label: "MTDC" }, { cents: direct, label: "direct costs" }, [
+      { cents: direct - mtdc, label: "excluded direct costs" },
+    ]),
+  );
+  return steps;
 }
 
 function divide(totals: Totals, by: number): Totals | null {

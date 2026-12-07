@@ -54,13 +54,13 @@ It returns:
   the organization, by account. Amounts are positive cents, but for the credit when the indirect cost
   rates over-recover (see [Indirect costs](#indirect-costs)); the account's type
   says whether it's revenue or expense. Each has a `line_key`, and a `line_name` that says in plain words what it is.
-  See [Line names](#line-names).
+  See [Line names](#line-names). Each also has its `explanation`. See [Explanations](#explanations).
 - `pnl`: each offering's revenue, costs by account, and net, then each product's and each program
   area's, which add up their offerings. Each also has its MTDC, enrollment, days and sailor-days.
   An offering's also has its `capacity`, `allocated_capacity` and `breakeven_enrollment`. See
   [A full program](#a-full-program).
   Last come each program area's terms. See [Terms](#terms).
-- `bonuses`: each bonus owner's net and bonus in each term. See [Bonuses](#bonuses).
+- `bonuses`: each bonus owner's bonus base and bonus in each term. See [Bonuses](#bonuses).
 - `organization`: the organization's year. See [The organization's totals](#the-organizations-totals).
 - `perDay(p)` and `perSailorDay(p)`: an offering's, product's or area's P&L for one day it runs, and
   for one sailor on one day.
@@ -381,7 +381,8 @@ The engine warns about:
 - A position costs its `annual_salary_cents`.
 - Its hourly rate is `annual_salary_cents / paid_hours_per_year`. The hours it spends coaching on a
   block out of its salary, and its `plan_salaried_bookings` hours, are charged at that rate to the offerings
-  or products they were for. A booking names a product or a program area, whose offerings share it
+  or products they were for. Its coaching is charged once, salary × hours ÷ paid hours, then split among the
+  offerings it coached by their hours. A booking names a product or a program area, whose offerings share it
   by MTDC. A booking that names both, or neither, is left out with a warning.
 - First, the `ga_share` part of the salary goes to management and general. If the hours charged to programs add up to
   more than what's left, the engine scales them down and shows a warning.
@@ -395,7 +396,8 @@ The engine warns about:
 - the hours it coached by the hour, and their wages
 - its booking hours, and what they charged
 - the bonuses that name it in `position_id`
-- its total pay: salary, hourly wages and bonus
+- its total pay: salary, hourly wages and bonus, with its `total_pay_explanation`, which also says where its salary
+  goes
 - the year's payroll taxes: each tax on wages on that total, and each tax by the hour on its paid hours
   per year and its hours coached by the hour
 - its double-booked hours: the hours another coach would need while it's on two or more blocks at
@@ -455,8 +457,8 @@ program.
   `plan_indirect_cost_rates`, × the offering's MTDC (see [MTDC](#mtdc)). A product with no rate pays none, and the
   engine warns (`no_indirect_cost_rate`). The database allows one rate for each product; the engine warns about any
   more (`many_indirect_cost_rates`), and counts the first. Only a Plan Admin sets the rate.
-- The indirect costs are split over the pools' lines by their size, keeping each line's account and
-  function, keyed `pool:<pool id>:<the original line key>`. Each is named for the pooled line, and its `pool_id`
+- An offering's indirect costs are rounded to the cent, then split over the pools' lines by their size, with the
+  rounding difference on the last, keeping each line's account and function, keyed `pool:<pool id>:<the original line key>`. Each is named for the pooled line, and its `pool_id`
   names its pool, so a product's P&L shows its indirect costs by pool and account.
 - What the rates recover is rate × MTDC over every offering. What they don't recover of each pooled line is
   under-recovered, and stays on the organization's books, keyed `unrecovered:<pool id>:<the original line key>`,
@@ -491,9 +493,11 @@ program.
 ### Bonuses
 
 - A bonus is paid per term. In each term its products have an offering in, a bonus owner earns
-  `bonus_rate` × the net of those offerings, if it's above zero. A term's loss doesn't lower
+  `bonus_rate` × the bonus base of those offerings, if it's above zero. A term's loss doesn't lower
   another term's bonus.
-- Its products' offerings in no term make one more net, for the year, with anything booked on
+- The **bonus base** is revenue − direct costs, not counting the bonus or scholarships, − indirect costs, counting
+  the bonus's share.
+- Its products' offerings in no term make one more base, for the year, with anything booked on
   the products themselves.
 - A bonus owner with a `term_id` is paid only in that term, on its offerings there. A term the
   Operations Plan doesn't have pays nothing, with a warning (`unknown_bonus_term`).
@@ -504,13 +508,13 @@ program.
   left out of it. The program's own net still shows them.
 - No bonus counts in any bonus's base, nor do the indirect costs of another bonus.
 - A bonus and its tax on wages count in MTDC (see [MTDC](#mtdc)), so after indirect costs a bonus carries its own:
-  with N the base before the bonus, b the `bonus_rate`, and k the indirect cost rate on each dollar of bonus, the
-  bonus is B = b × (N − k × B), so B = b × N ÷ (1 + b × k). k is the rates of the base's offerings, weighted as
-  the bonus is divided among them, × 1 plus the share of wages the payroll taxes take, counting only accounts
-  included in MTDC. Before indirect costs, k is 0.
+  the base's indirect costs are each of its products' rate × (M + B), with M the MTDC of its offerings before the
+  bonus, and B the bonus and its tax on wages there, on accounts included in MTDC. The bonus is the amount, to the
+  cent, that's `bonus_rate` × the base it leaves. Before indirect costs, the base has none.
 - Each term's bonus is divided among that term's offerings by revenue. If none has revenue,
   they share it evenly; if there are none, it's left out. Either way the engine warns.
-- `bonuses` has a row for each owner and term: the net the bonus is on, which can be below zero, and the bonus.
+- `bonuses` has a row for each owner and term: the bonus base, which can be below zero, the bonus, and its
+  `bonus_explanation`.
   Its `program_area_id` is the area of all the owner's products, or null when they're in more than
   one.
 - Each tax on wages × the bonus is booked on the same offerings. A bonus pays for no hours, so no tax
@@ -551,6 +555,40 @@ Each line's `line_name` says what it is:
 - a bonus is "Bonus: <role>", and each tax on it "<tax> on bonus: <role>"
 - an offering's indirect costs, and what the rates under- or over-recover on the organization, are named for the
   pooled line, such as "Medicare", with the pool in `pool_id`. Nothing reads data from a name.
+
+### Explanations
+
+Each figure says how it's calculated ([cyc-seattle/platform#475](https://github.com/cyc-seattle/platform/issues/475)):
+each line's `explanation`, a P&L's `revenue_explanation`, `expense_explanation` and, for an offering with a capacity,
+`breakeven_explanation`, a bonus's `bonus_explanation`, and a position's `total_pay_explanation`. Each is the result
+first, one step a line, in the [glossary's](glossary.md) words:
+
+```text
+$12,100.63 = $10,480.50 direct costs + $1,620.13 indirect costs
+$1,620.13 = 25% indirect cost rate × $6,480.50 MTDC
+$6,480.50 MTDC = $10,480.50 direct costs − $4,000.00 excluded direct costs
+```
+
+- Money shows cents. An uneven rate is written as amounts, such as "$70,000.00 salary × 84 hours ÷ 2,080 paid hours",
+  not as a rounded hourly rate.
+- Every amount is rounded to the cent when it's recorded, half away from zero, and each later step reads the rounded
+  amount, so every step adds up exactly as written. A line is rounded once, after its parts are added up, so an
+  offering's coach wages are its staff hours at each level × the level's rate.
+- A split, such as an indirect cost among pooled lines or a bonus among offerings, rounds each share, and puts the
+  rounding difference on the last: "+ $0.01 rounding".
+- An activity cost names itself and its date: "$900.00 = Lodging on October 16".
+- An activity its activity block's offerings share is costed with the rest of what they share, then split by target
+  enrollment: "$4,992.00 = $6,552.00 shared activities × 16 target enrollment ÷ 21 target enrollment".
+- A program cost or program area cost is split among its offerings, but each share's `explanation` is the whole
+  cost's, such as "$1,560.00 = 60 hours × $26.00 Senior Instructor", since a statement shows it once at its full
+  amount.
+- An indirect cost line: "$225.86 = $1,620.13 indirect costs × $24,000.00 Insurance ÷ $172,158.00 indirect costs".
+- Break even gives the fees at it, and at one fewer: "29 enrollment: $12,180.00 in fees covers $12,132.13 in costs",
+  then "28 enrollment: $11,760.00 in fees is $356.38 short of $12,116.38".
+- `src/planning/explain.ts` writes and checks the steps. Every unit test's plan checks that its steps add up.
+
+Results calculated before cyc-seattle/platform#475 rounded each line once, at the end, so they may differ by a cent,
+and their explanations are in an older style, such as "40000¢ × 12 enrolled".
 
 ### The organization's totals
 

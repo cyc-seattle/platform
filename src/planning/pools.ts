@@ -1,4 +1,5 @@
 import type { Context, Entry } from "./context.ts";
+import { money, percent, splitTerms, termCents, type Term } from "./explain.ts";
 import { mtdc } from "./measures.ts";
 import type { Id } from "./types.ts";
 
@@ -10,6 +11,8 @@ export interface IndirectCosts {
   recovered: number;
   /** The one rate that would recover every indirect cost: indirect costs ÷ every product's MTDC. Null with no MTDC. */
   full_recovery_rate: number | null;
+  /** Each offering's indirect costs, and how they're calculated: null when its product has no rate. */
+  charges: Map<Id, { cents: number; term: Term | null }>;
 }
 
 /**
@@ -40,12 +43,13 @@ export function indirectCostRates(ctx: Context): Map<Id, number> {
  * word under-recovered, and stays so stored results keep it.
  */
 export function allocateIndirectCosts(ctx: Context, rates: Map<Id, number>): IndirectCosts {
+  ctx.settle();
   const pooled: Entry[] = [];
   const kept: Entry[] = [];
   for (const e of ctx.entries) (e.cost_center_type === "pool" ? pooled : kept).push(e);
   const indirect = pooled.reduce((t, e) => t + e.amount, 0);
 
-  const charges = new Map<Id, number>();
+  const charges = new Map<Id, { cents: number; term: Term | null }>();
   let base = 0;
   for (const o of ctx.data.plan_offerings) {
     if (!ctx.products.has(o.product_id)) continue;
@@ -63,46 +67,68 @@ export function allocateIndirectCosts(ctx: Context, rates: Map<Id, number>): Ind
         },
       );
     }
-    charges.set(o.id, (rate ?? 0) * own);
+    const term: Term | null =
+      rate === undefined
+        ? null
+        : { key: "indirect", formula: { times: [percent(rate, "indirect cost rate"), money(own, "MTDC")] } };
+    charges.set(o.id, { cents: term === null ? 0 : termCents(term), term });
   }
   const full_recovery_rate = base > 0 ? indirect / base : null;
-  let recovered = [...charges.values()].reduce((t, c) => t + c, 0);
+  let recovered = [...charges.values()].reduce((t, c) => t + c.cents, 0);
   if (indirect === 0 && recovered > 0) {
     ctx.warn("no_indirect_costs", "There are no indirect costs, so no product pays its indirect cost rate.");
     recovered = 0;
+    for (const [key, c] of charges) charges.set(key, { ...c, cents: 0 });
   }
 
-  const pools = new Map(ctx.data.plan_pools.map((p) => [p.id, p]));
   ctx.entries.splice(0, ctx.entries.length, ...kept);
-  for (const e of pooled) {
-    const name = pools.get(e.cost_center_id ?? "")?.name ?? "Pool";
-    const part = recovered === 0 ? 0 : e.amount / indirect;
-    const base = {
-      account_id: e.account_id,
-      function: e.function,
-      stage: "pool" as const,
-      pool_id: e.cost_center_id,
-      line_name: e.line_name,
-    };
-    for (const [key, charge] of charges) {
+  const recoveredOf = pooled.map(() => 0);
+  const base_ = (e: Entry) => ({
+    account_id: e.account_id,
+    function: e.function,
+    stage: "pool" as const,
+    pool_id: e.cost_center_id,
+    line_name: e.line_name,
+  });
+  for (const [key, charge] of charges) {
+    if (charge.cents === 0) continue;
+    // Each pooled line takes its part of the offering's indirect costs, and the last any rounding difference.
+    const shares = splitTerms(
+      charge.cents,
+      pooled.map((e) => ({
+        key: `pool:${e.cost_center_id}:${e.line_key}`,
+        formula: {
+          times: [money(charge.cents, "indirect costs"), money(e.amount, e.line_name)],
+          per: [money(indirect, "indirect costs")],
+        },
+      })),
+    );
+    shares.forEach((term, i) => {
+      const e = pooled[i]!;
+      recoveredOf[i] = recoveredOf[i]! + termCents(term);
       ctx.book({
-        ...base,
+        ...base_(e),
         cost_center_type: "offering",
         cost_center_id: key,
-        amount: charge * part,
         line_key: `pool:${e.cost_center_id}:${e.line_key}`,
-        explanation: `${name}: ${e.explanation}, its part of its indirect cost rate × its MTDC`,
+        terms: [term],
       });
-    }
-    const left = e.amount - recovered * part;
-    ctx.book({
-      ...base,
-      cost_center_type: "org",
-      cost_center_id: null,
-      amount: left,
-      line_key: `unrecovered:${e.cost_center_id}:${e.line_key}`,
-      explanation: `${name}: ${e.explanation}, ${left >= 0 ? "under-recovered" : "over-recovered"} by the indirect cost rates`,
     });
   }
-  return { indirect, recovered, full_recovery_rate };
+  pooled.forEach((e, i) => {
+    ctx.book({
+      ...base_(e),
+      cost_center_type: "org",
+      cost_center_id: null,
+      line_key: `unrecovered:${e.cost_center_id}:${e.line_key}`,
+      terms: [
+        {
+          key: `unrecovered:${e.cost_center_id}:${e.line_key}`,
+          formula: { times: [money(e.amount, e.line_name)], minus: [money(recoveredOf[i]!, "recovered")] },
+        },
+      ],
+    });
+  });
+  ctx.settle();
+  return { indirect, recovered, full_recovery_rate, charges };
 }

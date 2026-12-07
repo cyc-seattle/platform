@@ -1,5 +1,6 @@
 // Small invented fixtures. Every figure here is made up.
 import { computePlan as engine } from "../../src/planning/index.ts";
+import { explanationProblems } from "./explained.ts";
 import type {
   Account,
   CostLine,
@@ -123,7 +124,11 @@ export function computePlan(data: PlanData): EngineOutput {
       .filter((o) => o.offering_id !== null && !listed.has(o.offering_id))
       .map((o) => ({ id: o.offering_id!, product_id: o.product_id ?? "", name: o.name ?? null })),
   ];
-  return engine({ ...data, offerings: [...new Map(offerings.map((o) => [o.id, o])).values()] });
+  const out = engine({ ...data, offerings: [...new Map(offerings.map((o) => [o.id, o])).values()] });
+  // Every plan a test calculates also checks that its explanations add up exactly as written.
+  const problems = explanationProblems(out);
+  if (problems.length > 0) throw new Error(`Explanations don't add up:\n${problems.slice(0, 10).join("\n")}`);
+  return out;
 }
 
 export function emptyPlan(overrides: Partial<PlanData> = {}): PlanData {

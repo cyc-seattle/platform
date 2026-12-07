@@ -486,6 +486,7 @@ export interface CostLine {
   line_key: string;
   /** What the line is, in plain words, such as "Payroll tax". */
   line_name: string;
+  /** How the amount is calculated, the result first, one step a line. */
   explanation: string;
   /** For indirect costs, and what the rates under- or over-recover, the pool whose line it is. */
   pool_id: Id | null;
@@ -528,6 +529,11 @@ export interface Pnl extends Totals {
    * area.
    */
   breakeven_enrollment: number | null;
+  /** How its revenue, expenses and break even are calculated, the result first, one step a line. */
+  revenue_explanation: string;
+  expense_explanation: string;
+  /** Null without a break even to explain: for a product or area, or an offering with no capacity. */
+  breakeven_explanation: string | null;
 }
 
 /** An activity with the staffing the engine gave it. */
@@ -630,6 +636,8 @@ export interface PositionSummary {
   bonus_cents: number;
   /** Salary, hourly wages and bonus. */
   total_pay_cents: number;
+  /** How its total pay is calculated, and where its salary goes, one step a line. */
+  total_pay_explanation: string;
   /** The year's payroll taxes on its total pay and paid hours. */
   payroll_tax_cents: number;
   /** Hours another coach would need while it's on two or more groups at once: n − 1 for n groups. */
@@ -648,9 +656,11 @@ export interface BonusSummary {
   /** A `plan_terms` id, or null for its offerings in no term. */
   term_id: Id | null;
   bonus_rate: number;
-  /** The net the bonus is figured on, which can be below zero. */
+  /** The bonus base the bonus is figured on, which can be below zero. */
   net_cents: number;
   bonus_cents: number;
+  /** How the bonus is calculated, the result first, one step a line. */
+  bonus_explanation: string;
 }
 
 export interface EngineOutput {

@@ -1,4 +1,5 @@
 import type { Context, EntryInput } from "./context.ts";
+import { count, explainTerms, mergeTerms, money, splitTerms, termCents, type Term } from "./explain.ts";
 import { spreadWeights } from "./measures.ts";
 import type { CostCenterType, Id, PlanBudgetLine } from "./types.ts";
 
@@ -6,7 +7,8 @@ import type { CostCenterType, Id, PlanBudgetLine } from "./types.ts";
  * Records amounts on their cost centers. Amounts on an offering, a pool or the organization are
  * recorded right away. Amounts on a product or program area wait until `flush`, then are divided
  * among its offerings by MTDC, so every offering's own costs are in first, whatever order the lines
- * come in.
+ * come in. Each offering's share keeps the cost's own steps, at its full amount, since a statement shows a program
+ * cost once (cyc-seattle/platform#475).
  */
 export class CostCenterBooker {
   private readonly ctx: Context;
@@ -30,18 +32,19 @@ export class CostCenterBooker {
   }
 
   flush(): void {
+    this.ctx.settle();
     const pending = this.pending.splice(0);
     const weights = pending.map((entry) =>
       this.weightsFor(entry.cost_center_type as "product" | "program_area", entry.cost_center_id as Id),
     );
     pending.forEach((entry, i) => {
       const w = weights[i] ?? null;
+      const key = entry.cost_center_id ?? "";
+      const name =
+        entry.cost_center_type === "product"
+          ? (this.ctx.products.get(key)?.name ?? key)
+          : (this.ctx.areas.get(key)?.name ?? key);
       if (w === null) {
-        const key = entry.cost_center_id ?? "";
-        const name =
-          entry.cost_center_type === "product"
-            ? (this.ctx.products.get(key)?.name ?? key)
-            : (this.ctx.areas.get(key)?.name ?? key);
         this.ctx.warn(
           `${entry.cost_center_type}_without_offerings`,
           `${name} has no offerings this year, so ${entry.line_name} stays on it.`,
@@ -50,16 +53,35 @@ export class CostCenterBooker {
         this.ctx.book(entry);
         return;
       }
-      for (const [key, share] of w) {
+      const terms = mergeTerms(entry.terms);
+      const total = terms.reduce((t, term) => t + termCents(term), 0);
+      if (total === 0) return;
+      const steps = explainTerms(terms);
+      const base = [...w.values()].reduce((t, v) => t + v, 0);
+      const offerings = [...w.keys()];
+      const shares = splitTerms(
+        total,
+        offerings.map((o) => ({
+          key: o,
+          formula:
+            base > 0
+              ? { times: [money(total), money(w.get(o)!, "MTDC")], per: [money(base, `${name} MTDC`)] }
+              : { times: [money(total)], per: [count(offerings.length, "offerings")] },
+        })),
+      );
+      shares.forEach((share, j) => {
+        const amount = termCents(share);
         this.ctx.book({
           ...entry,
           cost_center_type: "offering",
-          cost_center_id: key,
-          amount: entry.amount * share,
-          paid_hours: (entry.paid_hours ?? 0) * share,
+          cost_center_id: offerings[j]!,
+          amount,
+          steps,
+          paid_hours: (entry.paid_hours ?? 0) * (base > 0 ? w.get(offerings[j]!)! / base : 1 / offerings.length),
         });
-      }
+      });
     });
+    this.ctx.settle();
   }
 }
 
@@ -114,10 +136,9 @@ export function bookBudgetLines(ctx: Context, booker: CostCenterBooker): void {
       cost_center_id: onOrg ? null : line.cost_center_id,
       account_id: line.account_id,
       function: ctx.functionFor(line.account_id, line.function, onOrg ? "org" : line.cost_center_type),
-      amount: line.amount_cents,
       line_key: `budget:${line.id}`,
       line_name: line.name,
-      explanation: line.name,
+      terms: [enteredTerm(`budget:${line.id}`, line.amount_cents)],
     });
   }
 }
@@ -140,12 +161,21 @@ export function bookLaborLines(ctx: Context, booker: CostCenterBooker): void {
       cost_center_id: line.cost_center_type === "org" ? null : line.cost_center_id,
       account_id: line.account_id,
       function: ctx.functionFor(line.account_id, line.function, line.cost_center_type),
-      amount: line.hours * rate,
       line_key: `labor:${line.id}`,
       line_name: line.name,
-      explanation: `${line.name}: hours × ${names.get(level) ?? "the staff level"}'s rate`,
+      terms: [
+        {
+          key: `labor:${line.id}`,
+          formula: { times: [count(line.hours, "hours"), money(rate, names.get(level) ?? "an hour")] },
+        },
+      ],
       wages: true,
       paid_hours: rate > 0 ? line.hours : 0,
     });
   }
+}
+
+/** An amount a planner enters, such as a budget line's. */
+export function enteredTerm(key: string, cents: number, note = "entered as a fixed cost"): Term {
+  return { key, formula: { times: [money(cents)] }, note };
 }

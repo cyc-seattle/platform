@@ -133,7 +133,7 @@ describe("labor lines", () => {
     data.plan_staff_levels = [level];
     data.plan_labor_lines = [laborLine("head", { name: "Training", hours: 4 })];
     const [line] = computePlan(data).lines.filter((l) => l.line_key.startsWith("labor:"));
-    expect(line?.explanation).toBe("Training: hours × Head Instructor's rate");
+    expect(line?.explanation).toBe("$100.00 = 4 hours × $25.00 Head Instructor");
   });
 
   it("leaves out a line whose staff level has no rate in the Operations Plan, and says so", () => {
