@@ -40,7 +40,7 @@ From the Operations Plan:
   levels' names are in the catalog's `staff_levels`, such as Senior Instructor.
 - `plan_salaried_positions`: each position's `id`, name and `hourly_coaching_rate_cents`.
 - `plan_boat_rates`: which boat classes have a charter rate, for boats the organization doesn't have.
-- `plan_rates`: the year's standard prices, such as Lodging, a night, each with its `id`, `amount_cents` and account.
+- `plan_rates`: the year's standard prices, such as Lodging, a night, each with its `id`, `amount_cents`, `unit` and account.
 - Each boat class's `max_capacity` from `boat_classes`. A powerboat's class, such as RIB, takes 0.
 
 From the catalog's asset list, how many boats of each class, sail or power, the organization has on

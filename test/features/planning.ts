@@ -821,6 +821,7 @@ Step('the Operations Plan\'s rate "Lodging, a night" of {money}', async (_, mone
       id: randomUUID(),
       plan_id: await p.operationsPlan(),
       name: "Lodging, a night",
+      unit: "nights",
       amount_cents: cents(money),
       account_id: await p.account("costs"),
     })

@@ -173,7 +173,7 @@ such as Summer Camp's setup, clean up and powerboats on July 13.
   (`resources`). With no charter rate, it costs nothing, and the engine warns (`no_charter_rate`).
 - An activity's costs (`plan_activity_costs`), such as airfare, lodging, miles, an entry fee or food, are each a
   line named for it: its `quantity` at one of the year's rates (`plan_rates`), booked to the rate's account, such
-  as "$900.00 = 6 × $150.00 Lodging, a night", or else the whole `amount_cents` the planner enters, on its own
+  as "$900.00 = 6 nights × $150.00 Lodging, a night", or else the whole `amount_cents` the planner enters, on its own
   `account_id`. The engine doesn't count people for them: the planner works out the number, such as 3 nights for
   2 staff, 6. A cost at a rate the Operations Plan doesn't have warns (`unknown_rate`), and so does one with
   neither a rate nor an amount and account (`cost_without_amount`); each costs nothing.

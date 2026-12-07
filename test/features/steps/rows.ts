@@ -540,7 +540,12 @@ export const builders: Record<string, (fixed: Row) => Promise<Row>> = {
       sort: 1,
     }),
   plan_rates: async (fixed) =>
-    inPlan(fixed, { name: `Lodging, a night ${key("rate")}`, amount_cents: 15_000, account_id: row["accounts"] }),
+    inPlan(fixed, {
+      name: `Lodging, a night ${key("rate")}`,
+      amount_cents: 15_000,
+      account_id: row["accounts"],
+      unit: "nights",
+    }),
   plan_payroll_taxes: async (fixed) => inPlan(fixed, { name: `Payroll tax ${key("tax")}`, wage_share: 0.062 }),
   plan_revenue_charges: async (fixed) =>
     inPlan(fixed, {

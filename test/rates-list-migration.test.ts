@@ -57,14 +57,14 @@ describe("the rates list migration", { timeout: 30_000 }, () => {
     await migrate(db);
     await migrate(db);
     const { rows } = await db.query(
-      "SELECT plan_id, name, amount_cents, account_id FROM plan_rates ORDER BY plan_id, name",
+      "SELECT plan_id, name, unit, amount_cents, account_id FROM plan_rates ORDER BY plan_id, name",
     );
     expect(rows).toEqual([
-      { plan_id: FROZEN_OPS, name: "Mileage, a mile", amount_cents: 66, account_id: TRAVEL },
-      { plan_id: DRAFT_OPS, name: "Lodging, a night", amount_cents: 15000, account_id: TRAVEL },
-      { plan_id: DRAFT_OPS, name: "Mileage, a mile", amount_cents: 73, account_id: TRAVEL },
+      { plan_id: FROZEN_OPS, name: "Mileage, a mile", unit: "miles", amount_cents: 66, account_id: TRAVEL },
+      { plan_id: DRAFT_OPS, name: "Lodging, a night", unit: "nights", amount_cents: 15000, account_id: TRAVEL },
+      { plan_id: DRAFT_OPS, name: "Mileage, a mile", unit: "miles", amount_cents: 73, account_id: TRAVEL },
     ]);
-    expect(await columns(db, "plan_rates")).toEqual(["account_id", "amount_cents", "id", "name", "plan_id"]);
+    expect(await columns(db, "plan_rates")).toEqual(["account_id", "amount_cents", "id", "name", "plan_id", "unit"]);
     const { rows: constraints } = await db.query(
       "SELECT conname, contype FROM pg_constraint WHERE conrelid = 'plan_rates'::regclass AND contype IN ('p', 'f', 'u') ORDER BY conname",
     );
@@ -80,6 +80,7 @@ describe("the rates list migration", { timeout: 30_000 }, () => {
       { field: "name", special: null },
       { field: "amount_cents", special: null },
       { field: "account_id", special: "m2o" },
+      { field: "unit", special: null },
     ]);
     expect((await db.query("SELECT many_field, one_collection FROM directus_relations")).rows).toEqual([
       { many_field: "account_id", one_collection: "accounts" },

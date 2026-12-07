@@ -1002,7 +1002,7 @@ describe("staffing", () => {
     const out = computePlan(data);
     const line = out.lines.find((l) => l.line_name === "Hotel")!;
     expect(line).toMatchObject({ account_id: A.travel, amount_cents: 90_000, cost_center_id: off.id });
-    expect(line.explanation).toContain("$900.00 = 6 × $150.00 Lodging, a night");
+    expect(line.explanation).toContain("$900.00 = 6 nights × $150.00 Lodging, a night");
   });
 
   it("warns about a cost at a missing rate, or with neither a rate nor an amount and account", () => {

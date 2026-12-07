@@ -1069,7 +1069,7 @@ export class Staffing {
             }
           : {
               key: `cost:${cost.id}`,
-              formula: { times: [count(cost.quantity ?? 1), money(rate.amount_cents, rate.name)] },
+              formula: { times: [count(cost.quantity ?? 1, rate.unit), money(rate.amount_cents, rate.name)] },
             };
       this.book(block, rate?.account_id ?? cost.account_id!, [term], `costs:${cost.name}`, cost.name);
     }

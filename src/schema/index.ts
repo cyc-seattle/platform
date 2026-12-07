@@ -1122,6 +1122,8 @@ export interface PlanRates {
   amount_cents: number;
   /** Where a cost at this rate is booked. */
   account_id: string | Accounts;
+  /** What the rate is for, as it reads after a number, such as nights, miles or people. */
+  unit: string;
 }
 
 /** Each bonus in a Financial Plan, for each term, and for the offerings in no term on the year. A draft's are worked out again a moment after each change to it, and a frozen one's when it's frozen, and then never change. */

@@ -275,6 +275,8 @@ export interface PlanRate extends PlanRow {
   /** For one. */
   amount_cents: number;
   account_id: Id;
+  /** What it's for, as it reads after a number, such as "nights". */
+  unit: string;
 }
 
 export interface PlanLaborLine extends PlanRow {

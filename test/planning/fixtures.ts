@@ -537,7 +537,14 @@ export function pool(overrides: Partial<PlanPool> = {}): PlanPool {
 
 /** One of the year's rates, in the Operations Plan, on the travel account. */
 export function rate(overrides: Partial<PlanRate> = {}): PlanRate {
-  return { ...versioned("rate"), name: "Lodging, a night", amount_cents: 15_000, account_id: A.travel, ...overrides };
+  return {
+    ...versioned("rate"),
+    name: "Lodging, a night",
+    amount_cents: 15_000,
+    account_id: A.travel,
+    unit: "nights",
+    ...overrides,
+  };
 }
 
 /** A cost of an activity, on the travel account. */
