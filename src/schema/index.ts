@@ -793,7 +793,15 @@ export interface OrganizationCostAccounts {
   id: string;
   organization_id: string | Organizations;
   cost_type:
-    "coach_wages" | "salaries" | "payroll_tax" | "powerboats" | "boat_maintenance" | "resources" | "cogs" | "card_fees";
+    | "coach_wages"
+    | "salaries"
+    | "payroll_tax"
+    | "powerboats"
+    | "boat_maintenance"
+    | "resources"
+    | "travel"
+    | "cogs"
+    | "card_fees";
   account_id: string | Accounts;
 }
 

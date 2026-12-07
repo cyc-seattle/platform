@@ -227,7 +227,7 @@ erDiagram
     organization_cost_accounts {
         uuid id PK
         uuid organization_id FK
-        string cost_type "coach_wages|salaries|payroll_tax|powerboats|boat_maintenance|resources|cogs"
+        string cost_type "coach_wages|salaries|payroll_tax|powerboats|boat_maintenance|resources|travel|cogs"
         uuid account_id FK
     }
 ```

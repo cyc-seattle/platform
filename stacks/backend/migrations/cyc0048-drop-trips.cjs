@@ -2,12 +2,10 @@
 // start, before it serves, and records it in directus_migrations. CommonJS, with no imports.
 //
 // Costs are on activities, each its whole amount, and the engine no longer counts a trip's coaches
-// (cyc-seattle/platform#477), so they go:
-// - The travel cost type's account, which only trips were booked to.
-// - plan_trips and plan_activities.trip_id, when no trip is left. Prod had none. A database that has some keeps
-//   them for a person to move into costs, since the apply never deletes a table or a field.
-// The schema apply never deletes a collection, so this drops them, with Directus's records of them. plan_rates
-// stays: its lodging and mileage rates are the year's standard prices for trips.
+// (cyc-seattle/platform#477), so plan_trips and plan_activities.trip_id go, when no trip is left. Prod had none. A
+// database that has some keeps them for a person to move into costs, since the apply never deletes a table or a
+// field. The schema apply never deletes a collection, so this drops them, with Directus's records of them.
+// plan_rates stays: its lodging and mileage rates are the year's standard prices for trips.
 //
 // It's one statement, so Postgres runs it in one transaction. It does nothing once they're gone, or on a new
 // database.
@@ -17,10 +15,6 @@ DO $migration$
 DECLARE
   used boolean;
 BEGIN
-  IF to_regclass('organization_cost_accounts') IS NOT NULL THEN
-    DELETE FROM organization_cost_accounts WHERE cost_type = 'travel';
-  END IF;
-
   IF to_regclass('plan_trips') IS NULL THEN
     RETURN;
   END IF;

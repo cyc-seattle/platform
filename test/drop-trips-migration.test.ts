@@ -2,7 +2,7 @@ import { PGlite } from "@electric-sql/pglite";
 import { describe, expect, it } from "vitest";
 import { up } from "../stacks/backend/migrations/cyc0048-drop-trips.cjs";
 
-// Trips and the travel cost type gone, for costs on activities, and the rates kept (cyc-seattle/platform#477), in a real Postgres (PGlite), with
+// Trips gone, for costs on activities, and the rates kept (cyc-seattle/platform#477), in a real Postgres (PGlite), with
 // a trigger like the frozen-plans hook's that refuses every write to the activities.
 
 const migrate = (db: PGlite) => up({ raw: (sql: string) => db.exec(sql) });
@@ -21,8 +21,6 @@ async function before(trips: boolean) {
     CREATE TABLE plan_rates (id uuid PRIMARY KEY, plan_id uuid NOT NULL UNIQUE, lodging_per_night_cents integer,
       mileage_rate_cents integer);
     CREATE TABLE plan_trips (id uuid PRIMARY KEY, plan_id uuid, name varchar(255));
-    CREATE TABLE organization_cost_accounts (id uuid PRIMARY KEY, cost_type varchar(255));
-    INSERT INTO organization_cost_accounts VALUES ('${id(60)}', 'travel'), ('${id(61)}', 'coach_wages');
     CREATE TABLE plan_activities (id uuid PRIMARY KEY, plan_id uuid, trip_id uuid REFERENCES plan_trips (id));
     INSERT INTO plan_rates VALUES ('${id(20)}', '${id(10)}', NULL, 66);
     INSERT INTO plan_activities VALUES ('${id(40)}', '${id(11)}', NULL);
@@ -59,9 +57,6 @@ describe("the drop trips migration", { timeout: 30_000 }, () => {
     expect(await exists(db, "plan_rates")).toBe(true);
     expect((await db.query("SELECT mileage_rate_cents FROM plan_rates")).rows).toEqual([{ mileage_rate_cents: 66 }]);
     expect(await exists(db, "plan_trips")).toBe(false);
-    expect((await db.query("SELECT cost_type FROM organization_cost_accounts")).rows).toEqual([
-      { cost_type: "coach_wages" },
-    ]);
     expect(await columns(db, "plan_activities")).toEqual(["id", "plan_id"]);
     expect((await db.query("SELECT collection, field FROM directus_fields ORDER BY id")).rows).toEqual([
       { collection: "plan_rates", field: "id" },

@@ -114,7 +114,7 @@ Plan policy can read them.
   late December of one plan and a block in January of the next aren't checked against each other.
 - Each staff level, salaried position and boat class has one rate for the year.
 - Each cost the engine calculates (coach wages, salaries, payroll tax, powerboats, boat maintenance,
-  boat charters (`resources`) and COGS) is recorded in the account set for it in
+  boat charters (`resources`), travel and COGS) is recorded in the account set for it in
   `organization_cost_accounts`. If no account is set, the engine leaves that cost out and shows a
   warning.
 

@@ -38,6 +38,7 @@ const COST_TYPES: Record<CostType, string> = {
   powerboats: "powerboats",
   boat_maintenance: "boat maintenance",
   resources: "boat charters",
+  travel: "travel",
   cogs: "cost of goods sold",
 };
 
