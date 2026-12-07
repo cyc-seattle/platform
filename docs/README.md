@@ -24,6 +24,7 @@ How CYC's shared Google Cloud platform is built and run, for anyone who works on
 - [HR: schema](hr-schema.md): staff roles and levels
 - [Planning: schema](planning-schema.md)
 - [Planning: engine](planning-engine.md): how a plan's numbers are calculated
+- [Planning: glossary](glossary.md): one name for each of a plan's terms, and the names it retired
 
 ## Reference
 
