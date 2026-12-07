@@ -57,6 +57,8 @@ export interface Account {
   parent_id: Id | null;
   contra_account_id: Id | null;
   retired: boolean;
+  /** Whether a cost on it counts toward MTDC; none counts as yes. Only activity costs read it so far. */
+  in_mtdc?: boolean;
 }
 
 export interface Qualification {

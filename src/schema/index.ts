@@ -131,6 +131,8 @@ export interface Accounts {
   contra_account_id: string | Accounts | null;
   /** Kept for history, and closed to new lines. */
   retired: boolean;
+  /** Counts toward modified total direct costs (MTDC). Clear it for an account 2 CFR 200.1 leaves out, such as participant support or rent. */
+  in_mtdc: boolean;
 }
 
 /** One day an offering meets, with its times. */

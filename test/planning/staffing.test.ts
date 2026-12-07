@@ -983,6 +983,23 @@ describe("staffing", () => {
     expect(total(computePlan(data), { line: "costs", account_id: A.resources })).toBe(45_000);
   });
 
+  it("counts a cost toward MTDC only if its account does", () => {
+    const p = product();
+    const off = offering(p.id, { target_enrollment: 7 });
+    const overnight = activity(off.id, { uses_boats: false });
+    const data = emptyPlan({
+      products: [p],
+      plan_offerings: [off],
+      plan_activities: [overnight],
+      plan_activity_costs: [
+        cost(overnight.id, { name: "Airfare", amount_cents: 60_000 }),
+        cost(overnight.id, { name: "Food", amount_cents: 45_000, account_id: A.resources }),
+      ],
+    });
+    data.accounts = data.accounts.map((a) => (a.id === A.resources ? { ...a, in_mtdc: false } : a));
+    expect(pnlOf(computePlan(data), off.id).mtdc_cents).toBe(60_000);
+  });
+
   it("shares a cost on an activity with no offering among its block's offerings, by participants", () => {
     const p = product();
     const [x, y] = [offering(p.id, { target_enrollment: 6 }), offering(p.id, { target_enrollment: 2 })];

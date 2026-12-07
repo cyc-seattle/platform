@@ -923,12 +923,17 @@ export class Staffing {
     };
   }
 
-  /** Books each activity's costs, each its whole amount, as its staff and boats are. */
+  /**
+   * Books each activity's costs, each its whole amount, as its staff and boats are. Its account says whether it
+   * counts toward MTDC.
+   */
   private bookCosts(blocks: Map<Id, Block>): void {
-    for (const cost of this.ctx.data.plan_activity_costs ?? []) {
+    const { ctx } = this;
+    for (const cost of ctx.data.plan_activity_costs ?? []) {
       const block = blocks.get(cost.activity_id);
       if (block === undefined) continue;
-      this.book(block, cost.account_id, cost.amount_cents, `costs:${cost.name}`, cost.name, cost.name);
+      const mtdc = ctx.accounts.get(cost.account_id)?.in_mtdc === false ? 0 : 1;
+      this.book(block, cost.account_id, cost.amount_cents, `costs:${cost.name}`, cost.name, cost.name, mtdc);
     }
   }
 }

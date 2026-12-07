@@ -1749,6 +1749,48 @@ fields:
       has_auto_increment: false
       foreign_key_table: null
       foreign_key_column: null
+  - collection: accounts
+    field: in_mtdc
+    type: boolean
+    meta:
+      collection: accounts
+      conditions: null
+      display: null
+      display_options: null
+      field: in_mtdc
+      group: null
+      hidden: false
+      interface: boolean
+      note: Counts toward modified total direct costs (MTDC). Clear it for an account 2 CFR 200.1 leaves out, such as participant support or rent.
+      options: null
+      readonly: false
+      required: true
+      searchable: true
+      sort: 11
+      special: null
+      translations:
+        - language: en-US
+          translation: MTDC
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: in_mtdc
+      table: accounts
+      data_type: boolean
+      default_value: true
+      max_length: null
+      numeric_precision: null
+      numeric_scale: null
+      is_nullable: false
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: null
+      foreign_key_column: null
   - collection: boat_classes
     field: id
     type: uuid

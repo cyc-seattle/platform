@@ -176,7 +176,7 @@ such as Summer Camp's setup, clean up and coach boats on July 13.
 - An activity's costs (`plan_activity_costs`), such as airfare, lodging, miles, an entry fee or food, are
   each the whole `amount_cents` the planner enters, booked to its `account_id` as a line named for it.
   The engine doesn't count people for them: the planner works out the number, such as 9 people's food
-  at $50. They're split like its staff and boats, and count toward MTDC.
+  at $50. They're split like its staff and boats, and count toward MTDC when their account's `in_mtdc` does.
 
 ### A full program
 
@@ -431,6 +431,7 @@ scholarships and fellowships, tuition remission, patient care, and each subaward
 - A budget line with `in_mtdc` cleared is left out, and so is a boat charter. Clear it for any cost the rule
   leaves out. Equipment means an item that costs $10,000 or more and lasts more than a year; anything
   cheaper is a supply, and counts.
+- An activity's cost on an account with `in_mtdc` cleared is left out.
 - Every other cost of the offering's own counts, including COGS and payroll tax.
 - Indirect costs and bonuses never count.
 
