@@ -195,6 +195,7 @@ function calculate(data: CalcData, enrollment: Map<Id, number>, checks = true): 
   }
 
   const lines = sumLines(ctx);
+  checkForm990Lines(ctx, lines);
   const organization = organizationTotals(ctx, lines, indirect);
   return {
     lines,
@@ -325,6 +326,16 @@ function organizationTotals(ctx: Context, lines: CostLine[], indirect: IndirectC
       full_recovery_rate: indirect.full_recovery_rate,
     },
   };
+}
+
+/** Warns about each revenue or expense account a line is booked to with no Form 990 line, which reports group by. */
+function checkForm990Lines(ctx: Context, lines: CostLine[]): void {
+  for (const id of new Set(lines.map((l) => l.account_id))) {
+    const account = ctx.accounts.get(id);
+    if (account === undefined || (account.type !== "revenue" && account.type !== "expense")) continue;
+    if (account.form_990_line) continue;
+    ctx.warn("no_form_990_line", `${account.number} ${account.name} has no Form 990 line.`, id);
+  }
 }
 
 /** Sums entries into lines by cost center, account, function and line key, in whole cents. */

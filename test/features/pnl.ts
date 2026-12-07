@@ -127,6 +127,12 @@ const ACCOUNTS: Record<AccountName, Row & { type: string }> = {
   cogs: { type: "expense" },
 };
 
+/** A Form 990 line for each kind of account, which the engine warns about a revenue or expense account without. */
+const FORM_990: Record<string, Row> = {
+  revenue: { form_990_part: "VIII", form_990_line: "2a" },
+  expense: { form_990_part: "IX", form_990_line: "24a" },
+};
+
 /** The costs the engine calculates, and the account each goes to. */
 const COST_ACCOUNTS: Record<string, AccountName> = {
   salaries: "salaries",
@@ -186,6 +192,7 @@ export class PnlPlan {
           number: key("account"),
           name: `${name} ${runId}`,
           retired: false,
+          ...FORM_990[ACCOUNTS[name as AccountName].type],
           ...ACCOUNTS[name as AccountName],
         })),
       );

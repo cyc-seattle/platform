@@ -209,12 +209,7 @@ export class Context {
    */
   isScholarship(accountId: Id): boolean {
     const account = this.accounts.get(accountId);
-    const part = account?.form_990_part
-      ?.trim()
-      .replace(/^part\s+/i, "")
-      .toUpperCase();
-    const line = account?.form_990_line?.trim().replace(/^line\s+/i, "");
-    return part === "IX" && line === "2";
+    return account?.form_990_part === "IX" && account.form_990_line === "2";
   }
 
   /** Whether an account is the one the organization records cost of goods sold in. */

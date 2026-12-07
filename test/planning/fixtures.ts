@@ -50,8 +50,9 @@ function account(
     number,
     name: id,
     type,
-    form_990_part: null,
-    form_990_line: null,
+    // Every revenue and expense account has a Form 990 line, or the engine warns.
+    form_990_part: type === "revenue" ? "VIII" : type === "expense" ? "IX" : null,
+    form_990_line: type === "revenue" ? "2a" : type === "expense" ? "24a" : null,
     default_function,
     parent_id: null,
     contra_account_id: null,

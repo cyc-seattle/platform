@@ -165,6 +165,21 @@ describe("payroll tax", () => {
   });
 });
 
+describe("Form 990 lines", () => {
+  it("warns about a revenue or expense account a line is booked to with no Form 990 line", () => {
+    const data = emptyPlan({ plan_budget_lines: [budgetLine({ account_id: A.rent, amount_cents: 1000 })] });
+    expect(computePlan(data).warnings.map((w) => w.code)).not.toContain("no_form_990_line");
+    data.accounts = data.accounts.map((a) => (a.id === A.rent ? { ...a, form_990_line: null } : a));
+    expect(computePlan(data).warnings).toContainEqual(
+      expect.objectContaining({
+        code: "no_form_990_line",
+        message: "6150 acct-rent has no Form 990 line.",
+        subject_id: A.rent,
+      }),
+    );
+  });
+});
+
 describe("line names", () => {
   it("say in plain words what each line is", () => {
     const p = product();

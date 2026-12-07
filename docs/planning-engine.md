@@ -319,6 +319,8 @@ Data warnings about staff and boats:
 - `no_hourly_rate`, `trip_without_staff`, `unknown_block`,
   `block_date_mismatch`, an activity in a block on another date, and `activity_without_offering`, an
   activity with no offering or block.
+- `no_form_990_line`: a revenue or expense account a line is booked to with no Form 990 line, which reports group
+  revenue and expenses by.
 
 ### Revenue
 
@@ -491,7 +493,8 @@ program.
 - `basis` `after_indirect_costs`, the default, counts each offering's indirect costs;
   `before_indirect_costs` doesn't.
 - Scholarships never lower a base ([cyc-seattle/platform#479](https://github.com/cyc-seattle/platform/issues/479)):
-  a line on an account whose Form 990 line is Part IX line 2, grants to individuals, is left out of it. The
+  a line on an account whose `form_990_part` is `IX` and `form_990_line` is `2`, exactly as entered (grants to
+  individuals), is left out of it. The
   program's own net still shows them.
 - No bonus counts in any bonus's base, nor do the indirect costs of another bonus.
 - A bonus and its tax on wages count in MTDC (see [MTDC](#mtdc)), so after indirect costs a bonus carries its own:
