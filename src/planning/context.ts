@@ -17,6 +17,7 @@ import type {
   WarningCategory,
   WarningSeverity,
 } from "./types.ts";
+import { explainTerms, mergeTerms, sumStep, termCents, type Term } from "./explain.ts";
 import { offeringNames, type OfferingNames } from "./names.ts";
 
 /** The warnings about what the blocks are given, or when they run. The rest are about the data. */
@@ -51,7 +52,7 @@ export interface WarningScope {
 /** The step that recorded an entry. `direct` and `bonus` entries count in MTDC; indirect costs, `pool`, never do. */
 export type Stage = "direct" | "pool" | "bonus";
 
-/** One amount, in fractional cents, before lines are rounded and summed. */
+/** One line's amount, in whole cents once it's settled, with how it was calculated. */
 export interface Entry {
   cost_center_type: CostCenterType;
   cost_center_id: Id | null;
@@ -61,7 +62,13 @@ export interface Entry {
   line_key: string;
   /** What the line is, in plain words. */
   line_name: string;
-  explanation: string;
+  /** How the amount is calculated. Once settled, the amount is their sum. */
+  terms: Term[];
+  /**
+   * In place of the terms' steps, the steps of the cost this is a share of, such as a program cost's, which a
+   * statement shows once at its full amount (cyc-seattle/platform#475). Its amount is set, not calculated.
+   */
+  steps?: string[] | undefined;
   stage: Stage;
   /** For indirect costs, and what the rates under- or over-recover, the pool whose line it is. */
   pool_id: Id | null;
@@ -74,10 +81,40 @@ export interface Entry {
   wages: boolean;
   /** The paid hours behind a wage, which a payroll tax by the hour is charged on. */
   paid_hours: number;
+  /** Whether it's rounded and merged with the rest of its line. */
+  settled: boolean;
 }
 
-export type EntryInput = Omit<Entry, "stage" | "pool_id" | "excluded_from_mtdc" | "wages" | "paid_hours"> &
-  Partial<Pick<Entry, "stage" | "pool_id" | "excluded_from_mtdc" | "wages" | "paid_hours">>;
+export type EntryInput = Omit<
+  Entry,
+  "amount" | "stage" | "pool_id" | "excluded_from_mtdc" | "wages" | "paid_hours" | "settled"
+> &
+  Partial<Pick<Entry, "stage" | "pool_id" | "excluded_from_mtdc" | "wages" | "paid_hours">> & {
+    /** Only with `steps`: the share's whole cents. Otherwise the terms give the amount. */
+    amount?: number;
+  };
+
+/** What makes entries one line: they merge when they're settled. */
+function lineId(e: Entry): string {
+  return [
+    e.cost_center_type,
+    e.cost_center_id,
+    e.account_id,
+    e.function,
+    e.line_key,
+    e.stage,
+    e.pool_id,
+    e.excluded_from_mtdc,
+  ].join("|");
+}
+
+/** The steps of a line made of fixed shares and terms: their sum, then each one's. */
+function stepsOf(fixed: Entry[], terms: Term[]): string[] {
+  const termAmounts = terms.map((t) => termCents(t));
+  const parts = [...fixed.map((e) => ({ cents: e.amount })), ...termAmounts.map((cents) => ({ cents }))];
+  const total = parts.reduce((t, p) => t + p.cents, 0);
+  return [sumStep(total, parts), ...fixed.flatMap((e) => e.steps ?? []), ...terms.flatMap((t) => explainTerms([t]))];
+}
 
 /** Lookups over the input, and the entries recorded so far, shared by every step. */
 export class Context {
@@ -184,7 +221,8 @@ export class Context {
    * under- or over-recovered of it keep that function.
    */
   book(entry: EntryInput): void {
-    if (entry.amount === 0 || !Number.isFinite(entry.amount)) return;
+    if (entry.steps !== undefined && (entry.amount === undefined || entry.amount === 0)) return;
+    if (entry.steps === undefined && entry.terms.length === 0) return;
     const pooled = entry.cost_center_type === "pool" && entry.function !== null;
     const fn = pooled ? (this.pools.get(entry.cost_center_id ?? "")?.function ?? "management") : entry.function;
     this.entries.push({
@@ -194,8 +232,45 @@ export class Context {
       wages: false,
       paid_hours: 0,
       ...entry,
+      amount: entry.amount ?? 0,
       function: fn,
+      settled: false,
     });
+  }
+
+  /**
+   * Merges each line's new entries and rounds it to the cent, the accountant's way: each amount is rounded when it's
+   * recorded, and every later step reads the rounded amount. A line that comes to $0.00 is dropped.
+   */
+  settle(): void {
+    if (this.entries.every((e) => e.settled)) return;
+    const lines = new Map<string, Entry[]>();
+    const settled: Entry[] = [];
+    for (const e of this.entries) {
+      if (e.settled) settled.push(e);
+      else lines.set(lineId(e), [...(lines.get(lineId(e)) ?? []), e]);
+    }
+    for (const list of lines.values()) {
+      const first = list[0]!;
+      const fixed = list.filter((e) => e.steps !== undefined);
+      const terms = mergeTerms(list.flatMap((e) => (e.steps === undefined ? e.terms : [])));
+      const amount = fixed.reduce((t, e) => t + e.amount, 0) + terms.reduce((t, term) => t + termCents(term), 0);
+      if (amount === 0) continue;
+      settled.push({
+        ...first,
+        amount,
+        terms,
+        steps:
+          fixed.length === 0
+            ? undefined
+            : fixed.length === 1 && terms.length === 0
+              ? fixed[0]!.steps
+              : stepsOf(fixed, terms),
+        paid_hours: list.reduce((t, e) => t + e.paid_hours, 0),
+        settled: true,
+      });
+    }
+    this.entries.splice(0, this.entries.length, ...settled);
   }
 
   /**
@@ -263,4 +338,9 @@ export class Context {
     }
     return area.revenue_account_id;
   }
+}
+
+/** An entry's steps, the result first, one a line. */
+export function entrySteps(e: Entry): string[] {
+  return e.steps ?? explainTerms(e.terms);
 }

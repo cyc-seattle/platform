@@ -1,4 +1,5 @@
-import type { Context, WarningScope } from "./context.ts";
+import type { Context, EntryInput, WarningScope } from "./context.ts";
+import { count, explainTerms, mergeTerms, money, splitTerms, termCents, termSteps, type Term } from "./explain.ts";
 import { activityName, AROUND, type ScheduledActivity } from "./activities.ts";
 import type {
   Asset,
@@ -334,32 +335,92 @@ export class Staffing {
     return result;
   }
 
-  /** Books a cost on an activity, split among the activities that pay for it. */
+  /** Costs on activities several offerings share, by line and offerings, to split once they're all in. */
+  private readonly shared = new Map<
+    string,
+    { input: Omit<EntryInput, "terms" | "cost_center_id">; terms: Term[]; weights: Map<Id, number>; hours: number }
+  >();
+
+  /**
+   * Books a cost on an activity: on its offering, or, for an activity its block's offerings share, with the rest of
+   * the same line those offerings share, which `bookShared` splits among them.
+   */
   private book(
     block: Block,
     account: Id | undefined,
-    amount: number,
+    terms: Term[],
     line: string,
     name: string,
-    explanation: string,
     { wages = false, paidHours = 0, excludedFromMtdc = false } = {},
   ): void {
-    if (amount === 0 || account === undefined) return;
-    for (const [a, share] of block.shares) {
-      this.ctx.book({
-        cost_center_type: "offering",
-        cost_center_id: a.offering!.id,
-        account_id: account,
-        function: this.ctx.functionFor(account, null, "offering"),
-        amount: amount * share,
-        line_key: `${line}:${a.offering!.id}`,
-        line_name: name,
-        explanation,
-        wages,
-        paid_hours: paidHours * share,
-        excluded_from_mtdc: excludedFromMtdc,
+    if (terms.length === 0 || account === undefined) return;
+    const input = {
+      cost_center_type: "offering" as const,
+      account_id: account,
+      function: this.ctx.functionFor(account, null, "offering"),
+      line_name: name,
+      wages,
+      excluded_from_mtdc: excludedFromMtdc,
+    };
+    const own = block.activity.offering;
+    if (own !== null) {
+      this.ctx.book({ ...input, cost_center_id: own.id, line_key: `${line}:${own.id}`, terms, paid_hours: paidHours });
+      return;
+    }
+    const weights = new Map<Id, number>();
+    for (const m of block.members) weights.set(m.offering!.id, this.ctx.enrollment.get(m.offering!.id) ?? 0);
+    const id = [line, account, excludedFromMtdc, ...[...weights].sort(([a], [b]) => a.localeCompare(b)).flat()].join(
+      "|",
+    );
+    const group = this.shared.get(id) ?? {
+      input: { ...input, line_key: line, paid_hours: 0 },
+      terms: [],
+      weights,
+      hours: 0,
+    };
+    group.terms.push(...terms);
+    group.hours += paidHours;
+    this.shared.set(id, group);
+  }
+
+  /**
+   * Splits each line of shared activities' costs among the offerings that share them, by target enrollment, or evenly
+   * when none has any, with the rounding on the last.
+   */
+  private bookShared(): void {
+    for (const { input, terms, weights, hours } of this.shared.values()) {
+      const merged = mergeTerms(terms);
+      const total = merged.reduce((t, term) => t + termCents(term), 0);
+      if (total === 0) continue;
+      const detail = explainTerms(merged);
+      const offerings = [...weights.keys()];
+      const enrolled = sum(weights.values());
+      const shares = splitTerms(
+        total,
+        offerings.map((o) => ({
+          key: input.line_key,
+          formula:
+            enrolled > 0
+              ? {
+                  times: [money(total, "shared activities"), count(weights.get(o)!, "target enrollment")],
+                  per: [count(enrolled, "target enrollment")],
+                }
+              : { times: [money(total, "shared activities")], per: [count(offerings.length, "offerings")] },
+          detail,
+        })),
+      );
+      shares.forEach((term, i) => {
+        const o = offerings[i]!;
+        this.ctx.book({
+          ...input,
+          cost_center_id: o,
+          line_key: `${input.line_key}:${o}`,
+          terms: [term],
+          paid_hours: hours * (enrolled > 0 ? weights.get(o)! / enrolled : 1 / offerings.length),
+        });
       });
     }
+    this.shared.clear();
   }
 
   /**
@@ -389,19 +450,38 @@ export class Staffing {
           }
           continue;
         }
-        const day = mostAtOnce(uses).total * rate;
+        const most = mostAtOnce(uses).total;
+        const day: Term = {
+          key: `charters:${id}`,
+          formula: { times: [count(most, `${name} charter days`), money(rate)] },
+          adds: 0,
+        };
         const total = sum(uses.map((u) => u.n));
-        for (const { block, n } of uses) {
-          this.book(
-            block,
-            ctx.costAccount("resources"),
-            (day * n) / total,
-            `charters:${id}`,
-            `Boat charters: ${name}`,
-            "The most boats of the class chartered at once that day × the class's charter rate",
-            { excludedFromMtdc: true },
-          );
+        const account = ctx.costAccount("resources");
+        if (uses.length === 1) {
+          this.book(uses[0]!.block, account, [day], `charters:${id}`, `Boat charters: ${name}`, {
+            excludedFromMtdc: true,
+          });
+          continue;
         }
+        // Activities chartering the class that day share its cost by how many each charters.
+        const dayCents = termCents(day);
+        const shares = splitTerms(
+          dayCents,
+          uses.map(({ n }) => ({
+            key: `charters:${id}:${list[0]!.date}`,
+            formula: {
+              times: [money(dayCents, "charters that day"), count(n, pluralOf(name))],
+              per: [count(total, `${pluralOf(name)} chartered`)],
+            },
+            detail: termSteps(day, dayCents),
+          })),
+        );
+        uses.forEach(({ block }, i) =>
+          this.book(block, account, [shares[i]!], `charters:${id}`, `Boat charters: ${name}`, {
+            excludedFromMtdc: true,
+          }),
+        );
       }
     }
   }
@@ -798,6 +878,7 @@ export class Staffing {
 
     const coaching: SalariedCoaching[] = [];
     const rates = new Map(ctx.data.plan_staff_levels.map((l) => [l.staff_level_id, l.hourly_rate_cents]));
+    const levelNames = new Map(ctx.data.staff_levels.map((l) => [l.id, l.name]));
     const positions = new Map(ctx.data.plan_salaried_positions.map((p) => [p.id, p]));
     const boatClasses = new Map(ctx.data.boat_classes.map((c) => [c.id, c]));
     const boatRates = new Map(ctx.data.plan_boat_rates.map((r) => [r.boat_class_id, r]));
@@ -808,7 +889,7 @@ export class Staffing {
       const paidHours = block.paid_minutes / 60;
       const waterHours = block.on_water_minutes / 60;
 
-      let wages = 0;
+      const wageTerms: Term[] = [];
       // The hours paid at more than $0, which a payroll tax by the hour is charged on.
       let paid = 0;
       for (const s of block.staff) {
@@ -826,8 +907,14 @@ export class Staffing {
                 scope,
               );
             }
-            wages += hours * (rate ?? 0);
-            if ((rate ?? 0) > 0) paid += hours;
+            if (position !== undefined && (rate ?? 0) > 0) {
+              wageTerms.push({
+                key: `position:${position.id}`,
+                formula: { times: [count(hours, `${position.name} hours`), money(rate!)] },
+                adds: 0,
+              });
+              paid += hours;
+            }
             for (const [a, share] of block.shares) {
               coaching.push({
                 position_id: s.position_id,
@@ -861,30 +948,45 @@ export class Staffing {
           );
           continue;
         }
-        wages += s.count * paidHours * rate;
-        if (rate > 0) paid += s.count * paidHours;
+        if (rate > 0) {
+          wageTerms.push({
+            key: `level:${s.staff_level_id}`,
+            formula: {
+              times: [count(s.count * paidHours, `${levelNames.get(s.staff_level_id!) ?? "staff"} hours`), money(rate)],
+            },
+            adds: 0,
+          });
+          paid += s.count * paidHours;
+        }
       }
-      this.book(
-        block,
-        ctx.costAccount("coach_wages"),
-        wages,
-        "coach_wages",
-        "Coach wages",
-        "Staff × paid hours × each one's hourly rate",
-        { wages: true, paidHours: paid },
-      );
+      this.book(block, ctx.costAccount("coach_wages"), wageTerms, "coach_wages", "Coach wages", {
+        wages: true,
+        paidHours: paid,
+      });
 
       for (const b of block.boats) {
         const rate = boatRates.get(b.boat_class_id);
         if (rate === undefined || b.count <= 0 || waterHours <= 0) continue;
         const boatClass = boatClasses.get(b.boat_class_id);
+        const upkeep = rate.maintenance_per_boat_hour_cents + (rate.fuel_per_hour_cents ?? 0);
+        if (upkeep === 0) continue;
         this.book(
           block,
           boatClass?.account_id ?? ctx.costAccount("boat_maintenance"),
-          b.count * waterHours * (rate.maintenance_per_boat_hour_cents + (rate.fuel_per_hour_cents ?? 0)),
+          [
+            {
+              key: `boats:${b.boat_class_id}`,
+              formula: {
+                times: [
+                  count(b.count * waterHours, `${boatClass?.name ?? "boat"} hours`),
+                  money(upkeep, "fuel and upkeep"),
+                ],
+              },
+              adds: 0,
+            },
+          ],
           `boats:${b.boat_class_id}`,
           `Boats: ${boatClass?.name ?? "boats"}`,
-          "The organization's boats × on-water hours × the class's fuel and upkeep",
         );
       }
 
@@ -899,6 +1001,7 @@ export class Staffing {
     this.bookCharters(byDate(blocks));
 
     this.bookCosts(blocks);
+    this.bookShared();
 
     return {
       coaching,
@@ -936,7 +1039,19 @@ export class Staffing {
         );
         continue;
       }
-      this.book(block, cost.account_id, cost.amount_cents, `costs:${cost.name}`, cost.name, cost.name);
+      this.book(
+        block,
+        cost.account_id,
+        [
+          {
+            key: `cost:${cost.id}`,
+            formula: { times: [money(cost.amount_cents)] },
+            named: `${cost.name} on ${dayOf(block.date)}`,
+          },
+        ],
+        `costs:${cost.name}`,
+        cost.name,
+      );
     }
   }
 }

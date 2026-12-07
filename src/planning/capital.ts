@@ -1,5 +1,5 @@
 import type { Context } from "./context.ts";
-import type { CostCenterBooker } from "./lines.ts";
+import { enteredTerm, type CostCenterBooker } from "./lines.ts";
 import type { CapitalRank, CostLine, OrganizationTotals, PlanCapitalItem } from "./types.ts";
 
 const byRank = (a: PlanCapitalItem, b: PlanCapitalItem) =>
@@ -24,10 +24,9 @@ export function bookCapitalItems(ctx: Context, booker: CostCenterBooker): void {
       cost_center_id: null,
       account_id: item.account_id,
       function: ctx.functionFor(item.account_id, null, "org"),
-      amount: item.amount_cents,
       line_key: `capital:${item.id}`,
       line_name: item.name,
-      explanation: item.name,
+      terms: [enteredTerm(`capital:${item.id}`, item.amount_cents, "entered as a capital purchase")],
     });
   }
 }

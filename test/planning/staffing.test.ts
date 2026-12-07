@@ -1016,6 +1016,11 @@ describe("staffing", () => {
     const out = computePlan(data);
     expect(total(out, { line: "costs", cost_center_id: x.id })).toBe(30_000);
     expect(total(out, { line: "costs", cost_center_id: y.id })).toBe(10_000);
+    const line = out.lines.find((l) => l.line_key.startsWith("costs:") && l.cost_center_id === x.id);
+    expect(line?.explanation.split("\n")).toEqual([
+      "$300.00 = $400.00 shared activities × 6 target enrollment ÷ 8 target enrollment",
+      "$400.00 = Van rental on June 1",
+    ]);
   });
 
   it("warns about a cost on an activity whose block has no offering to pay for it", () => {
