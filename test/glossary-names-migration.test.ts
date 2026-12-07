@@ -22,7 +22,9 @@ async function database(): Promise<PGlite> {
     );
     CREATE TABLE financial_plans (id uuid PRIMARY KEY, status varchar(255), organization_id uuid);
     CREATE TABLE plans (id uuid PRIMARY KEY, financial_plan_id uuid, kind varchar(255));
-    CREATE TABLE accounts (id uuid PRIMARY KEY, number varchar(255), name varchar(255));
+    CREATE TABLE accounts (
+      id uuid PRIMARY KEY, number varchar(255), name varchar(255), form_990_part varchar(255), form_990_line varchar(255)
+    );
     CREATE TABLE products (id uuid PRIMARY KEY, kind varchar(255));
     CREATE TABLE offerings (id uuid PRIMARY KEY, product_id uuid);
     CREATE TABLE organization_cost_accounts (
@@ -47,7 +49,7 @@ async function database(): Promise<PGlite> {
       total_cents integer NOT NULL
     );
     INSERT INTO directus_fields (collection, field) VALUES
-      ('plan_budget_lines', 'in_mtdc'), ('plan_revenue_charges', 'in_mtdc'), ('plan_programs', 'indirect_cost_rate'),
+      ('accounts', 'form_990_part'), ('accounts', 'form_990_line'), ('plan_budget_lines', 'in_mtdc'), ('plan_revenue_charges', 'in_mtdc'), ('plan_programs', 'indirect_cost_rate'),
       ('plan_programs', 'sailboats_per_coach_boat'), ('plan_result_pnl', 'allocation_holds'),
       ('plan_results', 'operating_net_cents'), ('plan_results', 'capital_cents'), ('plan_results', 'total_cents');
 
@@ -56,8 +58,9 @@ async function database(): Promise<PGlite> {
       ('${id(11)}', '${id(1)}', 'operations'), ('${id(12)}', '${id(1)}', 'program_area'),
       ('${id(21)}', '${id(2)}', 'operations'), ('${id(22)}', '${id(2)}', 'program_area');
     INSERT INTO accounts VALUES
-      ('${id(31)}', '6100', 'Rent'), ('${id(32)}', '6200', 'Supplies'), ('${id(33)}', '6300', 'Scholarships'),
-      ('${id(34)}', '6400', 'Mixed'), ('${id(35)}', '6500', 'Charters'), ('${id(36)}', '6600', 'Coach wages');
+      ('${id(31)}', '6100', 'Rent', 'IX', '16'), ('${id(32)}', '6200', 'Supplies', 'IX', '24e'),
+      ('${id(33)}', '6300', 'Scholarships', 'IX', '24'), ('${id(34)}', '6400', 'Mixed', NULL, NULL),
+      ('${id(35)}', '6500', 'Charters', 'IX', '24e'), ('${id(36)}', '6600', 'Coach wages', 'IX', '7');
     INSERT INTO organization_cost_accounts VALUES
       ('${id(91)}', 'resources', '${id(35)}', '${id(99)}'), ('${id(92)}', 'coach_wages', '${id(36)}', '${id(99)}'),
       ('${id(93)}', 'ribs', '${id(32)}', '${id(99)}'), ('${id(94)}', 'cogs', '${id(37)}', '${id(99)}');
@@ -173,6 +176,29 @@ describe("the glossary names migration", { timeout: 30_000 }, () => {
         change_in_net_assets_cents: 400,
       },
     ]);
+  });
+
+  it("lists each account's Form 990 part and line for the catalog-rules hook, and drops them", async () => {
+    const db = await database();
+    await migrate(db);
+    expect(
+      await rows(
+        db,
+        "SELECT a.number, s.part, s.line FROM cyc_seed_form_990_accounts s JOIN accounts a ON a.id = s.account_id ORDER BY a.number",
+      ),
+    ).toEqual([
+      { number: "6100", part: "IX", line: "16" },
+      { number: "6200", part: "IX", line: "24e" },
+      { number: "6300", part: "IX", line: "24" },
+      { number: "6500", part: "IX", line: "24e" },
+      { number: "6600", part: "IX", line: "7" },
+    ]);
+    expect(
+      await rows(
+        db,
+        "SELECT column_name FROM information_schema.columns WHERE table_name = 'accounts' AND column_name LIKE 'form_990%'",
+      ),
+    ).toEqual([]);
   });
 
   it("gives each indirect cost line its pool from its key, and leaves its name", async () => {

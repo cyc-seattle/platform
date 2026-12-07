@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type { GroupPoliciesConfig, QueryGuardConfig, FrozenPlansConfig, WebsitePublishConfig } from "./policies.ts";
 import type { FormsConfig } from "./forms.cjs";
+import { FORM_990_LINES } from "./form-990-lines.ts";
 
 // The files Directus loads at start, which the cluster mounts from ConfigMaps and CI from a directory.
 
@@ -48,7 +49,7 @@ export function extensionDirs(extensions: DirectusExtensions): ExtensionDir[] {
     hook("community-query-guard", "community-query-guard.cjs", extensions.queryGuard),
     hook("group-policies", "group-policies.cjs", extensions.groupPolicies),
     hook("frozen-plans", "frozen-plans.cjs", extensions.frozenPlans, extensions.engine),
-    hook("catalog-rules", "catalog-rules.cjs", {}),
+    hook("catalog-rules", "catalog-rules.cjs", { form990Lines: FORM_990_LINES }),
     hook("school-choice", "school-choice.cjs", {}),
     hook("link-preview", "link-preview.cjs", {}),
     hook("website-publish", "website-publish.cjs", extensions.websitePublish),

@@ -493,9 +493,8 @@ program.
 - `basis` `after_indirect_costs`, the default, counts each offering's indirect costs;
   `before_indirect_costs` doesn't.
 - Scholarships never lower a base ([cyc-seattle/platform#479](https://github.com/cyc-seattle/platform/issues/479)):
-  a line on an account whose `form_990_part` is `IX` and `form_990_line` is `2`, exactly as entered (grants to
-  individuals), is left out of it. The
-  program's own net still shows them.
+  a line on an account linked to Form 990 Part IX line 2, grants and other assistance to domestic individuals, is
+  left out of it. The program's own net still shows them.
 - No bonus counts in any bonus's base, nor do the indirect costs of another bonus.
 - A bonus and its tax on wages count in MTDC (see [MTDC](#mtdc)), so after indirect costs a bonus carries its own:
   with N the base before the bonus, b the `bonus_rate`, and k the indirect cost rate on each dollar of bonus, the

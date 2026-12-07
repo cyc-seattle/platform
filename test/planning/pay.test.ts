@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { type PlanBonusOwner, type PlanData } from "../../src/planning/index.ts";
 import {
   A,
+  F990,
   activity,
   given,
   area,
@@ -90,15 +91,14 @@ describe("bonus bases", () => {
   });
 
   it("never lets a scholarship lower it", () => {
-    const scholarships = (part: string | null) =>
+    const scholarships = (line: string) =>
       withPool("before_indirect_costs", {
         plan_revenue_charges: [charge({ name: "Scholarships", rate: 0.1, account_id: A.scholarships })],
-        accounts: emptyPlan().accounts.map((a) =>
-          a.id === A.scholarships ? { ...a, form_990_part: part, form_990_line: "2" } : a,
-        ),
+        accounts: emptyPlan().accounts.map((a) => (a.id === A.scholarships ? { ...a, form_990_line_id: line } : a)),
       });
-    expect(total(scholarships("IX"), { line: "bonus:" })).toBe(500_000);
-    expect(total(scholarships(null), { line: "bonus:" })).toBe(350_000);
+    // Found by the Form 990 line its account is on, Part IX line 2.
+    expect(total(scholarships(F990.grantsToIndividuals), { line: "bonus:" })).toBe(500_000);
+    expect(total(scholarships(F990.otherExpenses), { line: "bonus:" })).toBe(350_000);
   });
 
   it("never counts one bonus in another's base", () => {

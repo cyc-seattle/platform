@@ -70,6 +70,9 @@ export function fieldsIn(schemas: LoadedSchema[], collection: string): string[] 
  */
 const ADMIN_ONLY: Record<string, string[]> = { people: ["logins"] };
 
+/** Catalog collections only an admin changes: the IRS's Form 990 lines, which the catalog-rules hook fills. */
+export const ADMIN_CATALOG = ["form_990_lines"];
+
 /** The catalog's collections: every one in the core and HR schemas. */
 export function catalogCollections(schemas: LoadedSchema[]): string[] {
   return ["core", "hr"].flatMap((name) => {
@@ -627,7 +630,10 @@ export function groupPolicies(schemas: LoadedSchema[]): PolicyData[] {
         "Changes the catalog: products, program areas, revenue accounts, programs, and the rest. Sees the organizations and venues.",
       rules: [
         ...catalog.flatMap((collection) =>
-          (["create", "read", "update", "delete"] as const).map((action) => {
+          (ADMIN_CATALOG.includes(collection)
+            ? (["read"] as const)
+            : (["create", "read", "update", "delete"] as const)
+          ).map((action) => {
             const syncOnly = SYNC_ONLY[collection];
             return syncOnly && (action === "create" || action === "update")
               ? { collection, action, fields: fieldsIn(schemas, collection).filter((f) => !syncOnly.includes(f)) }
@@ -840,6 +846,7 @@ export const crewRules: PermissionRuleInput[] = [
   { collection: "program_groups", action: "read" },
   { collection: "race_teams", action: "read" },
   { collection: "accounts", action: "read" },
+  { collection: "form_990_lines", action: "read" },
   { collection: "google_groups", action: "read" },
 ];
 

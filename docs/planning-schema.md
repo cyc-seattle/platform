@@ -64,6 +64,7 @@ erDiagram
     storage_areas |o--o{ assets : "kept in"
     organizations ||--o{ organization_cost_accounts : "calculated costs go to"
     accounts ||--o{ organization_cost_accounts : "booked to"
+    form_990_lines |o--o{ accounts : "reported on"
 
     products {
         uuid id PK
@@ -82,13 +83,18 @@ erDiagram
         string number
         string name
         string type "revenue|expense|asset|liability|net_assets"
-        string form_990_part
-        string form_990_line
+        uuid form_990_line_id FK
         string default_function "program|management|fundraising"
         uuid parent_id FK
         uuid contra_account_id FK
         boolean retired
         boolean included_in_mtdc "its costs count in MTDC"
+    }
+    form_990_lines {
+        uuid id PK
+        string part "VIII|IX|X"
+        string line "such as 2 or 11g; unique with its part"
+        string name "the IRS's name for it"
     }
     qualifications {
         uuid id PK
@@ -225,6 +231,8 @@ erDiagram
 ```
 
 `programs` is the subtype of a product of kind `program`, per `AGENTS.md`'s subtype pattern. A product with a program can't be deleted. A program that stops running is archived, not deleted, so its offerings and their registrations keep it (cyc-seattle/platform#413). The pickers of programs, of products, and of a plan's offerings leave out an archived program, its product and its offerings, and so does the website. The Data Studio's list of programs hides archived ones until someone clears its filter.
+
+Each account links to the Form 990 line it's reported on, in `form_990_lines`: the lines of Parts VIII (revenue), IX (functional expenses) and X (balance sheet), with the IRS's names, such as IX 2, grants and other assistance to domestic individuals. The catalog-rules hook adds them, and only an admin changes them. A part and line are unique. Reports group revenue by source and expenses by kind through the line, never its text, and the engine warns about a revenue or expense account a line is booked to with no Form 990 line (cyc-seattle/platform#478).
 
 A program area has one revenue account, and a product in an area books its sales there. A product's own `revenue_account_id` is for products in no area, and the Data Studio hides it once an area is set. The Data Studio asks for an area on a program and hides it on other kinds, but the database doesn't require one, since prod's programs had none when areas arrived. The engine warns about a program with no area, and the Google sync's audit about a product whose own account differs from its area's. A program area with products can't be deleted. Who holds a job in an area, such as Director, is a Crew term for the area ([crew-schema.md](crew-schema.md)), which the CRM policies can see. Anyone who signs in can see each area's name. `organizations` is in the [directory](#directory); our own, of kind `own`, hold their fiscal year, and only they can have a plan or a Financial Plan. `organization_cost_accounts` lists which account each calculated cost (coach wages, payroll tax, and so on) is recorded in, one row per cost type. Directus can't make a pair of columns unique, so nothing stops a second row for a cost type, and the engine then uses whichever it reads last. Staff levels and boat rates name no account; a boat class can name the account its upkeep goes to. QuickBooks Classes split those accounts by program, which the engine's per-product P&L shows. `assets` is the asset list: each boat and piece of equipment CSC owns, by `kind`: a sailboat, a powerboat such as a RIB, a motor, or other, such as a trailer or the van. `value_cents` is its book value, as in QuickBooks account 1500. A sailboat or powerboat also has a `boats` row, with its class, such as Opti or RIB, per `AGENTS.md`'s subtype pattern; its class is its model, so the Data Studio hides `model` for one. The engine counts the boats of each class that CSC has on each day: from `acquired_on`, or from the start when it's empty, until `disposed_on`. A boat CSC plans to buy is a row with the date it's expected. Motors and other assets are listed, not counted. A boat class with boats can't be deleted. Each asset's `location_id` names the storage area it's kept in, such as Docks, Dry Storage or Yard Arm, which has its usable `area_sq_ft`; Sail Team's Inventory compares what each area holds with it. A storage area with assets can't be deleted. The powerboat classes, RIB and Support, take 0 sailors, and their `account_id` books their upkeep to Powerboats; a class with none books it to boat maintenance. Catalog Writers change the list, and Catalog Readers and planners see it.
 

@@ -140,8 +140,6 @@ export const builders: Record<string, (fixed: Row) => Promise<Row>> = {
     number: key("account"),
     name: `Account ${runId}`,
     type: "revenue",
-    form_990_part: "VIII",
-    form_990_line: "2a",
     retired: false,
   }),
   products: async () => ({

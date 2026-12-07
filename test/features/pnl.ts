@@ -40,7 +40,20 @@ const DECIMALS = new Set([
   "ga_share",
   "bonus_rate",
   "footprint_sq_ft",
+  "indirect_cost_rate",
 ]);
+
+/** The Form 990 lines the catalog-rules hook added, by part and line, such as "IX 2". */
+async function form990Lines(): Promise<Map<string, string>> {
+  const rows = await (await admin()).ok("GET", "/items/form_990_lines?limit=-1&fields=id,part,line");
+  return new Map((rows as Row[]).map((r) => [`${String(r["part"])} ${String(r["line"])}`, String(r["id"])]));
+}
+
+/** An account's fields, with its Form 990 line's id in place of its part and line. */
+function withLine({ form_990, ...account }: (typeof ACCOUNTS)[AccountName], lines: Map<string, string>): Row {
+  const [part, line] = form_990 ?? FORM_990[account.type] ?? [];
+  return { ...account, form_990_line_id: part === undefined ? null : (lines.get(`${part} ${line}`) ?? null) };
+}
 
 // Directus refuses an empty `_in`, so an empty list matches no row instead.
 const anyOf = (ids: string[]) => ({ _in: ids.length > 0 ? ids : [randomUUID()] });
@@ -106,12 +119,12 @@ type AccountName =
   | "cogs";
 
 /** Rent, scholarships and charters are left out of MTDC, and scholarships are grants to individuals on Form 990. */
-const ACCOUNTS: Record<AccountName, Row & { type: string }> = {
+const ACCOUNTS: Record<AccountName, Row & { type: string; form_990?: [string, string] }> = {
   programs: { type: "revenue" },
   merchandise: { type: "revenue" },
   costs: { type: "expense" },
   storage: { type: "expense", included_in_mtdc: false },
-  scholarships: { type: "expense", included_in_mtdc: false, form_990_part: "IX", form_990_line: "2" },
+  scholarships: { type: "expense", included_in_mtdc: false, form_990: ["IX", "2"] },
   cardFees: { type: "expense" },
   cardFeesCollected: { type: "revenue" },
   donations: { type: "revenue", default_function: "fundraising" },
@@ -127,11 +140,8 @@ const ACCOUNTS: Record<AccountName, Row & { type: string }> = {
   cogs: { type: "expense" },
 };
 
-/** A Form 990 line for each kind of account, which the engine warns about a revenue or expense account without. */
-const FORM_990: Record<string, Row> = {
-  revenue: { form_990_part: "VIII", form_990_line: "2a" },
-  expense: { form_990_part: "IX", form_990_line: "24a" },
-};
+/** The Form 990 line, by part and line, of each kind of account, which the engine warns about one without. */
+const FORM_990: Record<string, [string, string]> = { revenue: ["VIII", "2a"], expense: ["IX", "24a"] };
 
 /** The costs the engine calculates, and the account each goes to. */
 const COST_ACCOUNTS: Record<string, AccountName> = {
@@ -185,6 +195,7 @@ export class PnlPlan {
       ).id;
       // Directus doesn't answer a batch in the order it was sent, so the ids are made here.
       for (const name of Object.keys(ACCOUNTS) as AccountName[]) this.accounts[name] = randomUUID();
+      const lines = await form990Lines();
       await adminCreateMany(
         "accounts",
         Object.entries(this.accounts).map(([name, id]) => ({
@@ -192,8 +203,7 @@ export class PnlPlan {
           number: key("account"),
           name: `${name} ${runId}`,
           retired: false,
-          ...FORM_990[ACCOUNTS[name as AccountName].type],
-          ...ACCOUNTS[name as AccountName],
+          ...withLine(ACCOUNTS[name as AccountName], lines),
         })),
       );
       await adminCreateMany(
@@ -555,6 +565,7 @@ export class PnlPlan {
       offerings: await read("offerings", { product_id: anyOf(this.products) }),
       program_areas: await read("program_areas", { id: anyOf(this.areas) }),
       accounts: await read("accounts", { id: { _in: Object.values(this.accounts) } }),
+      form_990_lines: await read("form_990_lines", {}),
       // The engine doesn't read qualifications (#208).
       qualifications: [],
       qualification_covers: [],

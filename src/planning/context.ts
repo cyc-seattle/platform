@@ -1,6 +1,7 @@
 import type {
   Account,
   AccountFunction,
+  Form990Line,
   CostCenterType,
   CostType,
   DateString,
@@ -80,6 +81,7 @@ export class Context {
   readonly warnings: EngineWarning[] = [];
 
   readonly accounts: Map<Id, Account>;
+  readonly form990Lines: Map<Id, Form990Line>;
   readonly products: Map<Id, Product>;
   readonly areas: Map<Id, ProgramArea>;
   /** Each plan, by its id. */
@@ -121,6 +123,7 @@ export class Context {
   constructor(data: CalcData) {
     this.data = data;
     this.accounts = new Map(data.accounts.map((a) => [a.id, a]));
+    this.form990Lines = new Map(data.form_990_lines.map((l) => [l.id, l]));
     this.products = new Map(data.products.map((p) => [p.id, p]));
     this.areas = new Map(data.program_areas.map((a) => [a.id, a]));
     this.planOf = new Map(data.plans.map((p) => [p.id, p]));
@@ -208,8 +211,9 @@ export class Context {
    * leaves them out (cyc-seattle/platform#479).
    */
   isScholarship(accountId: Id): boolean {
-    const account = this.accounts.get(accountId);
-    return account?.form_990_part === "IX" && account.form_990_line === "2";
+    const id = this.accounts.get(accountId)?.form_990_line_id;
+    const line = id == null ? undefined : this.form990Lines.get(id);
+    return line?.part === "IX" && line.line === "2";
   }
 
   /** Whether an account is the one the organization records cost of goods sold in. */

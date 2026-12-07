@@ -333,7 +333,7 @@ function checkForm990Lines(ctx: Context, lines: CostLine[]): void {
   for (const id of new Set(lines.map((l) => l.account_id))) {
     const account = ctx.accounts.get(id);
     if (account === undefined || (account.type !== "revenue" && account.type !== "expense")) continue;
-    if (account.form_990_line) continue;
+    if (account.form_990_line_id != null) continue;
     ctx.warn("no_form_990_line", `${account.number} ${account.name} has no Form 990 line.`, id);
   }
 }

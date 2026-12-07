@@ -244,6 +244,7 @@ describe("the Catalog policies", () => {
     "products",
     "program_areas",
     "accounts",
+    "form_990_lines",
     "qualifications",
     "qualification_covers",
     "boat_classes",
@@ -271,9 +272,11 @@ describe("the Catalog policies", () => {
     expect(named("Catalog Reader").rules.every((rule) => rule.action === "read")).toBe(true);
   });
 
-  it("let a Catalog Writer change the whole catalog, and only see the directory", () => {
+  it("let a Catalog Writer change the whole catalog but the Form 990 lines, and only see the directory", () => {
     for (const action of ["create", "update", "delete"]) {
-      expect([...collections("Catalog Writer", action)].sort()).toEqual([...catalog].sort());
+      expect([...collections("Catalog Writer", action)].sort()).toEqual(
+        catalog.filter((c) => c !== "form_990_lines").sort(),
+      );
     }
     expect([...collections("Catalog Writer", "read")].sort()).toEqual([...catalog, ...directory].sort());
   });

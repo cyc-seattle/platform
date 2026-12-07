@@ -51,14 +51,23 @@ export interface Account {
   number: string;
   name: string;
   type: "revenue" | "expense" | "asset" | "liability" | "net_assets";
-  form_990_part: string | null;
-  form_990_line: string | null;
+  /** The `form_990_lines` row it's reported on. */
+  form_990_line_id: Id | null;
   default_function: AccountFunction | null;
   parent_id: Id | null;
   contra_account_id: Id | null;
   retired: boolean;
   /** Whether its costs count in MTDC. Cleared for a cost 2 CFR 200.1 leaves out, such as rent or scholarships. */
   included_in_mtdc: boolean;
+}
+
+/** A line of IRS Form 990, such as Part IX line 2, grants and other assistance to domestic individuals. */
+export interface Form990Line {
+  id: Id;
+  part: "VIII" | "IX" | "X";
+  /** Such as 2 or 11g. */
+  line: string;
+  name: string;
 }
 
 export interface Qualification {
@@ -422,6 +431,7 @@ export interface PlanData {
   products: Product[];
   program_areas: ProgramArea[];
   accounts: Account[];
+  form_990_lines: Form990Line[];
   qualifications: Qualification[];
   qualification_covers: QualificationCover[];
   /** The catalog's programs, and the boat classes each can sail, which can stand in for each other. */

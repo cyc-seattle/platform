@@ -74,6 +74,7 @@ export const defaultViews: DefaultView[] = [
 
   // Catalog
   { collection: "accounts", sort: ["number"], fields: ["number", "name", "type", "parent_id"] },
+  { collection: "form_990_lines", sort: ["part", "line"], fields: ["part", "line", "name"] },
   {
     collection: "boat_classes",
     sort: ["name"],

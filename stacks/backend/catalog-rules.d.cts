@@ -7,6 +7,12 @@ interface Db {
 /** Installs the catalog's rules on the offerings, sessions, terms and Clubspot tables, and returns what it added. */
 export function installCatalogRules(db: Db): Promise<{ missing: string[]; installed: string[] }>;
 
+/** Adds the Form 990 lines form_990_lines lacks, and links the accounts cyc0047 listed. */
+export function seedForm990Lines(
+  db: Db,
+  lines: { part: string; line: string; name: string }[],
+): Promise<{ added: number; unlinked: Record<string, unknown>[] }>;
+
 /** Directus's error for a write a catalog trigger refused, or `error` as it is. */
 export function databaseError(error: unknown): unknown;
 

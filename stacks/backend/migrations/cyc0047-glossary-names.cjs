@@ -15,6 +15,9 @@
 //   total_cents net_change_in_cash_cents, and revenue_cents, expenses_cents and change_in_net_assets_cents are the
 //   operating and fundraising totals added together, which go, with cost of goods sold taken off revenue and
 //   expenses, as the engine now nets it from sales.
+// - An account's Form 990 line becomes a link to form_990_lines, a list the schema apply makes and the catalog-rules
+//   hook fills. So this lists each account's part and line in cyc_seed_form_990_accounts, for the hook to link once
+//   the list is there, and drops form_990_part and form_990_line.
 // - Each result line of indirect costs, or of what the rates under- or over-recover, gets its pool in pool_id, from
 //   its key. Its name stays as it was calculated.
 //
@@ -40,6 +43,9 @@ const rename = (table, from, to) => `
       UPDATE directus_fields SET field = '${to}' WHERE collection = '${table}' AND field = '${from}';
     END IF;
   END IF;`;
+
+/** Where it lists each account's Form 990 part and line, for the catalog-rules hook. */
+const SEED = "cyc_seed_form_990_accounts";
 
 /** Each warning code renamed. */
 const CODES = {
@@ -208,6 +214,18 @@ BEGIN
     END IF;
   END IF;
 
+  -- Each account's Form 990 part and line, for the catalog-rules hook to link.
+  IF ${has("accounts", "form_990_part")} AND ${has("accounts", "form_990_line")} THEN
+    CREATE TABLE IF NOT EXISTS ${SEED} (account_id uuid PRIMARY KEY, part text, line text);
+    INSERT INTO ${SEED} SELECT id, form_990_part, form_990_line FROM accounts
+      WHERE form_990_part IS NOT NULL OR form_990_line IS NOT NULL
+      ON CONFLICT DO NOTHING;
+    ALTER TABLE accounts DROP COLUMN form_990_part, DROP COLUMN form_990_line;
+    IF to_regclass('directus_fields') IS NOT NULL THEN
+      DELETE FROM directus_fields WHERE collection = 'accounts' AND field IN ('form_990_part', 'form_990_line');
+    END IF;
+  END IF;
+
   -- The pool of each indirect cost line, from its key.
   IF to_regclass('plan_result_lines') IS NOT NULL AND NOT ${has("plan_result_lines", "pool_id")} THEN
     ALTER TABLE plan_result_lines DISABLE TRIGGER USER;
@@ -230,4 +248,4 @@ async function up(knex) {
 // One way: in_mtdc's lines and the operating and fundraising totals are gone.
 async function down() {}
 
-module.exports = { up, down, SQL, CODES };
+module.exports = { up, down, SQL, CODES, SEED };

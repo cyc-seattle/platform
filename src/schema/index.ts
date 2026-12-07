@@ -34,6 +34,7 @@ export interface Schema {
   event_boat_classes: EventBoatClasses[];
   events: Events[];
   financial_plans: FinancialPlans[];
+  form_990_lines: Form990Lines[];
   google_group_memberships: GoogleGroupMemberships[];
   google_groups: GoogleGroups[];
   group_members: GroupMembers[];
@@ -124,8 +125,8 @@ export interface Accounts {
   number: string;
   name: string;
   type: "revenue" | "expense" | "asset" | "liability" | "net_assets";
-  form_990_part: string | null;
-  form_990_line: string | null;
+  /** The Form 990 line it's reported on, which sets its revenue's source or its expense's kind. */
+  form_990_line_id: string | Form990Lines | null;
   /** The functional-expense column a line booked here takes unless it sets its own. */
   default_function: "program" | "management" | "fundraising" | null;
   parent_id: string | Accounts | null;
@@ -637,6 +638,16 @@ export interface FinancialPlans {
   results: (string | PlanResults)[];
   /** The plans it holds: one Operations Plan, and at most one Program Plan for each program area. Add or remove one only while it's a draft. */
   plans: (string | Plans)[];
+}
+
+/** The lines of IRS Form 990's revenue, expenses and balance sheet, which accounts are reported on. Only an admin changes them. */
+export interface Form990Lines {
+  id: string;
+  part: "VIII" | "IX" | "X";
+  /** Such as 2 or 11g. */
+  line: string;
+  /** The IRS's name for it. */
+  name: string;
 }
 
 /** One row for each person the sync has seen in a program's Google Group. Set Removed at to stop the sync adding them back. Delete the row to let the sync add them again. */

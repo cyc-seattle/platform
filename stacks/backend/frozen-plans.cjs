@@ -745,6 +745,7 @@ const CATALOG = [
   "products",
   "program_areas",
   "accounts",
+  "form_990_lines",
   "qualifications",
   "qualification_covers",
   "boat_classes",

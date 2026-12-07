@@ -51,8 +51,7 @@ function account(
     name: id,
     type,
     // Every revenue and expense account has a Form 990 line, or the engine warns.
-    form_990_part: type === "revenue" ? "VIII" : type === "expense" ? "IX" : null,
-    form_990_line: type === "revenue" ? "2a" : type === "expense" ? "24a" : null,
+    form_990_line_id: type === "revenue" ? F990.programService : type === "expense" ? F990.otherExpenses : null,
     default_function,
     parent_id: null,
     contra_account_id: null,
@@ -60,6 +59,13 @@ function account(
     included_in_mtdc: true,
   };
 }
+
+/** The Form 990 lines the fixtures' accounts are on. */
+export const F990 = {
+  programService: "990-VIII-2a",
+  otherExpenses: "990-IX-24a",
+  grantsToIndividuals: "990-IX-2",
+} as const;
 
 export const A = {
   programRevenue: "acct-program-revenue",
@@ -158,6 +164,16 @@ export function emptyPlan(overrides: Partial<PlanData> = {}): PlanData {
       account(A.cardFees, "6160", "expense"),
       account(A.depreciation, "6200", "expense"),
       account(A.equipment, "6300", "expense"),
+    ],
+    form_990_lines: [
+      { id: F990.programService, part: "VIII", line: "2a", name: "Program service revenue" },
+      { id: F990.otherExpenses, part: "IX", line: "24a", name: "Other expenses" },
+      {
+        id: F990.grantsToIndividuals,
+        part: "IX",
+        line: "2",
+        name: "Grants and other assistance to domestic individuals",
+      },
     ],
     qualifications: [],
     qualification_covers: [],
