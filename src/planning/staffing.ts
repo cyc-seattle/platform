@@ -1023,35 +1023,55 @@ export class Staffing {
   }
 
   /**
-   * Books each activity's costs, each its whole amount, as its staff and boats are. Its account says whether it
-   * counts toward MTDC.
+   * Books each activity's costs as its staff and boats are: its quantity at one of the year's rates, on the rate's
+   * account, or else the whole amount entered, on its own. The account says whether it counts toward MTDC.
    */
   private bookCosts(blocks: Map<Id, Block>): void {
+    const rates = new Map((this.ctx.data.plan_rates ?? []).map((r) => [r.id, r]));
     for (const cost of this.ctx.data.plan_activity_costs ?? []) {
       const block = blocks.get(cost.activity_id);
       if (block === undefined) continue;
+      const scope = { plan_id: block.plan_id, date: block.date };
       if (block.shares.size === 0) {
         this.warnOnce(
           "cost_without_offerings",
           `${cost.name} on ${block.name} has no offering in its block to pay for it, so it costs nothing.`,
           cost.id,
-          { plan_id: block.plan_id, date: block.date },
+          scope,
         );
         continue;
       }
-      this.book(
-        block,
-        cost.account_id,
-        [
-          {
-            key: `cost:${cost.id}`,
-            formula: { times: [money(cost.amount_cents)] },
-            named: `${cost.name} on ${dayOf(block.date)}`,
-          },
-        ],
-        `costs:${cost.name}`,
-        cost.name,
-      );
+      const rate = cost.rate_id == null ? undefined : rates.get(cost.rate_id);
+      if (cost.rate_id != null && rate === undefined) {
+        this.warnOnce(
+          "unknown_rate",
+          `${cost.name} on ${block.name} is at a rate the Operations Plan doesn't have, so it costs nothing.`,
+          cost.id,
+          scope,
+        );
+        continue;
+      }
+      if (rate === undefined && (cost.amount_cents == null || cost.account_id == null)) {
+        this.warnOnce(
+          "cost_without_amount",
+          `${cost.name} on ${block.name} has no rate, or no amount and account, so it costs nothing.`,
+          cost.id,
+          scope,
+        );
+        continue;
+      }
+      const term: Term =
+        rate === undefined
+          ? {
+              key: `cost:${cost.id}`,
+              formula: { times: [money(cost.amount_cents!)] },
+              named: `${cost.name} on ${dayOf(block.date)}`,
+            }
+          : {
+              key: `cost:${cost.id}`,
+              formula: { times: [count(cost.quantity ?? 1, rate.unit), money(rate.amount_cents, rate.name)] },
+            };
+      this.book(block, rate?.account_id ?? cost.account_id!, [term], `costs:${cost.name}`, cost.name);
     }
   }
 }

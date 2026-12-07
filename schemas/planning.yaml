@@ -218,12 +218,12 @@ collections:
       collapse: open
       collection: plan_rates
       color: null
-      display_template: Rates for {{plan_id.financial_plan_id.name}}
+      display_template: "{{name}}"
       group: Planning
       hidden: false
       icon: percent
       item_duplication_fields: null
-      note: The year's rates. One row at most in each plan.
+      note: "A standard price for the year, such as lodging a night or mileage a mile. An activity's cost can use one."
       preview_url: null
       singleton: false
       sort: null
@@ -3458,7 +3458,7 @@ fields:
       numeric_precision: null
       numeric_scale: null
       is_nullable: false
-      is_unique: true
+      is_unique: false
       is_indexed: false
       is_primary_key: false
       is_generated: false
@@ -3467,39 +3467,37 @@ fields:
       foreign_key_table: plans
       foreign_key_column: id
   - collection: plan_rates
-    field: lodging_per_night_cents
-    type: integer
+    field: name
+    type: string
     meta:
       collection: plan_rates
       conditions: null
-      display: cents-as-dollars
+      display: null
       display_options: null
-      field: lodging_per_night_cents
+      field: name
       group: null
       hidden: false
       interface: input
-      note: "In cents: 12500 is $125.00."
+      note: What it prices, and for one of what, such as Lodging, a night.
       options: null
       readonly: false
-      required: false
+      required: true
       searchable: true
-      sort: 6
+      sort: 3
       special: null
-      translations:
-        - language: en-US
-          translation: Lodging per night
+      translations: null
       validation: null
       validation_message: null
       width: full
     schema:
-      name: lodging_per_night_cents
+      name: name
       table: plan_rates
-      data_type: integer
+      data_type: character varying
       default_value: null
-      max_length: null
-      numeric_precision: 32
-      numeric_scale: 0
-      is_nullable: true
+      max_length: 255
+      numeric_precision: null
+      numeric_scale: null
+      is_nullable: false
       is_unique: false
       is_indexed: false
       is_primary_key: false
@@ -3509,39 +3507,123 @@ fields:
       foreign_key_table: null
       foreign_key_column: null
   - collection: plan_rates
-    field: mileage_rate_cents
+    field: amount_cents
     type: integer
     meta:
       collection: plan_rates
       conditions: null
       display: cents-as-dollars
       display_options: null
-      field: mileage_rate_cents
+      field: amount_cents
       group: null
       hidden: false
       interface: input
-      note: "In cents: 12500 is $125.00."
+      note: "For one. In cents: 15000 is $150.00."
       options: null
       readonly: false
-      required: false
+      required: true
       searchable: true
-      sort: 7
+      sort: 4
       special: null
       translations:
         - language: en-US
-          translation: Mileage rate
+          translation: Amount
       validation: null
       validation_message: null
       width: full
     schema:
-      name: mileage_rate_cents
+      name: amount_cents
       table: plan_rates
       data_type: integer
       default_value: null
       max_length: null
       numeric_precision: 32
       numeric_scale: 0
-      is_nullable: true
+      is_nullable: false
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: null
+      foreign_key_column: null
+  - collection: plan_rates
+    field: account_id
+    type: uuid
+    meta:
+      collection: plan_rates
+      conditions: null
+      display: related-values
+      display_options:
+        template: "{{number}} {{name}}"
+      field: account_id
+      group: null
+      hidden: false
+      interface: select-dropdown-m2o
+      note: Where a cost at this rate is booked.
+      options: null
+      readonly: false
+      required: true
+      searchable: true
+      sort: 5
+      special:
+        - m2o
+      translations:
+        - language: en-US
+          translation: Account
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: account_id
+      table: plan_rates
+      data_type: uuid
+      default_value: null
+      max_length: null
+      numeric_precision: null
+      numeric_scale: null
+      is_nullable: false
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: accounts
+      foreign_key_column: id
+  - collection: plan_rates
+    field: unit
+    type: string
+    meta:
+      collection: plan_rates
+      conditions: null
+      display: null
+      display_options: null
+      field: unit
+      group: null
+      hidden: false
+      interface: input
+      note: "What the rate is for, as it reads after a number, such as nights, miles or people."
+      options: null
+      readonly: false
+      required: true
+      searchable: true
+      sort: 6
+      special: null
+      translations: null
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: unit
+      table: plan_rates
+      data_type: character varying
+      default_value: null
+      max_length: 255
+      numeric_precision: null
+      numeric_scale: null
+      is_nullable: false
       is_unique: false
       is_indexed: false
       is_primary_key: false
@@ -12183,12 +12265,12 @@ fields:
       group: null
       hidden: false
       interface: select-dropdown-m2o
-      note: null
+      note: Where it's booked. Leave it empty for a cost at a rate, which is booked to the rate's account.
       options: null
       readonly: false
-      required: true
+      required: false
       searchable: true
-      sort: 6
+      sort: 8
       special:
         - m2o
       translations:
@@ -12205,7 +12287,7 @@ fields:
       max_length: null
       numeric_precision: null
       numeric_scale: null
-      is_nullable: false
+      is_nullable: true
       is_unique: false
       is_indexed: false
       is_primary_key: false
@@ -12226,12 +12308,12 @@ fields:
       group: null
       hidden: false
       interface: input
-      note: "The whole cost, such as 9 people's food at $50 each: $450. In cents: 45000 is $450.00."
+      note: "The whole cost, such as 9 people's food at $50 each: $450. Leave it empty for a cost at a rate. In cents: 45000 is $450.00."
       options: null
       readonly: false
-      required: true
+      required: false
       searchable: true
-      sort: 7
+      sort: 9
       special: null
       translations:
         - language: en-US
@@ -12247,6 +12329,90 @@ fields:
       max_length: null
       numeric_precision: 32
       numeric_scale: 0
+      is_nullable: true
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: null
+      foreign_key_column: null
+  - collection: plan_activity_costs
+    field: rate_id
+    type: uuid
+    meta:
+      collection: plan_activity_costs
+      conditions: null
+      display: related-values
+      display_options:
+        template: "{{name}}"
+      field: rate_id
+      group: null
+      hidden: false
+      interface: select-dropdown-m2o
+      note: A standard price from the Operations Plan, such as Lodging, a night. The cost is its quantity at this rate.
+      options: null
+      readonly: false
+      required: false
+      searchable: true
+      sort: 6
+      special:
+        - m2o
+      translations:
+        - language: en-US
+          translation: Rate
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: rate_id
+      table: plan_activity_costs
+      data_type: uuid
+      default_value: null
+      max_length: null
+      numeric_precision: null
+      numeric_scale: null
+      is_nullable: true
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: plan_rates
+      foreign_key_column: id
+  - collection: plan_activity_costs
+    field: quantity
+    type: decimal
+    meta:
+      collection: plan_activity_costs
+      conditions: null
+      display: null
+      display_options: null
+      field: quantity
+      group: null
+      hidden: false
+      interface: input
+      note: How many at the rate, such as 6 for 3 nights for 2 staff. Only a cost at a rate uses it.
+      options: null
+      readonly: false
+      required: true
+      searchable: true
+      sort: 7
+      special: null
+      translations: null
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: quantity
+      table: plan_activity_costs
+      data_type: numeric
+      default_value: 1
+      max_length: null
+      numeric_precision: 12
+      numeric_scale: 4
       is_nullable: false
       is_unique: false
       is_indexed: false
@@ -12700,6 +12866,27 @@ relations:
       constraint_name: plan_rates_plan_id_foreign
       on_update: NO ACTION
       on_delete: CASCADE
+  - collection: plan_rates
+    field: account_id
+    related_collection: accounts
+    meta:
+      junction_field: null
+      many_collection: plan_rates
+      many_field: account_id
+      one_allowed_collections: null
+      one_collection: accounts
+      one_collection_field: null
+      one_deselect_action: nullify
+      one_field: null
+      sort_field: null
+    schema:
+      table: plan_rates
+      column: account_id
+      foreign_key_table: accounts
+      foreign_key_column: id
+      constraint_name: plan_rates_account_id_foreign
+      on_update: NO ACTION
+      on_delete: RESTRICT
   - collection: plan_payroll_taxes
     field: plan_id
     related_collection: plans
@@ -13895,6 +14082,27 @@ relations:
       foreign_key_table: accounts
       foreign_key_column: id
       constraint_name: plan_activity_costs_account_id_foreign
+      on_update: NO ACTION
+      on_delete: RESTRICT
+  - collection: plan_activity_costs
+    field: rate_id
+    related_collection: plan_rates
+    meta:
+      junction_field: null
+      many_collection: plan_activity_costs
+      many_field: rate_id
+      one_allowed_collections: null
+      one_collection: plan_rates
+      one_collection_field: null
+      one_deselect_action: nullify
+      one_field: null
+      sort_field: null
+    schema:
+      table: plan_activity_costs
+      column: rate_id
+      foreign_key_table: plan_rates
+      foreign_key_column: id
+      constraint_name: plan_activity_costs_rate_id_foreign
       on_update: NO ACTION
       on_delete: RESTRICT
   - collection: plans

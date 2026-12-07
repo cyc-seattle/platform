@@ -11,6 +11,7 @@ import type {
   PlanActivityBlock,
   PlanActivityBoats,
   PlanActivityCost,
+  PlanRate,
   PlanActivityStaff,
   PlanBudgetLine,
   PlanData,
@@ -144,7 +145,6 @@ export function emptyPlan(overrides: Partial<PlanData> = {}): PlanData {
         ["powerboats", A.powerboats],
         ["boat_maintenance", A.boats],
         ["resources", A.resources],
-        ["travel", A.travel],
         ["cogs", A.cogs],
       ] as const
     ).map(([cost_type, account_id]) => ({ id: `cost-${cost_type}`, organization_id: "org", cost_type, account_id })),
@@ -533,6 +533,18 @@ export function position(overrides: Partial<PlanSalariedPosition> = {}): PlanSal
 
 export function pool(overrides: Partial<PlanPool> = {}): PlanPool {
   return { ...versioned("pool"), name: "Management and general", function: "management", ...overrides };
+}
+
+/** One of the year's rates, in the Operations Plan, on the travel account. */
+export function rate(overrides: Partial<PlanRate> = {}): PlanRate {
+  return {
+    ...versioned("rate"),
+    name: "Lodging, a night",
+    amount_cents: 15_000,
+    account_id: A.travel,
+    unit: "nights",
+    ...overrides,
+  };
 }
 
 /** A cost of an activity, on the travel account. */

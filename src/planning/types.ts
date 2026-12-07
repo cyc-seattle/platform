@@ -152,7 +152,7 @@ export interface Organization {
 
 /** A cost the engine calculates. The organization sets which account each is recorded in. */
 export type CostType =
-  "coach_wages" | "salaries" | "payroll_tax" | "powerboats" | "boat_maintenance" | "resources" | "travel" | "cogs";
+  "coach_wages" | "salaries" | "payroll_tax" | "powerboats" | "boat_maintenance" | "resources" | "cogs";
 
 export interface OrganizationCostAccount {
   id: Id;
@@ -252,12 +252,31 @@ export interface PlanActivityBoats extends PlanRow {
   chartered?: number | null;
 }
 
-/** A cost of an activity, such as airfare or food: its whole amount, which the planner works out. */
+/**
+ * A cost of an activity, such as airfare or food: its quantity at one of the year's rates, or else the whole amount
+ * the planner works out.
+ */
 export interface PlanActivityCost extends PlanRow {
   activity_id: Id;
   name: string;
-  account_id: Id;
+  /** A `plan_rates` id, in the Operations Plan. */
+  rate_id?: Id | null;
+  /** How many at the rate. Only a cost at a rate uses it. */
+  quantity?: number | null;
+  /** Where it's booked, for a cost with no rate. */
+  account_id: Id | null;
+  /** The whole cost, for a cost with no rate. */
+  amount_cents: number | null;
+}
+
+/** A standard price for the year, such as lodging a night, in the Operations Plan. */
+export interface PlanRate extends PlanRow {
+  name: string;
+  /** For one. */
   amount_cents: number;
+  account_id: Id;
+  /** What it's for, as it reads after a number, such as "nights". */
+  unit: string;
 }
 
 export interface PlanLaborLine extends PlanRow {
@@ -452,6 +471,7 @@ export interface PlanData {
   plan_activity_staff: PlanActivityStaff[];
   plan_activity_boats: PlanActivityBoats[];
   plan_activity_costs?: PlanActivityCost[];
+  plan_rates?: PlanRate[];
   plan_labor_lines: PlanLaborLine[];
   plan_budget_lines: PlanBudgetLine[];
 

@@ -120,7 +120,6 @@ async function plans(db: PGlite, year = 2027) {
     status: "draft",
   });
   const operations = await w.insert("plans", { financial_plan_id: set, kind: "operations" });
-  await w.insert("plan_rates", { plan_id: operations });
   const frozen = await w.insert("plans", { financial_plan_id: set, kind: "program_area", program_area_id: area });
   // The catalog offering both Financial Plans' offerings plan.
   const session = await w.insert("sessions", {

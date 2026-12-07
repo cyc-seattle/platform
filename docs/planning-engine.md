@@ -114,7 +114,7 @@ Plan policy can read them.
   late December of one plan and a block in January of the next aren't checked against each other.
 - Each staff level, salaried position and boat class has one rate for the year.
 - Each cost the engine calculates (coach wages, salaries, payroll tax, powerboats, boat maintenance,
-  boat charters (`resources`), travel and COGS) is recorded in the account set for it in
+  boat charters (`resources`) and COGS) is recorded in the account set for it in
   `organization_cost_accounts`. If no account is set, the engine leaves that cost out and shows a
   warning.
 
@@ -171,14 +171,16 @@ such as Summer Camp's setup, clean up and powerboats on July 13.
   charter them by how many each does. A RIB chartered for a morning activity and an afternoon one is
   one day. A charter is a rental, so it's left out of MTDC, and it's booked to boat charters
   (`resources`). With no charter rate, it costs nothing, and the engine warns (`no_charter_rate`).
-- An activity's costs (`plan_activity_costs`), such as airfare, lodging, miles, an entry fee or food, are
-  each the whole `amount_cents` the planner enters, booked to its `account_id` as a line named for it. The
-  engine doesn't count people for them: the planner works out the number, such as 9 people's food at $50.
+- An activity's costs (`plan_activity_costs`), such as airfare, lodging, miles, an entry fee or food, are each a
+  line named for it: its `quantity` at one of the year's rates (`plan_rates`), booked to the rate's account, such
+  as "$900.00 = 6 nights × $150.00 Lodging, a night", or else the whole `amount_cents` the planner enters, on its own
+  `account_id`. The engine doesn't count people for them: the planner works out the number, such as 3 nights for
+  2 staff, 6. A cost at a rate the Operations Plan doesn't have warns (`unknown_rate`), and so does one with
+  neither a rate nor an amount and account (`cost_without_amount`); each costs nothing.
   They're split like its staff and boats, and count toward MTDC as their account says. A cost on an activity
   with no offering, in a block with no offering to pay for it, costs nothing, and the engine warns
   (`cost_without_offerings`). Trips, `plan_trips`, are gone
-  ([cyc-seattle/platform#477](https://github.com/cyc-seattle/platform/issues/477)). The P&L doesn't read the year's
-  lodging and mileage rates (`plan_rates`), which planners keep to price a trip's costs.
+  ([cyc-seattle/platform#477](https://github.com/cyc-seattle/platform/issues/477)).
 
 ### A full program
 

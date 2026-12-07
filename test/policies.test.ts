@@ -498,7 +498,7 @@ describe("frozenPlansConfig", () => {
       plan_activities: { offering_id: "plan_offerings", block_id: "plan_activity_blocks" },
       plan_activity_staff: { activity_id: "plan_activities", position_id: "plan_salaried_positions" },
       plan_activity_boats: { activity_id: "plan_activities" },
-      plan_activity_costs: { activity_id: "plan_activities" },
+      plan_activity_costs: { activity_id: "plan_activities", rate_id: "plan_rates" },
       plan_salaried_positions: { remainder_pool_id: "plan_pools" },
       plan_salaried_bookings: { position_id: "plan_salaried_positions" },
       plan_bonus_owner_products: { bonus_owner_id: "plan_bonus_owners" },

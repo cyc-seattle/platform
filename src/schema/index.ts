@@ -793,15 +793,7 @@ export interface OrganizationCostAccounts {
   id: string;
   organization_id: string | Organizations;
   cost_type:
-    | "coach_wages"
-    | "salaries"
-    | "payroll_tax"
-    | "powerboats"
-    | "boat_maintenance"
-    | "resources"
-    | "travel"
-    | "cogs"
-    | "card_fees";
+    "coach_wages" | "salaries" | "payroll_tax" | "powerboats" | "boat_maintenance" | "resources" | "cogs" | "card_fees";
   account_id: string | Accounts;
 }
 
@@ -909,9 +901,14 @@ export interface PlanActivityCosts {
   activity_id: string | PlanActivities;
   /** What it pays for, such as Food or Airfare. */
   name: string;
-  account_id: string | Accounts;
-  /** The whole cost, such as 9 people's food at $50 each: $450. In cents: 45000 is $450.00. */
-  amount_cents: number;
+  /** Where it's booked. Leave it empty for a cost at a rate, which is booked to the rate's account. */
+  account_id: string | Accounts | null;
+  /** The whole cost, such as 9 people's food at $50 each: $450. Leave it empty for a cost at a rate. In cents: 45000 is $450.00. */
+  amount_cents: number | null;
+  /** A standard price from the Operations Plan, such as Lodging, a night. The cost is its quantity at this rate. */
+  rate_id: string | PlanRates | null;
+  /** How many at the rate, such as 6 for 3 nights for 2 staff. Only a cost at a rate uses it. */
+  quantity: string;
 }
 
 /** Who works an activity: a number of staff at one staff level, or a salaried position. */
@@ -1114,15 +1111,19 @@ export interface PlanPrograms {
   notes: string[] | null;
 }
 
-/** The year's rates. One row at most in each plan. */
+/** A standard price for the year, such as lodging a night or mileage a mile. An activity's cost can use one. */
 export interface PlanRates {
   id: string;
   /** The plan this row belongs to. */
   plan_id: string | Plans;
-  /** In cents: 12500 is $125.00. */
-  lodging_per_night_cents: number | null;
-  /** In cents: 12500 is $125.00. */
-  mileage_rate_cents: number | null;
+  /** What it prices, and for one of what, such as Lodging, a night. */
+  name: string;
+  /** For one. In cents: 15000 is $150.00. */
+  amount_cents: number;
+  /** Where a cost at this rate is booked. */
+  account_id: string | Accounts;
+  /** What the rate is for, as it reads after a number, such as nights, miles or people. */
+  unit: string;
 }
 
 /** Each bonus in a Financial Plan, for each term, and for the offerings in no term on the year. A draft's are worked out again a moment after each change to it, and a frozen one's when it's frozen, and then never change. */

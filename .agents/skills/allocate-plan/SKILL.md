@@ -40,6 +40,7 @@ From the Operations Plan:
   levels' names are in the catalog's `staff_levels`, such as Senior Instructor.
 - `plan_salaried_positions`: each position's `id`, name and `hourly_coaching_rate_cents`.
 - `plan_boat_rates`: which boat classes have a charter rate, for boats the organization doesn't have.
+- `plan_rates`: the year's standard prices, such as Lodging, a night, each with its `id`, `amount_cents`, `unit` and account.
 - Each boat class's `max_capacity` from `boat_classes`. A powerboat's class, such as RIB, takes 0.
 
 From the catalog's asset list, how many boats of each class, sail or power, the organization has on
@@ -108,11 +109,13 @@ For each date, in the part of the plan you're allocating:
    so, or the organization has too few that day. Enough seats means Σ (boats × the class's
    `max_capacity`) is at least the participants expected. An activity that doesn't use boats needs
    none.
-6. **Add costs the notes ask for**, in `plan_activity_costs` on the activity they belong to: a
-   `name`, an `account_id`, and the whole `amount_cents`, worked out by you, such as "Food" at $50
-   for each of the 7 participants and 2 staff on an overnight, $450. Airfare, lodging and miles go on
-   the trip's `travel` activity. The engine doesn't recount them when enrollment or staff change, so
-   say in the summary what each one assumed.
+6. **Add costs the notes ask for**, in `plan_activity_costs` on the activity they belong to, each
+   with a `name`. When one of the Operations Plan's `plan_rates` fits, such as "Lodging, a night", set
+   its `rate_id` and the `quantity` you work out, such as 6 for 3 nights for 2 staff. Otherwise set an
+   `account_id` and the whole `amount_cents`, such as "Food" at $50 for each of the 7 participants and
+   2 staff on an overnight, $450. Airfare, lodging and miles go on the trip's `travel` activity. The
+   engine doesn't recount them when enrollment or staff change, so say in the summary what each one
+   assumed.
 
 Each row you write needs a new `id`, and its plan's `id` as `plan_id`. `position_id` takes the `id` of
 a position in the same Financial Plan's Operations Plan. `staff_level_id` takes a catalog `staff_levels` row's `id`, one the Operations Plan has a
