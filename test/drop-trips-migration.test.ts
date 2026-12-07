@@ -1,8 +1,8 @@
 import { PGlite } from "@electric-sql/pglite";
 import { describe, expect, it } from "vitest";
-import { up } from "../stacks/backend/migrations/cyc0048-drop-trips-and-rates.cjs";
+import { up } from "../stacks/backend/migrations/cyc0048-drop-trips.cjs";
 
-// Rates, trips and the travel cost type gone, for costs on activities (cyc-seattle/platform#477), in a real Postgres (PGlite), with
+// Trips and the travel cost type gone, for costs on activities, and the rates kept (cyc-seattle/platform#477), in a real Postgres (PGlite), with
 // a trigger like the frozen-plans hook's that refuses every write to the activities.
 
 const migrate = (db: PGlite) => up({ raw: (sql: string) => db.exec(sql) });
@@ -51,30 +51,36 @@ const exists = async (db: PGlite, table: string) =>
   (await db.query<{ t: string | null }>(`SELECT to_regclass('${table}')::text AS t`)).rows[0]!.t !== null;
 
 // Starting a PGlite can take longer than the 5s default on a CI runner.
-describe("the drop trips and rates migration", { timeout: 30_000 }, () => {
-  it("drops the rates, and trips once there are none, with Directus's records of them", async () => {
+describe("the drop trips migration", { timeout: 30_000 }, () => {
+  it("drops trips once there are none, with Directus's records of them, and keeps the rates", async () => {
     const db = await before(false);
     await migrate(db);
     await migrate(db);
-    expect(await exists(db, "plan_rates")).toBe(false);
+    expect(await exists(db, "plan_rates")).toBe(true);
+    expect((await db.query("SELECT mileage_rate_cents FROM plan_rates")).rows).toEqual([{ mileage_rate_cents: 66 }]);
     expect(await exists(db, "plan_trips")).toBe(false);
     expect((await db.query("SELECT cost_type FROM organization_cost_accounts")).rows).toEqual([
       { cost_type: "coach_wages" },
     ]);
     expect(await columns(db, "plan_activities")).toEqual(["id", "plan_id"]);
-    expect((await db.query("SELECT collection, field FROM directus_fields")).rows).toEqual([
+    expect((await db.query("SELECT collection, field FROM directus_fields ORDER BY id")).rows).toEqual([
+      { collection: "plan_rates", field: "id" },
+      { collection: "plan_rates", field: "mileage_rate_cents" },
       { collection: "plan_activities", field: "id" },
     ]);
-    expect((await db.query("SELECT many_collection, many_field FROM directus_relations")).rows).toEqual([
+    expect((await db.query("SELECT many_collection, many_field FROM directus_relations ORDER BY id")).rows).toEqual([
+      { many_collection: "plan_rates", many_field: "plan_id" },
       { many_collection: "plan_activities", many_field: "plan_id" },
     ]);
-    expect((await db.query("SELECT collection FROM directus_collections")).rows).toEqual([
+    expect((await db.query("SELECT collection FROM directus_collections ORDER BY 1")).rows).toEqual([
+      { collection: "plan_activities" },
+      { collection: "plan_rates" },
+    ]);
+    expect((await db.query("SELECT collection FROM directus_permissions ORDER BY id")).rows).toEqual([
+      { collection: "plan_rates" },
       { collection: "plan_activities" },
     ]);
-    expect((await db.query("SELECT collection FROM directus_permissions")).rows).toEqual([
-      { collection: "plan_activities" },
-    ]);
-    expect((await db.query("SELECT collection FROM directus_presets")).rows).toEqual([]);
+    expect((await db.query("SELECT collection FROM directus_presets")).rows).toEqual([{ collection: "plan_rates" }]);
     // The activities' trigger is still on.
     await expect(db.exec("DELETE FROM plan_activities")).rejects.toThrow(/refused/);
   });
@@ -84,7 +90,6 @@ describe("the drop trips and rates migration", { timeout: 30_000 }, () => {
     await migrate(db);
     expect((await db.query("SELECT name FROM plan_trips")).rows).toEqual([{ name: "Fall regatta" }]);
     expect(await columns(db, "plan_activities")).toEqual(["id", "plan_id", "trip_id"]);
-    expect(await exists(db, "plan_rates")).toBe(false);
   });
 
   it("does nothing on a new database", async () => {

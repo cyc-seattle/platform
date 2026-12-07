@@ -1,13 +1,13 @@
 // A Directus custom migration, mounted into Directus's migrations folder. Directus runs it once, at
 // start, before it serves, and records it in directus_migrations. CommonJS, with no imports.
 //
-// Costs are on activities, each its whole amount, and the engine no longer reads trips or the year's rates
+// Costs are on activities, each its whole amount, and the engine no longer counts a trip's coaches
 // (cyc-seattle/platform#477), so they go:
-// - plan_rates, whose lodging and mileage rates priced only trips.
 // - The travel cost type's account, which only trips were booked to.
 // - plan_trips and plan_activities.trip_id, when no trip is left. Prod had none. A database that has some keeps
 //   them for a person to move into costs, since the apply never deletes a table or a field.
-// The schema apply never deletes a collection, so this drops them, with Directus's records of them.
+// The schema apply never deletes a collection, so this drops them, with Directus's records of them. plan_rates
+// stays: its lodging and mileage rates are the year's standard prices for trips.
 //
 // It's one statement, so Postgres runs it in one transaction. It does nothing once they're gone, or on a new
 // database.
@@ -17,19 +17,6 @@ DO $migration$
 DECLARE
   used boolean;
 BEGIN
-  IF to_regclass('plan_rates') IS NOT NULL THEN
-    -- Nested, because PL/pgSQL prepares a statement only when it reaches it, and a database without
-    -- Directus has none of its tables.
-    IF to_regclass('directus_relations') IS NOT NULL THEN
-      DELETE FROM directus_relations WHERE many_collection = 'plan_rates' OR one_collection = 'plan_rates';
-      DELETE FROM directus_fields WHERE collection = 'plan_rates';
-      DELETE FROM directus_permissions WHERE collection = 'plan_rates';
-      DELETE FROM directus_presets WHERE collection = 'plan_rates';
-      DELETE FROM directus_collections WHERE collection = 'plan_rates';
-    END IF;
-    DROP TABLE plan_rates;
-  END IF;
-
   IF to_regclass('organization_cost_accounts') IS NOT NULL THEN
     DELETE FROM organization_cost_accounts WHERE cost_type = 'travel';
   END IF;

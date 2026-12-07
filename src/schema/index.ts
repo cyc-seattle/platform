@@ -65,6 +65,7 @@ export interface Schema {
   plan_payroll_taxes: PlanPayrollTaxes[];
   plan_pools: PlanPools[];
   plan_programs: PlanPrograms[];
+  plan_rates: PlanRates[];
   plan_result_bonuses: PlanResultBonuses[];
   plan_result_capital: PlanResultCapital[];
   plan_result_lines: PlanResultLines[];
@@ -1103,6 +1104,17 @@ export interface PlanPrograms {
   sailboats_per_powerboat: string | null;
   /** The program's rules, for your AI to follow in each of its offerings. Short notes, one a line, each up to 280 characters. Bold, italic, code and links work. */
   notes: string[] | null;
+}
+
+/** The year's rates. One row at most in each plan. */
+export interface PlanRates {
+  id: string;
+  /** The plan this row belongs to. */
+  plan_id: string | Plans;
+  /** In cents: 12500 is $125.00. */
+  lodging_per_night_cents: number | null;
+  /** In cents: 12500 is $125.00. */
+  mileage_rate_cents: number | null;
 }
 
 /** Each bonus in a Financial Plan, for each term, and for the offerings in no term on the year. A draft's are worked out again a moment after each change to it, and a frozen one's when it's frozen, and then never change. */

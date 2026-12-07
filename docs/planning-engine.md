@@ -176,8 +176,9 @@ such as Summer Camp's setup, clean up and powerboats on July 13.
   engine doesn't count people for them: the planner works out the number, such as 9 people's food at $50.
   They're split like its staff and boats, and count toward MTDC as their account says. A cost on an activity
   with no offering, in a block with no offering to pay for it, costs nothing, and the engine warns
-  (`cost_without_offerings`). Trips, `plan_trips`, and the year's lodging and mileage
-  rates, `plan_rates`, are gone ([cyc-seattle/platform#477](https://github.com/cyc-seattle/platform/issues/477)).
+  (`cost_without_offerings`). Trips, `plan_trips`, are gone
+  ([cyc-seattle/platform#477](https://github.com/cyc-seattle/platform/issues/477)). The P&L doesn't read the year's
+  lodging and mileage rates (`plan_rates`), which planners keep to price a trip's costs.
 
 ### A full program
 

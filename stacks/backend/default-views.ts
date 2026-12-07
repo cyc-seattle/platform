@@ -271,6 +271,11 @@ export const defaultViews: DefaultView[] = [
     fields: ["sort", "name", "amount_cents", "account_id", "plan_id"],
   },
   {
+    collection: "plan_rates",
+    sort: ["plan_id.financial_plan_id.name"],
+    fields: ["plan_id", "lodging_per_night_cents", "mileage_rate_cents"],
+  },
+  {
     collection: "plan_payroll_taxes",
     sort: ["plan_id.financial_plan_id.name", "sort", "name"],
     fields: ["name", "plan_id", "wage_share", "hourly_cents"],

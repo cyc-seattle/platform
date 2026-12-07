@@ -339,6 +339,7 @@ const plans = [
   "plan_budget_lines",
   "plan_capital_items",
   "plan_revenue_charges",
+  "plan_rates",
   "plan_payroll_taxes",
   "plan_staff_levels",
   "plan_salaried_positions",
