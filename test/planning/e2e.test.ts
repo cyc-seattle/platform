@@ -231,7 +231,7 @@ function realisticPlan(): PlanData {
   );
 
   const ga = pool({ ...v("pool-ga"), name: "G&A" });
-  const admin = pool({ ...v("pool-admin"), name: "Program admin" });
+  const admin = pool({ ...v("pool-admin"), name: "Program admin", function: "program" });
   director.remainder_pool_id = admin.id;
   facilities.remainder_pool_id = ga.id;
 
@@ -548,7 +548,7 @@ describe("a realistic plan, end to end", () => {
           "revenue": 500000,
         },
         "Organization": {
-          "expenses": 18866444,
+          "expenses": 18866443,
           "net": 0,
           "revenue": 0,
         },
@@ -558,8 +558,8 @@ describe("a realistic plan, end to end", () => {
           "revenue": 2400000,
         },
         "Summer Camp": {
-          "expenses": 2020124,
-          "net": 247876,
+          "expenses": 2020125,
+          "net": 247875,
           "revenue": 2268000,
         },
         "Youth Racing": {

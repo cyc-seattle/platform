@@ -155,7 +155,7 @@ export function emptyPlan(overrides: Partial<PlanData> = {}): PlanData {
       account(A.bonus, "5130", "expense", "program"),
       account(A.powerboats, "5200", "expense", "program"),
       account(A.boats, "5210", "expense", "program"),
-      { ...account(A.resources, "5220", "expense", "program"), included_in_mtdc: false },
+      account(A.resources, "5220", "expense", "program"),
       account(A.travel, "5300", "expense", "program"),
       account(A.cogs, "5400", "expense", "program"),
       account(A.scholarships, "5500", "expense", "program"),
@@ -542,7 +542,7 @@ export function position(overrides: Partial<PlanSalariedPosition> = {}): PlanSal
 }
 
 export function pool(overrides: Partial<PlanPool> = {}): PlanPool {
-  return { ...versioned("pool"), name: "G&A", ...overrides };
+  return { ...versioned("pool"), name: "Management and general", function: "management", ...overrides };
 }
 
 export function rates(overrides: Partial<PlanRates> = {}): PlanRates {

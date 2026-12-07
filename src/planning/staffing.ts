@@ -342,8 +342,7 @@ export class Staffing {
     line: string,
     name: string,
     explanation: string,
-    wages = false,
-    paidHours = 0,
+    { wages = false, paidHours = 0, excludedFromMtdc = false } = {},
   ): void {
     if (amount === 0 || account === undefined) return;
     for (const [a, share] of block.shares) {
@@ -358,6 +357,7 @@ export class Staffing {
         explanation,
         wages,
         paid_hours: paidHours * share,
+        excluded_from_mtdc: excludedFromMtdc,
       });
     }
   }
@@ -399,6 +399,7 @@ export class Staffing {
             `charters:${id}`,
             `Boat charters: ${name}`,
             "The most boats of the class chartered at once that day × the class's charter rate",
+            { excludedFromMtdc: true },
           );
         }
       }
@@ -870,8 +871,7 @@ export class Staffing {
         "coach_wages",
         "Coach wages",
         "Staff × paid hours × each one's hourly rate",
-        true,
-        paid,
+        { wages: true, paidHours: paid },
       );
 
       for (const b of block.boats) {

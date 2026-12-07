@@ -4,8 +4,10 @@
 // The planning glossary's names and rules (cyc-seattle/platform#478, docs/glossary.md):
 // - Whether a cost counts in MTDC is set on its account (accounts.included_in_mtdc), not on each line. An account is
 //   excluded when every draft budget line and charge on revenue on it had in_mtdc cleared, and it isn't an account the
-//   engine books a calculated cost to. The boat charters account is excluded too, which the engine did by itself.
-//   Any other account with a cleared line is listed in a notice, for a Plan Admin to settle. in_mtdc goes.
+//   engine books a calculated cost to, since a calculated cost on it, such as travel, counts. Boat charters stay out
+//   of MTDC by their cost type, in the engine, until the treasurer gives them an account of their own: prod books
+//   them, travel and the program buffer to one account. Any other account with a cleared line is listed in a notice,
+//   for a Plan Admin to settle. in_mtdc goes.
 // - Each product's indirect cost rate moves from plan_programs to plan_indirect_cost_rates, in its Financial Plan's
 //   Operations Plan, with a rate of 0 for each product other than a program that a plan offers. A program with two
 //   different rates in one Financial Plan keeps the first by id, which the engine used, with a notice naming them.
@@ -18,6 +20,9 @@
 // - An account's Form 990 line becomes a link to form_990_lines, a list the schema apply makes and the catalog-rules
 //   hook fills. So this lists each account's part and line in cyc_seed_form_990_accounts, for the hook to link once
 //   the list is there, and drops form_990_part and form_990_line.
+// - Each pool gets a function, which every line in it takes: program for one named Program admin, which is program
+//   services (ASC 958-720-45), and management for the rest. Frozen plans' pools get it too, but their results keep
+//   the functions they were calculated with.
 // - Each result line of indirect costs, or of what the rates under- or over-recover, gets its pool in pool_id, from
 //   its key. Its name stays as it was calculated.
 //
@@ -81,10 +86,8 @@ BEGIN
       WHERE f.status = 'draft';
     UPDATE accounts SET included_in_mtdc = false WHERE id IN (
       SELECT account_id FROM cyc_mtdc_lines GROUP BY account_id HAVING bool_and(NOT in_mtdc)
-      EXCEPT SELECT account_id FROM organization_cost_accounts WHERE cost_type <> 'resources'
+      EXCEPT SELECT account_id FROM organization_cost_accounts
     );
-    UPDATE accounts SET included_in_mtdc = false
-      WHERE id IN (SELECT account_id FROM organization_cost_accounts WHERE cost_type = 'resources');
     SELECT string_agg(a.number || ' ' || a.name, ', ' ORDER BY a.number) INTO mixed
       FROM accounts a
       WHERE a.included_in_mtdc AND a.id IN (SELECT account_id FROM cyc_mtdc_lines WHERE NOT in_mtdc);
@@ -229,6 +232,17 @@ BEGIN
     ALTER TABLE accounts DROP COLUMN form_990_part, DROP COLUMN form_990_line;
     IF to_regclass('directus_fields') IS NOT NULL THEN
       DELETE FROM directus_fields WHERE collection = 'accounts' AND field IN ('form_990_part', 'form_990_line');
+    END IF;
+  END IF;
+
+  -- Each pool's function.
+  IF to_regclass('plan_pools') IS NOT NULL AND NOT ${has("plan_pools", "function")} THEN
+    ALTER TABLE plan_pools DISABLE TRIGGER USER;
+    ALTER TABLE plan_pools ADD COLUMN function varchar(255) NOT NULL DEFAULT 'management';
+    UPDATE plan_pools SET function = 'program' WHERE lower(btrim(name)) = 'program admin';
+    ALTER TABLE plan_pools ENABLE TRIGGER USER;
+    IF to_regclass('directus_fields') IS NOT NULL THEN
+      INSERT INTO directus_fields (collection, field) VALUES ('plan_pools', 'function');
     END IF;
   END IF;
 

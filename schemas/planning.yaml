@@ -5282,6 +5282,65 @@ fields:
       has_auto_increment: false
       foreign_key_table: null
       foreign_key_column: null
+  - collection: plan_pools
+    field: function
+    type: string
+    meta:
+      collection: plan_pools
+      conditions: null
+      display: labels
+      display_options:
+        choices:
+          - text: Program
+            value: program
+          - text: Management
+            value: management
+          - text: Fundraising
+            value: fundraising
+      field: function
+      group: null
+      hidden: false
+      interface: select-dropdown
+      note: The function of every line in it, such as Program for program admin. Its shares on the offerings keep it.
+      options:
+        choices:
+          - text: Program
+            value: program
+          - text: Management
+            value: management
+          - text: Fundraising
+            value: fundraising
+      readonly: false
+      required: true
+      searchable: true
+      sort: 4
+      special: null
+      translations: null
+      validation:
+        function:
+          _in:
+            - program
+            - management
+            - fundraising
+      validation_message: "Must be one of: program, management, fundraising."
+      width: full
+    schema:
+      name: function
+      table: plan_pools
+      data_type: character varying
+      default_value: management
+      max_length: 255
+      numeric_precision: null
+      numeric_scale: null
+      is_nullable: false
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: null
+      foreign_key_column: null
   - collection: plan_indirect_cost_rates
     field: id
     type: uuid

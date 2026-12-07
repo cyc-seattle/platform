@@ -10,6 +10,7 @@ import type {
   CalcData,
   OfferingInPlan,
   PlanPayrollTax,
+  PlanPool,
   Plan,
   PlanRates,
   Product,
@@ -66,14 +67,19 @@ export interface Entry {
   stage: Stage;
   /** For indirect costs, and what the rates under- or over-recover, the pool whose line it is. */
   pool_id: Id | null;
+  /**
+   * Left out of MTDC whatever its account says: boat charters, until the treasurer books them to an account of their
+   * own, since prod's also holds travel, which counts (cyc-seattle/platform#478).
+   */
+  excluded_from_mtdc: boolean;
   /** Whether it's wages, which a payroll tax on wages is charged on. */
   wages: boolean;
   /** The paid hours behind a wage, which a payroll tax by the hour is charged on. */
   paid_hours: number;
 }
 
-export type EntryInput = Omit<Entry, "stage" | "pool_id" | "wages" | "paid_hours"> &
-  Partial<Pick<Entry, "stage" | "pool_id" | "wages" | "paid_hours">>;
+export type EntryInput = Omit<Entry, "stage" | "pool_id" | "excluded_from_mtdc" | "wages" | "paid_hours"> &
+  Partial<Pick<Entry, "stage" | "pool_id" | "excluded_from_mtdc" | "wages" | "paid_hours">>;
 
 /** Lookups over the input, and the entries recorded so far, shared by every step. */
 export class Context {
@@ -82,6 +88,7 @@ export class Context {
 
   readonly accounts: Map<Id, Account>;
   readonly form990Lines: Map<Id, Form990Line>;
+  readonly pools: Map<Id, PlanPool>;
   readonly products: Map<Id, Product>;
   readonly areas: Map<Id, ProgramArea>;
   /** Each plan, by its id. */
@@ -124,6 +131,7 @@ export class Context {
     this.data = data;
     this.accounts = new Map(data.accounts.map((a) => [a.id, a]));
     this.form990Lines = new Map(data.form_990_lines.map((l) => [l.id, l]));
+    this.pools = new Map(data.plan_pools.map((p) => [p.id, p]));
     this.products = new Map(data.products.map((p) => [p.id, p]));
     this.areas = new Map(data.program_areas.map((a) => [a.id, a]));
     this.planOf = new Map(data.plans.map((p) => [p.id, p]));
@@ -175,9 +183,24 @@ export class Context {
     });
   }
 
+  /**
+   * Records an entry. One in a pool takes its pool's function, whatever its account or line says, since a pool such as
+   * program admin holds salary on accounts other functions use too (cyc-seattle/platform#478). Its shares and what's
+   * under- or over-recovered of it keep that function.
+   */
   book(entry: EntryInput): void {
     if (entry.amount === 0 || !Number.isFinite(entry.amount)) return;
-    this.entries.push({ stage: "direct", pool_id: null, wages: false, paid_hours: 0, ...entry });
+    const pooled = entry.cost_center_type === "pool" && entry.function !== null;
+    const fn = pooled ? (this.pools.get(entry.cost_center_id ?? "")?.function ?? "management") : entry.function;
+    this.entries.push({
+      stage: "direct",
+      pool_id: null,
+      excluded_from_mtdc: false,
+      wages: false,
+      paid_hours: 0,
+      ...entry,
+      function: fn,
+    });
   }
 
   /**

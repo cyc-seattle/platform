@@ -118,7 +118,7 @@ type AccountName =
   | "boatCharters"
   | "cogs";
 
-/** Rent, scholarships and charters are left out of MTDC, and scholarships are grants to individuals on Form 990. */
+/** Rent and scholarships are left out of MTDC, and scholarships are grants to individuals on Form 990. */
 const ACCOUNTS: Record<AccountName, Row & { type: string; form_990?: [string, string] }> = {
   programs: { type: "revenue" },
   merchandise: { type: "revenue" },
@@ -136,7 +136,7 @@ const ACCOUNTS: Record<AccountName, Row & { type: string; form_990?: [string, st
   bonus: { type: "expense" },
   powerboatUpkeep: { type: "expense" },
   boatUpkeep: { type: "expense" },
-  boatCharters: { type: "expense", included_in_mtdc: false },
+  boatCharters: { type: "expense" },
   cogs: { type: "expense" },
 };
 

@@ -35,6 +35,7 @@ async function database(): Promise<PGlite> {
     CREATE TABLE plan_programs (
       id uuid PRIMARY KEY, plan_id uuid, product_id uuid, sailboats_per_coach_boat numeric, indirect_cost_rate numeric
     );
+    CREATE TABLE plan_pools (id uuid PRIMARY KEY, plan_id uuid, name varchar(255));
     CREATE TABLE plan_offerings (id uuid PRIMARY KEY, plan_id uuid, product_id uuid, offering_id uuid);
     CREATE TABLE plan_bonus_owners (id uuid PRIMARY KEY, basis varchar(255) DEFAULT 'after_shared_costs');
     CREATE TABLE plan_result_pnl (id uuid PRIMARY KEY, allocation_holds integer);
@@ -73,9 +74,14 @@ async function database(): Promise<PGlite> {
       -- Mixed: one in, one out.
       ('${id(54)}', '${id(11)}', '${id(34)}', true),
       ('${id(55)}', '${id(12)}', '${id(34)}', false),
-      -- A calculated cost's account stays in, whatever its lines say.
+      -- A calculated cost's account stays in, whatever its lines say: coach wages, and charters, which share prod's
+      -- account with travel.
+      ('${id(58)}', '${id(11)}', '${id(35)}', false),
       ('${id(56)}', '${id(12)}', '${id(36)}', false);
     INSERT INTO plan_revenue_charges VALUES ('${id(57)}', '${id(11)}', '${id(33)}', false);
+    INSERT INTO plan_pools VALUES
+      ('${id(161)}', '${id(11)}', 'G&A'), ('${id(162)}', '${id(11)}', 'Program admin'),
+      ('${id(163)}', '${id(21)}', 'Program admin');
     INSERT INTO products VALUES ('${id(41)}', 'program'), ('${id(42)}', 'merchandise');
     INSERT INTO offerings VALUES ('${id(81)}', '${id(42)}');
     INSERT INTO plan_programs VALUES
@@ -100,7 +106,7 @@ async function database(): Promise<PGlite> {
 
 // Starting a PGlite can take longer than the 5s default on a CI runner.
 describe("the glossary names migration", { timeout: 30_000 }, () => {
-  it("sets MTDC on the accounts whose draft lines were all out of it, and on charters", async () => {
+  it("sets MTDC on the accounts whose draft lines were all out of it, but no calculated cost's", async () => {
     const db = await database();
     await migrate(db);
     expect(await rows(db, "SELECT name, included_in_mtdc FROM accounts ORDER BY number")).toEqual([
@@ -108,7 +114,7 @@ describe("the glossary names migration", { timeout: 30_000 }, () => {
       { name: "Supplies", included_in_mtdc: true },
       { name: "Scholarships", included_in_mtdc: false },
       { name: "Mixed", included_in_mtdc: true },
-      { name: "Charters", included_in_mtdc: false },
+      { name: "Charters", included_in_mtdc: true },
       { name: "Coach wages", included_in_mtdc: true },
     ]);
     for (const table of ["plan_budget_lines", "plan_revenue_charges"]) {
@@ -201,6 +207,16 @@ describe("the glossary names migration", { timeout: 30_000 }, () => {
     ).toEqual([]);
   });
 
+  it("gives Program admin pools the program function, and every other pool management", async () => {
+    const db = await database();
+    await migrate(db);
+    expect(await rows(db, "SELECT name, function FROM plan_pools ORDER BY id")).toEqual([
+      { name: "G&A", function: "management" },
+      { name: "Program admin", function: "program" },
+      { name: "Program admin", function: "program" },
+    ]);
+  });
+
   it("gives each indirect cost line its pool from its key, and leaves its name", async () => {
     const db = await database();
     await migrate(db);
@@ -246,6 +262,7 @@ describe("the glossary names migration", { timeout: 30_000 }, () => {
       { collection: "plan_indirect_cost_rates", field: "indirect_cost_rate" },
       { collection: "plan_indirect_cost_rates", field: "plan_id" },
       { collection: "plan_indirect_cost_rates", field: "product_id" },
+      { collection: "plan_pools", field: "function" },
       { collection: "plan_programs", field: "sailboats_per_powerboat" },
       { collection: "plan_result_lines", field: "pool_id" },
       { collection: "plan_result_pnl", field: "allocated_capacity" },

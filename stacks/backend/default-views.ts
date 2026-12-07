@@ -311,7 +311,11 @@ export const defaultViews: DefaultView[] = [
       "charter_per_day_cents",
     ],
   },
-  { collection: "plan_pools", sort: ["plan_id.financial_plan_id.name", "name"], fields: ["name", "plan_id"] },
+  {
+    collection: "plan_pools",
+    sort: ["plan_id.financial_plan_id.name", "name"],
+    fields: ["name", "function", "plan_id"],
+  },
   {
     collection: "plan_indirect_cost_rates",
     sort: ["plan_id.financial_plan_id.name", "product_id.name"],

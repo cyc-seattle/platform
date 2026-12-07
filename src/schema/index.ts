@@ -1082,6 +1082,8 @@ export interface PlanPools {
   /** The plan this row belongs to. */
   plan_id: string | Plans;
   name: string;
+  /** The function of every line in it, such as Program for program admin. Its shares on the offerings keep it. */
+  function: "program" | "management" | "fundraising";
 }
 
 /** A program's settings in a Program Plan: the staff level that coaches it, how many sailors each coach can take, and its notes. */

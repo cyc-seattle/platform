@@ -544,6 +544,7 @@ erDiagram
     }
     plan_pools {
         string name
+        string function "program|management|fundraising; every line in it takes it"
     }
     plan_indirect_cost_rates {
         uuid product_id FK "a program or not"
@@ -603,7 +604,7 @@ by staff level and name no one; who holds a job, and what they're paid, is a Cre
 ([crew-schema.md](crew-schema.md)). A person merge stops on a duplicate named in a position, since a
 frozen Financial Plan never changes.
 
-An indirect cost pool, in `plan_pools`, is a group of indirect costs, such as Management and general or program admin. It holds the lines put in it, and the part of a salaried person's pay that isn't charged to a program. Each product pays toward the pools at its indirect cost rate, in `plan_indirect_cost_rates`, and what the rates don't recover is under-recovered, and stays with the organization ([Indirect costs](planning-engine.md#indirect-costs)). A director's bonus counts the rate, so only a Plan Admin sets it, and the board may set 0 for a product that isn't a program. The database refuses a rate outside an Operations Plan, and a second rate for a product.
+An indirect cost pool, in `plan_pools`, is a group of indirect costs, such as Management and general or program admin. Its `function` is every line's in it, whatever the line's account says, so program admin is program services though its salary is on accounts management salary uses too ([Function](planning-engine.md#function)). A frozen Financial Plan's results keep the functions they were calculated with. It holds the lines put in it, and the part of a salaried person's pay that isn't charged to a program. Each product pays toward the pools at its indirect cost rate, in `plan_indirect_cost_rates`, and what the rates don't recover is under-recovered, and stays with the organization ([Indirect costs](planning-engine.md#indirect-costs)). A director's bonus counts the rate, so only a Plan Admin sets it, and the board may set 0 for a product that isn't a program. The database refuses a rate outside an Operations Plan, and a second rate for a product.
 
 A bonus owner's bonus is `bonus_rate` × the net of its products for the year, after or before its indirect costs (`basis`), if that net is above zero. Scholarships never lower it, and after indirect costs it pays its own ([Bonuses](planning-engine.md#bonuses)). Every bonus is in the Operations Plan, which the database enforces. `position_id` names the salaried position the bonus pays, so the engine can add up that person's pay. `term_id` limits it to one term, such as Winter; empty pays it in every term.
 

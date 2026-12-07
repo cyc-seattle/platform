@@ -359,6 +359,8 @@ export interface PlanBoatRate extends PlanRow {
 /** An indirect cost pool, such as Management and general, which the indirect cost rates recover. */
 export interface PlanPool extends PlanRow {
   name: string;
+  /** The function of every line in it, such as `program` for program admin. */
+  function: AccountFunction;
 }
 
 /** A product's indirect cost rate for the year, in the Operations Plan. Only a Plan Admin sets it. */

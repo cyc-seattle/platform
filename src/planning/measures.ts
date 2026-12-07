@@ -19,7 +19,7 @@ function sumEntries(ctx: Context, offeringId: Id, weigh: (e: Entry) => number): 
 /** Modified total direct costs: an offering's direct costs, less those on accounts excluded from MTDC. */
 export function mtdc(ctx: Context, offeringId: Id): number {
   return sumEntries(ctx, offeringId, (e) =>
-    ctx.accountType(e.account_id) === "expense" && ctx.includedInMtdc(e.account_id) ? 1 : 0,
+    ctx.accountType(e.account_id) === "expense" && ctx.includedInMtdc(e.account_id) && !e.excluded_from_mtdc ? 1 : 0,
   );
 }
 

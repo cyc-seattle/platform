@@ -427,9 +427,12 @@ of each subaward. It leaves out equipment, capital spending, rent and rentals, p
 scholarships and fellowships, tuition remission, patient care, and each subaward over $50,000.
 
 - Whether a cost counts is set on its account: a cost on an account with `included_in_mtdc` cleared is left out,
-  whatever line it's on. Clear it for an account the rule leaves out, such as rent, equipment, scholarships, taxes
-  and boat charters. Equipment means an item that costs $10,000 or more and lasts more than a year; anything
-  cheaper is a supply, and counts.
+  whatever line it's on. Clear it for an account the rule leaves out, such as rent, equipment, scholarships and
+  taxes. Equipment means an item that costs $10,000 or more and lasts more than a year; anything cheaper is a
+  supply, and counts.
+- Boat charters, the `resources` cost type, are left out by their cost type, whatever their account says. That's a
+  stopgap until the treasurer gives them an account of their own: prod books charters, travel and the program buffer
+  to one account, and travel counts.
 - Every other direct cost counts, including COGS and payroll tax.
 - A bonus and its payroll tax count, as incentive pay
   ([2 CFR 200.430(f)](https://www.ecfr.gov/current/title-2/section-200.430)). See [Bonuses](#bonuses).
@@ -516,15 +519,18 @@ program.
 Each expense line's `function` is `program`, `management` or `fundraising`. Only an expense has one
 (ASC 958-720-45), so revenue, cost of goods sold, which is netted from sales, and capital have none. Otherwise:
 
+- a line in an indirect cost pool takes its pool's `function`, whatever its account or its own `function` says:
+  budget and labor lines, and salary remainders, alike. Program admin's is `program`, though its salary is on
+  accounts management salary uses too (cyc-seattle/platform#478).
 - a line's own `function` wins
 - a cost charged to an offering, a product or a program area is `program`, whatever its account's
   `default_function`, so coach wages and their payroll tax on an offering count in its program costs
-- any other cost, on a pool or the organization, takes its account's `default_function`, or
-  `management` without one
-- indirect costs keep the function of the pooled line they're split over, so a share of Management and general
-  stays `management`
+- any other cost, on the organization, takes its account's `default_function`, or `management` without one
+- indirect costs, and what the rates under- or over-recover, keep the function of the pooled line they're split
+  over, so a share of Management and general stays `management`, and a share of program admin `program`
 
-A frozen Financial Plan keeps the functions it was calculated with.
+A frozen Financial Plan keeps the functions it was calculated with. Its pools have a `function` too, `program` for one
+named Program admin and `management` for the rest, but its results keep what they stored.
 
 ### Line names
 
