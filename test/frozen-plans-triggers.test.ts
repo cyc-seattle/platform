@@ -21,6 +21,7 @@ import {
   IN_FORCE_NOT_ARCHIVED,
   installTriggers,
   seedPayrollTaxes,
+  linkForm990Accounts,
   seedStaffLevels,
   NEEDS_OPERATIONS,
   ONE_PER_AREA,
@@ -437,6 +438,37 @@ describe("the frozen-plans triggers", { timeout: 30_000 }, () => {
       expect((await w.read("plan_programs", settings))?.["staff_level_id"]).toBe(levels[0]!["id"]);
       // The triggers are back on.
       expect(await w.update("plan_staff_levels", rate, { hourly_rate_cents: 1 })).toEqual(refusal(REFUSED));
+    });
+
+    it("link each listed account to its Form 990 line, keep the ones it can't, and queue every draft", async () => {
+      const { draftSet } = await plans(db, 2211);
+      const line = async (part: string, number: string) =>
+        w.insert("form_990_lines", { part, line: number, name: `${part} ${number}` });
+      const grants = await line("IX", "2");
+      const account = async (number: string) => w.insert("accounts", { number, name: number, type: "expense" });
+      const scholarships = await account("6120");
+      const other = await account("6990");
+      await db.exec(`CREATE TABLE cyc_seed_form_990_accounts (account_id uuid PRIMARY KEY, part text, line text)`);
+      await db.query(`INSERT INTO cyc_seed_form_990_accounts VALUES ($1, 'IX', '2'), ($2, 'IX', '99')`, [
+        scholarships,
+        other,
+      ]);
+      const link = () => db.transaction((tx) => linkForm990Accounts(connect(tx)));
+      const first = await link();
+      expect(first.drafts).toContain(draftSet);
+      expect(first.unlinked).toEqual([{ number: "6990", name: "6990", part: "IX", line: "99" }]);
+      expect((await w.read("accounts", scholarships))?.["form_990_line_id"]).toBe(grants);
+      // The one it couldn't link stays listed, and links once its line is there.
+      expect((await db.query(`SELECT account_id FROM cyc_seed_form_990_accounts`)).rows).toEqual([
+        { account_id: other },
+      ]);
+      expect((await link()).drafts).toEqual([]);
+      await line("IX", "99");
+      expect((await link()).unlinked).toEqual([]);
+      expect((await db.query(`SELECT to_regclass('cyc_seed_form_990_accounts') AS seed`)).rows).toEqual([
+        { seed: null },
+      ]);
+      expect(await link()).toEqual({ drafts: [], unlinked: [] });
     });
 
     it("let the payroll taxes migration's seed add a frozen plan's taxes, once", async () => {

@@ -3,8 +3,8 @@
 // registration entry finds by them, a catalog session linked to a Clubspot session is in that session's camp,
 // deleting or changing a Clubspot link unlinks the offerings that hung on it, and a year has each term name once
 // (cyc-seattle/platform#395, #430, #457), and a Form 990 line's part and line are unique. It also adds the Form 990
-// lines its config lists, and links the accounts the glossary names migration listed to them (cyc-seattle/platform#478). The migrations that first made them return early on a new database, before the
-// schema apply makes the tables, so this installs them at start, and again after each schema change, once the
+// lines its config lists, and tells the frozen-plans hook, which links the accounts to them (cyc-seattle/platform#478).
+// The migrations that first made them return early on a new database, before the schema apply makes the tables, so this installs them at start, and again after each schema change, once the
 // tables are there. The deploy fails unless every rule is in place (`CatalogRulesCheck`). CommonJS, with only Node's
 // own modules.
 
@@ -39,8 +39,6 @@ const NEEDED = {
   terms: ["id", "year", "name"],
 };
 
-/** Where the glossary names migration (cyc0047) lists each account's Form 990 part and line. */
-const FORM_990_SEED = "cyc_seed_form_990_accounts";
 /** One Form 990 line for each part and line. */
 const FORM_990_INDEX = "form_990_lines_part_line_unique";
 
@@ -214,13 +212,15 @@ async function installCatalogRules(db) {
 }
 
 /**
- * Adds each of `lines` that form_990_lines lacks, links each lettered line to the line it's part of, then links each account the glossary names migration listed to the
- * line with its part and line, and drops the list, inside one transaction the caller opens, once the rules are in.
- * Returns how many lines it added, and the accounts it couldn't link, by number and name.
+ * Adds each of `lines` that form_990_lines lacks, and links each lettered line to the line it's part of, inside one
+ * transaction the caller opens, once the rules are in. The frozen-plans hook then links the accounts to them. Returns
+ * whether the lines are there, and how many it added.
  */
 async function seedForm990Lines(db, lines) {
   const [{ index }] = await db.query(`SELECT to_regclass('${FORM_990_INDEX}') IS NOT NULL AS index`);
-  if (!index) return { added: 0, unlinked: [] };
+  if (!index) return { ready: false, added: 0 };
+  // The start's run and a schema change's can overlap.
+  await db.exec("SELECT pg_advisory_xact_lock(hashtext('cyc_form_990_lines'))");
   const values = lines.map((l) => `(${quoted(l.part)}, ${quoted(l.line)}, ${quoted(l.name)})`).join(", ");
   const added = await db.query(
     `INSERT INTO form_990_lines (id, part, line, name)
@@ -238,21 +238,7 @@ async function seedForm990Lines(db, lines) {
         WHERE c.part = v.part AND c.line = v.line AND c.parent_id IS DISTINCT FROM p.id`,
     );
   }
-  const [{ ready }] = await db.query(
-    `SELECT to_regclass('${FORM_990_SEED}') IS NOT NULL AND EXISTS (SELECT 1 FROM information_schema.columns
-      WHERE table_schema = current_schema() AND table_name = 'accounts' AND column_name = 'form_990_line_id') AS ready`,
-  );
-  if (!ready) return { added: added.length, unlinked: [] };
-  await db.exec(
-    `UPDATE accounts a SET form_990_line_id = l.id FROM ${FORM_990_SEED} s
-      JOIN form_990_lines l ON l.part = s.part AND l.line = s.line WHERE s.account_id = a.id`,
-  );
-  const unlinked = await db.query(
-    `SELECT a.number, a.name, s.part, s.line FROM ${FORM_990_SEED} s JOIN accounts a ON a.id = s.account_id
-      WHERE a.form_990_line_id IS NULL ORDER BY a.number`,
-  );
-  await db.exec(`DROP TABLE ${FORM_990_SEED}`);
-  return { added: added.length, unlinked };
+  return { ready: true, added: added.length };
 }
 
 const FUNCTIONS = [
@@ -311,7 +297,10 @@ function databaseError(error) {
   return refused;
 }
 
-function register({ action, filter, init }, { database, logger }) {
+/** The action that tells the frozen-plans hook the Form 990 lines are in, so it can link the accounts to them. */
+const LINES_READY = "cyc.form-990-lines.ready";
+
+function register({ action, filter, init }, { database, logger, emitter }) {
   // Written beside this file by `backend`, from ./form-990-lines.ts.
   // eslint-disable-next-line @typescript-eslint/no-require-imports -- Directus loads this file as CommonJS.
   const { form990Lines } = require("./config.json");
@@ -333,13 +322,9 @@ function register({ action, filter, init }, { database, logger }) {
       return;
     }
     try {
-      const { added, unlinked } = await database.transaction((trx) => seedForm990Lines(connect(trx), form990Lines));
+      const { ready, added } = await database.transaction((trx) => seedForm990Lines(connect(trx), form990Lines));
       if (added > 0) logger.info(`catalog-rules: added ${added} Form 990 lines`);
-      for (const a of unlinked) {
-        logger.warn(
-          `catalog-rules: account ${a.number} ${a.name} is on Form 990 ${a.part} ${a.line}, which isn't a line`,
-        );
-      }
+      if (ready) emitter.emitAction(LINES_READY, {});
     } catch (error) {
       logger.error(error, "catalog-rules: couldn't add the Form 990 lines");
     }
@@ -372,6 +357,7 @@ function register({ action, filter, init }, { database, logger }) {
 module.exports = register;
 module.exports.installCatalogRules = installCatalogRules;
 module.exports.seedForm990Lines = seedForm990Lines;
+module.exports.LINES_READY = LINES_READY;
 module.exports.databaseError = databaseError;
 module.exports.catalogRulesStatus = catalogRulesStatus;
 module.exports.fingerprint = fingerprint;

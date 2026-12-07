@@ -1,6 +1,6 @@
 import { PGlite } from "@electric-sql/pglite";
 import { describe, expect, it } from "vitest";
-import { up } from "../stacks/backend/migrations/cyc0047-glossary-names.cjs";
+import { SQL, up } from "../stacks/backend/migrations/cyc0047-glossary-names.cjs";
 
 // The planning glossary's names and rules, in a real Postgres (PGlite), with Directus's own tables and the plan tables
 // cut down to the columns the migration touches.
@@ -212,16 +212,29 @@ describe("the glossary names migration", { timeout: 30_000 }, () => {
     ]);
   });
 
-  it("stops on a program with two different rates in one Financial Plan, and takes one of two the same", async () => {
+  it("keeps the first of a program's two different rates in one Financial Plan by id, and names them", async () => {
+    const db = await database();
+    // Before the program's 0.37 by id.
+    await db.exec(`INSERT INTO plan_programs VALUES ('${id(60)}', '${id(12)}', '${id(41)}', NULL, 0.5)`);
+    const notices: string[] = [];
+    await db.query(SQL, [], { onNotice: (n) => notices.push(n.message ?? "") });
+    expect(
+      await rows(
+        db,
+        `SELECT indirect_cost_rate::float AS rate FROM plan_indirect_cost_rates
+          WHERE plan_id = '${id(11)}' AND product_id = '${id(41)}'`,
+      ),
+    ).toEqual([{ rate: 0.5 }]);
+    expect(notices.join("\n")).toContain(`program ${id(41)} in Financial Plan ${id(1)}`);
+  });
+
+  it("takes one of a program's two rates that are the same", async () => {
     const db = await database();
     await db.exec(`INSERT INTO plan_programs VALUES ('${id(63)}', '${id(12)}', '${id(41)}', NULL, 0.37)`);
     await migrate(db);
     expect(
       await rows(db, `SELECT 1 FROM plan_indirect_cost_rates WHERE plan_id = '${id(11)}' AND product_id = '${id(41)}'`),
     ).toHaveLength(1);
-    const clash = await database();
-    await clash.exec(`INSERT INTO plan_programs VALUES ('${id(63)}', '${id(12)}', '${id(41)}', NULL, 0.5)`);
-    await expect(migrate(clash)).rejects.toThrow(/two indirect cost rates/);
   });
 
   it("updates Directus's records of the fields", async () => {

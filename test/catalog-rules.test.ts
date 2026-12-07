@@ -251,42 +251,16 @@ describe("the catalog's rules", { timeout: 30_000 }, () => {
           LINES,
         ),
       );
-    async function withAccounts() {
+    it("adds each line once, refuses a second with a part and line, and waits for the index", async () => {
+      const early = await before();
+      expect(await seed(early)).toEqual({ ready: false, added: 0 });
       const db = await before();
       await install(db);
-      await db.exec(`
-        CREATE TABLE accounts (id integer PRIMARY KEY, number varchar, name varchar, form_990_line_id uuid);
-        INSERT INTO accounts VALUES (1, '6120', 'Scholarships', NULL), (2, '6900', 'Other', NULL), (3, '1500', 'Boats', NULL);
-        CREATE TABLE cyc_seed_form_990_accounts (account_id integer PRIMARY KEY, part text, line text);
-        INSERT INTO cyc_seed_form_990_accounts VALUES (1, 'IX', '2'), (2, 'IX', '99');
-      `);
-      return db;
-    }
-
-    it("adds each line once, and refuses a second with a part and line", async () => {
-      const db = await withAccounts();
-      expect((await seed(db)).added).toBe(3);
-      expect((await seed(db)).added).toBe(0);
+      expect(await seed(db)).toEqual({ ready: true, added: 3 });
+      expect(await seed(db)).toEqual({ ready: true, added: 0 });
       await expect(
         db.exec(`INSERT INTO form_990_lines VALUES (gen_random_uuid(), 'IX', '2', 'Again')`),
       ).rejects.toThrow();
-    });
-
-    it("links each account the migration listed by its part and line, lists any it can't, and drops the list", async () => {
-      const db = await withAccounts();
-      expect((await seed(db)).unlinked).toEqual([{ number: "6900", name: "Other", part: "IX", line: "99" }]);
-      expect(
-        await rows(
-          db,
-          `SELECT a.number, l.part, l.line FROM accounts a LEFT JOIN form_990_lines l ON l.id = a.form_990_line_id
-            ORDER BY a.number`,
-        ),
-      ).toEqual([
-        { number: "1500", part: null, line: null },
-        { number: "6120", part: "IX", line: "2" },
-        { number: "6900", part: null, line: null },
-      ]);
-      expect(await rows(db, "SELECT to_regclass('cyc_seed_form_990_accounts') AS seed")).toEqual([{ seed: null }]);
     });
   });
 });

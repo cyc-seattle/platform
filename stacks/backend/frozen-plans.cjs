@@ -740,6 +740,44 @@ async function seedPayrollTaxes(db) {
   return (await db.query(`SELECT id FROM ${SETS} WHERE status = 'draft'`)).map((row) => row.id);
 }
 
+/** Where the glossary names migration (cyc0047) lists each account's Form 990 part and line. */
+const FORM_990_SEED = "cyc_seed_form_990_accounts";
+/** The action the catalog-rules hook emits once the Form 990 lines are in (./catalog-rules.cjs). */
+const FORM_990_LINES_READY = "cyc.form-990-lines.ready";
+
+/**
+ * Links each account the glossary names migration listed to the Form 990 line with its part and line, once the
+ * catalog-rules hook has added the lines, inside one transaction the caller opens. A listed account it can't link stays
+ * listed, so its values aren't lost, and the list goes once it's empty. Returns every draft, whose results now read
+ * the accounts' lines, when it linked any, and the accounts it couldn't link.
+ */
+async function linkForm990Accounts(db) {
+  const [{ ready }] = await db.query(
+    `SELECT to_regclass('${FORM_990_SEED}') IS NOT NULL AND to_regclass('form_990_lines') IS NOT NULL
+      AND EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema()
+        AND table_name = 'accounts' AND column_name = 'form_990_line_id') AS ready`,
+  );
+  if (!ready) return { drafts: [], unlinked: [] };
+  // The start's run and the catalog-rules hook's can overlap.
+  await db.exec("SELECT pg_advisory_xact_lock(hashtext('cyc_form_990_accounts'))");
+  const linked = await db.query(
+    `UPDATE accounts a SET form_990_line_id = l.id FROM ${FORM_990_SEED} s
+      JOIN form_990_lines l ON l.part = s.part AND l.line = s.line WHERE s.account_id = a.id RETURNING a.id`,
+  );
+  await db.exec(
+    `DELETE FROM ${FORM_990_SEED} s WHERE NOT EXISTS (
+      SELECT 1 FROM accounts a WHERE a.id = s.account_id AND a.form_990_line_id IS NULL)`,
+  );
+  const unlinked = await db.query(
+    `SELECT a.number, a.name, s.part, s.line FROM ${FORM_990_SEED} s JOIN accounts a ON a.id = s.account_id
+      ORDER BY a.number`,
+  );
+  if (unlinked.length === 0) await db.exec(`DROP TABLE ${FORM_990_SEED}`);
+  const drafts =
+    linked.length === 0 ? [] : (await db.query(`SELECT id FROM ${SETS} WHERE status = 'draft'`)).map((row) => row.id);
+  return { drafts, unlinked };
+}
+
 // The catalog the engine reads as it is now.
 const CATALOG = [
   "products",
@@ -1358,6 +1396,23 @@ const CATALOG_TIMING = { delayMs: 30_000, maxWaitMs: 120_000 };
 const BEFORE_TTL_MS = 60_000;
 
 function register({ filter, action, init }, { services, env, database, getSchema, logger }) {
+  const linkAccounts = async () => {
+    try {
+      const { drafts: changed, unlinked } = await database.transaction((trx) => linkForm990Accounts(connect(trx)));
+      if (changed.length > 0) {
+        logger.info("frozen-plans: linked the accounts to their Form 990 lines");
+        // Linked by SQL, which skips Directus's actions.
+        drafts.mark(changed);
+      }
+      for (const a of unlinked) {
+        logger.warn(
+          `frozen-plans: account ${a.number} ${a.name} is on Form 990 ${a.part} ${a.line}, which isn't a line`,
+        );
+      }
+    } catch (error) {
+      logger.error(error, "frozen-plans: couldn't link the accounts to their Form 990 lines");
+    }
+  };
   // Written beside this file by `backend`, from ./policies.ts.
   // eslint-disable-next-line @typescript-eslint/no-require-imports -- Directus loads this file as CommonJS.
   const config = require("./config.json");
@@ -1398,6 +1453,7 @@ function register({ filter, action, init }, { services, env, database, getSchema
     } catch (error) {
       logger.error(error, "frozen-plans: couldn't add the plans' payroll taxes");
     }
+    await linkAccounts();
   };
   let pending;
   const reinstall = () => {
@@ -1405,6 +1461,7 @@ function register({ filter, action, init }, { services, env, database, getSchema
     pending = setTimeout(install, DEBOUNCE_MS);
   };
   for (const event of SCHEMA_EVENTS) action(event, reinstall);
+  action(FORM_990_LINES_READY, linkAccounts);
 
   filter("database.error", (error) => databaseError(error));
 
@@ -1635,6 +1692,7 @@ module.exports.databaseError = databaseError;
 module.exports.installTriggers = installTriggers;
 module.exports.seedStaffLevels = seedStaffLevels;
 module.exports.seedPayrollTaxes = seedPayrollTaxes;
+module.exports.linkForm990Accounts = linkForm990Accounts;
 module.exports.triggerStatus = triggerStatus;
 module.exports.fingerprint = fingerprint;
 module.exports.triggerStatements = triggerStatements;

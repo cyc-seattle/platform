@@ -8,7 +8,7 @@
 //   Any other account with a cleared line is listed in a notice, for a Plan Admin to settle. in_mtdc goes.
 // - Each product's indirect cost rate moves from plan_programs to plan_indirect_cost_rates, in its Financial Plan's
 //   Operations Plan, with a rate of 0 for each product other than a program that a plan offers. A program with two
-//   different rates in one Financial Plan stops the migration, since only a person knows which the board set.
+//   different rates in one Financial Plan keeps the first by id, which the engine used, with a notice naming them.
 // - sailboats_per_coach_boat becomes sailboats_per_powerboat, allocation_holds allocated_capacity, cost type ribs
 //   powerboats, the bonus basis *_shared_costs *_indirect_costs, and three warning codes follow.
 // - plan_results keeps totals with no dimension in their names: capital_cents becomes capital_purchases_cents,
@@ -113,17 +113,23 @@ BEGIN
         CONSTRAINT plan_indirect_cost_rates_product_id_foreign REFERENCES products (id) ON DELETE RESTRICT,
       indirect_cost_rate numeric(12, 4) NOT NULL DEFAULT 0
     );
+    SELECT string_agg(DISTINCT 'program ' || r.product_id || ' in Financial Plan ' || p.financial_plan_id, ', ')
+      INTO clash
+      FROM plan_programs r JOIN plans p ON p.id = r.plan_id
+      WHERE r.indirect_cost_rate IS NOT NULL AND EXISTS (
+        SELECT 1 FROM plan_programs x JOIN plans q ON q.id = x.plan_id
+        WHERE q.financial_plan_id = p.financial_plan_id AND x.product_id = r.product_id
+          AND x.indirect_cost_rate IS NOT NULL AND x.indirect_cost_rate <> r.indirect_cost_rate);
+    IF clash IS NOT NULL THEN
+      RAISE NOTICE 'Programs with two indirect cost rates in one Financial Plan, which keep the first: %', clash;
+    END IF;
     CREATE TEMPORARY TABLE cyc_rates ON COMMIT DROP AS
-      SELECT DISTINCT o.id AS plan_id, r.product_id, r.indirect_cost_rate
+      SELECT DISTINCT ON (o.id, r.product_id) o.id AS plan_id, r.product_id, r.indirect_cost_rate
         FROM plan_programs r
         JOIN plans p ON p.id = r.plan_id
         JOIN plans o ON o.financial_plan_id = p.financial_plan_id AND o.kind = 'operations'
-        WHERE r.indirect_cost_rate IS NOT NULL;
-    SELECT string_agg(DISTINCT 'product ' || product_id || ' in plan ' || plan_id, ', ') INTO clash
-      FROM (SELECT plan_id, product_id FROM cyc_rates GROUP BY plan_id, product_id HAVING count(*) > 1) c;
-    IF clash IS NOT NULL THEN
-      RAISE EXCEPTION 'Programs with two indirect cost rates in one Financial Plan: %. Keep one, then restart.', clash;
-    END IF;
+        WHERE r.indirect_cost_rate IS NOT NULL
+        ORDER BY o.id, r.product_id, r.id;
     INSERT INTO cyc_rates
       SELECT DISTINCT o.id, pr.id, 0::numeric
         FROM plan_offerings po
