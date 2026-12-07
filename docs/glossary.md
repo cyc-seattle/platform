@@ -71,13 +71,11 @@ The standards are the federal grant rules,
 
 ### Results
 
-| Term            | Definition                                                                                                      | Standard                             |
-| --------------- | --------------------------------------------------------------------------------------------------------------- | ------------------------------------ |
-| Gross margin    | Revenue − direct costs.                                                                                         | common usage, for a service business |
-| Net             | Revenue − direct costs − indirect costs, for an offering, a program or a program area.                          | ours                                 |
-| Operating net   | The organization's revenue − expenses, leaving out contributions and grants, fundraising and capital purchases. | ASC 958-225 (operating measure)      |
-| Fundraising net | Contributions and grants − fundraising.                                                                         | ours                                 |
-| Break even      | The fewest enrollments at which an offering's net is zero or more.                                              | common usage (break-even point)      |
+| Term         | Definition                                                                             | Standard                             |
+| ------------ | -------------------------------------------------------------------------------------- | ------------------------------------ |
+| Gross margin | Revenue − direct costs.                                                                | common usage, for a service business |
+| Net          | Revenue − direct costs − indirect costs, for an offering, a program or a program area. | ours                                 |
+| Break even   | The fewest enrollments at which an offering's net is zero or more.                     | common usage (break-even point)      |
 
 ### Statements and net assets
 
@@ -87,7 +85,7 @@ The standards are the federal grant rules,
 | Net assets without donor restrictions | Net assets the board can spend on anything.                                                                                                   | ASC 958-210                      |
 | Net assets with donor restrictions    | Net assets a donor limited to a purpose or a time. Plans don't model them yet, so reports say "No gifts with donor restrictions are planned." | ASC 958-210                      |
 | Released from restrictions            | A restricted gift moved to without donor restrictions once it's spent as the donor asked.                                                     | ASC 958-205-45                   |
-| Change in net assets                  | Revenue − expenses for the year: operating net + fundraising net. The organization's result.                                                  | ASC 958-225                      |
+| Change in net assets                  | Revenue − expenses for the year. The organization's result.                                                                                   | ASC 958-225                      |
 | Net change in cash                    | Change in net assets − capital purchases. It assumes cash moves in the year it's earned or spent, with no loans or depreciation.              | ASC 230                          |
 | Statement of activities               | Revenue by source, expenses by function, and the change in net assets.                                                                        | ASC 958-225                      |
 | Statement of functional expenses      | Expenses by natural classification and by function, in one table.                                                                             | ASC 958-720-45; Form 990 Part IX |
@@ -142,26 +140,27 @@ An explanation names the planning figure it uses: "$420 × 27 target enrollment"
 
 ### Not these
 
-| Don't say                                               | Say                                        |
-| ------------------------------------------------------- | ------------------------------------------ |
-| shared costs, overhead                                  | indirect costs                             |
-| G&A, general and administrative                         | Management and general                     |
-| Gross, net before indirect costs                        | gross margin                               |
-| Total, left after capital (the Year table)              | net change in cash                         |
-| allocated, unallocated, over-allocated (indirect costs) | recovered, under-recovered, over-recovered |
-| unrecovered, not recovered                              | under-recovered                            |
-| profit center, cost objective                           | cost center                                |
-| fundraising revenue                                     | contributions and grants                   |
-| Non-program, Sold outside programs (revenue)            | other revenue                              |
-| price (of a program's offering)                         | fee                                        |
-| direct costs (meaning the rate's base)                  | MTDC                                       |
-| `in_mtdc` on a line                                     | excluded direct costs, set on the account  |
-| area, area costs                                        | program area, program area cost            |
-| block                                                   | activity block                             |
-| G&A share: Insurance                                    | Insurance, under its pool's heading        |
-| Max, max sailors                                        | max enrollment                             |
-| seats on its boats, room                                | capacity                                   |
-| 27 sailors (in an explanation)                          | 27 target enrollment, or 27 max enrollment |
-| coaches, instructors (for everyone paid)                | staff                                      |
-| coach boat (in ratios and warnings)                     | powerboat                                  |
-| worked out                                              | calculated                                 |
+| Don't say                                               | Say                                                            |
+| ------------------------------------------------------- | -------------------------------------------------------------- |
+| shared costs, overhead                                  | indirect costs                                                 |
+| Operating net, Fundraising net                          | change in net assets (revenue by source, expenses by function) |
+| G&A, general and administrative                         | Management and general                                         |
+| Gross, net before indirect costs                        | gross margin                                                   |
+| Total, left after capital (the Year table)              | net change in cash                                             |
+| allocated, unallocated, over-allocated (indirect costs) | recovered, under-recovered, over-recovered                     |
+| unrecovered, not recovered                              | under-recovered                                                |
+| profit center, cost objective                           | cost center                                                    |
+| fundraising revenue                                     | contributions and grants                                       |
+| Non-program, Sold outside programs (revenue)            | other revenue                                                  |
+| price (of a program's offering)                         | fee                                                            |
+| direct costs (meaning the rate's base)                  | MTDC                                                           |
+| `in_mtdc` on a line                                     | excluded direct costs, set on the account                      |
+| area, area costs                                        | program area, program area cost                                |
+| block                                                   | activity block                                                 |
+| G&A share: Insurance                                    | Insurance, under its pool's heading                            |
+| Max, max sailors                                        | max enrollment                                                 |
+| seats on its boats, room                                | capacity                                                       |
+| 27 sailors (in an explanation)                          | 27 target enrollment, or 27 max enrollment                     |
+| coaches, instructors (for everyone paid)                | staff                                                          |
+| coach boat (in ratios and warnings)                     | powerboat                                                      |
+| worked out                                              | calculated                                                     |
