@@ -79,7 +79,6 @@ export interface Schema {
   plan_sessions: PlanSessions[];
   plan_staff_levels: PlanStaffLevels[];
   plan_terms: PlanTerms[];
-  plan_trips: PlanTrips[];
   plans: Plans[];
   products: Products[];
   program_areas: ProgramAreas[];
@@ -867,8 +866,6 @@ export interface PlanActivities {
   plan_id: string | Plans;
   /** Empty for an activity its block's offerings share, such as their setup or clean up. */
   offering_id: string | PlanOfferings | null;
-  /** The trip a travel day belongs to. */
-  trip_id: string | PlanTrips | null;
   date: string;
   start_time: string | null;
   end_time: string | null;
@@ -1117,7 +1114,7 @@ export interface PlanPrograms {
   notes: string[] | null;
 }
 
-/** No longer used: the P&L reads no lodging or mileage rate. Put a trip's lodging and miles on its travel activity as costs. */
+/** The year's rates. One row at most in each plan. */
 export interface PlanRates {
   id: string;
   /** The plan this row belongs to. */
@@ -1391,19 +1388,6 @@ export interface PlanTerms {
   ends_on: string;
   /** The catalog term it became. Sync from plan sets it; empty until then. */
   term_id: string | Terms | null;
-}
-
-/** No longer used: the P&L leaves trips out. Put a trip's airfare, lodging and miles on its travel activity as costs. */
-export interface PlanTrips {
-  id: string;
-  /** The plan this row belongs to. */
-  plan_id: string | Plans;
-  offering_id: string | PlanOfferings;
-  name: string;
-  nights: number | null;
-  /** Per coach. In cents: 12500 is $125.00. */
-  airfare_cents: number | null;
-  miles: number | null;
 }
 
 /** One part of a Financial Plan, with every row it holds: a program area's Program Plan, or the Operations Plan. */

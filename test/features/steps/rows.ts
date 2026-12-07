@@ -486,8 +486,6 @@ export const builders: Record<string, (fixed: Row) => Promise<Row>> = {
       notes: ["Add a Junior Instructor when there are more than 12 sailors."],
     }),
   plan_activity_blocks: async (fixed) => inPlan(fixed, { date: "2027-06-02", name: `Block ${key("block")}` }),
-  plan_trips: async (fixed) =>
-    inPlan(fixed, { offering_id: samePlanId("plan_offerings", fixed), name: `Trip ${key("trip")}`, nights: 2 }),
   plan_activities: async (fixed) =>
     inPlan(fixed, {
       offering_id: samePlanId("plan_offerings", fixed),
@@ -676,7 +674,6 @@ export const changes: Record<string, () => Row> = {
   plan_activity_staff: () => ({ count: 3 }),
   plan_activity_boats: () => ({ count: 5 }),
   plan_activity_costs: () => ({ amount_cents: 50_000 }),
-  plan_trips: () => ({ nights: 3 }),
   plan_activities: () => ({ end_time: "13:00:00" }),
   plan_labor_lines: () => ({ hours: 12 }),
   plan_budget_lines: () => ({ amount_cents: 11_000 }),
@@ -810,7 +807,6 @@ export const PLAN_ROWS = [
   "plan_terms",
   "plan_offerings",
   "plan_programs",
-  "plan_trips",
   "plan_activity_blocks",
   "plan_activities",
   "plan_activity_staff",

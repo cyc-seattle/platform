@@ -73,7 +73,6 @@ function numbers<T extends Row>(rows: T[]): T[] {
 const PLAN_ROWS = [
   "plan_programs",
   "plan_offerings",
-  "plan_trips",
   "plan_activities",
   "plan_activity_blocks",
   "plan_activity_staff",

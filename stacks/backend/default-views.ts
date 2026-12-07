@@ -231,11 +231,6 @@ export const defaultViews: DefaultView[] = [
     fields: ["product_id", "plan_id", "staff_level_id", "sailors_per_coach", "sailboats_per_powerboat"],
   },
   {
-    collection: "plan_trips",
-    sort: ["offering_id.offering_id.session_id.name", "name"],
-    fields: ["name", "offering_id", "nights", "miles", "airfare_cents"],
-  },
-  {
     collection: "plan_activities",
     sort: ["date", "start_time"],
     fields: ["date", "start_time", "end_time", "offering_id", "kind"],
