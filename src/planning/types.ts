@@ -211,21 +211,10 @@ export interface PlanProgram extends PlanRow {
   notes: string[] | null;
 }
 
-export interface PlanTrip extends PlanRow {
-  offering_id: Id;
-  name: string;
-  nights: number | null;
-  /** Per coach. */
-  airfare_cents: number | null;
-  miles: number | null;
-}
-
 /** One dated activity, or a travel day, as the planner or a scheduling tool entered it. */
 export interface PlanActivity extends PlanRow {
   /** Null for an activity its block's offerings share, such as their setup. */
   offering_id: Id | null;
-  /** The trip a travel day belongs to. */
-  trip_id: Id | null;
   date: DateString;
   start_time: TimeString | null;
   end_time: TimeString | null;
@@ -261,6 +250,14 @@ export interface PlanActivityBoats extends PlanRow {
   count: number;
   sailor_owned: number | null;
   chartered?: number | null;
+}
+
+/** A cost of an activity, such as airfare or food: its whole amount, which the planner works out. */
+export interface PlanActivityCost extends PlanRow {
+  activity_id: Id;
+  name: string;
+  account_id: Id;
+  amount_cents: number;
 }
 
 export interface PlanLaborLine extends PlanRow {
@@ -300,12 +297,6 @@ export interface PlanCapitalItem extends PlanRow {
 }
 
 // Operations plan
-
-/** The year's rates. An Operations Plan has at most one row. */
-export interface PlanRates extends PlanRow {
-  lodging_per_night_cents: number | null;
-  mileage_rate_cents: number | null;
-}
 
 /**
  * One tax the employer pays on its staff, charged the way it's collected: a share of wages, or an
@@ -456,15 +447,14 @@ export interface PlanData {
   plan_programs: PlanProgram[];
   plan_offerings: PlanOffering[];
   plan_sessions?: PlanSession[];
-  plan_trips: PlanTrip[];
   plan_activities: PlanActivity[];
   plan_activity_blocks: PlanActivityBlock[];
   plan_activity_staff: PlanActivityStaff[];
   plan_activity_boats: PlanActivityBoats[];
+  plan_activity_costs?: PlanActivityCost[];
   plan_labor_lines: PlanLaborLine[];
   plan_budget_lines: PlanBudgetLine[];
 
-  plan_rates: PlanRates[];
   plan_payroll_taxes: PlanPayrollTax[];
   plan_revenue_charges: PlanRevenueCharge[];
   plan_staff_levels: PlanStaffLevel[];
@@ -544,7 +534,6 @@ export interface Pnl extends Totals {
 export interface ComputedActivity {
   /** Null for an activity its block's offerings share. */
   offering_id: Id | null;
-  trip_id: Id | null;
   activity_id: Id;
   date: DateString;
   kind: ActivityKind;

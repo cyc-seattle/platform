@@ -58,8 +58,8 @@ From each Program Plan:
   and their target enrollment (`target_enrollment`), and each one's product and planned session
   (`product_id.name`, `plan_session_id.name`); one with neither yet has them through its catalog
   offering (`offering_id.product_id`, `offering_id.session_id.name`),
-  `plan_activities` with their dates and times, `plan_trips`, and any blocks already there:
-  `plan_activity_blocks`, `plan_activity_staff`, `plan_activity_boats`.
+  `plan_activities` with their dates and times, and any blocks already there:
+  `plan_activity_blocks`, `plan_activity_staff`, `plan_activity_boats`, `plan_activity_costs`.
 
 Then read the draft's warnings: `plan_result_warnings` filtered on the draft's `financial_plan_id`.
 
@@ -86,7 +86,7 @@ For each date, in the part of the plan you're allocating:
    own times: a `setup` and a `clean_up` around the block's activities, and an activity over the
    time on the water that holds the powerboats they share. Setup and clean up use no boats
    (`uses_boats` false), unless the notes say a boat goes out then. Travel is the offering's own
-   `travel` activity, in its block, linked to its trip.
+   `travel` activity, in its block.
 3. **Give each activity its staff**, in `plan_activity_staff`. Start from each program's
    `sailors_per_coach`: an offering's activity needs its participants ÷ its sailors per coach staff,
    rounded up, at the program's own staff level, since a plan doesn't count on a higher level
@@ -108,12 +108,17 @@ For each date, in the part of the plan you're allocating:
    so, or the organization has too few that day. Enough seats means Σ (boats × the class's
    `max_capacity`) is at least the participants expected. An activity that doesn't use boats needs
    none.
+6. **Add costs the notes ask for**, in `plan_activity_costs` on the activity they belong to: a
+   `name`, an `account_id`, and the whole `amount_cents`, worked out by you, such as "Food" at $50
+   for each of the 7 participants and 2 staff on an overnight, $450. Airfare, lodging and miles go on
+   the trip's `travel` activity. The engine doesn't recount them when enrollment or staff change, so
+   say in the summary what each one assumed.
 
 Each row you write needs a new `id`, and its plan's `id` as `plan_id`. `position_id` takes the `id` of
 a position in the same Financial Plan's Operations Plan. `staff_level_id` takes a catalog `staff_levels` row's `id`, one the Operations Plan has a
 rate for.
 
-To rewrite an activity's allocation, delete its `plan_activity_staff` and `plan_activity_boats` rows.
+To rewrite an activity's allocation, delete its `plan_activity_staff`, `plan_activity_boats` and `plan_activity_costs` rows.
 Before you delete a shared activity, delete its rows; before you delete a block, delete its shared
 activities and clear the others' `block_id`: the database refuses to delete a row another one still
 points at. When you re-allocate part of a plan, rewrite only that part.

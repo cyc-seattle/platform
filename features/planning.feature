@@ -772,6 +772,20 @@ Feature: Plans
       Then the first offering pays $88 of coaches' wages
       And the second offering pays $72 of coaches' wages
 
+  Rule: A cost on an activity, such as food or a van, is the whole amount the planner enters, shared like its staff
+
+    Example: Food for everyone on an overnight
+      Given an offering with an overnight from 4pm to 9am, with food that costs $450
+      When a planner calculates the P&L
+      Then the offering pays $450 for food
+
+    Example: Two camps share a van
+      Given two offerings, of 6 participants and 2 participants, each practicing from 9am to noon, in one block
+      And the block has a van rental that costs $400
+      When a planner calculates the P&L
+      Then the first offering pays $300 for the van
+      And the second offering pays $100 for the van
+
   Rule: Powerboats are on the water only for their own activity's time
 
     Example: Two camps share powerboats, which aren't out during setup

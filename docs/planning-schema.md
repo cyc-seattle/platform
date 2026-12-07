@@ -360,6 +360,8 @@ erDiagram
     plan_activity_blocks |o--o{ plan_activities : "shares the costs of"
     plan_activities ||--o{ plan_activity_staff : "staffed by"
     plan_activities ||--o{ plan_activity_boats : uses
+    plan_activities ||--o{ plan_activity_costs : costs
+    accounts ||--o{ plan_activity_costs : "booked to"
     boat_classes ||--o{ plan_activity_boats : "boat class"
     staff_levels |o--o{ plan_programs : coaches
     staff_levels |o--o{ plan_activity_staff : "staff at"
@@ -426,6 +428,12 @@ erDiagram
         int chartered "costs the charter rate a day"
         int sailor_owned "participants bring"
     }
+    plan_activity_costs {
+        uuid activity_id FK
+        string name "such as Food"
+        uuid account_id FK
+        int amount_cents "the whole cost"
+    }
     plan_trips {
         uuid offering_id FK
         string name
@@ -467,7 +475,7 @@ Each activity is a dated row. The planner enters them, or a tool such as a sched
 
 Each program has one `plan_programs` row in its area's Program Plan: the staff level that coaches it, how many sailors one coach at that level can take, how many of its sailboats one powerboat can watch (US Sailing's number differs by the sailors' experience), and its `notes`. Its indirect cost rate is in the Operations Plan. Like a plan's own `notes`, a program's are the planner's short notes for their AI, and the engine never reads them ([cyc-seattle/platform#149](https://github.com/cyc-seattle/platform/issues/149)). Being in a plan, they're copied with it, so two drafts can try different settings. Directus can't make a pair of columns unique, so nothing stops a second row for a program, and the engine then uses whichever it reads last.
 
-Each activity's rows say what it's given: `plan_activity_staff`, a number at a staff level or one salaried position, paid out of the salary or by the hour; and `plan_activity_boats`, its boats of a class, sailboats or powerboats such as RIBs: the organization's own, the ones it charters, and the ones participants bring. The planner, or their AI, writes them. Nothing derives them, and nothing records which rule made them.
+Each activity's rows say what it's given: `plan_activity_staff`, a number at a staff level or one salaried position, paid out of the salary or by the hour; `plan_activity_boats`, its boats of a class, sailboats or powerboats such as RIBs: the organization's own, the ones it charters, and the ones participants bring; and `plan_activity_costs`, its other costs, such as airfare, lodging, miles, an entry fee or food, each the whole amount on one account, which the planner works out. `plan_trips` and `plan_rates`, which priced trips, are no longer read, and go once Sail Team stops reading them ([cyc-seattle/platform#477](https://github.com/cyc-seattle/platform/issues/477)). The planner, or their AI, writes them. Nothing derives them, and nothing records which rule made them.
 
 A block, in `plan_activity_blocks`, is the activities on one date whose offerings share the costs of the ones with no offering, such as Summer Camp on July 13: its setup, its clean up, and a shared activity holding the powerboats every camp uses, beside each camp's own activity with its own staff and sailboats. Each activity is in at most one block, through `block_id`. An activity with no offering belongs to its block. Every foreign key restricts delete, so an activity's rows go before the activity, and its `block_id` before the block.
 
@@ -589,7 +597,7 @@ erDiagram
     }
 ```
 
-`plan_rates` holds the year's rates, in at most one row per version. `plan_payroll_taxes` lists each payroll tax, its own line on the P&L: a share of wages, such as Social Security, or an amount for each paid hour, such as L&I. A row sets one of the two. Plan Admins edit them in the Data Studio. Each staff level, salaried position and boat class also has one rate for the year, so each has a single row. The staff levels themselves are in the [catalog](hr-schema.md): a `plan_staff_levels` row is one level's hourly rate, $0 for a volunteer, and a Program Plan's program, activity staff, or labor line picks its level from the catalog. The engine prices it at the rate in the same Financial Plan's Operations Plan, and warns when there's none. A boat class's rates are its fuel and upkeep for each hour one of the organization's boats is on the water, and what one costs to charter for a day.
+`plan_payroll_taxes` lists each payroll tax, its own line on the P&L: a share of wages, such as Social Security, or an amount for each paid hour, such as L&I. A row sets one of the two. Plan Admins edit them in the Data Studio. Each staff level, salaried position and boat class also has one rate for the year, so each has a single row. The staff levels themselves are in the [catalog](hr-schema.md): a `plan_staff_levels` row is one level's hourly rate, $0 for a volunteer, and a Program Plan's program, activity staff, or labor line picks its level from the catalog. The engine prices it at the rate in the same Financial Plan's Operations Plan, and warns when there's none. A boat class's rates are its fuel and upkeep for each hour one of the organization's boats is on the water, and what one costs to charter for a day.
 
 The plans don't say how many boats the organization has: the [asset list](#core-catalog) does, the same for every plan. The engine warns when the activities give out more of the organization's boats of a class at once than it has that day; chartered boats don't count.
 

@@ -93,7 +93,7 @@ collections:
       hidden: false
       icon: flight
       item_duplication_fields: null
-      note: A trip an offering travels for, such as an away regatta.
+      note: "No longer used: the P&L leaves trips out. Put a trip's airfare, lodging and miles on its travel activity as costs."
       preview_url: null
       singleton: false
       sort: null
@@ -249,7 +249,7 @@ collections:
       hidden: false
       icon: percent
       item_duplication_fields: null
-      note: The year's rates. One row at most in each plan.
+      note: "No longer used: the P&L reads no lodging or mileage rate. Put a trip's lodging and miles on its travel activity as costs."
       preview_url: null
       singleton: false
       sort: null
@@ -884,6 +884,32 @@ collections:
       versioning: false
     schema:
       name: plan_activity_boats
+  - collection: plan_activity_costs
+    meta:
+      accountability: all
+      archive_app_filter: true
+      archive_field: null
+      archive_value: null
+      autosave_revision_interval: null
+      collapse: open
+      collection: plan_activity_costs
+      color: null
+      display_template: "{{activity_id.date}} {{activity_id.kind}}: {{name}}"
+      group: Planning
+      hidden: false
+      icon: receipt_long
+      item_duplication_fields: null
+      note: "A cost of an activity, such as airfare, lodging, miles, an entry fee or food: the whole amount."
+      preview_url: null
+      singleton: false
+      sort: null
+      sort_field: null
+      status: active
+      translations: null
+      unarchive_value: null
+      versioning: false
+    schema:
+      name: plan_activity_costs
 fields:
   - collection: plans
     field: id
@@ -12126,6 +12152,261 @@ fields:
       has_auto_increment: false
       foreign_key_table: null
       foreign_key_column: null
+  - collection: plan_activity_costs
+    field: id
+    type: uuid
+    meta:
+      collection: plan_activity_costs
+      conditions: null
+      display: null
+      display_options: null
+      field: id
+      group: null
+      hidden: true
+      interface: input
+      note: null
+      options: null
+      readonly: true
+      required: false
+      searchable: true
+      sort: 1
+      special:
+        - uuid
+      translations: null
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: id
+      table: plan_activity_costs
+      data_type: uuid
+      default_value: null
+      max_length: null
+      numeric_precision: null
+      numeric_scale: null
+      is_nullable: false
+      is_unique: true
+      is_indexed: false
+      is_primary_key: true
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: null
+      foreign_key_column: null
+  - collection: plan_activity_costs
+    field: plan_id
+    type: uuid
+    meta:
+      collection: plan_activity_costs
+      conditions: null
+      display: related-values
+      display_options:
+        template: "{{kind}} {{program_area_id.name}}"
+      field: plan_id
+      group: null
+      hidden: false
+      interface: select-dropdown-m2o
+      note: The plan this row belongs to.
+      options: null
+      readonly: false
+      required: true
+      searchable: true
+      sort: 2
+      special:
+        - m2o
+      translations:
+        - language: en-US
+          translation: Plan
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: plan_id
+      table: plan_activity_costs
+      data_type: uuid
+      default_value: null
+      max_length: null
+      numeric_precision: null
+      numeric_scale: null
+      is_nullable: false
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: plans
+      foreign_key_column: id
+  - collection: plan_activity_costs
+    field: activity_id
+    type: uuid
+    meta:
+      collection: plan_activity_costs
+      conditions: null
+      display: related-values
+      display_options:
+        template: "{{date}} {{start_time}}: {{kind}}"
+      field: activity_id
+      group: null
+      hidden: false
+      interface: select-dropdown-m2o
+      note: null
+      options: null
+      readonly: false
+      required: true
+      searchable: true
+      sort: 4
+      special:
+        - m2o
+      translations:
+        - language: en-US
+          translation: Activity
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: activity_id
+      table: plan_activity_costs
+      data_type: uuid
+      default_value: null
+      max_length: null
+      numeric_precision: null
+      numeric_scale: null
+      is_nullable: false
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: plan_activities
+      foreign_key_column: id
+  - collection: plan_activity_costs
+    field: name
+    type: string
+    meta:
+      collection: plan_activity_costs
+      conditions: null
+      display: null
+      display_options: null
+      field: name
+      group: null
+      hidden: false
+      interface: input
+      note: What it pays for, such as Food or Airfare.
+      options: null
+      readonly: false
+      required: true
+      searchable: true
+      sort: 5
+      special: null
+      translations: null
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: name
+      table: plan_activity_costs
+      data_type: character varying
+      default_value: null
+      max_length: 255
+      numeric_precision: null
+      numeric_scale: null
+      is_nullable: false
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: null
+      foreign_key_column: null
+  - collection: plan_activity_costs
+    field: account_id
+    type: uuid
+    meta:
+      collection: plan_activity_costs
+      conditions: null
+      display: related-values
+      display_options:
+        template: "{{number}} {{name}}"
+      field: account_id
+      group: null
+      hidden: false
+      interface: select-dropdown-m2o
+      note: null
+      options: null
+      readonly: false
+      required: true
+      searchable: true
+      sort: 6
+      special:
+        - m2o
+      translations:
+        - language: en-US
+          translation: Account
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: account_id
+      table: plan_activity_costs
+      data_type: uuid
+      default_value: null
+      max_length: null
+      numeric_precision: null
+      numeric_scale: null
+      is_nullable: false
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: accounts
+      foreign_key_column: id
+  - collection: plan_activity_costs
+    field: amount_cents
+    type: integer
+    meta:
+      collection: plan_activity_costs
+      conditions: null
+      display: cents-as-dollars
+      display_options: null
+      field: amount_cents
+      group: null
+      hidden: false
+      interface: input
+      note: "The whole cost, such as 9 people's food at $50 each: $450. In cents: 45000 is $450.00."
+      options: null
+      readonly: false
+      required: true
+      searchable: true
+      sort: 7
+      special: null
+      translations:
+        - language: en-US
+          translation: Amount
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: amount_cents
+      table: plan_activity_costs
+      data_type: integer
+      default_value: null
+      max_length: null
+      numeric_precision: 32
+      numeric_scale: 0
+      is_nullable: false
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: null
+      foreign_key_column: null
   - collection: plans
     field: financial_plan_id
     type: uuid
@@ -13765,6 +14046,69 @@ relations:
       foreign_key_table: boat_classes
       foreign_key_column: id
       constraint_name: plan_activity_boats_boat_class_id_foreign
+      on_update: NO ACTION
+      on_delete: RESTRICT
+  - collection: plan_activity_costs
+    field: plan_id
+    related_collection: plans
+    meta:
+      junction_field: null
+      many_collection: plan_activity_costs
+      many_field: plan_id
+      one_allowed_collections: null
+      one_collection: plans
+      one_collection_field: null
+      one_deselect_action: nullify
+      one_field: null
+      sort_field: null
+    schema:
+      table: plan_activity_costs
+      column: plan_id
+      foreign_key_table: plans
+      foreign_key_column: id
+      constraint_name: plan_activity_costs_plan_id_foreign
+      on_update: NO ACTION
+      on_delete: CASCADE
+  - collection: plan_activity_costs
+    field: activity_id
+    related_collection: plan_activities
+    meta:
+      junction_field: null
+      many_collection: plan_activity_costs
+      many_field: activity_id
+      one_allowed_collections: null
+      one_collection: plan_activities
+      one_collection_field: null
+      one_deselect_action: nullify
+      one_field: null
+      sort_field: null
+    schema:
+      table: plan_activity_costs
+      column: activity_id
+      foreign_key_table: plan_activities
+      foreign_key_column: id
+      constraint_name: plan_activity_costs_activity_id_foreign
+      on_update: NO ACTION
+      on_delete: NO ACTION
+  - collection: plan_activity_costs
+    field: account_id
+    related_collection: accounts
+    meta:
+      junction_field: null
+      many_collection: plan_activity_costs
+      many_field: account_id
+      one_allowed_collections: null
+      one_collection: accounts
+      one_collection_field: null
+      one_deselect_action: nullify
+      one_field: null
+      sort_field: null
+    schema:
+      table: plan_activity_costs
+      column: account_id
+      foreign_key_table: accounts
+      foreign_key_column: id
+      constraint_name: plan_activity_costs_account_id_foreign
       on_update: NO ACTION
       on_delete: RESTRICT
   - collection: plans

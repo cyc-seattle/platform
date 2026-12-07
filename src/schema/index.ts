@@ -51,6 +51,7 @@ export interface Schema {
   plan_activities: PlanActivities[];
   plan_activity_blocks: PlanActivityBlocks[];
   plan_activity_boats: PlanActivityBoats[];
+  plan_activity_costs: PlanActivityCosts[];
   plan_activity_staff: PlanActivityStaff[];
   plan_boat_rates: PlanBoatRates[];
   plan_bonus_owner_products: PlanBonusOwnerProducts[];
@@ -903,6 +904,19 @@ export interface PlanActivityBoats {
   chartered: number | null;
 }
 
+/** A cost of an activity, such as airfare, lodging, miles, an entry fee or food: the whole amount. */
+export interface PlanActivityCosts {
+  id: string;
+  /** The plan this row belongs to. */
+  plan_id: string | Plans;
+  activity_id: string | PlanActivities;
+  /** What it pays for, such as Food or Airfare. */
+  name: string;
+  account_id: string | Accounts;
+  /** The whole cost, such as 9 people's food at $50 each: $450. In cents: 45000 is $450.00. */
+  amount_cents: number;
+}
+
 /** Who works an activity: a number of staff at one staff level, or a salaried position. */
 export interface PlanActivityStaff {
   id: string;
@@ -1103,7 +1117,7 @@ export interface PlanPrograms {
   notes: string[] | null;
 }
 
-/** The year's rates. One row at most in each plan. */
+/** No longer used: the P&L reads no lodging or mileage rate. Put a trip's lodging and miles on its travel activity as costs. */
 export interface PlanRates {
   id: string;
   /** The plan this row belongs to. */
@@ -1369,7 +1383,7 @@ export interface PlanTerms {
   term_id: string | Terms | null;
 }
 
-/** A trip an offering travels for, such as an away regatta. */
+/** No longer used: the P&L leaves trips out. Put a trip's airfare, lodging and miles on its travel activity as costs. */
 export interface PlanTrips {
   id: string;
   /** The plan this row belongs to. */
