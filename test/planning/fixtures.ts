@@ -9,6 +9,7 @@ import type {
   PlanActivity,
   PlanActivityBlock,
   PlanActivityBoats,
+  PlanActivityCost,
   PlanActivityStaff,
   PlanBudgetLine,
   PlanData,
@@ -18,11 +19,9 @@ import type {
   PlanPayrollTax,
   PlanPool,
   PlanProgram,
-  PlanRates,
   PlanRevenueCharge,
   PlanSalariedPosition,
   PlanStaffLevel,
-  PlanTrip,
   Pnl,
   Product,
   ProgramArea,
@@ -166,14 +165,13 @@ export function emptyPlan(overrides: Partial<PlanData> = {}): PlanData {
     plans: [],
     plan_programs: [],
     plan_offerings: [],
-    plan_trips: [],
     plan_activities: [],
     plan_activity_blocks: [],
     plan_activity_staff: [],
     plan_activity_boats: [],
+    plan_activity_costs: [],
     plan_labor_lines: [],
     plan_budget_lines: [],
-    plan_rates: [],
     plan_payroll_taxes: [],
     plan_revenue_charges: [],
     plan_staff_levels: [],
@@ -241,23 +239,10 @@ export function offering(productId: string, overrides: Partial<DatedOffering> = 
   };
 }
 
-export function trip(offeringId: string, overrides: Partial<PlanTrip> = {}): PlanTrip {
-  return {
-    ...versioned("trip"),
-    offering_id: offeringId,
-    name: "A regatta",
-    nights: null,
-    airfare_cents: null,
-    miles: null,
-    ...overrides,
-  };
-}
-
 export function activity(offeringId: string, overrides: Partial<PlanActivity> = {}): PlanActivity {
   return {
     ...versioned("activity"),
     offering_id: offeringId,
-    trip_id: null,
     date: "2027-06-01",
     start_time: "16:00",
     end_time: "18:00",
@@ -509,11 +494,14 @@ export function pool(overrides: Partial<PlanPool> = {}): PlanPool {
   return { ...versioned("pool"), name: "G&A", ...overrides };
 }
 
-export function rates(overrides: Partial<PlanRates> = {}): PlanRates {
+/** A cost of an activity, on the travel account. */
+export function cost(activityId: string, overrides: Partial<PlanActivityCost> = {}): PlanActivityCost {
   return {
-    ...versioned("rates"),
-    lodging_per_night_cents: null,
-    mileage_rate_cents: null,
+    ...versioned("cost"),
+    activity_id: activityId,
+    name: "Airfare",
+    account_id: A.travel,
+    amount_cents: 0,
     ...overrides,
   };
 }

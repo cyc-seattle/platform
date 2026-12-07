@@ -134,8 +134,8 @@ function breakeven(data: CalcData, offering: OfferingInPlan, planned: number, ra
 }
 
 /**
- * The rows that change with an offering's participants: it, its activities, trips and lines, and its
- * blocks with their activities, and every activity's staff and boats. Pools, bonuses and bookings are left out.
+ * The rows that change with an offering's participants: it, its activities and lines, and its
+ * blocks with their activities, and every activity's staff, boats and costs. Pools, bonuses and bookings are left out.
  */
 function sliceOf(data: CalcData, offering: OfferingInPlan): CalcData {
   const own = data.plan_activities.filter((a) => a.offering_id === offering.id);
@@ -154,10 +154,10 @@ function sliceOf(data: CalcData, offering: OfferingInPlan): CalcData {
     ...data,
     plan_offerings: data.plan_offerings.filter((o) => offeringIds.has(o.id)),
     plan_activities: activities,
-    plan_trips: data.plan_trips.filter((t) => t.offering_id === offering.id),
     plan_activity_blocks: data.plan_activity_blocks.filter((b) => blockIds.has(b.id)),
     plan_activity_staff: onActivities(data.plan_activity_staff),
     plan_activity_boats: onActivities(data.plan_activity_boats),
+    plan_activity_costs: onActivities(data.plan_activity_costs ?? []),
     plan_labor_lines: onOffering(data.plan_labor_lines),
     plan_budget_lines: onOffering(data.plan_budget_lines),
     plan_salaried_bookings: [],

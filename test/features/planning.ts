@@ -785,6 +785,50 @@ Step(
   },
 );
 Step(
+  "an offering with an overnight from {times}, with food that costs {money}",
+  async (_, times: string, money: string) => {
+    const offering = await offeringOf(undefined, 9);
+    const plan = offering["plan_id"] as string;
+    const [overnight] = await p.activities(offering, [JUNE], ...span(times));
+    await p.given("plan_activity_costs", plan, overnight!.id as string, {
+      name: "Food",
+      account_id: await p.account("costs"),
+      amount_cents: cents(money),
+    });
+  },
+);
+Step(
+  "two offerings, of {count} participants and {count} participants, each practicing from {times}, in one block",
+  async (_, first: string, second: string, times: string) => {
+    const offerings = [await offeringOf(undefined, Number(first)), await offeringOf(undefined, Number(second))];
+    const plan = offerings[0]!["plan_id"] as string;
+    const block = await p.block(plan, JUNE);
+    for (const o of offerings) await p.activities(o, [JUNE], ...span(times), { block_id: block });
+    pending = { offerings, block };
+  },
+);
+Step("the block has a van rental that costs {money}", async (_, money: string) => {
+  const { offerings, block } = pending!;
+  const plan = offerings[0]!["plan_id"] as string;
+  const shared = await p.shared(plan, block, JUNE, "08:00", "09:00", { kind: "travel" });
+  await p.given("plan_activity_costs", plan, shared, {
+    name: "Van rental",
+    account_id: await p.account("costs"),
+    amount_cents: cents(money),
+  });
+});
+const costOf = (o: Item, name: string) =>
+  p.total((l) => l.cost_center_type === "offering" && l.cost_center_id === o["id"] && l.line_name === name);
+Step("the offering pays {money} for food", async (_, money: string) => {
+  expect(costOf(p.offerings[0]!, "Food")).toBe(cents(money));
+});
+Step("the first offering pays {money} for the van", async (_, money: string) => {
+  expect(costOf(p.offerings[0]!, "Van rental")).toBe(cents(money));
+});
+Step("the second offering pays {money} for the van", async (_, money: string) => {
+  expect(costOf(p.offerings[1]!, "Van rental")).toBe(cents(money));
+});
+Step(
   "two offerings practicing from {times} in one block, with a setup from {times}",
   async (_, times: string, setup: string) => {
     const offerings = [await offeringOf(undefined, 1), await offeringOf(undefined, 1)];

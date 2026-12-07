@@ -19,9 +19,8 @@ import {
   product,
   program,
   payrollTax,
-  rates,
+  cost,
   staffLevel,
-  trip,
   weekly,
   withRate,
   computePlan,
@@ -171,7 +170,6 @@ function realisticPlan(): PlanData {
       start_time: "08:00",
       end_time: "12:00",
       kind: "travel",
-      trip_id: "fall-trip",
     }),
   );
   const springSkip = { on_water_minutes: 120, skip: ["2027-04-13", "2027-04-15"] };
@@ -274,15 +272,10 @@ function realisticPlan(): PlanData {
     ],
     plan_activities: activities,
     ...allocations,
-    plan_trips: [
-      trip(fall.id, { ...v("fall-trip"), name: "Fall championship", nights: 2, miles: 300, airfare_cents: 0 }),
-    ],
-    plan_rates: [
-      rates({
-        ...v("rates"),
-        lodging_per_night_cents: 15_000,
-        mileage_rate_cents: 67,
-      }),
+    // The fall championship: 3 coaches × 2 nights at $150, and 300 miles at 67¢.
+    plan_activity_costs: [
+      cost(travelDays[0]!.id, { name: "Lodging", amount_cents: 3 * 2 * 15_000 }),
+      cost(travelDays[0]!.id, { name: "Mileage", amount_cents: 300 * 67 }),
     ],
     plan_payroll_taxes: [
       payrollTax({ ...v("social-security"), name: "Social Security", wage_share: 0.062 }),
@@ -448,9 +441,8 @@ describe("a realistic plan, end to end", () => {
     expect(sum(lines, (l) => l.account_id === A.payrollTax)).toBeGreaterThan(0.0765 * 12_200_000);
   });
 
-  it("costs the trip from its travel days' coaches", () => {
-    // 3 coaches × 2 nights × 15000¢, and 300 miles × 67¢.
-    expect(sum(lines, (l) => l.line_key === "trip:fall-trip")).toBe(3 * 2 * 15_000 + 300 * 67);
+  it("costs the trip on its travel day", () => {
+    expect(sum(lines, (l) => l.line_key.startsWith("costs:"))).toBe(3 * 2 * 15_000 + 300 * 67);
   });
 
   it("pays the director's coaching in the shared block", () => {

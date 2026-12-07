@@ -60,15 +60,14 @@ function numbers<T extends Row>(rows: T[]): T[] {
 const PLAN_ROWS = [
   "plan_programs",
   "plan_offerings",
-  "plan_trips",
   "plan_activities",
   "plan_activity_blocks",
   "plan_activity_staff",
   "plan_activity_boats",
+  "plan_activity_costs",
   "plan_labor_lines",
   "plan_budget_lines",
   "plan_capital_items",
-  "plan_rates",
   "plan_payroll_taxes",
   "plan_revenue_charges",
   "plan_staff_levels",
@@ -421,9 +420,9 @@ export class PnlPlan {
     ).id;
   }
 
-  /** A row of what activity `activity` in `plan` is given: its staff or boats. */
+  /** A row of what activity `activity` in `plan` is given: its staff, boats or costs. */
   async given(
-    collection: "plan_activity_staff" | "plan_activity_boats",
+    collection: "plan_activity_staff" | "plan_activity_boats" | "plan_activity_costs",
     plan: string,
     activity: string,
     fields: Row,
