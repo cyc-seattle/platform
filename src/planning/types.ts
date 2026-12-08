@@ -366,35 +366,30 @@ export interface PlanBoatRate extends PlanRow {
   charter_per_day_cents?: number | null;
 }
 
-/** An indirect cost pool, such as Management and general, which the indirect cost rates recover. */
+/** An indirect cost pool, such as Management and general, which is allocated to the programs by MTDC share. */
 export interface PlanPool extends PlanRow {
   name: string;
   /** The function of every line in it, such as `program` for program admin. */
   function: AccountFunction;
 }
 
-/** A product's indirect cost rate for the year, in the Operations Plan. Only a Plan Admin sets it. */
-export interface PlanIndirectCostRate extends PlanRow {
-  product_id: Id;
-  /** The share of its offerings' MTDC they pay as indirect costs, such as 0.37. It may be 0. */
-  indirect_cost_rate: number;
-}
-
 export interface PlanBonusOwner extends PlanRow {
   role_name: string;
-  bonus_rate: number;
   account_id: Id;
-  /** Whether the net is counted after indirect costs (the default), or before. */
-  basis?: "after_indirect_costs" | "before_indirect_costs" | null;
   /** A `plan_salaried_positions` id: the position the bonus pays. */
   position_id?: Id | null;
   /** A `plan_terms` id: the one term it's paid in. Empty pays in every term, and on the year. */
   term_id?: Id | null;
 }
 
+/** A program a bonus owner earns a bonus on, and its rates. */
 export interface PlanBonusOwnerProduct extends PlanRow {
   bonus_owner_id: Id;
   product_id: Id;
+  /** The share of the program's bonus base the owner earns, such as 0.05. */
+  bonus_rate: number;
+  /** The set charge on the program's MTDC that its bonus base takes for shared costs, such as 0.35. It may be 0. */
+  shared_cost_rate: number;
 }
 
 /** A charge set as a share of each offering's revenue, such as scholarships or card fees. */
@@ -482,7 +477,6 @@ export interface PlanData {
   plan_salaried_bookings: PlanSalariedBooking[];
   plan_boat_rates: PlanBoatRate[];
   plan_pools: PlanPool[];
-  plan_indirect_cost_rates: PlanIndirectCostRate[];
   plan_bonus_owners: PlanBonusOwner[];
   plan_bonus_owner_products: PlanBonusOwnerProduct[];
   plan_closed_dates?: PlanClosedDate[];
@@ -508,7 +502,7 @@ export interface CostLine {
   line_name: string;
   /** How the amount is calculated, the result first, one step a line. */
   explanation: string;
-  /** For indirect costs, and what the rates under- or over-recover, the pool whose line it is. */
+  /** For indirect costs, the pool whose line it is. */
   pool_id: Id | null;
 }
 
@@ -545,7 +539,7 @@ export interface Pnl extends Totals {
   allocated_capacity: number | null;
   /**
    * The fewest enrollments, from 1 up to its capacity, at which an offering's net is zero or more, with its
-   * indirect costs at its rate. Null when it isn't, even when full, when it has no capacity, and for a product or
+   * indirect costs at the year's indirect cost rate. Null when it isn't, even when full, when it has no capacity, and for a product or
    * area.
    */
   breakeven_enrollment: number | null;
@@ -609,16 +603,16 @@ export interface OrganizationTotals {
   indirect: IndirectTotals;
 }
 
-/** The year's indirect costs, and what the indirect cost rates recover of them (2 CFR 200 Appendix IV). */
+/** The year's indirect costs, and how they're allocated to the programs by MTDC share (2 CFR 200 Appendix IV). */
 export interface IndirectTotals {
   /** Everything in every indirect cost pool. */
   indirect_cents: number;
-  /** What the rates charge the offerings. */
-  recovered_cents: number;
-  /** What's left on the organization: indirect costs less recovered. Below zero when over-recovered. */
-  under_recovered_cents: number;
-  /** The one rate that would recover every indirect cost: indirect costs ÷ every product's MTDC. Null with no MTDC. */
-  full_recovery_rate: number | null;
+  /** What the program offerings take: all of it, unless no program has any MTDC. */
+  allocated_cents: number;
+  /** What stays on the organization: indirect costs less allocated. */
+  unallocated_cents: number;
+  /** The year's indirect cost rate: indirect costs ÷ every program offering's MTDC. Null with no MTDC. */
+  indirect_cost_rate: number | null;
 }
 
 /**
@@ -675,8 +669,9 @@ export interface BonusSummary {
   program_area_id: Id | null;
   /** A `plan_terms` id, or null for its offerings in no term. */
   term_id: Id | null;
-  bonus_rate: number;
-  /** The bonus base the bonus is figured on, which can be below zero. */
+  /** The bonus rate of every program in it, or null when they differ. */
+  bonus_rate: number | null;
+  /** Its programs' bonus bases added up, which can be below zero. */
   net_cents: number;
   bonus_cents: number;
   /** How the bonus is calculated, the result first, one step a line. */

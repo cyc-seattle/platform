@@ -43,16 +43,15 @@ Planners enter each of these in the plans ([docs/planning-schema.md](planning-sc
 - The plans are the ones a Financial Plan holds: its Operations Plan and each of its Program
   Plans. A Program Plan's row that names an Operations Plan row, such as an offering's `term_id`,
   names it by its `id`.
-- Each program's indirect cost rate is in its Program Plan's `plan_programs` row, and the shared
-  costs are in the Operations Plan, so the organization's totals count every plan in the Financial Plan.
+- The indirect cost pools and the bonuses are in the Operations Plan, and the programs in the Program Plans, so the
+  organization's totals count every plan in the Financial Plan.
 - The catalog is read as it is now. A frozen Financial Plan doesn't copy it, so recalculating an old
   one uses today's catalog.
 
 It returns:
 
 - `lines`: every cost and revenue line for the year, on its offering, product, program area, pool or
-  the organization, by account. Amounts are positive cents, but for the credit when the indirect cost
-  rates over-recover (see [Indirect costs](#indirect-costs)); the account's type
+  the organization, by account. Amounts are positive cents; the account's type
   says whether it's revenue or expense. Each has a `line_key`, and a `line_name` that says in plain words what it is.
   See [Line names](#line-names). Each also has its `explanation`. See [Explanations](#explanations).
 - `pnl`: each offering's revenue, costs by account, and net, then each product's and each program
@@ -86,8 +85,10 @@ Plan policy can read them.
 
 - **Indirect cost pool:** a group of indirect costs, such as Management and general or program admin.
 - **MTDC** (modified total direct costs): an offering's direct costs, less those on accounts excluded from MTDC.
-- **Indirect cost rate:** the share of its offerings' MTDC a product pays as indirect costs, set for each product in
-  the Operations Plan and fixed for the year.
+- **Indirect cost rate:** the year's indirect costs ÷ every program offering's MTDC. The engine works it out; no one
+  sets it.
+- **Shared cost rate:** a set charge on a program's MTDC that its bonus base takes in place of its indirect costs, set
+  for each bonus owner and program in the Operations Plan.
 
 ## Order
 
@@ -98,8 +99,8 @@ Plan policy can read them.
 4. **Lines.** Budget lines, capital items, labor lines and salaried positions. Costs on a product or area are divided among
    its offerings last, once every offering's own costs are in.
 5. **Payroll taxes** on every wage and paid hour.
-6. **Bonuses**, with their taxes on wages, each carrying its own indirect costs.
-7. **Indirect costs**, each product's rate × its offerings' MTDC, bonuses included.
+6. **Bonuses**, with their taxes on wages, each on its programs' bonus bases.
+7. **Indirect costs**, allocated to the program offerings by their share of MTDC, bonuses included.
 
 ## Rules
 
@@ -194,9 +195,9 @@ such as Summer Camp's setup, clean up and powerboats on July 13.
   capacity.
 - Its `breakeven_enrollment` is the fewest sailors, from 1 up to its `capacity`, at which its net after
   indirect costs is zero or more. The engine recalculates only the offering's slice: it, its
-  activities with their costs, its own lines, and its blocks with the activities that share them, less its
-  program's indirect cost rate × the slice's MTDC at n sailors. Its net at n sailors is the slice's net at n, plus
-  its planned net less the slice's net at its enrollment, so bonuses and anything else outside the
+  activities with their costs, its own lines, and its blocks with the activities that share them, less, for a
+  program, the year's indirect cost rate, as planned, × the slice's MTDC at n sailors. Its net at n sailors is the
+  slice's net at n, plus its planned net less the slice's net at its enrollment, so bonuses and anything else outside the
   slice stay as planned. Staff and boats are what they're given, so each more sailor adds the same
   revenue and less and less of the costs it shares, and once the offering pays for itself, more sailors still do.
   So the engine tries 1, then its `capacity`, then halves the range between them, and leaves out the checks
@@ -449,28 +450,27 @@ scholarships and fellowships, tuition remission, patient care, and each subaward
 
 ### Indirect costs
 
-Each product, a program or not, pays a fixed rate on its own MTDC toward the indirect costs, so one program's year
-never changes another's indirect costs, or its director's bonus
-([cyc-seattle/platform#296](https://github.com/cyc-seattle/platform/issues/296)). A Plan Admin sets
-the rate at budget time from the year before's full-recovery rate, and the board may set 0 for a product that isn't a
-program.
+The indirect costs are allocated to the program offerings by their share of MTDC (2 CFR 200 Appendix IV), for the
+books, tax and reporting. A product that isn't a program, such as charters, merchandise or storage, takes none, and
+shows its own margin ([cyc-seattle/platform#242](https://github.com/cyc-seattle/platform/issues/242)). A director's
+bonus never takes them: see [Bonuses](#bonuses).
 
 - The indirect costs are everything in every indirect cost pool.
-- An offering's indirect costs are its product's `indirect_cost_rate`, in the Operations Plan's
-  `plan_indirect_cost_rates`, × the offering's MTDC (see [MTDC](#mtdc)). A product with no rate pays none, and the
-  engine warns (`no_indirect_cost_rate`). The database allows one rate for each product; the engine warns about any
-  more (`many_indirect_cost_rates`), and counts the first. Only a Plan Admin sets the rate.
-- An offering's indirect costs are rounded to the cent, then split over the pools' lines by their size, with the
-  rounding difference on the last, keeping each line's account and function, keyed `pool:<pool id>:<the original line key>`. Each is named for the pooled line, and its `pool_id`
-  names its pool, so a product's P&L shows its indirect costs by pool and account.
-- What the rates recover is rate × MTDC over every offering. What they don't recover of each pooled line is
-  under-recovered, and stays on the organization's books, keyed `unrecovered:<pool id>:<the original line key>`,
-  with its `pool_id`. When the rates recover more than the indirect costs, it's over-recovered, a credit there.
-  Either way the change in net assets is the same whatever the rates.
-- With no indirect costs, no product pays its rate, and the engine warns (`no_indirect_costs`).
-- Results calculated before the rates were set for each product
-  ([cyc-seattle/platform#478](https://github.com/cyc-seattle/platform/issues/478)) charged only programs, from
-  `plan_programs`, and named an offering's share "<pool> share: <line>".
+- An offering's indirect costs are `indirect_costs * offering_mtdc / total_program_mtdc`, with
+  `total_program_mtdc` the MTDC of every program offering (see [MTDC](#mtdc)), and an offering's MTDC below zero
+  counted as zero. The year's indirect cost rate is `indirect_costs / total_program_mtdc`.
+- Each offering's share is rounded to the cent, with the rounding difference on the last offering. It's split over
+  the pools' lines by their size, keeping each line's account and function, keyed
+  `pool:<pool id>:<the original line key>`. Each line but the last is split over the offerings, so it adds up; the last
+  takes what's left of each offering's share, so each offering's lines add up to its share. Each is named for the
+  pooled line, and its `pool_id` names its pool, so a product's P&L shows its indirect costs by pool and account.
+- With no program MTDC, the indirect costs stay on the organization, keyed `unallocated:<pool id>:<the original line
+key>`, and the engine warns (`no_program_mtdc`).
+- Results calculated before [cyc-seattle/platform#498](https://github.com/cyc-seattle/platform/issues/498) charged
+  each product a rate set in the Operations Plan's `plan_indirect_cost_rates` × its offerings' MTDC, and kept what
+  the rates didn't recover on the organization, keyed `unrecovered:<pool id>:<the original line key>`. Before
+  [cyc-seattle/platform#478](https://github.com/cyc-seattle/platform/issues/478), the rates charged only programs,
+  from `plan_programs`, and named an offering's share "<pool> share: <line>".
 - Results calculated before the rates spread the pools by MTDC, after non-program's net offset them;
   their `offset:` lines are the part non-program's net covered. For a while the rates were on fees
   ([cyc-seattle/platform#304](https://github.com/cyc-seattle/platform/pull/304)): results calculated
@@ -495,35 +495,50 @@ program.
 
 ### Bonuses
 
-- A bonus is paid per term. In each term its products have an offering in, a bonus owner earns
-  `bonus_rate` × the bonus base of those offerings, if it's above zero. A term's loss doesn't lower
-  another term's bonus.
-- The **bonus base** is revenue − direct costs, not counting the bonus or scholarships, − indirect costs, counting
-  the bonus's share.
-- Its products' offerings in no term make one more base, for the year, with anything booked on
+A bonus is set for each bonus owner and program, in the Operations Plan's `plan_bonus_owner_products`, with a
+`bonus_rate` and a `shared_cost_rate` ([cyc-seattle/platform#498](https://github.com/cyc-seattle/platform/issues/498)).
+Each program's bonus base takes its shared cost rate on its MTDC in place of its indirect costs, which move with every
+other program's MTDC, so no other program's year changes a director's bonus.
+
+- A bonus is paid per term. For each program, in each term it has an offering in:
+
+  ```text
+  bonus_base = revenue - direct_costs - shared_cost_rate * mtdc_before_bonus
+  ```
+
+  and the owner's bonus in the term is:
+
+  ```text
+  bonus = max(0, sum over the owner's programs in the term of bonus_rate * bonus_base)
+  ```
+
+  So one program's loss offsets another's gain in the same term, but a term's loss doesn't lower another term's bonus.
+
+- `direct_costs` leaves out scholarships ([cyc-seattle/platform#479](https://github.com/cyc-seattle/platform/issues/479)):
+  a line on an account linked to Form 990 Part IX line 2, grants and other assistance to domestic individuals. The
+  program's own net still shows them. `mtdc_before_bonus` is its offerings' MTDC (see [MTDC](#mtdc)), each below zero
+  counted as zero.
+- Every base is calculated before any bonus is booked, so no bonus counts in a base, its own or another's.
+- A bonus and its tax on wages count in MTDC, so they take their share of the indirect costs when the pools are
+  allocated. They never feed back into a base.
+- Its programs' offerings in no term make one more base, for the year, with anything booked on
   the products themselves.
 - A bonus owner with a `term_id` is paid only in that term, on its offerings there. A term the
   Operations Plan doesn't have pays nothing, with a warning (`unknown_bonus_term`).
-- `basis` `after_indirect_costs`, the default, counts each offering's indirect costs;
-  `before_indirect_costs` doesn't.
-- Scholarships never lower a base ([cyc-seattle/platform#479](https://github.com/cyc-seattle/platform/issues/479)):
-  a line on an account linked to Form 990 Part IX line 2, grants and other assistance to domestic individuals, is
-  left out of it. The program's own net still shows them.
-- No bonus counts in any bonus's base, nor do the indirect costs of another bonus.
-- A bonus and its tax on wages count in MTDC (see [MTDC](#mtdc)), so after indirect costs a bonus carries its own:
-  the base's indirect costs are each of its products' rate × (M + B), with M the MTDC of its offerings before the
-  bonus, and B the bonus and its tax on wages there, on accounts included in MTDC. The bonus is the amount, to the
-  cent, that's `bonus_rate` × the base it leaves. Before indirect costs, the base has none.
+- An owner that names a program twice counts the first, and the engine warns (`bonus_program_twice`).
 - Each term's bonus is divided among that term's offerings by revenue. If none has revenue,
   they share it evenly; if there are none, it's left out. Either way the engine warns.
-- `bonuses` has a row for each owner and term: the bonus base, which can be below zero, the bonus, and its
-  `bonus_explanation`.
+- `bonuses` has a row for each owner and term: its programs' bonus bases added up (`net_cents`), which can be below
+  zero, the bonus, `bonus_rate` when every program in it has the same one, else null, and its `bonus_explanation`.
   Its `program_area_id` is the area of all the owner's products, or null when they're in more than
   one.
 - Each tax on wages × the bonus is booked on the same offerings. A bonus pays for no hours, so no tax
   by the hour is charged on it.
 - A bonus owner in a program area's plan counts only that area's products. The engine warns about
   any other, and leaves it out.
+- Results calculated before cyc-seattle/platform#498 set one `bonus_rate` for each owner, and a `basis`: after
+  indirect costs, the default, charged the base each product's indirect cost rate × (its MTDC + the bonus's), so the
+  bonus carried its own indirect costs; before them, it took none.
 
 ### Function
 
@@ -537,8 +552,7 @@ Each expense line's `function` is `program`, `management` or `fundraising`. Only
 - a cost charged to an offering, a product or a program area is `program`, whatever its account's
   `default_function`, so coach wages and their payroll tax on an offering count in its program costs
 - any other cost, on the organization, takes its account's `default_function`, or `management` without one
-- indirect costs, and what the rates under- or over-recover, keep the function of the pooled line they're split
-  over, so a share of Management and general stays `management`, and a share of program admin `program`
+- indirect costs keep the function of the pooled line they're split over, so a share of Management and general stays `management`, and a share of program admin `program`
 
 A frozen Financial Plan keeps the functions it was calculated with. Its pools have a `function` too, `program` for one
 named Program admin and `management` for the rest, but its results keep what they stored.
@@ -556,8 +570,7 @@ Each line's `line_name` says what it is:
   of its salary "<position>: rest of salary"
 - each payroll tax is its own name, such as "Social Security" or "L&I"
 - a bonus is "Bonus: <role>", and each tax on it "<tax> on bonus: <role>"
-- an offering's indirect costs, and what the rates under- or over-recover on the organization, are named for the
-  pooled line, such as "Medicare", with the pool in `pool_id`. Nothing reads data from a name.
+- an offering's indirect costs, and any left on the organization, are named for the pooled line, such as "Medicare", with the pool in `pool_id`. Nothing reads data from a name.
 
 ### Explanations
 
@@ -567,8 +580,8 @@ each line's `explanation`, a P&L's `revenue_explanation`, `expense_explanation` 
 first, one step a line, in the [glossary's](glossary.md) words:
 
 ```text
-$12,100.63 = $10,480.50 direct costs + $1,620.13 indirect costs
-$1,620.13 = 25% indirect cost rate × $6,480.50 MTDC
+$34,747.78 = $10,480.50 direct costs + $24,267.28 indirect costs
+$24,267.28 = $172,158.00 indirect costs × $6,480.50 MTDC ÷ $45,974.24 programs' MTDC
 $6,480.50 MTDC = $10,480.50 direct costs − $4,000.00 excluded direct costs
 ```
 
@@ -577,7 +590,7 @@ $6,480.50 MTDC = $10,480.50 direct costs − $4,000.00 excluded direct costs
 - Every amount is rounded to the cent when it's recorded, half away from zero, and each later step reads the rounded
   amount, so every step adds up exactly as written. A line is rounded once, after its parts are added up, so an
   offering's coach wages are its staff hours at each level × the level's rate.
-- A split, such as an indirect cost among pooled lines or a bonus among offerings, rounds each share, and puts the
+- A split, such as the indirect costs among offerings or a bonus among offerings, rounds each share, and puts the
   rounding difference on the last: "+ $0.01 rounding".
 - An activity cost names itself and its date: "$900.00 = Lodging on October 16".
 - An activity its activity block's offerings share is costed with the rest of what they share, then split by target
@@ -585,9 +598,13 @@ $6,480.50 MTDC = $10,480.50 direct costs − $4,000.00 excluded direct costs
 - A program cost or program area cost is split among its offerings, but each share's `explanation` is the whole
   cost's, such as "$1,560.00 = 60 hours × $26.00 Senior Instructor", since a statement shows it once at its full
   amount.
-- An indirect cost line: "$225.86 = $1,620.13 indirect costs × $24,000.00 Insurance ÷ $172,158.00 indirect costs".
+- An indirect cost line: "$3,383.02 = $24,000.00 Insurance × $6,480.50 MTDC ÷ $45,974.24 programs' MTDC".
+- A bonus: each program's part, its bonus rate × its bonus base, then the base and its shared costs:
+  "$922.61 = 5% × $18,452.11 Youth Racing bonus base", "$18,452.11 Youth Racing bonus base = $58,500.00 revenue −
+  $32,158.31 direct costs − $7,889.58 shared costs", "$7,889.58 Youth Racing shared costs = 25% shared cost rate ×
+  $31,558.31 MTDC". With more than one program, the parts' sum comes first.
 - Break even gives the fees at it, and at one fewer: "29 enrollment: $12,180.00 in fees covers $12,132.13 in costs",
-  then "28 enrollment: $11,760.00 in fees is $356.38 short of $12,116.38".
+  then "28 enrollment: $11,760.00 in fees is $356.38 short of $12,116.38". With none, it gives the fees at its capacity.
 - `src/planning/explain.ts` writes and checks the steps. Every unit test's plan checks that its steps add up.
 
 Results calculated before cyc-seattle/platform#475 rounded each line once, at the end, so they may differ by a cent,
@@ -611,7 +628,6 @@ part of, compared exactly: Part VIII line 1 is contributions and grants, line 2 
 other Part VIII line other revenue. Nothing matches a prefix or splits a line number. Cost of goods sold, line 10b, is
 netted from sales.
 
-Its `indirect` gives the indirect costs (`indirect_cents`), what the indirect cost rates recover of them
-(`recovered_cents`), and what's under-recovered (`under_recovered_cents`, below zero when over-recovered). Its
-`full_recovery_rate` is the indirect costs ÷ every product's offerings' MTDC (2 CFR 200 Appendix IV): the one rate
-that would recover them all. A Plan Admin sets next year's rates from it.
+Its `indirect` gives the indirect costs (`indirect_cents`), what the program offerings take (`allocated_cents`), what
+stays on the organization (`unallocated_cents`), which is zero unless no program has MTDC, and the year's
+`indirect_cost_rate`: the indirect costs ÷ every program offering's MTDC (2 CFR 200 Appendix IV), null with none.

@@ -10,8 +10,6 @@ import {
   ACTIVE_STAYS,
   ARCHIVED_NOT_ACTIVE,
   BONUS_IN_OPERATIONS,
-  ONE_RATE,
-  RATE_IN_OPERATIONS,
   copyOrder,
   copyParent,
   withPlanned,
@@ -843,21 +841,6 @@ describe("the frozen-plans triggers", { timeout: 30_000 }, () => {
         refusal(BONUS_IN_OPERATIONS),
       );
       await w.insert("plan_bonus_owner_products", { plan_id: operations, bonus_owner_id: owner });
-    });
-  });
-
-  describe("on an indirect cost rate", () => {
-    it("refuse one in a Program Plan, and a second for a product, and take one in an Operations Plan", async () => {
-      const { draft, draftSet, product } = await plans(db, 2510);
-      const operations = await w.insert("plans", { financial_plan_id: draftSet, kind: "operations" });
-      const rate = { product_id: product, indirect_cost_rate: 0.3 };
-      expect(await w.refusedInsert("plan_indirect_cost_rates", { plan_id: draft, ...rate })).toEqual(
-        refusal(RATE_IN_OPERATIONS),
-      );
-      await w.insert("plan_indirect_cost_rates", { plan_id: operations, ...rate });
-      expect(await w.refusedInsert("plan_indirect_cost_rates", { plan_id: operations, ...rate })).toEqual(
-        refusal(ONE_RATE),
-      );
     });
   });
 

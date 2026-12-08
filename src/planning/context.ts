@@ -70,7 +70,7 @@ export interface Entry {
    */
   steps?: string[] | undefined;
   stage: Stage;
-  /** For indirect costs, and what the rates under- or over-recover, the pool whose line it is. */
+  /** For indirect costs, the pool whose line it is. */
   pool_id: Id | null;
   /**
    * Left out of MTDC whatever its account says: boat charters, until the treasurer books them to an account of their
@@ -217,8 +217,8 @@ export class Context {
 
   /**
    * Records an entry. One in a pool takes its pool's function, whatever its account or line says, since a pool such as
-   * program admin holds salary on accounts other functions use too (cyc-seattle/platform#478). Its shares and what's
-   * under- or over-recovered of it keep that function.
+   * program admin holds salary on accounts other functions use too (cyc-seattle/platform#478). Its shares keep that
+   * function.
    */
   book(entry: EntryInput): void {
     if (entry.steps !== undefined && (entry.amount === undefined || entry.amount === 0)) return;

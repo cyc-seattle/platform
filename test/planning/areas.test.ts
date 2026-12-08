@@ -188,7 +188,7 @@ describe("the organization's totals", () => {
       change_in_net_assets_cents: 2_500_000,
       capital_purchases_cents: 2_000_000,
       net_change_in_cash_cents: 500_000,
-      indirect: { indirect_cents: 0, recovered_cents: 0, under_recovered_cents: 0, full_recovery_rate: 0 },
+      indirect: { indirect_cents: 0, allocated_cents: 0, unallocated_cents: 0, indirect_cost_rate: 0 },
     });
     // Only an expense has a function, and cost of goods sold isn't one.
     expect(

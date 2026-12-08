@@ -69,9 +69,6 @@ Step(
 Step("the Operations Plan sells merchandise that costs {money} to run", async (_, money: string) => {
   await p.offering(await p.operationsPlan(), await p.product("merchandise", null), 0, 1, cents(money));
 });
-Step("merchandise's indirect cost rate is {percent}", async (_, percent: string) => {
-  await p.productRate(p.offerings.at(-1)!["product_id"] as string, share(percent));
-});
 Step("the merchandise pays {money} of the office costs", async (_, money: string) => {
   expect(p.total(onOffering(p.offerings.at(-1)!["id"] as string, await p.account("office")))).toBe(cents(money));
 });
@@ -268,23 +265,23 @@ Step("{money} of office costs in an indirect cost pool", async (_, money: string
     cents(money),
   );
 });
-Step("every program's indirect cost rate is {percent}", (_, percent: string) => p.indirectCostRate(share(percent)));
-Step("the second offering costs twice as much", async () => {
+Step("{money} of storage on the first offering", async (_, money: string) => {
+  await p.line(
+    p.areaPlan(p.areas[0]!),
+    "storage",
+    { cost_center_type: "offering", cost_center_id: first() },
+    cents(money),
+  );
+});
+Step("the second offering costs three times as much", async () => {
   const [line] = await read("plan_budget_lines", { cost_center_id: { _eq: second() } });
   await (
     await admin()
-  ).ok("PATCH", itemPath("plan_budget_lines", line!["id"]), { amount_cents: Number(line!["amount_cents"]) * 2 });
+  ).ok("PATCH", itemPath("plan_budget_lines", line!["id"]), { amount_cents: Number(line!["amount_cents"]) * 3 });
   await p.calculate();
 });
-Step("the first offering still pays {money} of the office costs", async (_, money: string) => {
+Step("the first offering pays {money} of the office costs", async (_, money: string) => {
   expect(p.total(onOffering(first(), await p.account("office")))).toBe(cents(money));
-});
-Step("no offering pays the office costs", async () => {
-  const office = await p.account("office");
-  expect(p.total((l) => l.cost_center_type === "offering" && l.account_id === office)).toBe(0);
-});
-Step("the planner is warned that a program has no indirect cost rate", () => {
-  expect(p.warned("no_indirect_cost_rate")).toBe(true);
 });
 Step("the offering pays {money} of the office costs", async (_, money: string) => {
   expect(p.total(onOffering(first(), await p.account("office")))).toBe(cents(money));
@@ -293,11 +290,11 @@ Step("each offering pays {money} of the office costs", async (_, money: string) 
   const office = await p.account("office");
   for (const key of [first(), second()]) expect(p.total(onOffering(key, office))).toBe(cents(money));
 });
-Step("the full-recovery rate is {percent}", (_, percent: string) => {
-  expect(p.out.organization.indirect.full_recovery_rate).toBe(share(percent));
+Step("the year's indirect cost rate is {percent}", (_, percent: string) => {
+  expect(p.out.organization.indirect.indirect_cost_rate).toBe(share(percent));
 });
-Step("the organization's totals show {money} of under-recovered indirect costs", (_, money: string) => {
-  expect(p.out.organization.indirect.under_recovered_cents).toBe(cents(money));
+Step("the organization's totals show {money} of unallocated indirect costs", (_, money: string) => {
+  expect(p.out.organization.indirect.unallocated_cents).toBe(cents(money));
 });
 
 Step("the Operations Plan buys a {money} powerboat", async (_, money: string) => {
@@ -360,34 +357,38 @@ function next(weekday: number, from: string): string {
   return d.toISOString().slice(0, 10);
 }
 
-// The director's bonus: who owns it, and in which plan.
-let earner: { owner: string; plan: string; area: string } | undefined;
+// The director's bonus: who owns it, in which plan, and the rates each new program of theirs takes.
+let earner: { owner: string; plan: string; area: string; rate: number; shared: number } | undefined;
 let position: string | undefined;
+/** The rates of a director's two programs. */
+let rates: number[] = [];
 onEachScenario(() => {
   earner = undefined;
   position = undefined;
+  rates = [];
 });
 const bonusTotal = (prefix = "bonus:") => p.total((l) => l.line_key.startsWith(prefix));
 
-/** A new program area's director, earning `rate` of the net of the products the Operations Plan gives them. */
-async function directorWithBonus(rate: number, extra: Row = {}): Promise<void> {
+/**
+ * A new program area's director, earning `rate` of the bonus base of each program the Operations Plan gives them,
+ * with `shared` as its shared cost rate.
+ */
+async function directorWithBonus(rate: number, shared = 0, extra: Row = {}): Promise<void> {
   const area = await p.area();
   const plan = await p.operationsPlan();
-  earner = { owner: await p.bonus(plan, rate, [], extra), plan, area };
+  earner = { owner: await p.bonus(plan, rate, [], extra), plan, area, rate, shared };
 }
 /** A program of the director's area, which the bonus counts, with an offering in the area's plan. */
-async function bonusProgram(price: number, costs: number, extra: Row = {}): Promise<Item> {
+async function bonusProgram(price: number, costs: number, extra: Row = {}, rate = earner!.rate): Promise<Item> {
   const product = await p.product("program", earner!.area);
-  await p.owns(earner!.owner, earner!.plan, product);
+  await p.owns(earner!.owner, earner!.plan, product, rate, earner!.shared);
   return p.offering(p.areaPlan(earner!.area), product, price, 1, costs, extra);
 }
 
-Step("the Operations Plan pays a program area's director {percent} of its programs' net", (_, percent: string) =>
+Step("the Operations Plan pays a program area's director {percent} of its programs' bonus base", (_, percent: string) =>
   directorWithBonus(share(percent)),
 );
-Step("its programs make {money} after their direct and indirect costs", (_, money: string) =>
-  bonusProgram(cents(money), 0),
-);
+Step("its programs make {money} after their direct costs", (_, money: string) => bonusProgram(cents(money), 0));
 Step("the director's bonus is {money}", (_, money: string) => {
   expect(bonusTotal()).toBe(cents(money));
 });
@@ -429,26 +430,28 @@ Step("the program area's P&L for {string} includes {money} of bonus", async (_, 
   expect((await areaTerm(term))?.by_account.find((a) => a.account_id === bonus)?.amount_cents).toBe(cents(money));
 });
 
-const COUNTED: Record<string, Row> = {
-  "after indirect costs": { basis: "after_indirect_costs" },
-  "before indirect costs": { basis: "before_indirect_costs" },
-};
-Step("a director who earns {percent} of their programs' net {counted}", (_, percent: string, counted: string) =>
-  directorWithBonus(share(percent), COUNTED[counted]),
-);
 Step(
-  "their programs take in {money} and cost {money}, with an indirect cost rate of {percent}",
-  async (_, revenue: string, costs: string, percent: string) => {
-    await bonusProgram(cents(revenue), cents(costs));
-    await p.line(
-      await p.operationsPlan(),
-      "office",
-      { cost_center_type: "pool", cost_center_id: await p.pool() },
-      cents(costs),
-    );
-    await p.indirectCostRate(share(percent));
+  "a director who earns {percent} of their programs' bonus base, with a shared cost rate of {percent}",
+  (_, percent: string, shared: string) => directorWithBonus(share(percent), share(shared)),
+);
+Step("their programs take in {money} and cost {money}", async (_, revenue: string, costs: string) => {
+  await bonusProgram(cents(revenue), cents(costs));
+});
+Step("another program area's program that costs {money}", async (_, money: string) => {
+  const area = await p.area();
+  await p.offering(p.areaPlan(area), await p.product("program", area), 0, 1, cents(money));
+});
+Step(
+  "a director who earns {percent} of one program's bonus base and {percent} of another's",
+  (_, one: string, other: string) => {
+    rates = [share(one), share(other)];
+    return directorWithBonus(0);
   },
 );
+Step("the first program makes {money} and the second {money}", async (_, one: string, other: string) => {
+  await bonusProgram(cents(one), 0, {}, rates[0]);
+  await bonusProgram(cents(other), 0, {}, rates[1]);
+});
 parameter("tax", ["Social Security", "Medicare", "WA unemployment", "L&I"]);
 Step("a payroll tax of {percent} of wages", (_, percent: string) =>
   p.operationsRow("plan_payroll_taxes", { name: "Payroll tax", wage_share: share(percent) }),
@@ -1899,21 +1902,21 @@ Step(
       { cost_center_type: "pool", cost_center_id: await p.pool() },
       cents(money),
     );
-    // The offering's direct costs are $1,000.
-    await p.indirectCostRate(cents(money) / 100_000);
+    // Its offering is the plan's only program, so it takes all of the office costs.
     named[name] = await p.frozenSet(name);
   },
 );
 Step(
-  "a planner freezes a Financial Plan started from {string} with twice the indirect cost rate",
+  "a planner freezes a Financial Plan started from {string} with twice the office costs",
   async (_, name: string) => {
     const child = await adminStart(`From ${name} ${runId}`, named[name]!);
-    const [rate] = await read("plan_indirect_cost_rates", { plan_id: { _in: await plansOf(child) } });
+    const [line] = await read("plan_budget_lines", {
+      plan_id: { _in: await plansOf(child) },
+      cost_center_type: { _eq: "pool" },
+    });
     await (
       await admin()
-    ).ok("PATCH", itemPath("plan_indirect_cost_rates", rate!["id"]), {
-      indirect_cost_rate: Number(rate!["indirect_cost_rate"]) * 2,
-    });
+    ).ok("PATCH", itemPath("plan_budget_lines", line!["id"]), { amount_cents: Number(line!["amount_cents"]) * 2 });
     await p.freeze(child);
     await financialPlanResults(child);
   },
@@ -1959,7 +1962,10 @@ Step(
   "the Financial Plan's P&L explains the director's bonus for {string}:",
   async (_, term: string, table: { step: string }[]) => {
     const { bonuses } = await financialPlanResults(financialPlan!);
-    expect(bonuses.find((r) => r["term_name"] === term)?.["bonus_explanation"]).toBe(stepsOf(table));
+    const [program] = await read("products", { id: { _eq: offering!["product_id"] } }, "name");
+    expect(bonuses.find((r) => r["term_name"] === term)?.["bonus_explanation"]).toBe(
+      stepsOf(table).replaceAll("<program>", String(program?.["name"])),
+    );
   },
 );
 Step("they can't change a frozen Financial Plan's P&L", async () => {
@@ -2075,15 +2081,19 @@ Step("they can write the notes for one of a Program Plan's programs", async () =
   );
 });
 
-Step("they can't set the indirect cost rate of one of its programs", async () => {
-  const area = p.areas[0]!;
-  const id = await p.productRate(await p.product("program", area), 0);
-  expectRefused(await theyWrite("PATCH", itemPath("plan_indirect_cost_rates", id), { indirect_cost_rate: 0.1 }));
+/** A director's program in the Operations Plan. Returns the row that gives its rates. */
+async function directorsProgram(): Promise<string> {
+  const plan = await p.operationsPlan();
+  const owner = await p.bonus(plan, 0.1, []);
+  return p.owns(owner, plan, await p.product("program", p.areas[0]!), 0.1);
+}
+Step("they can't set the shared cost rate of a director's program", async () => {
+  const id = await directorsProgram();
+  expectRefused(await theyWrite("PATCH", itemPath("plan_bonus_owner_products", id), { shared_cost_rate: 0.35 }));
 });
-Step("they can set the indirect cost rate of one of its programs", async () => {
-  const area = p.areas[0]!;
-  const id = await p.productRate(await p.product("program", area), 0);
-  expectOk(await theyWrite("PATCH", itemPath("plan_indirect_cost_rates", id), { indirect_cost_rate: 0.1 }));
+Step("they can set the shared cost rate of a director's program", async () => {
+  const id = await directorsProgram();
+  expectOk(await theyWrite("PATCH", itemPath("plan_bonus_owner_products", id), { shared_cost_rate: 0.35 }));
 });
 
 // A draft the planner's AI filled in, which the planner keeps or deletes.
@@ -2360,7 +2370,6 @@ Step("they add a bonus to one of its Program Plans", async () => {
     id: randomUUID(),
     plan_id: p.areaPlan(p.areas[0]!),
     role_name: "Director",
-    bonus_rate: 0.1,
     account_id: await p.account("bonus"),
   });
 });

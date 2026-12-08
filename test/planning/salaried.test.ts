@@ -1,16 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  A,
-  budgetLine,
-  emptyPlan,
-  offering,
-  pool,
-  position,
-  product,
-  allocateAll,
-  total,
-  computePlan,
-} from "./fixtures.ts";
+import { A, budgetLine, emptyPlan, offering, pool, position, product, total, computePlan } from "./fixtures.ts";
 
 function booking(positionId: string, productId: string, hours: number) {
   return {
@@ -76,7 +65,7 @@ describe("salaried positions", () => {
       plan_salaried_positions: [director],
       plan_budget_lines: [budgetLine({ amount_cents: 1000, cost_center_type: "offering", cost_center_id: o.id })],
     });
-    const out = computePlan(allocateAll(data));
+    const out = computePlan(data);
     expect(total(out, { account_id: A.salaries, cost_center_id: o.id })).toBe(120_000);
     expect(total(out, { cost_center_type: "pool" })).toBe(0);
   });

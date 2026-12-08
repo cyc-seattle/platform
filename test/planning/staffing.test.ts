@@ -13,7 +13,6 @@ import {
   offering,
   position,
   product,
-  indirectCostRate,
   pool,
   program,
   cost,
@@ -1286,17 +1285,19 @@ describe("a block costs what it's given", () => {
       expect(warningsFor(null, 50_000, 300_000)).toEqual([]);
     });
 
-    it("counts the offering's indirect cost rate on its own MTDC, which grows with its enrollment", () => {
+    it("counts the year's indirect cost rate on its own MTDC, which grows with its enrollment", () => {
       const p = product();
       const ga = pool();
       const off = offering(p.id, { capacity: 16, target_enrollment: 1, price_cents: 10_000, cogs_rate: 0.5 });
+      const other = offering(p.id);
       const data = emptyPlan({
         products: [p],
-        plan_offerings: [off],
+        plan_offerings: [off, other],
         plan_pools: [ga],
-        plan_indirect_cost_rates: [indirectCostRate(p.id, 0.25)],
         plan_budget_lines: [
           budgetLine({ cost_center_type: "offering", cost_center_id: off.id, amount_cents: 10_000 }),
+          // With its 15,000¢ of MTDC at its target, the year's rate is 25%.
+          budgetLine({ cost_center_type: "offering", cost_center_id: other.id, amount_cents: 3_985_000 }),
           budgetLine({ cost_center_type: "pool", cost_center_id: ga.id, amount_cents: 1_000_000 }),
         ],
       });

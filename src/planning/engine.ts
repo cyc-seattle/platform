@@ -16,7 +16,7 @@ import {
 import { bookBudgetLines, bookLaborLines, CostCenterBooker } from "./lines.ts";
 import { mtdc } from "./measures.ts";
 import { bookPayrollTax, payrollTax } from "./payroll.ts";
-import { indirectCostRates, allocateIndirectCosts, type IndirectCosts } from "./pools.ts";
+import { allocateIndirectCosts, type IndirectCosts } from "./pools.ts";
 import { bookRevenue, countDays } from "./revenue.ts";
 import { bookSalaries, type PositionCharges } from "./salaried.ts";
 import { compareTerms, offeringTerms, type OfferingTerms } from "./terms.ts";
@@ -44,13 +44,15 @@ export function computePlan(input: PlanData): EngineOutput {
   const output = calculate(data, new Map());
   // Only for offerings' names: its own warnings are already in the output.
   const names = new Context(data);
-  const rates = indirectCostRates(names);
+  const yearRate =
+    output.organization.indirect.allocated_cents === 0 ? 0 : (output.organization.indirect.indirect_cost_rate ?? 0);
   for (const row of output.pnl) {
     if (row.level !== "offering") continue;
     const offering = data.plan_offerings.find((o) => o.id === row.subject_id);
     if (offering === undefined) continue;
-    const rate = output.organization.indirect.recovered_cents === 0 ? 0 : (rates.get(offering.product_id) ?? 0);
-    const fees = names.products.get(offering.product_id)?.kind === "program" ? "fees" : "revenue";
+    const program = names.products.get(offering.product_id)?.kind === "program";
+    const rate = program ? yearRate : 0;
+    const fees = program ? "fees" : "revenue";
     const found = breakeven(data, offering, row.net_cents, rate, fees);
     row.breakeven_enrollment = found.enrollment;
     row.breakeven_explanation = found.steps === null ? null : found.steps.join("\n");
@@ -109,8 +111,8 @@ function offeringWarnings(offering: OfferingInPlan, name: string, row: Pnl): Eng
 
 /**
  * The fewest enrollments, from 1 up to the offering's capacity, at which its net is zero or more. Recalculating the
- * whole plan for each number would take seconds, so only the offering's own slice is, with its indirect cost rate on
- * the slice's MTDC at that number, and whatever lies outside it, such as its bonus, stays as planned. Its revenue
+ * whole plan for each number would take seconds, so only the offering's own slice is, with the year's indirect cost
+ * rate on the slice's MTDC at that number, and whatever lies outside it, such as its bonus, stays as planned. Its revenue
  * grows by the same amount with each enrollment, and its share of each activity block's costs by less and less, so
  * once it pays for itself, more enrollments still do.
  * That lets a bisection find the number in a few calculations, not one for each (cyc-seattle/platform#426).
@@ -222,12 +224,9 @@ function calculate(data: CalcData, enrollment: Map<Id, number>, checks = true): 
   booker.flush();
   bookPayrollTax(ctx);
 
-  // With no indirect costs, no rate is charged, so no bonus's base takes them.
-  const pooled = ctx.entries.some((e) => e.cost_center_type === "pool" && e.amount !== 0);
-  const rates = indirectCostRates(ctx);
-  const bonuses = bookBonuses(ctx, terms, pooled ? rates : new Map());
+  const bonuses = bookBonuses(ctx, terms);
   const mtdcByOffering = new Map(ctx.data.plan_offerings.map((o) => [o.id, mtdc(ctx, o.id)]));
-  const indirect = allocateIndirectCosts(ctx, rates);
+  const indirect = allocateIndirectCosts(ctx);
   const bonusByPosition = new Map<Id, number>();
   for (const b of bonuses) {
     if (b.position_id == null) continue;
@@ -413,9 +412,9 @@ function organizationTotals(ctx: Context, lines: CostLine[], indirect: IndirectC
     net_change_in_cash_cents: revenue - expenses - capital,
     indirect: {
       indirect_cents: Math.round(indirect.indirect),
-      recovered_cents: Math.round(indirect.recovered),
-      under_recovered_cents: Math.round(indirect.indirect) - Math.round(indirect.recovered),
-      full_recovery_rate: indirect.full_recovery_rate,
+      allocated_cents: Math.round(indirect.allocated),
+      unallocated_cents: Math.round(indirect.indirect) - Math.round(indirect.allocated),
+      indirect_cost_rate: indirect.rate,
     },
   };
 }
@@ -525,8 +524,9 @@ function summarize(
         own,
         expense,
         counts.mtdc_cents,
-        level === "offering" ? (charges.get(key) ?? { cents: 0, term: null }) : undefined,
+        level === "offering" ? charges.get(key) : undefined,
         level === "offering" ? ctx.products.get(ctx.offeringsById.get(key)?.product_id ?? "")?.name : undefined,
+        level === "offering",
       ).join("\n"),
       breakeven_explanation: null,
     };
@@ -655,8 +655,8 @@ function revenueSteps(ctx: Context, level: Pnl["level"], own: CostLine[], revenu
 }
 
 /**
- * How a P&L's expenses are calculated: direct costs + indirect costs, an offering's indirect costs as its rate × its
- * MTDC, and MTDC as direct costs − excluded direct costs.
+ * How a P&L's expenses are calculated: direct costs + indirect costs, an offering's indirect costs as its share of
+ * the programs' MTDC, and MTDC as direct costs − excluded direct costs.
  */
 function expenseSteps(
   ctx: Context,
@@ -665,6 +665,7 @@ function expenseSteps(
   mtdc: number,
   charge: { cents: number; term: Term | null } | undefined,
   product: string | undefined,
+  offering: boolean,
 ): string[] {
   const expenses = own.filter((l) => ctx.accountType(l.account_id) === "expense");
   const indirect = expenses.filter((l) => l.line_key.startsWith("pool:")).reduce((t, l) => t + l.amount_cents, 0);
@@ -675,13 +676,12 @@ function expenseSteps(
       { cents: indirect, label: "indirect costs" },
     ]),
   ];
-  if (charge !== undefined) {
-    if (charge.term !== null && charge.cents === indirect && indirect !== 0)
-      steps.push(...termSteps(charge.term, indirect));
-    else if (charge.term === null && indirect === 0)
-      steps.push(`${formatMoney(0)} indirect costs: ${product ?? "its product"} has no indirect cost rate`);
-    else if (indirect === 0) steps.push(`${formatMoney(0)} indirect costs: there are no indirect costs to recover`);
-  }
+  if (offering && indirect === 0) {
+    if (charge === undefined)
+      steps.push(`${formatMoney(0)} indirect costs: ${product ?? "its product"} isn't a program`);
+    else if (mtdc <= 0) steps.push(`${formatMoney(0)} indirect costs: it has no MTDC`);
+    else steps.push(`${formatMoney(0)} indirect costs: there are no indirect costs to allocate`);
+  } else if (charge?.term != null && charge.cents === indirect) steps.push(...termSteps(charge.term, indirect));
   steps.push(
     differenceStep({ cents: mtdc, label: "MTDC" }, { cents: direct, label: "direct costs" }, [
       { cents: direct - mtdc, label: "excluded direct costs" },

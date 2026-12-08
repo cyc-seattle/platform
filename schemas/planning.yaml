@@ -379,7 +379,7 @@ collections:
       hidden: false
       icon: workspaces
       item_duplication_fields: null
-      note: An indirect cost pool, such as Management and general. The indirect cost rates recover its costs from the offerings.
+      note: An indirect cost pool, such as Management and general. Its costs are allocated to the programs' offerings by their share of MTDC (modified total direct costs).
       preview_url: null
       singleton: false
       sort: null
@@ -390,32 +390,6 @@ collections:
       versioning: false
     schema:
       name: plan_pools
-  - collection: plan_indirect_cost_rates
-    meta:
-      accountability: all
-      archive_app_filter: true
-      archive_field: null
-      archive_value: null
-      autosave_revision_interval: null
-      collapse: open
-      collection: plan_indirect_cost_rates
-      color: null
-      display_template: "{{product_id.name}}: {{indirect_cost_rate}}"
-      group: Planning
-      hidden: false
-      icon: percent
-      item_duplication_fields: null
-      note: Each product's indirect cost rate for the year, which only a Plan Admin sets.
-      preview_url: null
-      singleton: false
-      sort: null
-      sort_field: null
-      status: active
-      translations: null
-      unarchive_value: null
-      versioning: false
-    schema:
-      name: plan_indirect_cost_rates
   - collection: plan_bonus_owners
     meta:
       accountability: all
@@ -457,7 +431,7 @@ collections:
       hidden: false
       icon: link
       item_duplication_fields: null
-      note: The products a bonus owner owns.
+      note: The programs a bonus owner earns a bonus on, with the owner's rates for each.
       preview_url: null
       singleton: false
       sort: null
@@ -5088,182 +5062,6 @@ fields:
       has_auto_increment: false
       foreign_key_table: null
       foreign_key_column: null
-  - collection: plan_indirect_cost_rates
-    field: id
-    type: uuid
-    meta:
-      collection: plan_indirect_cost_rates
-      conditions: null
-      display: null
-      display_options: null
-      field: id
-      group: null
-      hidden: true
-      interface: input
-      note: null
-      options: null
-      readonly: true
-      required: false
-      searchable: true
-      sort: 1
-      special:
-        - uuid
-      translations: null
-      validation: null
-      validation_message: null
-      width: full
-    schema:
-      name: id
-      table: plan_indirect_cost_rates
-      data_type: uuid
-      default_value: null
-      max_length: null
-      numeric_precision: null
-      numeric_scale: null
-      is_nullable: false
-      is_unique: true
-      is_indexed: false
-      is_primary_key: true
-      is_generated: false
-      generation_expression: null
-      has_auto_increment: false
-      foreign_key_table: null
-      foreign_key_column: null
-  - collection: plan_indirect_cost_rates
-    field: plan_id
-    type: uuid
-    meta:
-      collection: plan_indirect_cost_rates
-      conditions: null
-      display: related-values
-      display_options:
-        template: "{{kind}} {{program_area_id.name}}"
-      field: plan_id
-      group: null
-      hidden: false
-      interface: select-dropdown-m2o
-      note: The plan this row belongs to.
-      options: null
-      readonly: false
-      required: true
-      searchable: true
-      sort: 2
-      special:
-        - m2o
-      translations:
-        - language: en-US
-          translation: Plan
-      validation: null
-      validation_message: null
-      width: full
-    schema:
-      name: plan_id
-      table: plan_indirect_cost_rates
-      data_type: uuid
-      default_value: null
-      max_length: null
-      numeric_precision: null
-      numeric_scale: null
-      is_nullable: false
-      is_unique: false
-      is_indexed: false
-      is_primary_key: false
-      is_generated: false
-      generation_expression: null
-      has_auto_increment: false
-      foreign_key_table: plans
-      foreign_key_column: id
-  - collection: plan_indirect_cost_rates
-    field: product_id
-    type: uuid
-    meta:
-      collection: plan_indirect_cost_rates
-      conditions: null
-      display: related-values
-      display_options:
-        template: "{{name}}"
-      field: product_id
-      group: null
-      hidden: false
-      interface: select-dropdown-m2o
-      note: The product the rate is for, a program or not.
-      options:
-        filter:
-          programs:
-            _none:
-              archived_at:
-                _nnull: true
-      readonly: false
-      required: true
-      searchable: true
-      sort: 3
-      special:
-        - m2o
-      translations:
-        - language: en-US
-          translation: Product
-      validation: null
-      validation_message: null
-      width: full
-    schema:
-      name: product_id
-      table: plan_indirect_cost_rates
-      data_type: uuid
-      default_value: null
-      max_length: null
-      numeric_precision: null
-      numeric_scale: null
-      is_nullable: false
-      is_unique: false
-      is_indexed: false
-      is_primary_key: false
-      is_generated: false
-      generation_expression: null
-      has_auto_increment: false
-      foreign_key_table: products
-      foreign_key_column: id
-  - collection: plan_indirect_cost_rates
-    field: indirect_cost_rate
-    type: decimal
-    meta:
-      collection: plan_indirect_cost_rates
-      conditions: null
-      display: null
-      display_options: null
-      field: indirect_cost_rate
-      group: null
-      hidden: false
-      interface: input
-      note: The share of its offerings' MTDC (modified total direct costs) they pay as indirect costs. 0.37 means 37%. It may be 0.
-      options: null
-      readonly: false
-      required: true
-      searchable: true
-      sort: 4
-      special: null
-      translations:
-        - language: en-US
-          translation: Indirect cost rate
-      validation: null
-      validation_message: null
-      width: full
-    schema:
-      name: indirect_cost_rate
-      table: plan_indirect_cost_rates
-      data_type: numeric
-      default_value: 0
-      max_length: null
-      numeric_precision: 12
-      numeric_scale: 4
-      is_nullable: false
-      is_unique: false
-      is_indexed: false
-      is_primary_key: false
-      is_generated: false
-      generation_expression: null
-      has_auto_increment: false
-      foreign_key_table: null
-      foreign_key_column: null
   - collection: plan_bonus_owners
     field: id
     type: uuid
@@ -5390,46 +5188,6 @@ fields:
       foreign_key_table: null
       foreign_key_column: null
   - collection: plan_bonus_owners
-    field: bonus_rate
-    type: decimal
-    meta:
-      collection: plan_bonus_owners
-      conditions: null
-      display: null
-      display_options: null
-      field: bonus_rate
-      group: null
-      hidden: false
-      interface: input
-      note: A share of its products' net. 0.05 means 5%.
-      options: null
-      readonly: false
-      required: true
-      searchable: true
-      sort: 5
-      special: null
-      translations: null
-      validation: null
-      validation_message: null
-      width: full
-    schema:
-      name: bonus_rate
-      table: plan_bonus_owners
-      data_type: numeric
-      default_value: null
-      max_length: null
-      numeric_precision: 12
-      numeric_scale: 4
-      is_nullable: false
-      is_unique: false
-      is_indexed: false
-      is_primary_key: false
-      is_generated: false
-      generation_expression: null
-      has_auto_increment: false
-      foreign_key_table: null
-      foreign_key_column: null
-  - collection: plan_bonus_owners
     field: account_id
     type: uuid
     meta:
@@ -5473,62 +5231,6 @@ fields:
       has_auto_increment: false
       foreign_key_table: accounts
       foreign_key_column: id
-  - collection: plan_bonus_owners
-    field: basis
-    type: string
-    meta:
-      collection: plan_bonus_owners
-      conditions: null
-      display: labels
-      display_options:
-        choices:
-          - text: After indirect costs
-            value: after_indirect_costs
-          - text: Before indirect costs
-            value: before_indirect_costs
-      field: basis
-      group: null
-      hidden: false
-      interface: select-dropdown
-      note: Whether the net is counted after each offering's indirect costs, or before them. Scholarships never lower it.
-      options:
-        choices:
-          - text: After indirect costs
-            value: after_indirect_costs
-          - text: Before indirect costs
-            value: before_indirect_costs
-      readonly: false
-      required: false
-      searchable: true
-      sort: 7
-      special: null
-      translations:
-        - language: en-US
-          translation: Net counted
-      validation:
-        basis:
-          _in:
-            - after_indirect_costs
-            - before_indirect_costs
-      validation_message: "Must be one of: after_indirect_costs, before_indirect_costs."
-      width: full
-    schema:
-      name: basis
-      table: plan_bonus_owners
-      data_type: character varying
-      default_value: after_indirect_costs
-      max_length: 255
-      numeric_precision: null
-      numeric_scale: null
-      is_nullable: true
-      is_unique: false
-      is_indexed: false
-      is_primary_key: false
-      is_generated: false
-      generation_expression: null
-      has_auto_increment: false
-      foreign_key_table: null
-      foreign_key_column: null
   - collection: plan_bonus_owners
     field: position_id
     type: uuid
@@ -5795,6 +5497,90 @@ fields:
       has_auto_increment: false
       foreign_key_table: products
       foreign_key_column: id
+  - collection: plan_bonus_owner_products
+    field: bonus_rate
+    type: decimal
+    meta:
+      collection: plan_bonus_owner_products
+      conditions: null
+      display: null
+      display_options: null
+      field: bonus_rate
+      group: null
+      hidden: false
+      interface: input
+      note: The share of the program's bonus base the owner earns. 0.05 means 5%.
+      options: null
+      readonly: false
+      required: true
+      searchable: true
+      sort: 6
+      special: null
+      translations:
+        - language: en-US
+          translation: Bonus rate
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: bonus_rate
+      table: plan_bonus_owner_products
+      data_type: numeric
+      default_value: null
+      max_length: null
+      numeric_precision: 12
+      numeric_scale: 4
+      is_nullable: false
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: null
+      foreign_key_column: null
+  - collection: plan_bonus_owner_products
+    field: shared_cost_rate
+    type: decimal
+    meta:
+      collection: plan_bonus_owner_products
+      conditions: null
+      display: null
+      display_options: null
+      field: shared_cost_rate
+      group: null
+      hidden: false
+      interface: input
+      note: A set charge on the program's MTDC (modified total direct costs) that its bonus base takes for shared costs, in place of its indirect costs, so another program's year never changes the bonus. 0.35 means 35%. It may be 0.
+      options: null
+      readonly: false
+      required: true
+      searchable: true
+      sort: 7
+      special: null
+      translations:
+        - language: en-US
+          translation: Shared cost rate
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: shared_cost_rate
+      table: plan_bonus_owner_products
+      data_type: numeric
+      default_value: 0
+      max_length: null
+      numeric_precision: 12
+      numeric_scale: 4
+      is_nullable: false
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: null
+      foreign_key_column: null
   - collection: plan_closed_dates
     field: id
     type: uuid
@@ -7958,7 +7744,7 @@ fields:
       group: null
       hidden: false
       interface: input
-      note: "Modified total direct costs: direct costs less those on accounts excluded from MTDC, which the indirect cost rate applies to. In cents: 12500 is $125.00."
+      note: "Modified total direct costs: direct costs less those on accounts excluded from MTDC, which indirect costs are allocated by. In cents: 12500 is $125.00."
       options: null
       readonly: true
       required: true
@@ -8745,10 +8531,10 @@ fields:
       group: null
       hidden: false
       interface: input
-      note: A share of the net. 0.05 means 5%.
+      note: The bonus rate of every program in it, or empty when they differ. 0.05 means 5%.
       options: null
       readonly: true
-      required: true
+      required: false
       searchable: true
       sort: 4
       special: null
@@ -8766,7 +8552,7 @@ fields:
       max_length: null
       numeric_precision: 12
       numeric_scale: 4
-      is_nullable: false
+      is_nullable: true
       is_unique: false
       is_indexed: false
       is_primary_key: false
@@ -13202,48 +12988,6 @@ relations:
       constraint_name: plan_pools_plan_id_foreign
       on_update: NO ACTION
       on_delete: CASCADE
-  - collection: plan_indirect_cost_rates
-    field: plan_id
-    related_collection: plans
-    meta:
-      junction_field: null
-      many_collection: plan_indirect_cost_rates
-      many_field: plan_id
-      one_allowed_collections: null
-      one_collection: plans
-      one_collection_field: null
-      one_deselect_action: nullify
-      one_field: null
-      sort_field: null
-    schema:
-      table: plan_indirect_cost_rates
-      column: plan_id
-      foreign_key_table: plans
-      foreign_key_column: id
-      constraint_name: plan_indirect_cost_rates_plan_id_foreign
-      on_update: NO ACTION
-      on_delete: CASCADE
-  - collection: plan_indirect_cost_rates
-    field: product_id
-    related_collection: products
-    meta:
-      junction_field: null
-      many_collection: plan_indirect_cost_rates
-      many_field: product_id
-      one_allowed_collections: null
-      one_collection: products
-      one_collection_field: null
-      one_deselect_action: nullify
-      one_field: null
-      sort_field: null
-    schema:
-      table: plan_indirect_cost_rates
-      column: product_id
-      foreign_key_table: products
-      foreign_key_column: id
-      constraint_name: plan_indirect_cost_rates_product_id_foreign
-      on_update: NO ACTION
-      on_delete: RESTRICT
   - collection: plan_bonus_owners
     field: plan_id
     related_collection: plans

@@ -44,12 +44,10 @@ Feature: Plans
   the Data Studio, or by an AI. A frozen Financial Plan keeps the P&L it had when it was frozen, and
   that never changes either. Each line of a frozen P&L says in plain words what it is.
   Indirect costs are the costs in the indirect cost pools, such as Management and general, which
-  holds the office. Each product, a program or not, pays toward them at its indirect cost rate, a
-  share of its MTDC: its direct costs, less those on accounts left out of MTDC, such as rent,
-  scholarships and charters. A Plan Admin sets each product's rate in the Operations Plan, from the
-  year before, and it stays fixed for the year, so one program's year never changes what another
-  pays, or its director's bonus. The board may set 0 for a product that isn't a program. What the
-  rates don't recover of the indirect costs is under-recovered, and stays with the organization.
+  holds the office. They're allocated to the programs' offerings by their share of MTDC: an
+  offering's direct costs, less those on accounts left out of MTDC, such as rent, scholarships and
+  charters. A product that isn't a program, such as merchandise or charters, takes none, and shows
+  its own margin.
   Some charges are set as a share of revenue, such as scholarships or card fees. The Operations Plan
   lists each one, with its rate and the kinds of product it applies to. The organization's totals
   show its revenue, with merchandise sales less their cost of goods sold, its expenses, and the
@@ -59,7 +57,7 @@ Feature: Plans
   CSC pays program bonuses per term, so the P&L also shows each program area's P&L for each term
   the Operations Plan lists, such as Summer. A term's name leaves out the year, which is the Financial
   Plan's. The term with no name covers the whole year, and holds offerings such as Adult Learn to Sail
-  and merchandise. A director's bonus is paid on each term's net.
+  and merchandise. A director's bonus is paid on each term's bonus base.
 
   Each Program Plan sets two numbers for each of its programs: the staff level that coaches it, such
   as Instructor, and how many sailors each coach can take. These are the program's
@@ -135,9 +133,10 @@ Feature: Plans
   Plans include wages and bonus rates. Wages are what each staff level in the catalog is paid per
   hour, $0 for a volunteer, and what each salaried position is paid per year. A salaried coach can also be paid by the hour for
   coaching, on top of their salary, at their own hourly rate. Bonus rates set the bonus a director
-  earns on the products they run: a share of those products' net, the money they make after their
-  costs. Every bonus is in the Operations Plan, which a Plan Admin sets. Anyone who can
-  see plans sees all of these. To change something means to add, edit, or delete it.
+  earns on each program they run: a share of its bonus base, the money it makes after its direct
+  costs and its shared costs. Its shared costs are its shared cost rate, set for the year, on its MTDC,
+  in place of its indirect costs, so another program's year never changes the bonus. Every bonus is
+  in the Operations Plan, which a Plan Admin sets. Anyone who can see plans sees all of these. To change something means to add, edit, or delete it.
 
   The Operations Plan also lists the payroll taxes the organization pays on its staff, each the way
   it's collected, and each its own line on the P&L. Most are a share of wages, such as Social
@@ -496,7 +495,6 @@ Feature: Plans
     Example: Each term pays its own indirect costs
       Given a program area with an offering in "Summer" and one in "Fall", each costing $1,000
       And $1,000 of office costs in an indirect cost pool
-      And every program's indirect cost rate is 50%
       When a planner calculates the P&L
       Then the program area's P&L for "Summer" includes $500 of the office costs
 
@@ -596,41 +594,50 @@ Feature: Plans
   Rule: The Operations Plan can pay a director a bonus on a program area's programs
 
     Example: A director's bonus on their area's programs
-      Given the Operations Plan pays a program area's director 50% of its programs' net
-      And its programs make $10,000 after their direct and indirect costs
+      Given the Operations Plan pays a program area's director 50% of its programs' bonus base
+      And its programs make $10,000 after their direct costs
       When a planner calculates the P&L
       Then the director's bonus is $5,000
 
-  Rule: A bonus is figured on the net after indirect costs, or before them, as the plan says
+  Rule: A bonus base takes the shared cost rate on MTDC in place of indirect costs, so another program's year never changes it
 
-    A bonus counts in MTDC, so after indirect costs it pays its own: with b the bonus's share and r the
-    indirect cost rate, the bonus is b × its bonus base, revenue − direct costs − r × (MTDC + the bonus), to the
-    cent.
+    For each program, bonus = bonus_rate * (revenue - direct_costs - shared_cost_rate * mtdc), with the MTDC before
+    the bonus. A bonus counts in MTDC, so it takes its share of the indirect costs, but in no bonus base.
 
-    Scenario Outline: A director's bonus before and after indirect costs
-      Given a director who earns 50% of their programs' net <counted>
-      And their programs take in $30,600 and cost $20,000, with an indirect cost rate of 20%
+    Example: A director's bonus takes the shared cost rate on the program's MTDC
+      Given a director who earns 50% of their programs' bonus base, with a shared cost rate of 20%
+      And their programs take in $30,000 and cost $20,000
+      And $20,000 of office costs in an indirect cost pool
       When a planner calculates the P&L
-      Then the director's bonus is <bonus>
+      Then the director's bonus is $3,000
 
-      Examples:
-        | counted               | bonus  |
-        | after indirect costs  | $3,000 |
-        | before indirect costs | $5,300 |
+    Example: Another program's year doesn't change the bonus
+      Given a director who earns 50% of their programs' bonus base, with a shared cost rate of 20%
+      And their programs take in $30,000 and cost $20,000
+      And $20,000 of office costs in an indirect cost pool
+      And another program area's program that costs $50,000
+      When a planner calculates the P&L
+      Then the director's bonus is $3,000
+
+    Example: A director earns each program's own rates
+      Given a director who earns 10% of one program's bonus base and 20% of another's
+      And the first program makes $10,000 and the second $5,000
+      When a planner calculates the P&L
+      Then the director's bonus is $2,000
 
   Rule: A scholarship never lowers a director's bonus
 
     Example: A director's bonus on programs that give scholarships
-      Given a director who earns 50% of their programs' net before indirect costs
-      And their programs take in $30,000 and cost $20,000, with an indirect cost rate of 20%
+      Given a director who earns 50% of their programs' bonus base, with a shared cost rate of 0%
+      And their programs take in $30,000 and cost $20,000
       And the Operations Plan sets scholarships at 2% of programs' revenue
       When a planner calculates the P&L
       Then the director's bonus is $5,000
 
-  Rule: A bonus is paid on each term's net on its own, so a loss in one term doesn't lower another term's bonus
+  Rule: A bonus is paid on each term's bonus base on its own, so a loss in one term doesn't lower another term's bonus
 
     Example: A director's bonus when the fall term loses money
-      Given the Operations Plan pays a program area's director 10% of its programs' net
+      Given the Operations Plan pays a program area's director 10% of its programs' bonus base
       And its programs make $20,000 in "Summer" and lose $5,000 in "Fall"
       When a planner calculates the P&L
       Then the director's bonus is $2,000
@@ -640,7 +647,7 @@ Feature: Plans
         | Fall   | -$5,000 | $0     |
 
     Example: The whole year's term has a bonus of its own
-      Given the Operations Plan pays a program area's director 10% of its programs' net
+      Given the Operations Plan pays a program area's director 10% of its programs' bonus base
       And its programs make $20,000 in "Summer" and $3,000 in the whole year's term
       When a planner calculates the P&L
       Then the director's bonus for each term is:
@@ -649,7 +656,7 @@ Feature: Plans
         | Summer         | $20,000 | $2,000 |
 
     Example: A term's bonus is a cost of that term
-      Given the Operations Plan pays a program area's director 10% of its programs' net
+      Given the Operations Plan pays a program area's director 10% of its programs' bonus base
       And its programs make $20,000 in "Summer" and $10,000 in "Fall"
       When a planner calculates the P&L
       Then the program area's P&L for "Summer" includes $2,000 of bonus
@@ -1061,10 +1068,9 @@ Feature: Plans
       When a planner calculates the P&L
       Then the offering pays for itself at 6 sailors
 
-    Example: It pays its indirect costs on its MTDC
+    Example: It pays the year's indirect cost rate on its MTDC
       Given $1,000 of office costs in an indirect cost pool
       And an offering for up to 16 sailors at $500 a sailor, with $2,000 of its own costs
-      And every program's indirect cost rate is 50%
       When a planner calculates the P&L
       Then the offering pays for itself at 6 sailors
 
@@ -1095,62 +1101,53 @@ Feature: Plans
       When a planner calculates the P&L
       Then the planner is warned that the practice is on a closed day
 
-  Rule: Each product pays its indirect cost rate on its MTDC, and the organization keeps what's under-recovered
+  Rule: Indirect costs are allocated to the programs' offerings by their share of MTDC
 
-    Example: Two Program Plans pay their rates, and the organization keeps what's under-recovered
+    Example: Two Program Plans share the office by their MTDC
       Given $1,000 of office costs in an indirect cost pool
       And a draft Financial Plan with two Program Plans whose offerings each cost $1,000
-      And every program's indirect cost rate is 30%
       When a planner calculates the P&L
-      Then each Program Plan's offering pays $300 of the office costs
-      And the organization's totals show $400 of under-recovered indirect costs
+      Then each Program Plan's offering pays $500 of the office costs
+      And the organization's totals show $0 of unallocated indirect costs
 
-    Example: Storage is left out of MTDC, so it doesn't count toward a program's indirect costs
+    Example: Storage is left out of MTDC, so it doesn't count toward a program's share
       Given $1,000 of office costs in an indirect cost pool
       And a program area with two offerings with the same direct costs
-      And $3,000 of storage charged to the program area
-      And every program's indirect cost rate is 10%
+      And $3,000 of storage on the first offering
       When a planner calculates the P&L
-      Then each offering pays $100 of the office costs
+      Then each offering pays $500 of the office costs
 
-    Example: One program's year doesn't change what another pays
+    Example: One program's year changes what another pays
       Given $1,000 of office costs in an indirect cost pool
       And a program area with two offerings with the same direct costs
-      And every program's indirect cost rate is 30%
-      When the second offering costs twice as much
-      Then the first offering still pays $300 of the office costs
+      When the second offering costs three times as much
+      Then the first offering pays $250 of the office costs
 
-    Example: The full-recovery rate is the indirect costs over every product's MTDC
+    Example: The year's indirect cost rate is the indirect costs over every program's MTDC
       Given $1,000 of office costs in an indirect cost pool
       And a program area with two offerings that each cost $2,000
       When a planner calculates the P&L
-      Then the full-recovery rate is 25%
+      Then the year's indirect cost rate is 25%
 
-    Example: Merchandise pays the indirect cost rate the board sets for it
-      Given $1,000 of office costs in an indirect cost pool
-      And the Operations Plan sells merchandise that costs $1,000 to run
-      And merchandise's indirect cost rate is 20%
-      When a planner calculates the P&L
-      Then the merchandise pays $200 of the office costs
-
-    Example: A program with no indirect cost rate pays none of the indirect costs
+    Example: Merchandise takes no indirect costs
       Given $1,000 of office costs in an indirect cost pool
       And a program area with two offerings with the same direct costs
+      And the Operations Plan sells merchandise that costs $1,000 to run
       When a planner calculates the P&L
-      Then no offering pays the office costs
-      And the planner is warned that a program has no indirect cost rate
+      Then the merchandise pays $0 of the office costs
+      And each offering pays $500 of the office costs
 
-  Rule: Only a Plan Admin sets a product's indirect cost rate, since a director's bonus counts it
+  Rule: Only a Plan Admin sets a director's bonus rates
 
-    Example: A Plan Writer can't set a program's indirect cost rate
+    Example: A Plan Writer can't set a program's shared cost rate
       Given a user with the Plan Writer policy
       And a draft Financial Plan
-      Then they can't set the indirect cost rate of one of its programs
+      Then they can't set the shared cost rate of a director's program
 
-    Example: A Plan Admin sets a program's indirect cost rate
+    Example: A Plan Admin sets a program's shared cost rate
       Given a user with the Plan Writer and Plan Admin policies
       And a draft Financial Plan
-      Then they can set the indirect cost rate of one of its programs
+      Then they can set the shared cost rate of a director's program
 
   Rule: A draft's P&L is up to date after every change to it
 
@@ -1170,7 +1167,7 @@ Feature: Plans
 
     Example: A Financial Plan started from it doesn't change its P&L
       Given a frozen Financial Plan named "Budget" whose offering pays $1,000 of office costs
-      When a planner freezes a Financial Plan started from "Budget" with twice the indirect cost rate
+      When a planner freezes a Financial Plan started from "Budget" with twice the office costs
       Then the P&L of "Budget" still shows that the offering pays $1,000 of office costs
 
     Example: A frozen Financial Plan keeps each term's P&L and bonus
@@ -1186,7 +1183,6 @@ Feature: Plans
       Given a user with the Plan Writer and Plan Admin policies
       And $1,000 of office costs in a pool named "Management and general"
       And a draft Financial Plan whose offering costs $10,000
-      And every program's indirect cost rate is 10%
       When they freeze the Financial Plan
       Then the Financial Plan's P&L names the offering's share of the office "Office", in the pool "Management and general"
 
@@ -1198,16 +1194,15 @@ Feature: Plans
       Given a user with the Plan Writer and Plan Admin policies
       And $1,000 of office costs in a pool named "Management and general"
       And a draft Financial Plan whose offering costs $10,000
-      And every program's indirect cost rate is 10%
       When they freeze the Financial Plan
       Then the Financial Plan's P&L explains the offering's expenses:
-        | step                                                                     |
-        | $11,000.00 = $10,000.00 direct costs + $1,000.00 indirect costs          |
-        | $1,000.00 = 10% indirect cost rate × $10,000.00 MTDC                     |
-        | $10,000.00 MTDC = $10,000.00 direct costs − $0.00 excluded direct costs  |
+        | step                                                                                         |
+        | $11,000.00 = $10,000.00 direct costs + $1,000.00 indirect costs                              |
+        | $1,000.00 = $1,000.00 indirect costs × $10,000.00 MTDC ÷ $10,000.00 programs' MTDC           |
+        | $10,000.00 MTDC = $10,000.00 direct costs − $0.00 excluded direct costs                      |
       And the Financial Plan's P&L explains the offering's share of the office:
-        | step                                                                               |
-        | $1,000.00 = $1,000.00 indirect costs × $1,000.00 Office ÷ $1,000.00 indirect costs |
+        | step                                                                     |
+        | $1,000.00 = $1,000.00 Office × $10,000.00 MTDC ÷ $10,000.00 programs' MTDC |
 
     Example: An offering's revenue and a director's bonus say how they're calculated
       Given a user with the Plan Writer and Plan Admin policies
@@ -1217,9 +1212,9 @@ Feature: Plans
         | step                                              |
         | $10,000.00 = $10,000.00 fee × 1 target enrollment |
       And the Financial Plan's P&L explains the director's bonus for "Summer":
-        | step                                                                      |
-        | $1,000.00 = 10% × $10,000.00 bonus base in Summer                         |
-        | $10,000.00 bonus base in Summer = $10,000.00 revenue − $0.00 direct costs |
+        | step                                                                                |
+        | $1,000.00 = 10% × $10,000.00 <program> bonus base in Summer                         |
+        | $10,000.00 <program> bonus base in Summer = $10,000.00 revenue − $0.00 direct costs |
 
   Rule: No one can write a Financial Plan's P&L by hand, even an admin
 

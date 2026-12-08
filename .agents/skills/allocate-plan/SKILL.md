@@ -52,8 +52,7 @@ it's empty, until its `disposed_on`.
 
 From each Program Plan:
 
-- `plan_programs`: each program's `staff_level_id`, `sailors_per_coach`, `sailboats_per_powerboat` and `notes`. Its
-  indirect cost rate is in the Operations Plan's `plan_indirect_cost_rates`, which only a Plan Admin sets.
+- `plan_programs`: each program's `staff_level_id`, `sailors_per_coach`, `sailboats_per_powerboat` and `notes`.
 - The plan's own `notes`: the planner's notes for the program area.
 - `plan_offerings` with their capacity (`capacity`, or the target enrollment when it's empty)
   and their target enrollment (`target_enrollment`), and each one's product and planned session

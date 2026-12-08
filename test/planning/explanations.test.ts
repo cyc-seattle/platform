@@ -4,46 +4,49 @@ import { formatCount, formatMoney, formatPercent, formulaCents, money, percent }
 import type { EngineOutput } from "../../src/planning/index.ts";
 import { evaluateCents, stepProblems } from "./explained.ts";
 import { computePlan, pnlOf } from "./fixtures.ts";
-import { realisticRated } from "./realistic.ts";
+import { realisticExcluded } from "./realistic.ts";
 
 const lineOf = (out: EngineOutput, offering: string, name: string) =>
   out.lines.find((l) => l.cost_center_id === offering && l.line_name === name && l.pool_id === null);
 
 describe("how a figure is explained", () => {
-  const out = computePlan(realisticRated());
+  const out = computePlan(realisticExcluded());
   const camp = pnlOf(out, "camp-week-1");
 
   it("explains revenue as the fee × target enrollment", () => {
     expect(camp.revenue_explanation).toBe("$11,340.00 = $420.00 fee × 27 target enrollment");
   });
 
-  it("explains expenses as direct and indirect costs, with the rate × MTDC, and MTDC", () => {
+  it("explains expenses as direct and indirect costs, with the offering's share of MTDC, and MTDC", () => {
     expect(camp.expense_explanation.split("\n")).toEqual([
-      "$12,100.63 = $10,480.50 direct costs + $1,620.13 indirect costs",
-      "$1,620.13 = 25% indirect cost rate × $6,480.50 MTDC",
+      "$34,747.78 = $10,480.50 direct costs + $24,267.28 indirect costs",
+      "$24,267.28 = $172,158.00 indirect costs × $6,480.50 MTDC ÷ $45,974.24 programs' MTDC",
       "$6,480.50 MTDC = $10,480.50 direct costs − $4,000.00 excluded direct costs",
     ]);
   });
 
-  it("explains an indirect cost line as its pooled line's part of the offering's indirect costs", () => {
+  it("explains an indirect cost line as the offering's share of the pooled line", () => {
     const insurance = out.lines.find(
       (l) => l.cost_center_id === "camp-week-1" && l.line_key === "pool:pool-ga:budget:insurance",
     );
     expect(insurance?.explanation).toBe(
-      "$225.86 = $1,620.13 indirect costs × $24,000.00 Insurance ÷ $172,158.00 indirect costs",
+      "$3,383.02 = $24,000.00 Insurance × $6,480.50 MTDC ÷ $45,974.24 programs' MTDC",
     );
   });
 
-  it("puts a split's rounding difference on its last share", () => {
+  it("adds an offering's indirect cost lines up to its indirect costs, and each pooled line's shares up to it", () => {
     const shares = out.lines.filter((l) => l.cost_center_id === "camp-week-1" && l.line_key.startsWith("pool:"));
-    expect(shares.reduce((t, l) => t + l.amount_cents, 0)).toBe(162_013);
-    expect(shares.filter((l) => l.explanation.endsWith(" rounding"))).toHaveLength(1);
+    expect(shares.reduce((t, l) => t + l.amount_cents, 0)).toBe(2_426_728);
+    const insurance = out.lines.filter((l) => l.line_key === "pool:pool-ga:budget:insurance");
+    expect(insurance.reduce((t, l) => t + l.amount_cents, 0)).toBe(2_400_000);
+    expect(out.lines.filter((l) => l.line_key.startsWith("pool:")).reduce((t, l) => t + l.amount_cents, 0)).toBe(
+      out.organization.indirect.indirect_cents,
+    );
   });
 
-  it("explains break even as the fees at it and one fewer, against the costs", () => {
+  it("explains no break even as the fees at its capacity, against the costs", () => {
     expect(camp.breakeven_explanation?.split("\n")).toEqual([
-      "29 enrollment: $12,180.00 in fees covers $12,132.13 in costs",
-      "28 enrollment: $11,760.00 in fees is $356.38 short of $12,116.38",
+      "30 enrollment, its capacity: $12,600.00 in fees is $22,327.13 short of $34,927.13",
     ]);
   });
 
@@ -64,8 +67,6 @@ describe("how a figure is explained", () => {
     expect(lineOf(out, "camp-week-1", "L&I")?.explanation).toBe("$94.99 = 210 paid hours × $0.45235");
     expect(lineOf(out, "camp-week-1", "Card fees")?.explanation).toBe("$340.20 = 3% × $11,340.00 revenue");
     expect(lineOf(out, "camp-week-1", "Camp scholarships")?.explanation).toBe("$4,000.00, entered as a fixed cost");
-    const unrecovered = out.lines.find((l) => l.line_key === "unrecovered:pool-ga:budget:insurance");
-    expect(unrecovered?.explanation).toBe("$22,397.72 = $24,000.00 Insurance − $1,602.28 recovered");
   });
 
   it("gives a program cost's shares the whole cost's explanation, which they add up to", () => {
@@ -87,27 +88,27 @@ describe("how a figure is explained", () => {
 
 describe("how a bonus is explained", () => {
   // Youth Racing at a $1,500 fee earns its director a bonus.
-  const data = realisticRated();
+  const data = realisticExcluded();
   for (const o of data.plan_offerings) if (o.product_id === "youth-racing") o.price_cents = 150_000;
   const out = computePlan(data);
 
   it("gives the bonus as its rate × the bonus base, and the base's whole calculation", () => {
     expect(out.bonuses[0]?.bonus_explanation.split("\n")).toEqual([
-      "$910.33 = 5% × $18,206.50 bonus base",
-      "$18,206.50 bonus base = $58,500.00 revenue − $32,158.31 direct costs − $8,135.19 indirect costs",
-      "$8,135.19 indirect costs = 25% indirect cost rate × ($31,558.31 MTDC + $982.44 bonus and its payroll tax)",
+      "$922.61 = 5% × $18,452.11 Youth Racing bonus base",
+      "$18,452.11 Youth Racing bonus base = $58,500.00 revenue − $32,158.31 direct costs − $7,889.58 shared costs",
+      "$7,889.58 Youth Racing shared costs = 25% shared cost rate × $31,558.31 MTDC",
     ]);
   });
 
   it("divides the bonus among its offerings by revenue", () => {
     expect(lineOf(out, "racing-fall", "Bonus: Youth racing director")?.explanation).toBe(
-      "$420.15 = $910.33 bonus × $27,000.00 revenue ÷ $58,500.00 revenue",
+      "$425.82 = $922.61 bonus × $27,000.00 revenue ÷ $58,500.00 revenue",
     );
   });
 
   it("says when there's no bonus because the base is below zero", () => {
-    const loss = computePlan(realisticRated()).bonuses[0]?.bonus_explanation.split("\n")[0];
-    expect(loss).toMatch(/^\$0\.00: the bonus base is −\$[\d,]+\.\d\d$/);
+    const loss = computePlan(realisticExcluded()).bonuses[0]?.bonus_explanation.split("\n")[0];
+    expect(loss).toMatch(/^\$0\.00: the Youth Racing bonus base is −\$[\d,]+\.\d\d$/);
   });
 });
 

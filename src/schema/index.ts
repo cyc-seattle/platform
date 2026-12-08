@@ -59,7 +59,6 @@ export interface Schema {
   plan_budget_lines: PlanBudgetLines[];
   plan_capital_items: PlanCapitalItems[];
   plan_closed_dates: PlanClosedDates[];
-  plan_indirect_cost_rates: PlanIndirectCostRates[];
   plan_labor_lines: PlanLaborLines[];
   plan_offerings: PlanOfferings[];
   plan_payroll_taxes: PlanPayrollTaxes[];
@@ -134,7 +133,7 @@ export interface Accounts {
   contra_account_id: string | Accounts | null;
   /** Kept for history, and closed to new lines. */
   retired: boolean;
-  /** Its costs count in MTDC (modified total direct costs), which indirect cost rates apply to. Clear it for a cost 2 CFR 200.1 leaves out, such as rent, equipment, scholarships, taxes or charters. */
+  /** Its costs count in MTDC (modified total direct costs), which indirect costs are allocated by. Clear it for a cost 2 CFR 200.1 leaves out, such as rent, equipment, scholarships, taxes or charters. */
   included_in_mtdc: boolean;
 }
 
@@ -941,13 +940,17 @@ export interface PlanBoatRates {
   charter_per_day_cents: number | null;
 }
 
-/** The products a bonus owner owns. */
+/** The programs a bonus owner earns a bonus on, with the owner's rates for each. */
 export interface PlanBonusOwnerProducts {
   id: string;
   /** The plan this row belongs to. */
   plan_id: string | Plans;
   bonus_owner_id: string | PlanBonusOwners;
   product_id: string | Products;
+  /** The share of the program's bonus base the owner earns. 0.05 means 5%. */
+  bonus_rate: string;
+  /** A set charge on the program's MTDC (modified total direct costs) that its bonus base takes for shared costs, in place of its indirect costs, so another program's year never changes the bonus. 0.35 means 35%. It may be 0. */
+  shared_cost_rate: string;
 }
 
 /** A role, such as a program area's director, that earns a bonus on the products it owns. */
@@ -956,11 +959,7 @@ export interface PlanBonusOwners {
   /** The plan this row belongs to. */
   plan_id: string | Plans;
   role_name: string;
-  /** A share of its products' net. 0.05 means 5%. */
-  bonus_rate: string;
   account_id: string | Accounts;
-  /** Whether the net is counted after each offering's indirect costs, or before them. Scholarships never lower it. */
-  basis: "after_indirect_costs" | "before_indirect_costs" | null;
   /** The salaried position this bonus pays, if any, from the Operations Plan. */
   position_id: string | PlanSalariedPositions | null;
   /** Term it's paid in. Empty: every term. */
@@ -1012,17 +1011,6 @@ export interface PlanClosedDates {
   date: string;
   /** Why it's closed, such as Labor Day. */
   name: string;
-}
-
-/** Each product's indirect cost rate for the year, which only a Plan Admin sets. */
-export interface PlanIndirectCostRates {
-  id: string;
-  /** The plan this row belongs to. */
-  plan_id: string | Plans;
-  /** The product the rate is for, a program or not. */
-  product_id: string | Products;
-  /** The share of its offerings' MTDC (modified total direct costs) they pay as indirect costs. 0.37 means 37%. It may be 0. */
-  indirect_cost_rate: string;
 }
 
 /** Labor not tied to an activity, such as training, priced at a staff level. */
@@ -1084,7 +1072,7 @@ export interface PlanPayrollTaxes {
   sort: number | null;
 }
 
-/** An indirect cost pool, such as Management and general. The indirect cost rates recover its costs from the offerings. */
+/** An indirect cost pool, such as Management and general. Its costs are allocated to the programs' offerings by their share of MTDC (modified total direct costs). */
 export interface PlanPools {
   id: string;
   /** The plan this row belongs to. */
@@ -1136,8 +1124,8 @@ export interface PlanResultBonuses {
   term_name: string | null;
   /** The term's first day, which puts the terms in order. */
   term_starts_on: string | null;
-  /** A share of the net. 0.05 means 5%. */
-  bonus_rate: string;
+  /** The bonus rate of every program in it, or empty when they differ. 0.05 means 5%. */
+  bonus_rate: string | null;
   /** The net of its products in the term, which the bonus is figured on. In cents: 12500 is $125.00. */
   net_cents: number;
   /** Its rate × the net, or nothing when the net is a loss. In cents: 12500 is $125.00. */
@@ -1203,7 +1191,7 @@ export interface PlanResultPnl {
   expense_cents: number;
   /** In cents: 12500 is $125.00. */
   net_cents: number;
-  /** Modified total direct costs: direct costs less those on accounts excluded from MTDC, which the indirect cost rate applies to. In cents: 12500 is $125.00. */
+  /** Modified total direct costs: direct costs less those on accounts excluded from MTDC, which indirect costs are allocated by. In cents: 12500 is $125.00. */
   mtdc_cents: number;
   enrollment: number;
   days: number;

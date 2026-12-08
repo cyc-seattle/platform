@@ -18,7 +18,7 @@ A Financial Plan holds what planners enter, and the results the [planning engine
 - **Activity:** one dated, timed event that uses coaches, boats or other resources, such as a practice, a regatta day or a travel day. The planner, or a scheduling tool, enters each one.
 - **Activity block:** offerings whose activities share coaches and boats on certain days, set up by the planner. For example, J-Pod and K-Pod on Wednesdays.
 - **Cost center:** what a money line is charged to: an offering, a product or a program area (each divided among its offerings), an indirect cost pool (Management and general, program admin), or the organization. [The glossary](glossary.md) names the rest.
-- **Bonus owner:** a role, such as a program area's director. It owns a set of products and earns a bonus on their net. Every bonus is in the Operations Plan.
+- **Bonus owner:** a role, such as a program area's director. It earns a bonus on each of a set of programs, at a bonus rate and a shared cost rate set for each one. Every bonus is in the Operations Plan.
 - **Catalog offering:** what CSC sells, kept in the catalog: one program in one session, such as Guppies week 3 of summer 2027, with its price and how many sailors it takes. Its session gives its name, dates and Clubspot camp. A plan offering's actual is a catalog offering, which Sync from plan makes once the plan is frozen ([cyc-seattle/platform#430](https://github.com/cyc-seattle/platform/issues/430)). Clubspot's camps are built from the catalog offerings.
 - **Session:** what a family signs up for, with its dates, such as Week 8, Fall or Weekends only. It's one to one with a Clubspot session, choices of days included, and is sold in one Clubspot camp, the one its Clubspot session is in once it's linked. A session planned before its camp exists has none until staff move it in. Each offering is one program in one session ([cyc-seattle/platform#430](https://github.com/cyc-seattle/platform/issues/430)).
 - **Term:** a part of a year, such as Spring, or the whole year, with its first and last day. It reads "2026 Spring", or "2026" for the year term, which has no name. A winter from December 2026 into 2027 is "2026 Winter". Terms are the same for every program. A year's terms are set in its Operations Plan, and Sync from plan makes the catalog's from the plan in force. Every offering is in one term, in the plan and in the catalog ([cyc-seattle/platform#457](https://github.com/cyc-seattle/platform/issues/457)).
@@ -466,7 +466,7 @@ An offering can be in one of its Financial Plan's terms, by `term_id`, or in non
 
 Each activity is a dated row. The planner enters them, or a tool such as a scheduler or an agent writes them; nothing creates them automatically. Setup, clean up and travel are activities of their own, of kinds `setup`, `clean_up` and `travel`, so they show on the calendar and their staff are paid for them ([cyc-seattle/platform#471](https://github.com/cyc-seattle/platform/issues/471)). A travel day is linked to its trip.
 
-Each program has one `plan_programs` row in its area's Program Plan: the staff level that coaches it, how many sailors one coach at that level can take, how many of its sailboats one powerboat can watch (US Sailing's number differs by the sailors' experience), and its `notes`. Its indirect cost rate is in the Operations Plan. Like a plan's own `notes`, a program's are the planner's short notes for their AI, and the engine never reads them ([cyc-seattle/platform#149](https://github.com/cyc-seattle/platform/issues/149)). Being in a plan, they're copied with it, so two drafts can try different settings. Directus can't make a pair of columns unique, so nothing stops a second row for a program, and the engine then uses whichever it reads last.
+Each program has one `plan_programs` row in its area's Program Plan: the staff level that coaches it, how many sailors one coach at that level can take, how many of its sailboats one powerboat can watch (US Sailing's number differs by the sailors' experience), and its `notes`. Like a plan's own `notes`, a program's are the planner's short notes for their AI, and the engine never reads them ([cyc-seattle/platform#149](https://github.com/cyc-seattle/platform/issues/149)). Being in a plan, they're copied with it, so two drafts can try different settings. Directus can't make a pair of columns unique, so nothing stops a second row for a program, and the engine then uses whichever it reads last.
 
 Each activity's rows say what it's given: `plan_activity_staff`, a number at a staff level or one salaried position, paid out of the salary or by the hour; `plan_activity_boats`, its boats of a class, sailboats or powerboats such as RIBs: the organization's own, the ones it charters, and the ones participants bring; and `plan_activity_costs`, its other costs, such as airfare, lodging, miles, an entry fee or food: a quantity at one of the year's rates, or else the whole amount on one account, which the planner works out. Trips are gone ([cyc-seattle/platform#477](https://github.com/cyc-seattle/platform/issues/477)). The planner, or their AI, writes them. Nothing derives them, and nothing records which rule made them.
 
@@ -489,8 +489,6 @@ erDiagram
     staff_levels ||--o{ plan_staff_levels : "rate for"
     plans ||--o{ plan_salaried_positions : contains
     plans ||--o{ plan_pools : contains
-    plans ||--o{ plan_indirect_cost_rates : contains
-    products ||--o{ plan_indirect_cost_rates : "rate for"
     plans ||--o{ plan_bonus_owners : contains
     plans ||--o{ plan_closed_dates : contains
     plans ||--o{ plan_terms : contains
@@ -550,10 +548,6 @@ erDiagram
         string name
         string function "program|management|fundraising; every line in it takes it"
     }
-    plan_indirect_cost_rates {
-        uuid product_id FK "a program or not"
-        decimal indirect_cost_rate "share of MTDC; may be 0"
-    }
     plan_revenue_charges {
         string name
         decimal rate "share of each offering's revenue"
@@ -563,9 +557,7 @@ erDiagram
     }
     plan_bonus_owners {
         string role_name
-        decimal bonus_rate
         uuid account_id FK
-        string basis "after_indirect_costs|before_indirect_costs"
         uuid position_id FK "the position it pays"
         uuid term_id FK "the one term it's paid in, or every term"
     }
@@ -590,6 +582,8 @@ erDiagram
     plan_bonus_owner_products {
         uuid bonus_owner_id FK
         uuid product_id FK
+        decimal bonus_rate "share of the program's bonus base"
+        decimal shared_cost_rate "set charge on its MTDC, in its bonus base; may be 0"
     }
 ```
 
@@ -608,9 +602,9 @@ by staff level and name no one; who holds a job, and what they're paid, is a Cre
 ([crew-schema.md](crew-schema.md)). A person merge stops on a duplicate named in a position, since a
 frozen Financial Plan never changes.
 
-An indirect cost pool, in `plan_pools`, is a group of indirect costs, such as Management and general or program admin. Its `function` is every line's in it, whatever the line's account says, so program admin is program services though its salary is on accounts management salary uses too ([Function](planning-engine.md#function)). A frozen Financial Plan's results keep the functions they were calculated with. It holds the lines put in it, and the part of a salaried person's pay that isn't charged to a program. Each product pays toward the pools at its indirect cost rate, in `plan_indirect_cost_rates`, and what the rates don't recover is under-recovered, and stays with the organization ([Indirect costs](planning-engine.md#indirect-costs)). A director's bonus counts the rate, so only a Plan Admin sets it, and the board may set 0 for a product that isn't a program. The database refuses a rate outside an Operations Plan, and a second rate for a product.
+An indirect cost pool, in `plan_pools`, is a group of indirect costs, such as Management and general or program admin. Its `function` is every line's in it, whatever the line's account says, so program admin is program services though its salary is on accounts management salary uses too ([Function](planning-engine.md#function)). A frozen Financial Plan's results keep the functions they were calculated with. It holds the lines put in it, and the part of a salaried person's pay that isn't charged to a program. The pools are allocated to the program offerings by their share of MTDC, and a product that isn't a program takes none ([Indirect costs](planning-engine.md#indirect-costs)).
 
-A bonus owner's bonus is `bonus_rate` × the net of its products for the year, after or before its indirect costs (`basis`), if that net is above zero. Scholarships never lower it, and after indirect costs it pays its own ([Bonuses](planning-engine.md#bonuses)). Every bonus is in the Operations Plan, which the database enforces. `position_id` names the salaried position the bonus pays, so the engine can add up that person's pay. `term_id` limits it to one term, such as Winter; empty pays it in every term.
+A bonus owner's programs, in `plan_bonus_owner_products`, each set its `bonus_rate` and `shared_cost_rate`. In each term, its bonus is the sum over its programs of `bonus_rate * (revenue - direct_costs - shared_cost_rate * mtdc_before_bonus)`, if that's above zero. The shared cost rate stands in for the program's indirect costs, so another program's year never changes the bonus. Scholarships never lower it ([Bonuses](planning-engine.md#bonuses)). Every bonus is in the Operations Plan, which the database enforces. `position_id` names the salaried position the bonus pays, so the engine can add up that person's pay. `term_id` limits it to one term, such as Winter; empty pays it in every term.
 
 `plan_capital_items` is the ranked list of what the organization means to buy, such as a powerboat, with the most needed first. Planners drag the rows into order in the Data Studio. Each is capital on the organization, and the engine says how far down the list the year's money goes.
 
@@ -693,8 +687,8 @@ erDiagram
         uuid term_id "null is no term, on the year"
         string term_name
         date term_starts_on
-        decimal bonus_rate
-        int net_cents "the bonus base"
+        decimal bonus_rate "its programs' one rate, or null when they differ"
+        int net_cents "its programs' bonus bases"
         int bonus_cents
         text bonus_explanation
         uuid program_area_id "null when its products span areas"
@@ -750,7 +744,7 @@ Freezing a Financial Plan clears its draft results in the same statement, and th
 
 Only the hook writes results. Its filter refuses any write to them through the API, even an admin's, and the triggers refuse a result row unless the hook's transaction has set `cyc.writing_results`, and the Financial Plan has no results yet. They refuse to delete a draft's results without it too, apart from the delete of the draft, or of one of its plans, taking its results with it. No result row is ever changed, and a frozen one's are deleted only when it's turned back into a draft. Anyone with a Plan policy can see them, a draft's the same way as a frozen one's. A draft with no `plan_results` row is still being worked out, or the engine failed on it.
 
-Each result line's `line_name` says in plain words what it is, such as "Coach wages" or "Payroll tax". `line` is the engine's name for it. An offering's indirect costs, and what the rates under- or over-recover, name their pool in `pool_id`, so nothing reads it from a name. Like a result's other ids of plan rows, it has no foreign key, so deleting a draft's pool never has to change its results, which only the hook writes. Results calculated before it have it from their line keys, and keep the names they were calculated with.
+Each result line's `line_name` says in plain words what it is, such as "Coach wages" or "Payroll tax". `line` is the engine's name for it. An offering's indirect costs, and any left on the organization, name their pool in `pool_id`, so nothing reads it from a name. Like a result's other ids of plan rows, it has no foreign key, so deleting a draft's pool never has to change its results, which only the hook writes. Results calculated before it have it from their line keys, and keep the names they were calculated with.
 
 ### The plan-to-catalog sync
 

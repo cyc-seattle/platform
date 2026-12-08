@@ -1747,7 +1747,7 @@ fields:
       group: null
       hidden: false
       interface: boolean
-      note: Its costs count in MTDC (modified total direct costs), which indirect cost rates apply to. Clear it for a cost 2 CFR 200.1 leaves out, such as rent, equipment, scholarships, taxes or charters.
+      note: Its costs count in MTDC (modified total direct costs), which indirect costs are allocated by. Clear it for a cost 2 CFR 200.1 leaves out, such as rent, equipment, scholarships, taxes or charters.
       options: null
       readonly: false
       required: true
