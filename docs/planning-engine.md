@@ -89,6 +89,8 @@ Plan policy can read them.
   sets it.
 - **Shared cost rate:** a set charge on a program's MTDC that its bonus base takes in place of its indirect costs, set
   for each bonus owner and program in the Operations Plan.
+- **Shared costs:** the shared cost rate × a program's MTDC before the bonus. They're only in a bonus base, and are
+  never booked.
 
 ## Order
 
