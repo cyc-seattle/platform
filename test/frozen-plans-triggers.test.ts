@@ -10,8 +10,6 @@ import {
   ACTIVE_STAYS,
   ARCHIVED_NOT_ACTIVE,
   BONUS_IN_OPERATIONS,
-  ONE_RATE,
-  RATE_IN_OPERATIONS,
   copyOrder,
   copyParent,
   withPlanned,
@@ -846,21 +844,6 @@ describe("the frozen-plans triggers", { timeout: 30_000 }, () => {
     });
   });
 
-  describe("on an indirect cost rate", () => {
-    it("refuse one in a Program Plan, and a second for a product, and take one in an Operations Plan", async () => {
-      const { draft, draftSet, product } = await plans(db, 2510);
-      const operations = await w.insert("plans", { financial_plan_id: draftSet, kind: "operations" });
-      const rate = { product_id: product, indirect_cost_rate: 0.3 };
-      expect(await w.refusedInsert("plan_indirect_cost_rates", { plan_id: draft, ...rate })).toEqual(
-        refusal(RATE_IN_OPERATIONS),
-      );
-      await w.insert("plan_indirect_cost_rates", { plan_id: operations, ...rate });
-      expect(await w.refusedInsert("plan_indirect_cost_rates", { plan_id: operations, ...rate })).toEqual(
-        refusal(ONE_RATE),
-      );
-    });
-  });
-
   it("stay in place when a schema apply changes a table", async () => {
     const { frozenOffering } = await plans(db, 2124);
     await db.exec(`ALTER TABLE plan_offerings ADD COLUMN extra integer`);
@@ -1364,6 +1347,33 @@ describe("working out a Financial Plan's results", { timeout: 30_000 }, () => {
       [draftSet],
     );
     expect(pnl).toEqual([{ name: "Test product Week 3" }]);
+  });
+
+  it("stores the year's indirect costs, the programs' MTDC and the indirect cost rate they make", async () => {
+    const db = await database(config(false));
+    const { draftSet, draftOffering, draftOperations, draft: plan, w } = await draft(db, 2803);
+    const account = await w.insert("accounts", { number: "6100", name: "Office", type: "expense" });
+    const pool = await w.insert("plan_pools", { plan_id: draftOperations, name: "Office" });
+    const line = { name: "Line", account_id: account, fiscal_year: 2803 };
+    await w.insert("plan_budget_lines", {
+      ...line,
+      plan_id: plan,
+      amount_cents: 40_000,
+      cost_center_type: "offering",
+      cost_center_id: draftOffering,
+    });
+    await w.insert("plan_budget_lines", {
+      ...line,
+      plan_id: draftOperations,
+      amount_cents: 10_000,
+      cost_center_type: "pool",
+      cost_center_id: pool,
+    });
+    expect(await writeDraftResults(config(false), knexOver(db), draftSet, engine)).toBe(true);
+    const [row] = await totals(db, draftSet);
+    expect([row!["indirect_cents"], row!["program_mtdc_cents"], Number(row!["indirect_cost_rate"])]).toEqual([
+      10_000, 40_000, 0.25,
+    ]);
   });
 
   it("works out a draft's results again in place of the ones it had", async () => {

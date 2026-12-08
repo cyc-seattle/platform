@@ -1,7 +1,7 @@
 // One plan shaped like a club's year: invented programs, rates and costs, every figure made up.
 import { describe, expect, it } from "vitest";
 import { perDay, perSailorDay, type CostLine, type OfferingInPlan } from "../../src/planning/index.ts";
-import { A, pnlOf, setRate, computePlan, excludeFromMtdc, withRate } from "./fixtures.ts";
+import { A, pnlOf, computePlan, excludeFromMtdc } from "./fixtures.ts";
 import { realisticPlan } from "./realistic.ts";
 
 function sum(lines: CostLine[], test: (l: CostLine) => boolean): number {
@@ -9,9 +9,7 @@ function sum(lines: CostLine[], test: (l: CostLine) => boolean): number {
 }
 
 describe("a realistic plan, end to end", () => {
-  // The programs pay 0.25 of their MTDC, and the board sets 0 for the rest.
-  const data = withRate(excludeFromMtdc(realisticPlan(), A.equipment, A.scholarships), 0.25);
-  for (const p of data.products) if (p.kind !== "program") setRate(data, p.id, 0);
+  const data = excludeFromMtdc(realisticPlan(), A.equipment, A.scholarships);
   const out = computePlan(data);
   const { lines } = out;
   const offeringsOf = (productId: string) =>
@@ -57,16 +55,24 @@ describe("a realistic plan, end to end", () => {
     expect(out.activities.every((a) => a.block_id !== null)).toBe(true);
   });
 
-  it("earns the bonus on the owned product's net after every pool", () => {
+  it("earns the bonus on the owned program's base, before the indirect costs", () => {
     const owned = offeringsOf("youth-racing");
-    const net = lines
-      .filter((l) => l.cost_center_id !== null && owned.has(l.cost_center_id) && !l.line_key.startsWith("bonus:"))
-      .reduce((t, l) => {
-        const type = data.accounts.find((a) => a.id === l.account_id)?.type;
-        return type === "revenue" ? t + l.amount_cents : type === "expense" ? t - l.amount_cents : t;
-      }, 0);
-    expect(Math.abs(sum(lines, (l) => l.line_key.startsWith("bonus:")) - 0.05 * Math.max(0, net))).toBeLessThanOrEqual(
-      2,
+    const direct = lines.filter(
+      (l) =>
+        l.cost_center_id !== null &&
+        owned.has(l.cost_center_id) &&
+        !l.line_key.startsWith("bonus") &&
+        !l.line_key.startsWith("pool:"),
+    );
+    const net = direct.reduce((t, l) => {
+      const type = data.accounts.find((a) => a.id === l.account_id)?.type;
+      return type === "revenue" ? t + l.amount_cents : type === "expense" ? t - l.amount_cents : t;
+    }, 0);
+    const mtdc = [...owned].reduce((t, o) => t + pnlOf(out, o).mtdc_cents, 0);
+    // Its 25% shared cost rate on its MTDC, in place of its indirect costs.
+    expect(out.bonuses.map((b) => b.net_cents)).toEqual([net - Math.round(0.25 * mtdc)]);
+    expect(sum(lines, (l) => l.line_key.startsWith("bonus:"))).toBe(
+      Math.max(0, Math.round(0.05 * out.bonuses[0]!.net_cents)),
     );
   });
 
@@ -108,7 +114,8 @@ describe("a realistic plan, end to end", () => {
 
   it("warns only about the programs that don't pay for themselves at their targets", () => {
     expect(out.warnings.map((w) => [w.code, w.subject_id, w.message])).toEqual([
-      ["breakeven_above_target", "camp-week-1", "2027 Summer Camp · week 1 breaks even at 29. Target is 27."],
+      ["never_breaks_even", "camp-week-1", "2027 Summer Camp · week 1 loses money even when full."],
+      ["never_breaks_even", "camp-week-2", "2027 Summer Camp · week 2 loses money even when full."],
       ["never_breaks_even", "racing-fall", "2027 Youth Racing · Fall loses money even when full."],
     ]);
   });
@@ -130,8 +137,8 @@ describe("a realistic plan, end to end", () => {
     expect(pnl).toMatchInlineSnapshot(`
       {
         "Adult Learn to Sail": {
-          "expenses": 281618,
-          "net": 78382,
+          "expenses": 1068944,
+          "net": -708944,
           "revenue": 360000,
         },
         "Charters": {
@@ -145,7 +152,7 @@ describe("a realistic plan, end to end", () => {
           "revenue": 500000,
         },
         "Organization": {
-          "expenses": 18866443,
+          "expenses": 2800000,
           "net": 0,
           "revenue": 0,
         },
@@ -155,13 +162,13 @@ describe("a realistic plan, end to end", () => {
           "revenue": 2400000,
         },
         "Summer Camp": {
-          "expenses": 2020124,
-          "net": 247876,
+          "expenses": 6549552,
+          "net": -4281552,
           "revenue": 2268000,
         },
         "Youth Racing": {
-          "expenses": 3905039,
-          "net": -715039,
+          "expenses": 14654728,
+          "net": -11464728,
           "revenue": 3190000,
         },
       }

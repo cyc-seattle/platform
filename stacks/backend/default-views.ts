@@ -317,19 +317,14 @@ export const defaultViews: DefaultView[] = [
     fields: ["name", "function", "plan_id"],
   },
   {
-    collection: "plan_indirect_cost_rates",
-    sort: ["plan_id.financial_plan_id.name", "product_id.name"],
-    fields: ["product_id", "indirect_cost_rate", "plan_id"],
-  },
-  {
     collection: "plan_bonus_owners",
     sort: ["plan_id.financial_plan_id.name", "role_name"],
-    fields: ["role_name", "plan_id", "bonus_rate", "account_id"],
+    fields: ["role_name", "plan_id", "account_id"],
   },
   {
     collection: "plan_bonus_owner_products",
     sort: ["bonus_owner_id.role_name", "product_id.name"],
-    fields: ["bonus_owner_id", "product_id", "plan_id"],
+    fields: ["bonus_owner_id", "product_id", "bonus_rate", "shared_cost_rate", "plan_id"],
   },
   {
     collection: "plan_terms",

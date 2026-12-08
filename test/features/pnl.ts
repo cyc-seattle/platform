@@ -39,8 +39,8 @@ const DECIMALS = new Set([
   "cogs_rate",
   "ga_share",
   "bonus_rate",
+  "shared_cost_rate",
   "footprint_sq_ft",
-  "indirect_cost_rate",
 ]);
 
 /** The Form 990 lines the catalog-rules hook added, by part and line, such as "IX 2". */
@@ -89,7 +89,6 @@ const PLAN_ROWS = [
   "plan_salaried_bookings",
   "plan_boat_rates",
   "plan_pools",
-  "plan_indirect_cost_rates",
   "plan_bonus_owners",
   "plan_bonus_owner_products",
   "plan_closed_dates",
@@ -168,8 +167,6 @@ export class PnlPlan {
   private readonly areaPlans = new Map<string, string>();
   readonly areas: string[] = [];
   readonly products: string[] = [];
-  /** Each program's program area. */
-  private readonly programAreas = new Map<string, string>();
   readonly offerings: Item[] = [];
   readonly lines: Record<string, Item> = {};
   readonly boatClasses: string[] = [];
@@ -280,7 +277,6 @@ export class PnlPlan {
     });
     if (kind === "program") {
       await adminCreate("programs", { id: randomUUID(), name: `Program ${runId}`, product_id: product.id });
-      if (area !== null) this.programAreas.set(product.id, area);
     }
     this.products.push(product.id);
     return product.id;
@@ -366,27 +362,31 @@ export class PnlPlan {
     return row["id"] as string;
   }
 
-  /** A bonus owner in `plan` with `rate` of its products' net, owning `products`. Returns its id. */
+  /** A bonus owner in `plan` earning `rate` of each of `products`' bonus base. Returns its id. */
   async bonus(plan: string, rate: number, products: string[], extra: Row = {}): Promise<string> {
     const owner = await adminCreate("plan_bonus_owners", {
       id: randomUUID(),
       plan_id: plan,
       role_name: "Director",
-      bonus_rate: rate,
       account_id: await this.account("bonus"),
       ...extra,
     });
-    for (const product of products) await this.owns(owner.id, plan, product);
+    for (const product of products) await this.owns(owner.id, plan, product, rate);
     return owner.id;
   }
 
-  async owns(owner: string, plan: string, product: string): Promise<void> {
-    await adminCreate("plan_bonus_owner_products", {
-      id: randomUUID(),
-      plan_id: plan,
-      bonus_owner_id: owner,
-      product_id: product,
-    });
+  /** Gives `owner` a bonus on `product`, at `rate` of its bonus base, with `shared` as its shared cost rate. */
+  async owns(owner: string, plan: string, product: string, rate: number, shared = 0): Promise<string> {
+    return (
+      await adminCreate("plan_bonus_owner_products", {
+        id: randomUUID(),
+        plan_id: plan,
+        bonus_owner_id: owner,
+        product_id: product,
+        bonus_rate: rate,
+        shared_cost_rate: shared,
+      })
+    ).id;
   }
 
   /** Activities of `offering` on `dates`, from `start` to `end` (`HH:MM`), with `extra`'s fields. */
@@ -419,16 +419,6 @@ export class PnlPlan {
       ...fields,
     });
     return settings.id;
-  }
-
-  /** Gives `product` `rate` as its indirect cost rate, in the Operations Plan. Returns the row's id. */
-  async productRate(product: string, rate: number): Promise<string> {
-    return this.operationsRow("plan_indirect_cost_rates", { product_id: product, indirect_cost_rate: rate });
-  }
-
-  /** Gives every program so far `rate` as its indirect cost rate. */
-  async indirectCostRate(rate: number): Promise<void> {
-    for (const product of this.programAreas.keys()) await this.productRate(product, rate);
   }
 
   /** A block in `plan` on `date`. Returns its id. */

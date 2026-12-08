@@ -20,9 +20,7 @@ import {
   cost,
   staffLevel,
   weekly,
-  withRate,
   excludeFromMtdc,
-  setRate,
 } from "./fixtures.ts";
 
 const v = (id: string) => ({ id, plan_id: "v1" });
@@ -386,19 +384,22 @@ export function realisticPlan(): PlanData {
       {
         ...v("owner-racing"),
         role_name: "Youth racing director",
-        bonus_rate: 0.05,
         account_id: A.bonus,
       },
     ],
     plan_bonus_owner_products: [
-      { ...v("owner-racing-product"), bonus_owner_id: "owner-racing", product_id: racing.id },
+      {
+        ...v("owner-racing-product"),
+        bonus_owner_id: "owner-racing",
+        product_id: racing.id,
+        bonus_rate: 0.05,
+        shared_cost_rate: 0.25,
+      },
     ],
   });
 }
 
-/** The realistic plan with programs at a 25% indirect cost rate, the rest at 0, and scholarships out of MTDC. */
-export function realisticRated(): PlanData {
-  const data = withRate(excludeFromMtdc(realisticPlan(), A.equipment, A.scholarships), 0.25);
-  for (const p of data.products) if (p.kind !== "program") setRate(data, p.id, 0);
-  return data;
+/** The realistic plan with equipment and scholarships out of MTDC. */
+export function realisticExcluded(): PlanData {
+  return excludeFromMtdc(realisticPlan(), A.equipment, A.scholarships);
 }

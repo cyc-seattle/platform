@@ -19,7 +19,6 @@ import {
   payrollTax,
   staffLevel,
   total,
-  withRate,
   computePlan,
 } from "./fixtures.ts";
 
@@ -28,21 +27,21 @@ function owner(overrides: Partial<PlanBonusOwner> = {}): PlanBonusOwner {
     id: "owner",
     plan_id: "v1",
     role_name: "Director",
-    bonus_rate: 0.5,
     account_id: A.bonus,
-    basis: null,
     position_id: null,
     ...overrides,
   };
 }
 
-function owns(productId: string, ownerId = "owner") {
+function owns(productId: string, ownerId = "owner", bonus_rate = 0.5, shared_cost_rate = 0) {
   return {
     id: `bp-${productId}`,
     plan_id: "v1",
     key: `bp-${productId}`,
     bonus_owner_id: ownerId,
     product_id: productId,
+    bonus_rate,
+    shared_cost_rate,
   };
 }
 
@@ -67,35 +66,87 @@ function programs(rows: { revenue: number; cost: number }[], extra: Partial<Plan
 }
 
 describe("bonus bases", () => {
-  // Takes in 3000000, costs 2000000, and pays 0.3 of its MTDC toward a 600000 pool.
-  function withPool(basis: "after_indirect_costs" | "before_indirect_costs" | null, extra: Partial<PlanData> = {}) {
+  // Takes in 3000000, costs 2000000, all of it MTDC, with a 600000 pool, and the owner's shared cost rate is 0.3.
+  function withPool(extra: Partial<PlanData> = {}, shared = 0.3) {
     const ga = pool();
     const data = programs([{ revenue: 3_000_000, cost: 2_000_000 }], {
-      plan_bonus_owners: [owner({ basis })],
+      plan_bonus_owners: [owner()],
       plan_pools: [ga],
       ...extra,
     });
+    data.plan_bonus_owner_products = [owns(data.products[0]!.id, "owner", 0.5, shared)];
     data.plan_budget_lines.push(budgetLine({ amount_cents: 600_000, cost_center_type: "pool", cost_center_id: ga.id }));
-    return computePlan(withRate(data, 0.3));
+    return data;
   }
 
-  it("counts the net after indirect costs by default, the bonus's own included", () => {
-    // B = 0.5 × (3000000 − 2000000 − 0.3 × 2000000) ÷ (1 + 0.5 × 0.3), since the bonus counts in MTDC.
-    const out = withPool(null);
-    expect(total(out, { line: "bonus:" })).toBe(173_913);
-    expect(out.bonuses.map((b) => b.net_cents)).toEqual([347_826]);
+  it("takes the shared cost rate × MTDC, whatever the indirect costs", () => {
+    // 0.5 × (3000000 − 2000000 − 0.3 × 2000000).
+    const data = withPool();
+    const out = computePlan(data);
+    expect(total(out, { line: "bonus:" })).toBe(200_000);
+    expect(out.bonuses.map((b) => [b.net_cents, b.bonus_rate])).toEqual([[400_000, 0.5]]);
+    data.plan_budget_lines.at(-1)!.amount_cents = 1_200_000;
+    expect(total(computePlan(data), { line: "bonus:" })).toBe(200_000);
   });
 
-  it("counts the net before indirect costs when the plan says so", () => {
-    expect(total(withPool("before_indirect_costs"), { line: "bonus:" })).toBe(500_000);
+  it("never moves with another program's year", () => {
+    const data = withPool();
+    const before = total(computePlan(data), { line: "bonus:" });
+    const other = product();
+    const theirs = offering(other.id, { target_enrollment: 1, price_cents: 10_000 });
+    data.products.push(other);
+    data.plan_offerings.push(theirs);
+    data.plan_budget_lines.push(
+      budgetLine({
+        account_id: A.rent,
+        amount_cents: 5_000_000,
+        cost_center_type: "offering",
+        cost_center_id: theirs.id,
+      }),
+    );
+    expect(total(computePlan(data), { line: "bonus:" })).toBe(before);
+  });
+
+  it("earns each program's own rates, and lets one program's loss offset another's gain", () => {
+    const gain = product({ name: "Race team" });
+    const loss = product({ name: "Clinic" });
+    const g = offering(gain.id, { target_enrollment: 1, price_cents: 1_000_000 });
+    const l = offering(loss.id, { target_enrollment: 1, price_cents: 100_000 });
+    const data = emptyPlan({
+      products: [gain, loss],
+      plan_offerings: [g, l],
+      plan_budget_lines: [
+        budgetLine({ account_id: A.rent, amount_cents: 500_000, cost_center_type: "offering", cost_center_id: l.id }),
+      ],
+      plan_bonus_owners: [owner()],
+      plan_bonus_owner_products: [owns(gain.id, "owner", 0.1), owns(loss.id, "owner", 0.2, 0.5)],
+    });
+    const out = computePlan(data);
+    // 0.1 × 1000000 + 0.2 × (100000 − 500000 − 0.5 × 500000) is below zero.
+    expect(total(out, { line: "bonus:" })).toBe(0);
+    expect(out.bonuses[0]!.bonus_explanation.split("\n")).toEqual([
+      "$0.00: its programs' parts come to −$300.00",
+      "−$300.00 = $1,000.00 Race team − $1,300.00 Clinic",
+      "$1,000.00 = 10% × $10,000.00 Race team bonus base",
+      "$10,000.00 Race team bonus base = $10,000.00 revenue − $0.00 direct costs",
+      "−$1,300.00 = 20% × −$6,500.00 Clinic bonus base",
+      "−$6,500.00 Clinic bonus base = $1,000.00 revenue − $5,000.00 direct costs − $2,500.00 shared costs",
+      "$2,500.00 Clinic shared costs = 50% shared cost rate × $5,000.00 MTDC",
+    ]);
+    expect(out.bonuses.map((b) => [b.net_cents, b.bonus_rate])).toEqual([[350_000, null]]);
   });
 
   it("never lets a scholarship lower it", () => {
     const scholarships = (line: string) =>
-      withPool("before_indirect_costs", {
-        plan_revenue_charges: [charge({ name: "Scholarships", rate: 0.1, account_id: A.scholarships })],
-        accounts: emptyPlan().accounts.map((a) => (a.id === A.scholarships ? { ...a, form_990_line_id: line } : a)),
-      });
+      computePlan(
+        withPool(
+          {
+            plan_revenue_charges: [charge({ name: "Scholarships", rate: 0.1, account_id: A.scholarships })],
+            accounts: emptyPlan().accounts.map((a) => (a.id === A.scholarships ? { ...a, form_990_line_id: line } : a)),
+          },
+          0,
+        ),
+      );
     // Found by the Form 990 line its account is on, Part IX line 2.
     expect(total(scholarships(F990.grantsToIndividuals), { line: "bonus:" })).toBe(500_000);
     expect(total(scholarships(F990.otherExpenses), { line: "bonus:" })).toBe(350_000);
@@ -135,7 +186,7 @@ describe("payroll tax on a bonus", () => {
     expect(lines.map((l) => [l.line_name, l.amount_cents])).toEqual([["Social Security on bonus: Director", 31_000]]);
   });
 
-  it("counts in MTDC, so it pays its own indirect costs", () => {
+  it("counts in MTDC, so it takes indirect costs, but in no bonus base", () => {
     const p = product();
     const ga = pool();
     const first = offering(p.id, { target_enrollment: 1, price_cents: 1_000_000 });
@@ -145,7 +196,7 @@ describe("payroll tax on a bonus", () => {
       plan_pools: [ga],
       plan_payroll_taxes: [payrollTax()],
       plan_bonus_owners: [owner()],
-      plan_bonus_owner_products: [owns(p.id)],
+      plan_bonus_owner_products: [owns(p.id, "owner", 0.5, 0.2)],
       plan_budget_lines: [
         budgetLine({
           account_id: A.rent,
@@ -156,13 +207,13 @@ describe("payroll tax on a bonus", () => {
         budgetLine({ amount_cents: 100_000, cost_center_type: "pool", cost_center_id: ga.id }),
       ],
     });
-    const out = computePlan(withRate(data, 0.2));
-    // B = 0.5 × its bonus base, 1000000 − 100000 − 0.2 × (100000 + B + its 10% tax), to the cent.
-    expect(total(out, { line: "bonus:" })).toBe(396_397);
-    expect(total(out, { line: "bonus_payroll_tax:" })).toBe(39_640);
-    expect(pnlOf(out, first.id).mtdc_cents).toBe(536_037);
-    expect(total(out, { line: "pool:", cost_center_id: first.id })).toBe(107_207);
-    expect(out.bonuses.map((b) => b.net_cents)).toEqual([792_793]);
+    const out = computePlan(data);
+    // 0.5 × (1000000 − 100000 − 0.2 × 100000), its MTDC before the bonus.
+    expect(total(out, { line: "bonus:" })).toBe(440_000);
+    expect(total(out, { line: "bonus_payroll_tax:" })).toBe(44_000);
+    expect(pnlOf(out, first.id).mtdc_cents).toBe(584_000);
+    expect(total(out, { line: "pool:", cost_center_id: first.id })).toBe(100_000);
+    expect(out.bonuses.map((b) => b.net_cents)).toEqual([880_000]);
   });
 });
 
@@ -253,8 +304,8 @@ describe("a salaried coach on a block", () => {
 
   it("adds up a position's salary, hourly coaching and bonus", () => {
     const { coach, data } = coached("hourly", { extra: { plan_payroll_taxes: [payrollTax()] } });
-    data.plan_bonus_owners = [owner({ position_id: coach.id, bonus_rate: 0.1 })];
-    data.plan_bonus_owner_products = [owns(data.products[0]!.id)];
+    data.plan_bonus_owners = [owner({ position_id: coach.id })];
+    data.plan_bonus_owner_products = [owns(data.products[0]!.id, "owner", 0.1)];
     const out = computePlan(data);
     const summary = out.positions.find((p) => p.position_id === coach.id);
     // Net: 2000000 − 90000 wages − 9000 tax on them = 1901000; 10% of it.

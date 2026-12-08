@@ -19,7 +19,6 @@ import type {
   OfferingInPlan,
   PlanOffering,
   PlanPayrollTax,
-  PlanIndirectCostRate,
   PlanPool,
   PlanProgram,
   PlanRevenueCharge,
@@ -191,7 +190,6 @@ export function emptyPlan(overrides: Partial<PlanData> = {}): PlanData {
     staff_levels: [],
     plans: [],
     plan_programs: [],
-    plan_indirect_cost_rates: [],
     plan_offerings: [],
     plan_activities: [],
     plan_activity_blocks: [],
@@ -326,33 +324,6 @@ export function program(productId: string, overrides: Partial<PlanProgram> = {})
 export function excludeFromMtdc(data: PlanData, ...accountIds: string[]): PlanData {
   data.accounts = data.accounts.map((a) => (accountIds.includes(a.id) ? { ...a, included_in_mtdc: false } : a));
   return data;
-}
-
-/** A product's indirect cost rate, in the Operations Plan. */
-export function indirectCostRate(productId: string, rate: number): PlanIndirectCostRate {
-  return { ...versioned("rate"), product_id: productId, indirect_cost_rate: rate };
-}
-
-/** Gives `productId` `rate` as its indirect cost rate, in place of any it has. */
-export function setRate(data: PlanData, productId: string, rate: number): PlanData {
-  data.plan_indirect_cost_rates = [
-    ...data.plan_indirect_cost_rates.filter((r) => r.product_id !== productId),
-    indirectCostRate(productId, rate),
-  ];
-  return data;
-}
-
-/** Gives every product in the plan `rate` as its indirect cost rate. */
-export function withRate(data: PlanData, rate: number): PlanData {
-  for (const p of data.products) setRate(data, p.id, rate);
-  return data;
-}
-
-/**
- * Gives every product the one rate that recovers every indirect cost, so the offerings share them by their MTDC.
- */
-export function allocateAll(data: PlanData): PlanData {
-  return withRate(data, computePlan(withRate(data, 0)).organization.indirect.full_recovery_rate ?? 0);
 }
 
 /** What an activity is given: staff, and boats of each class, such as RIBs. */

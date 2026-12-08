@@ -3,8 +3,8 @@ import { mtdc, revenue } from "./measures.ts";
 import {
   count,
   differenceStep,
+  formatFormula,
   formatMoney,
-  formatPercent,
   money,
   percent,
   splitTerms,
@@ -15,15 +15,26 @@ import {
 } from "./explain.ts";
 import { payrollTaxTerm } from "./payroll.ts";
 import { compareTerms, type OfferingTerms } from "./terms.ts";
-import type { BonusSummary, Id, PlanBonusOwner, PlanPayrollTax, PlanTerm } from "./types.ts";
+import type { BonusSummary, Id, PlanBonusOwner, PlanBonusOwnerProduct, PlanPayrollTax, PlanTerm } from "./types.ts";
 
 interface Base {
   term: PlanTerm | null;
-  /** Its offerings' revenue, and anything on its products. */
+  /** Each of its programs, in the order the owner names them. */
+  programs: Program[];
+  offeringIds: Id[];
+}
+
+/** One program's part of a base, and the rates the owner earns on it. */
+interface Program {
+  name: string;
+  bonus_rate: number;
+  shared_cost_rate: number;
+  /** Its offerings' revenue, and anything on its product. */
   revenue: number;
   /** Its direct costs, with scholarships left out, before any bonus. */
   direct: number;
-  offeringIds: Id[];
+  /** Its offerings' MTDC, before any bonus. */
+  mtdc: number;
 }
 
 /** One offering's share of a bonus, and its payroll taxes. */
@@ -33,27 +44,16 @@ interface Share {
   taxes: { tax: PlanPayrollTax; term: Term }[];
 }
 
-/** A product's part of a bonus base's indirect costs: its rate × (its MTDC + the bonus's MTDC on it). */
-interface ProductIndirect {
-  name: string;
-  rate: number;
-  mtdc: number;
-  bonus: number;
-  cents: number;
-}
-
 /**
- * Records each bonus owner's bonus on its products' bonus base in each term, above zero. A term's loss doesn't lower
- * another term's bonus. Offerings in no term, and anything not on an offering, make one more base, for the year.
- * Scholarships never lower a base (cyc-seattle/platform#479). Every base is calculated before any bonus is booked, so
- * one bonus never counts in another's base.
+ * Records each bonus owner's bonus in each term its programs have an offering in, above zero. A term's loss doesn't
+ * lower another term's bonus. Offerings in no term, and anything not on an offering, make one more base, for the year.
  *
- * The bonus base is revenue − direct costs − indirect costs. A bonus and its payroll tax count in MTDC (2 CFR
- * 200.430(f)), so after indirect costs, a base's indirect costs are each product's rate × (its MTDC + the bonus's MTDC
- * on it), and the bonus is the one amount, to the cent, that's its rate × the base it leaves. A bonus pays for no
- * hours, so no tax by the hour is charged on it. Returns each bonus, by owner and term.
+ * Each program's bonus base is revenue − direct costs − its shared cost rate × its MTDC, and the owner earns its bonus
+ * rate on it. The shared cost rate is set, so no other program's year moves the base. Scholarships never lower it
+ * (cyc-seattle/platform#479), and every base is calculated before any bonus is booked, so no bonus counts in one. A
+ * bonus pays for no hours, so no tax by the hour is charged on it. Returns each bonus, by owner and term.
  */
-export function bookBonuses(ctx: Context, terms: OfferingTerms, rates: Map<Id, number>): BonusSummary[] {
+export function bookBonuses(ctx: Context, terms: OfferingTerms): BonusSummary[] {
   ctx.settle();
   const bonuses = ctx.data.plan_bonus_owners.map((owner) => ({ owner, bases: basesOf(ctx, owner, terms) }));
   const taxes = ctx.payrollTaxes.filter((t) => t.wage_share != null);
@@ -62,42 +62,31 @@ export function bookBonuses(ctx: Context, terms: OfferingTerms, rates: Map<Id, n
 
   for (const { owner, bases } of bonuses) {
     const area = areaOf(ctx, owner);
-    const after = (owner.basis ?? "after_indirect_costs") === "after_indirect_costs" && rates.size > 0;
     for (const base of bases) {
       const weights = weightsOf(ctx, base);
-      const sharesOf = (bonus: number) => shares(owner, weights, bonus, taxAccount === undefined ? [] : taxes);
-      const indirectOf = (bonus: number): ProductIndirect[] =>
-        after ? productIndirect(ctx, base, rates, sharesOf(bonus), owner, taxAccount) : [];
-      const bonusBase = (bonus: number) =>
-        base.revenue - base.direct - indirectOf(bonus).reduce((t, p) => t + p.cents, 0);
-      const bonusOf = (bonus: number) => Math.max(0, bonusTerm(owner, bonusBase(bonus), base.term).cents);
-      // The bonus is the fixed point of B = rate × bonus base(B). Starting from 0, each step moves it less.
-      let bonus = 0;
-      for (let i = 0; i < 20 && weights.size > 0; i++) {
-        const next = bonusOf(bonus);
-        if (next === bonus) break;
-        bonus = next;
-      }
-      const net = bonusBase(bonus);
-      const indirect = indirectOf(bonus);
-      if (weights.size === 0 && bonusOf(0) > 0) {
+      const parts = base.programs.map((p) => bonusTerm(p, base.term));
+      const sum = parts.reduce((t, p) => t + termCents(p), 0);
+      const bonus = weights.size === 0 ? 0 : Math.max(0, sum);
+      if (weights.size === 0 && sum > 0) {
         ctx.warn(
           "bonus_without_offerings",
           `${owner.role_name}'s bonus has no offerings this year. It's left out.`,
           owner.id,
         );
       }
-      if (bonus > 0) bookShares(ctx, owner, base, sharesOf(bonus), taxAccount);
+      if (bonus > 0)
+        bookShares(ctx, owner, base, shares(owner, weights, bonus, taxAccount === undefined ? [] : taxes), taxAccount);
+      const rates = new Set(base.programs.map((p) => p.bonus_rate));
       summaries.push({
         bonus_owner_id: owner.id,
         role_name: owner.role_name,
         position_id: owner.position_id ?? null,
         program_area_id: area,
         term_id: base.term?.id ?? null,
-        bonus_rate: owner.bonus_rate,
-        net_cents: net,
+        bonus_rate: rates.size === 1 ? [...rates][0]! : null,
+        net_cents: base.programs.reduce((t, p) => t + baseCents(p), 0),
         bonus_cents: bonus,
-        bonus_explanation: bonusSteps(owner, base, bonus, net, after ? indirect : null).join("\n"),
+        bonus_explanation: bonusSteps(base, parts, sum, weights.size > 0).join("\n"),
       });
     }
   }
@@ -108,57 +97,58 @@ export function bookBonuses(ctx: Context, terms: OfferingTerms, rates: Map<Id, n
 const baseLabel = (term: PlanTerm | null) =>
   term === null || term.name == null || term.name === "" ? "bonus base" : `bonus base in ${term.name}`;
 
-/** The bonus on a base: its rate × the base, as a step. */
-function bonusTerm(owner: PlanBonusOwner, base: number, term: PlanTerm | null): { cents: number; term: Term } {
-  const t: Term = {
-    key: `bonus:${owner.id}`,
-    formula: { times: [percent(owner.bonus_rate), money(base, baseLabel(term))] },
+/** A program's shared costs: its shared cost rate × its MTDC. */
+const sharedTerm = (p: Program): Term => ({
+  key: "shared",
+  formula: { times: [percent(p.shared_cost_rate, "shared cost rate"), money(p.mtdc, "MTDC")] },
+});
+
+/** A program's bonus base: revenue − direct costs − shared costs. */
+const baseCents = (p: Program) => p.revenue - p.direct - termCents(sharedTerm(p));
+
+/** A program's part of a bonus: its bonus rate × its bonus base. */
+function bonusTerm(p: Program, term: PlanTerm | null): Term {
+  return {
+    key: "bonus",
+    formula: { times: [percent(p.bonus_rate), money(baseCents(p), `${p.name} ${baseLabel(term)}`)] },
   };
-  return { cents: termCents(t), term: t };
 }
 
-/** How a bonus is calculated: its rate × the bonus base, then the base, then its indirect costs. */
-function bonusSteps(
-  owner: PlanBonusOwner,
-  base: Base,
-  bonus: number,
-  net: number,
-  indirect: ProductIndirect[] | null,
-): string[] {
+/** How a bonus is calculated: each program's part, its bonus rate × its bonus base, then the base's parts. */
+function bonusSteps(base: Base, parts: Term[], sum: number, offerings: boolean): string[] {
+  if (base.programs.length === 0) return [`${formatMoney(0)}: it has no offerings to charge it to`];
   const label = baseLabel(base.term);
-  const first =
-    net <= 0
-      ? [`${formatMoney(0)}: the ${label} is ${formatMoney(net)}`]
-      : bonus === 0
-        ? [`${formatMoney(0)}: it has no offerings to charge it to`]
-        : termSteps(bonusTerm(owner, net, base.term).term, bonus);
-  const indirectCents = (indirect ?? []).reduce((t, p) => t + p.cents, 0);
-  const steps = [
-    ...first,
-    differenceStep({ cents: net, label }, { cents: base.revenue, label: "revenue" }, [
-      { cents: base.direct, label: "direct costs" },
-      ...(indirect === null ? [] : [{ cents: indirectCents, label: "indirect costs" }]),
-    ]),
-  ];
-  if (indirect === null || indirect.length === 0) return steps;
-  const product = (p: ProductIndirect, label: string) =>
-    `${formatMoney(p.cents)}${label} = ${formatPercent(p.rate)} indirect cost rate × (${formatMoney(p.mtdc)} MTDC + ${formatMoney(p.bonus)} bonus and its payroll tax)`;
-  if (indirect.length === 1) return [...steps, product(indirect[0]!, " indirect costs")];
-  return [
-    ...steps,
-    sumStep(
-      indirectCents,
-      indirect.map((p) => ({ cents: p.cents, label: p.name })),
-      "indirect costs",
-    ),
-    ...indirect.map((p) => product(p, ` ${p.name}`)),
-  ];
-}
-
-/** An offering's product's indirect cost rate, or undefined with none. */
-function offeringRate(ctx: Context, rates: Map<Id, number>, offeringId: Id): number | undefined {
-  const product = ctx.offeringsById.get(offeringId)?.product_id;
-  return product === undefined ? undefined : rates.get(product);
+  const one = base.programs.length === 1 ? base.programs[0]! : undefined;
+  const steps: string[] = [];
+  if (sum <= 0) {
+    steps.push(
+      one === undefined
+        ? `${formatMoney(0)}: its programs' parts come to ${formatMoney(sum)}`
+        : `${formatMoney(0)}: the ${one.name} ${label} is ${formatMoney(baseCents(one))}`,
+    );
+  } else if (!offerings) steps.push(`${formatMoney(0)}: it has no offerings to charge it to`);
+  if (one === undefined) {
+    steps.push(
+      sumStep(
+        sum,
+        base.programs.map((p, i) => ({ cents: termCents(parts[i]!), label: p.name })),
+      ),
+    );
+  }
+  base.programs.forEach((p, i) => {
+    if (one === undefined || steps.length === 0) steps.push(...termSteps(parts[i]!));
+    const shared = termCents(sharedTerm(p));
+    steps.push(
+      differenceStep({ cents: baseCents(p), label: `${p.name} ${label}` }, { cents: p.revenue, label: "revenue" }, [
+        { cents: p.direct, label: "direct costs" },
+        ...(p.shared_cost_rate === 0 ? [] : [{ cents: shared, label: "shared costs" }]),
+      ]),
+    );
+    if (p.shared_cost_rate !== 0) {
+      steps.push(`${formatMoney(shared)} ${p.name} shared costs = ${formatFormula(sharedTerm(p).formula)}`);
+    }
+  });
+  return steps;
 }
 
 /** How a base's bonus divides among its offerings: by revenue, or evenly when none has any. */
@@ -200,39 +190,6 @@ function shares(owner: PlanBonusOwner, weights: Map<Id, number>, bonus: number, 
         term: { ...payrollTaxTerm(tax, share, 0, "bonus"), key: `bonus_payroll_tax:${owner.id}:${tax.id}` },
       })),
     };
-  });
-}
-
-/** A base's indirect costs, for each product: its rate × (its MTDC + the bonus's MTDC on its offerings). */
-function productIndirect(
-  ctx: Context,
-  base: Base,
-  rates: Map<Id, number>,
-  bonusShares: Share[],
-  owner: PlanBonusOwner,
-  taxAccount: Id | undefined,
-): ProductIndirect[] {
-  const byProduct = new Map<Id, { mtdc: number; bonus: number }>();
-  for (const key of base.offeringIds) {
-    const product = ctx.offeringsById.get(key)?.product_id;
-    if (product === undefined || offeringRate(ctx, rates, key) === undefined) continue;
-    const p = byProduct.get(product) ?? { mtdc: 0, bonus: 0 };
-    p.mtdc += Math.max(0, mtdc(ctx, key));
-    const share = bonusShares.find((s) => s.offering === key);
-    if (share !== undefined) {
-      if (ctx.includedInMtdc(owner.account_id)) p.bonus += termCents(share.bonus);
-      if (taxAccount !== undefined && ctx.includedInMtdc(taxAccount))
-        for (const t of share.taxes) p.bonus += termCents(t.term);
-    }
-    byProduct.set(product, p);
-  }
-  return [...byProduct].map(([product, p]) => {
-    const rate = rates.get(product)!;
-    const term: Term = {
-      key: "indirect",
-      formula: { times: [percent(rate), { kind: "sum", parts: [money(p.mtdc), money(p.bonus)] }] },
-    };
-    return { name: ctx.products.get(product)?.name ?? product, rate, ...p, cents: termCents(term) };
   });
 }
 
@@ -285,50 +242,77 @@ function areaOf(ctx: Context, owner: PlanBonusOwner): Id | null {
 }
 
 /**
- * The owner's products' net in each term they have an offering in, with those offerings, in term
- * order and then no term. An owner with a `term_id` has only that term's. An area plan's bonus
- * counts only that area's products, and warns about any other.
+ * Each term the owner's programs have an offering in, with each program's revenue, direct costs and MTDC there, in
+ * term order and then no term. An owner with a `term_id` has only that term's. An area plan's bonus counts only that
+ * area's programs, and warns about any other.
  */
 function basesOf(ctx: Context, owner: PlanBonusOwner, terms: OfferingTerms): Base[] {
   const plan = ctx.planOf.get(owner.plan_id);
-  const products = new Set<Id>();
+  const rows = new Map<Id, PlanBonusOwnerProduct>();
   for (const row of ctx.data.plan_bonus_owner_products) {
     if (row.bonus_owner_id !== owner.id) continue;
     const product = ctx.products.get(row.product_id);
+    const name = product?.name ?? row.product_id;
     if (plan?.kind === "program_area" && product?.program_area_id !== plan.program_area_id) {
       ctx.warn(
         "bonus_outside_area",
-        `${owner.role_name}'s bonus names ${product?.name ?? row.product_id}, from another area. It's left out.`,
+        `${owner.role_name}'s bonus names ${name}, from another area. It's left out.`,
         owner.id,
       );
       continue;
     }
-    products.add(row.product_id);
+    if (rows.has(row.product_id)) {
+      ctx.warn("bonus_program_twice", `${owner.role_name}'s bonus names ${name} twice. Only the first counts.`, row.id);
+      continue;
+    }
+    rows.set(row.product_id, row);
   }
+  const order = [...rows.keys()];
 
-  const bases = new Map<Id | null, Base>();
-  const baseFor = (term: PlanTerm | null): Base => {
-    const base = bases.get(term?.id ?? null) ?? { term, revenue: 0, direct: 0, offeringIds: [] };
+  const bases = new Map<Id | null, Base & { byProduct: Map<Id, Program> }>();
+  const programOf = (term: PlanTerm | null, product: Id): Program => {
+    const base = bases.get(term?.id ?? null) ?? { term, programs: [], offeringIds: [], byProduct: new Map() };
     bases.set(term?.id ?? null, base);
-    return base;
+    let program = base.byProduct.get(product);
+    if (program === undefined) {
+      const row = rows.get(product)!;
+      program = {
+        name: ctx.products.get(product)?.name ?? product,
+        bonus_rate: row.bonus_rate,
+        shared_cost_rate: row.shared_cost_rate,
+        revenue: 0,
+        direct: 0,
+        mtdc: 0,
+      };
+      base.byProduct.set(product, program);
+    }
+    return program;
   };
-  const owned = new Set<Id>();
+  const owned = new Map<Id, Id>();
   for (const o of ctx.data.plan_offerings) {
-    if (!products.has(o.product_id)) continue;
-    owned.add(o.id);
-    baseFor(terms.get(o.id) ?? null).offeringIds.push(o.id);
+    if (!rows.has(o.product_id)) continue;
+    owned.set(o.id, o.product_id);
+    const term = terms.get(o.id) ?? null;
+    programOf(term, o.product_id).mtdc += Math.max(0, mtdc(ctx, o.id));
+    bases.get(term?.id ?? null)!.offeringIds.push(o.id);
   }
   for (const e of ctx.entries) {
     if (e.stage !== "direct" || e.cost_center_id == null || ctx.isScholarship(e.account_id)) continue;
-    let term: PlanTerm | null;
+    let program: Program;
     if (e.cost_center_type === "offering" && owned.has(e.cost_center_id)) {
-      term = terms.get(e.cost_center_id) ?? null;
-    } else if (e.cost_center_type === "product" && products.has(e.cost_center_id)) {
-      term = null;
+      program = programOf(terms.get(e.cost_center_id) ?? null, owned.get(e.cost_center_id)!);
+    } else if (e.cost_center_type === "product" && rows.has(e.cost_center_id)) {
+      program = programOf(null, e.cost_center_id);
     } else continue;
     const type = ctx.accountType(e.account_id);
-    if (type === "revenue") baseFor(term).revenue += e.amount;
-    else if (type === "expense") baseFor(term).direct += e.amount;
+    if (type === "revenue") program.revenue += e.amount;
+    else if (type === "expense") program.direct += e.amount;
+  }
+  for (const base of bases.values()) {
+    base.programs = order.flatMap((product) => {
+      const program = base.byProduct.get(product);
+      return program === undefined ? [] : [program];
+    });
   }
   if (owner.term_id == null) return [...bases.values()].sort((a, b) => compareTerms(a.term, b.term));
   const term = (ctx.data.plan_terms ?? []).find((t) => t.id === owner.term_id);
@@ -336,5 +320,5 @@ function basesOf(ctx: Context, owner: PlanBonusOwner, terms: OfferingTerms): Bas
     ctx.warn("unknown_bonus_term", `${owner.role_name}'s bonus term isn't in the plan, so it isn't paid.`, owner.id);
     return [];
   }
-  return [baseFor(term)];
+  return [bases.get(term.id) ?? { term, programs: [], offeringIds: [] }];
 }

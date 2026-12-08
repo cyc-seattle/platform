@@ -39,8 +39,11 @@ The standards are the federal grant rules,
 | Cost of goods sold (COGS) | What the club paid for things it resold. It's netted from merchandise sales, not counted as an expense.                                                                                                                                                                                             | Form 990 Part VIII line 10b                  |
 | Capital purchase          | Something lasting the club buys, such as a powerboat (`plan_capital_items`).                                                                                                                                                                                                                        | ASC 360                                      |
 | Payroll tax               | Employer taxes on wages and hours.                                                                                                                                                                                                                                                                  | 2 CFR 200.431 (fringe benefits)              |
-| Bonus                     | A bonus owner's share of its products' bonus base.                                                                                                                                                                                                                                                  | 2 CFR 200.430(f) (incentive pay)             |
-| Bonus base                | What a bonus is a share of: revenue − direct costs, not counting the bonus or scholarships, − indirect costs, counting the bonus's share.                                                                                                                                                           | ours                                         |
+| Bonus                     | A bonus owner's share of its programs' bonus bases, each at its bonus rate.                                                                                                                                                                                                                         | 2 CFR 200.430(f) (incentive pay)             |
+| Bonus rate                | The share of a program's bonus base its bonus owner earns, set for each owner and program (`plan_bonus_owner_products`).                                                                                                                                                                            | ours                                         |
+| Bonus base                | What a bonus is a share of, for each program: revenue − direct costs, not counting the bonus or scholarships, − shared costs.                                                                                                                                                                       | ours                                         |
+| Shared cost rate          | A set charge on a program's MTDC, set for each bonus owner and program (`plan_bonus_owner_products`), that its bonus base takes in place of its indirect costs, so another program's year never changes the bonus.                                                                                  | ours                                         |
+| Shared costs              | The shared cost rate × a program's MTDC before the bonus. They're only in a bonus base, and are never booked: the books allocate the indirect costs.                                                                                                                                                | ours                                         |
 | Scholarship               | Financial aid the club funds, as a charge on revenue, on an account linked to Form 990 Part IX line 2. The club's books treat it as an expense, not as less program service revenue ([cyc-seattle/platform#484](https://github.com/cyc-seattle/platform/issues/484)). A bonus's base leaves it out. | Form 990 Part IX line 2; ASC 606             |
 | Program buffer            | A contingency: a rate × revenue, as a charge on revenue.                                                                                                                                                                                                                                            | 2 CFR 200.433                                |
 
@@ -61,14 +64,12 @@ The standards are the federal grant rules,
 | Program cost                       | A direct cost charged to a program. It's split among the program's offerings by their MTDC.                                                                                                                                                                                           | ours                                                 |
 | Program area cost                  | A direct cost charged to a program area. It's split among the program area's offerings by their MTDC.                                                                                                                                                                                 | ours                                                 |
 | Excluded direct costs              | Direct costs left out of MTDC, such as rent, equipment, scholarships, taxes, charters and the program buffer. Whether a cost is excluded is set on its account (`included_in_mtdc`). Charters are left out by their cost type until the treasurer gives them an account of their own. | 2 CFR 200.1                                          |
-| MTDC (modified total direct costs) | Direct costs − excluded direct costs, bonuses included. The base an indirect cost rate applies to.                                                                                                                                                                                    | 2 CFR 200.1; 200.430(f)                              |
+| MTDC (modified total direct costs) | Direct costs − excluded direct costs, bonuses included. The base indirect costs are allocated by.                                                                                                                                                                                     | 2 CFR 200.1; 200.430(f)                              |
 | Indirect cost pool                 | A group of indirect costs, such as Management and general or program admin (`plan_pools`). Every line in it takes its function.                                                                                                                                                       | 2 CFR 200 Appendix IV                                |
-| Indirect costs                     | The costs in every indirect cost pool. An offering's indirect costs are its product's indirect cost rate × its MTDC, each line named for the pooled line and shown under its pool.                                                                                                    | 2 CFR 200.414                                        |
-| Indirect cost rate                 | The share of its MTDC a product pays as indirect costs (`plan_indirect_cost_rates`). The board sets one for each product, program or not, and may set 0.                                                                                                                              | 2 CFR 200.414                                        |
-| Full-recovery rate                 | Indirect costs ÷ every product's MTDC: the one rate that would recover them all.                                                                                                                                                                                                      | 2 CFR 200 Appendix IV (simplified allocation method) |
-| Recovered                          | Indirect costs the rates charge to offerings: rate × MTDC, summed over every product.                                                                                                                                                                                                 | 2 CFR 200 Appendix IV                                |
-| Under-recovered                    | Indirect costs the rates don't recover. They stay with the organization.                                                                                                                                                                                                              | 2 CFR 200 Appendix IV                                |
-| Over-recovered                     | What the rates recover beyond the indirect costs. It's a credit to the organization.                                                                                                                                                                                                  | 2 CFR 200 Appendix IV                                |
+| Indirect costs                     | The costs in every indirect cost pool. They're allocated to the program offerings by their share of MTDC, each line named for the pooled line and shown under its pool. A product that isn't a program takes none.                                                                    | 2 CFR 200.414                                        |
+| Indirect cost rate                 | Indirect costs ÷ every program offering's MTDC. The engine works it out for the year; no one sets it.                                                                                                                                                                                 | 2 CFR 200 Appendix IV (simplified allocation method) |
+| Allocated                          | Indirect costs the program offerings take: all of them, unless no program has MTDC.                                                                                                                                                                                                   | 2 CFR 200 Appendix IV                                |
+| Unallocated                        | Indirect costs left on the organization, which happens only when no program has MTDC.                                                                                                                                                                                                 | 2 CFR 200 Appendix IV                                |
 
 ### Results
 
@@ -142,27 +143,27 @@ An explanation names the planning figure it uses: "$420 × 27 target enrollment"
 
 ### Not these
 
-| Don't say                                               | Say                                                            |
-| ------------------------------------------------------- | -------------------------------------------------------------- |
-| shared costs, overhead                                  | indirect costs                                                 |
-| Operating net, Fundraising net                          | change in net assets (revenue by source, expenses by function) |
-| G&A, general and administrative                         | Management and general                                         |
-| Gross, net before indirect costs                        | gross margin                                                   |
-| Total, left after capital (the Year table)              | net change in cash                                             |
-| allocated, unallocated, over-allocated (indirect costs) | recovered, under-recovered, over-recovered                     |
-| unrecovered, not recovered                              | under-recovered                                                |
-| profit center, cost objective                           | cost center                                                    |
-| fundraising revenue                                     | contributions and grants                                       |
-| Non-program, Sold outside programs (revenue)            | other revenue                                                  |
-| price (of a program's offering)                         | fee                                                            |
-| direct costs (meaning the rate's base)                  | MTDC                                                           |
-| `in_mtdc` on a line                                     | excluded direct costs, set on the account                      |
-| area, area costs                                        | program area, program area cost                                |
-| block                                                   | activity block                                                 |
-| G&A share: Insurance                                    | Insurance, under its pool's heading                            |
-| Max, max sailors, max enrollment                        | capacity                                                       |
-| seats on its boats, room, allocation holds              | allocated capacity                                             |
-| 27 sailors (in an explanation)                          | 27 target enrollment, or a capacity of 27                      |
-| coaches, instructors (for everyone paid)                | staff                                                          |
-| coach boat (in ratios and warnings)                     | powerboat                                                      |
-| worked out                                              | calculated                                                     |
+| Don't say                                                   | Say                                                            |
+| ----------------------------------------------------------- | -------------------------------------------------------------- |
+| overhead                                                    | indirect costs                                                 |
+| indirect cost rate (in a bonus base)                        | shared cost rate                                               |
+| Operating net, Fundraising net                              | change in net assets (revenue by source, expenses by function) |
+| G&A, general and administrative                             | Management and general                                         |
+| Gross, net before indirect costs                            | gross margin                                                   |
+| Total, left after capital (the Year table)                  | net change in cash                                             |
+| recovered, under-recovered, over-recovered (indirect costs) | allocated, unallocated                                         |
+| profit center, cost objective                               | cost center                                                    |
+| fundraising revenue                                         | contributions and grants                                       |
+| Non-program, Sold outside programs (revenue)                | other revenue                                                  |
+| price (of a program's offering)                             | fee                                                            |
+| direct costs (meaning the rate's base)                      | MTDC                                                           |
+| `in_mtdc` on a line                                         | excluded direct costs, set on the account                      |
+| area, area costs                                            | program area, program area cost                                |
+| block                                                       | activity block                                                 |
+| G&A share: Insurance                                        | Insurance, under its pool's heading                            |
+| Max, max sailors, max enrollment                            | capacity                                                       |
+| seats on its boats, room, allocation holds                  | allocated capacity                                             |
+| 27 sailors (in an explanation)                              | 27 target enrollment, or a capacity of 27                      |
+| coaches, instructors (for everyone paid)                    | staff                                                          |
+| coach boat (in ratios and warnings)                         | powerboat                                                      |
+| worked out                                                  | calculated                                                     |

@@ -13,7 +13,6 @@ import {
   position,
   product,
   payrollTax,
-  allocateAll,
   staffLevel,
   total,
   computePlan,
@@ -201,7 +200,7 @@ describe("line names", () => {
         budgetLine({ name: "Office", amount_cents: 1000, cost_center_type: "pool", cost_center_id: ga.id }),
       ],
     });
-    const lines = computePlan(allocateAll(data)).lines;
+    const lines = computePlan(data).lines;
     const names = new Set(lines.map((l) => l.line_name));
     for (const name of ["Revenue", "Director: coaching", "Payroll tax", "Office", "Director: rest of salary"]) {
       expect(names, name).toContain(name);

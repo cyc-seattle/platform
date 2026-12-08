@@ -1,29 +1,18 @@
 import { describe, expect, it } from "vitest";
 import { type PlanBonusOwner } from "../../src/planning/index.ts";
-import {
-  A,
-  area,
-  budgetLine,
-  emptyPlan,
-  offering,
-  pnlOf,
-  pool,
-  product,
-  withRate,
-  total,
-  computePlan,
-} from "./fixtures.ts";
+import { A, area, budgetLine, emptyPlan, offering, pnlOf, pool, product, total, computePlan } from "./fixtures.ts";
 
 function owner(overrides: Partial<PlanBonusOwner> = {}): PlanBonusOwner {
   return {
     id: "owner",
     plan_id: "v1",
     role_name: "Director",
-    bonus_rate: 0.1,
     account_id: A.bonus,
     ...overrides,
   };
 }
+
+const rates = { bonus_rate: 0.1, shared_cost_rate: 0 };
 
 function twoProducts(lossCents: number) {
   const gain = product();
@@ -38,8 +27,8 @@ function twoProducts(lossCents: number) {
     ],
     plan_bonus_owners: [owner()],
     plan_bonus_owner_products: [
-      { id: "bp1", plan_id: "v1", bonus_owner_id: "owner", product_id: gain.id },
-      { id: "bp2", plan_id: "v1", bonus_owner_id: "owner", product_id: loss.id },
+      { id: "bp1", plan_id: "v1", bonus_owner_id: "owner", product_id: gain.id, ...rates },
+      { id: "bp2", plan_id: "v1", bonus_owner_id: "owner", product_id: loss.id, ...rates },
     ],
   });
   return { g, l, data };
@@ -66,7 +55,7 @@ describe("bonus owners", () => {
     expect(total(out, { line: "bonus", cost_center_id: l.id })).toBeGreaterThan(0);
   });
 
-  it("nets the indirect costs, its own included", () => {
+  it("never takes the indirect costs, which go to the programs by MTDC share", () => {
     const { data } = twoProducts(1200);
     const ga = pool();
     data.plan_pools = [ga];
@@ -77,8 +66,8 @@ describe("bonus owners", () => {
         cost_center_id: ga.id,
       }),
     );
-    // 0.1 × (100000 + 1000 − 1200 − 0.5 × 1200) ÷ (1 + 0.1 × 0.5), since the bonus counts in MTDC.
-    expect(total(computePlan(withRate(data, 0.5)), { line: "bonus" })).toBe(9448);
+    // 0.1 × (100000 + 1000 − 1200).
+    expect(total(computePlan(data), { line: "bonus" })).toBe(9980);
   });
 });
 
@@ -119,7 +108,7 @@ describe("bonuses by term", () => {
         }),
       ],
       plan_bonus_owners: [owner()],
-      plan_bonus_owner_products: [{ id: "bp1", plan_id: "v1", bonus_owner_id: "owner", product_id: p.id }],
+      plan_bonus_owner_products: [{ id: "bp1", plan_id: "v1", bonus_owner_id: "owner", product_id: p.id, ...rates }],
     });
     return { a, summer, fall, none, data };
   }
