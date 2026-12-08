@@ -47,6 +47,7 @@ describe("indirect costs", () => {
       indirect_cents: 12_000,
       allocated_cents: 12_000,
       unallocated_cents: 0,
+      program_mtdc_cents: 40_000,
       indirect_cost_rate: 0.3,
     });
     // Named for the pooled line, with its pool in a field of its own.
@@ -164,6 +165,7 @@ describe("indirect costs", () => {
       indirect_cents: 500,
       allocated_cents: 0,
       unallocated_cents: 500,
+      program_mtdc_cents: 0,
       indirect_cost_rate: null,
     });
     expect(out.warnings.map((w) => w.code)).toContain("no_program_mtdc");

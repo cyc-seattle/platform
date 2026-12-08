@@ -1284,6 +1284,12 @@ export interface PlanResults {
   capital_purchases_cents: number;
   /** Change in net assets less capital purchases. In cents: 12500 is $125.00. */
   net_change_in_cash_cents: number;
+  /** Everything in every indirect cost pool. Empty for results calculated before it was stored. In cents: 12500 is $125.00. */
+  indirect_cents: number | null;
+  /** Every program offering's MTDC (modified total direct costs), which the indirect costs are allocated by. Empty for results calculated before it was stored. In cents: 12500 is $125.00. */
+  program_mtdc_cents: number | null;
+  /** The year's indirect cost rate: indirect costs ÷ programs' MTDC. 0.28 means 28%. Empty with no program MTDC, and for results calculated before it was stored. */
+  indirect_cost_rate: string | null;
   /** The Financial Plan these results are for. */
   financial_plan_id: string | FinancialPlans;
 }

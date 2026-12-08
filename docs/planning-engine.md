@@ -631,5 +631,8 @@ other Part VIII line other revenue. Nothing matches a prefix or splits a line nu
 netted from sales.
 
 Its `indirect` gives the indirect costs (`indirect_cents`), what the program offerings take (`allocated_cents`), what
-stays on the organization (`unallocated_cents`), which is zero unless no program has MTDC, and the year's
-`indirect_cost_rate`: the indirect costs ÷ every program offering's MTDC (2 CFR 200 Appendix IV), null with none.
+stays on the organization (`unallocated_cents`), which is zero unless no program has MTDC, every program offering's
+MTDC (`program_mtdc_cents`), and the year's `indirect_cost_rate`: `indirect_cents / program_mtdc_cents`
+(2 CFR 200 Appendix IV), null with none. A Financial Plan's `plan_results` stores `indirect_cents`,
+`program_mtdc_cents` and `indirect_cost_rate`, so an app reads the rate rather than working it out. Results
+calculated before they were stored have them empty.

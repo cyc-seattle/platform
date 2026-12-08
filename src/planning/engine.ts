@@ -414,6 +414,7 @@ function organizationTotals(ctx: Context, lines: CostLine[], indirect: IndirectC
       indirect_cents: Math.round(indirect.indirect),
       allocated_cents: Math.round(indirect.allocated),
       unallocated_cents: Math.round(indirect.indirect) - Math.round(indirect.allocated),
+      program_mtdc_cents: Math.round(indirect.base),
       indirect_cost_rate: indirect.rate,
     },
   };

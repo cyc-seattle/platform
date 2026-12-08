@@ -6789,6 +6789,132 @@ fields:
       foreign_key_table: null
       foreign_key_column: null
   - collection: plan_results
+    field: indirect_cents
+    type: integer
+    meta:
+      collection: plan_results
+      conditions: null
+      display: cents-as-dollars
+      display_options: null
+      field: indirect_cents
+      group: null
+      hidden: false
+      interface: input
+      note: "Everything in every indirect cost pool. Empty for results calculated before it was stored. In cents: 12500 is $125.00."
+      options: null
+      readonly: true
+      required: false
+      searchable: true
+      sort: 10
+      special: null
+      translations:
+        - language: en-US
+          translation: Indirect costs
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: indirect_cents
+      table: plan_results
+      data_type: integer
+      default_value: null
+      max_length: null
+      numeric_precision: 32
+      numeric_scale: 0
+      is_nullable: true
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: null
+      foreign_key_column: null
+  - collection: plan_results
+    field: program_mtdc_cents
+    type: integer
+    meta:
+      collection: plan_results
+      conditions: null
+      display: cents-as-dollars
+      display_options: null
+      field: program_mtdc_cents
+      group: null
+      hidden: false
+      interface: input
+      note: "Every program offering's MTDC (modified total direct costs), which the indirect costs are allocated by. Empty for results calculated before it was stored. In cents: 12500 is $125.00."
+      options: null
+      readonly: true
+      required: false
+      searchable: true
+      sort: 11
+      special: null
+      translations:
+        - language: en-US
+          translation: Programs' MTDC
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: program_mtdc_cents
+      table: plan_results
+      data_type: integer
+      default_value: null
+      max_length: null
+      numeric_precision: 32
+      numeric_scale: 0
+      is_nullable: true
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: null
+      foreign_key_column: null
+  - collection: plan_results
+    field: indirect_cost_rate
+    type: decimal
+    meta:
+      collection: plan_results
+      conditions: null
+      display: null
+      display_options: null
+      field: indirect_cost_rate
+      group: null
+      hidden: false
+      interface: input
+      note: "The year's indirect cost rate: indirect costs ÷ programs' MTDC. 0.28 means 28%. Empty with no program MTDC, and for results calculated before it was stored."
+      options: null
+      readonly: true
+      required: false
+      searchable: true
+      sort: 12
+      special: null
+      translations:
+        - language: en-US
+          translation: Indirect cost rate
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: indirect_cost_rate
+      table: plan_results
+      data_type: numeric
+      default_value: null
+      max_length: null
+      numeric_precision: 20
+      numeric_scale: 10
+      is_nullable: true
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: null
+      foreign_key_column: null
+  - collection: plan_results
     field: financial_plan_id
     type: uuid
     meta:

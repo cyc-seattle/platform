@@ -9,6 +9,8 @@ export interface IndirectCosts {
   indirect: number;
   /** What the program offerings take. All of it, unless no program has any MTDC. */
   allocated: number;
+  /** Every program offering's MTDC. */
+  base: number;
   /** The year's indirect cost rate: indirect costs ÷ every program offering's MTDC. Null with no MTDC. */
   rate: number | null;
   /** Each program offering's indirect costs, and how they're calculated: null when it takes none. */
@@ -38,7 +40,7 @@ export function allocateIndirectCosts(ctx: Context): IndirectCosts {
   }
   const base = [...own.values()].reduce((t, m) => t + m, 0);
   const rate = base > 0 ? indirect / base : null;
-  if (pooled.length === 0) return { indirect, allocated: 0, rate, charges };
+  if (pooled.length === 0) return { indirect, allocated: 0, base, rate, charges };
 
   ctx.entries.splice(0, ctx.entries.length, ...kept);
   const base_ = (e: Entry) => ({
@@ -64,7 +66,7 @@ export function allocateIndirectCosts(ctx: Context): IndirectCosts {
       });
     }
     ctx.settle();
-    return { indirect, allocated: 0, rate, charges };
+    return { indirect, allocated: 0, base, rate, charges };
   }
 
   const offerings = [...own.keys()];
@@ -100,5 +102,5 @@ export function allocateIndirectCosts(ctx: Context): IndirectCosts {
     });
   });
   ctx.settle();
-  return { indirect, allocated: indirect, rate, charges };
+  return { indirect, allocated: indirect, base, rate, charges };
 }

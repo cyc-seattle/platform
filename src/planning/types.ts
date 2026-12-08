@@ -611,6 +611,8 @@ export interface IndirectTotals {
   allocated_cents: number;
   /** What stays on the organization: indirect costs less allocated. */
   unallocated_cents: number;
+  /** Every program offering's MTDC, which the indirect costs are allocated by. */
+  program_mtdc_cents: number;
   /** The year's indirect cost rate: indirect costs ÷ every program offering's MTDC. Null with no MTDC. */
   indirect_cost_rate: number | null;
 }

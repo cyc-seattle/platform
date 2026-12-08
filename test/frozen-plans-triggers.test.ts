@@ -1349,6 +1349,33 @@ describe("working out a Financial Plan's results", { timeout: 30_000 }, () => {
     expect(pnl).toEqual([{ name: "Test product Week 3" }]);
   });
 
+  it("stores the year's indirect costs, the programs' MTDC and the indirect cost rate they make", async () => {
+    const db = await database(config(false));
+    const { draftSet, draftOffering, draftOperations, draft: plan, w } = await draft(db, 2803);
+    const account = await w.insert("accounts", { number: "6100", name: "Office", type: "expense" });
+    const pool = await w.insert("plan_pools", { plan_id: draftOperations, name: "Office" });
+    const line = { name: "Line", account_id: account, fiscal_year: 2803 };
+    await w.insert("plan_budget_lines", {
+      ...line,
+      plan_id: plan,
+      amount_cents: 40_000,
+      cost_center_type: "offering",
+      cost_center_id: draftOffering,
+    });
+    await w.insert("plan_budget_lines", {
+      ...line,
+      plan_id: draftOperations,
+      amount_cents: 10_000,
+      cost_center_type: "pool",
+      cost_center_id: pool,
+    });
+    expect(await writeDraftResults(config(false), knexOver(db), draftSet, engine)).toBe(true);
+    const [row] = await totals(db, draftSet);
+    expect([row!["indirect_cents"], row!["program_mtdc_cents"], Number(row!["indirect_cost_rate"])]).toEqual([
+      10_000, 40_000, 0.25,
+    ]);
+  });
+
   it("works out a draft's results again in place of the ones it had", async () => {
     const db = await database(config(false));
     const { draftSet, draftOffering, w } = await draft(db, 2801);

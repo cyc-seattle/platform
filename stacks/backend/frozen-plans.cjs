@@ -958,6 +958,9 @@ function resultRows(data, out, operations) {
       change_in_net_assets_cents: totals.change_in_net_assets_cents,
       capital_purchases_cents: totals.capital_purchases_cents,
       net_change_in_cash_cents: totals.net_change_in_cash_cents,
+      indirect_cents: totals.indirect.indirect_cents,
+      program_mtdc_cents: totals.indirect.program_mtdc_cents,
+      indirect_cost_rate: totals.indirect.indirect_cost_rate,
     },
   };
 }
