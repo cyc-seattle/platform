@@ -41,7 +41,8 @@ From the Operations Plan:
 - `plan_salaried_positions`: each position's `id`, name and `hourly_coaching_rate_cents`.
 - `plan_boat_rates`: which boat classes have a charter rate, for boats the organization doesn't have.
 - `plan_rates`: the year's standard prices, such as Lodging, a night, each with its `id`, `amount_cents`, `unit` and account.
-- Each boat class's `max_capacity` from `boat_classes`. A powerboat's class, such as RIB, takes 0.
+- Each boat class's `max_capacity` from `boat_classes`. A class that takes 0 is a powerboat, whatever
+  its name.
 
 From the catalog's asset list, how many boats of each class, sail or power, the organization has on
 each day: the `boats` of that class whose asset counts from its `acquired_on`, or from the start when
@@ -79,9 +80,12 @@ sailboats.
 For each date, in the part of the plan you're allocating:
 
 1. **Group the activities into blocks**, by the notes, where offerings share something: a note
-   such as "all the camps share the RIBs, and set up and clean up together" puts that day's camps in
-   one block. An activity that shares nothing needs no block. A block's activities are all in one
-   Program Plan.
+   such as "all the camps share the powerboats, and set up and clean up together" puts that day's
+   camps in one block. Share only when it's needed, such as two teams one coach watches at once, or
+   camps that together need more powerboats than each would have alone. Otherwise give each offering's
+   own activities their own staff and powerboats, with their own setup and clean up, and no block. Two
+   programs that practise back to back, or side by side with a coach each, share nothing. An activity
+   that shares nothing needs no block. A block's activities are all in one Program Plan.
 2. **Add the shared activities** a block needs, each with no `offering_id`, its `block_id`, and its
    own times: a `setup` and a `clean_up` around the block's activities, and an activity over the
    time on the water that holds the powerboats they share. Setup and clean up use no boats
@@ -95,19 +99,22 @@ For each date, in the part of the plan you're allocating:
    than 12 Guppies, add a Junior Instructor". A row is either a `staff_level_id` with a `count`, or
    one salaried position's `position_id` with `count` 1 and `pay` `salary` or `hourly`. A note says
    who coaches what; a salaried position can't be on two activities at once.
-4. **Give powerboats**, in `plan_activity_boats` with their class, such as RIB: to an offering's own
-   activity, or to the shared one its block's offerings split by participants. Each program's
-   `sailboats_per_powerboat` says how many of its sailboats one powerboat can watch, and the engine
-   counts every activity on the water at the same time together, so one can rely on another's coach
-   boats, as Guppies do when their coaches sail with them. Give the activities out at once Σ (their
-   sailboats ÷ their program's number) powerboats between them, rounded up, then apply the notes. A
-   program with no number needs none.
-5. **Give boats**, in `plan_activity_boats` on each offering's own activity: the organization's boats
-   of each class in `count`, the ones it charters in `chartered`, and the boats participants bring
-   in `sailor_owned`, such as "about a third bring their own Optis". Charter only when the notes say
-   so, or the organization has too few that day. Enough seats means Σ (boats × the class's
-   `max_capacity`) is at least the participants expected. An activity that doesn't use boats needs
-   none.
+4. **Give powerboats**, in `plan_activity_boats`, of any class that takes 0, the classes the notes
+   name or the ones the organization has that day: the engine treats every powerboat alike. Give them
+   to an offering's own activity, or to the shared one its block's offerings split by participants.
+   Each program's `sailboats_per_powerboat` says how many of its sailboats one powerboat can watch,
+   and the engine counts every activity on the water at the same time together, so one can rely on
+   another's coach boats, as Guppies do when their coaches sail with them. Give the activities out at
+   once Σ (their sailboats ÷ their program's number) powerboats between them, rounded up, then apply
+   the notes. A program with no number needs none.
+5. **Give boats**, in `plan_activity_boats` on each offering's own activity, or on the block's shared
+   one when the notes say the offerings share a fleet: the organization's boats of each class in
+   `count`, the ones it charters in `chartered`, and the boats participants bring in `sailor_owned`,
+   such as "about a third bring their own Optis". When the notes give an order of classes, such as
+   "FJs first, then 420s for the rest", give the first class up to what the organization has that day
+   before the next. Charter only when the notes say so, or the organization has too few that day.
+   Enough seats means Σ (boats × the class's `max_capacity`) is at least the participants expected.
+   An activity that doesn't use boats needs none.
 6. **Add costs the notes ask for**, in `plan_activity_costs` on the activity they belong to, each
    with a `name`. When one of the Operations Plan's `plan_rates` fits, such as "Lodging, a night", set
    its `rate_id` and the `quantity` you work out, such as 6 for 3 nights for 2 staff. Otherwise set an
