@@ -29,7 +29,7 @@ function item(overrides: Partial<PlanCapitalItem> = {}): PlanCapitalItem {
     name: "Powerboat",
     amount_cents: 0,
     account_id: equipment.id,
-    sort: null,
+    sort: 1,
     ...overrides,
   };
 }
@@ -55,7 +55,7 @@ describe("capital items", () => {
     const out = computePlan(
       plan(0, [
         item({ name: "Sails", sort: 2, amount_cents: 300_000 }),
-        item({ name: "Trailer", amount_cents: 100_000 }),
+        item({ name: "Trailer", sort: 2, amount_cents: 100_000 }),
         item({ name: "Powerboat", sort: 1, amount_cents: 2_000_000 }),
       ]),
     );
@@ -86,19 +86,5 @@ describe("capital items", () => {
     expect(out.lines.filter((l) => l.account_id === A.insurance)).toEqual([]);
     expect(out.capital).toEqual([]);
     expect(out.warnings.map((w) => w.code)).toEqual(["capital_not_asset"]);
-  });
-
-  it("lists capital entered as a budget line after the ranked items, with a warning", () => {
-    const data = plan(0, [item({ name: "Sails", sort: 1, amount_cents: 300_000 })]);
-    const lump = budgetLine({ name: "Capital spend", account_id: equipment.id, amount_cents: 1_000_000 });
-    data.plan_budget_lines.push(lump);
-    const out = computePlan(data);
-    expect(out.capital.map((c) => [c.rank, c.item_id, c.running_cents])).toEqual([
-      [1, data.plan_capital_items![0]!.id, 300_000],
-      [2, lump.id, 1_300_000],
-    ]);
-    expect(out.warnings.map((w) => [w.code, w.message])).toEqual([
-      ["capital_unranked", "Add Capital spend to the capital list to rank it."],
-    ]);
   });
 });

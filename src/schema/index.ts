@@ -972,6 +972,7 @@ export interface PlanBudgetLines {
   /** The plan this row belongs to. */
   plan_id: string | Plans;
   name: string;
+  /** A capital purchase, on an asset account, goes in the capital list instead. */
   account_id: string | Accounts;
   function: "program" | "management" | "fundraising" | null;
   cost_center_type: "offering" | "product" | "program_area" | "pool" | "org";
@@ -995,8 +996,8 @@ export interface PlanCapitalItems {
   amount_cents: number;
   /** The asset account it goes on, such as Equipment. */
   account_id: string | Accounts;
-  /** 1 is the most needed. Drag rows in the table to reorder them. */
-  sort: number | null;
+  /** 1 is the most needed. Left empty, it goes last. Drag rows in the table to reorder them. */
+  sort: number;
   /** Up to 280 characters. Bold, italic, code and links work. */
   note: string | null;
   /** A quote or listing for it, as a web address. */

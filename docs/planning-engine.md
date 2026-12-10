@@ -351,23 +351,22 @@ Data warnings about staff and boats:
 - A labor line costs its hours × its staff level's rate, and is a wage. A volunteer's rate is $0.
 - A cost on a product, or on a program area, is divided among its offerings that year by MTDC. If it
   has no offerings that year, the cost stays where it is and the engine shows a warning.
-- A budget line on an asset account is capital. It's the organization's, so a capital line on an
-  offering, product, area or pool is moved to the organization, with a warning.
+- A budget line is never capital: the database refuses one on an asset account. Capital goes in
+  `plan_capital_items`.
 
 ### Capital
 
 Capital is something lasting the organization buys, such as a powerboat. Planners list it in the
-Operations Plan's `plan_capital_items`, each with its `sort`, its rank: 1 is the most needed.
+Operations Plan's `plan_capital_items`, each with its `sort`, its rank: 1 is the most needed. Every
+item has one: an item added with none goes after the plan's others.
 
 - Each item is a line on its asset account, on the organization, keyed `capital:<item id>`. It
   never reaches a program area or an offering, and never counts toward MTDC. An item on any other
   kind of account is left out, with a warning (`capital_not_asset`).
-- `capital` lists the items by `sort`, then name, with an item with no `sort` last. Each has its
+- `capital` lists the items by `sort`, then name. Each has its
   rank, its amount, its running total (its amount and every item's above it), and whether it's
   covered: whether the change in net assets is at least its running total. So the year's change in net assets buys
   the items in rank order, as far as it goes.
-- Capital entered as a budget line on an asset account has no rank. It comes after the items, by
-  name, with a warning (`capital_unranked`).
 
 ### Program areas and plans
 
@@ -377,8 +376,7 @@ The engine warns about:
 - an offering in an area plan whose product is in another area, and an offering in the Operations
   Plan whose product is in an area
 - a line in a Program Plan that moves a cost off the area's programs (`cost_off_programs`): one charged to an
-  indirect cost pool or to the organization, or capital charged to the organization
-  (capital charged anywhere else has `capital_off_org`). A Plan Admin looks these over
+  indirect cost pool or to the organization. A Plan Admin looks these over
   before making a plan active (cyc-seattle/platform#251). The Operations Plan's lines never get
   one, and the engine costs the line as it's given.
 

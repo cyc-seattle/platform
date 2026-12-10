@@ -446,7 +446,7 @@ erDiagram
     }
     plan_budget_lines {
         string name
-        uuid account_id FK
+        uuid account_id FK "not an asset account"
         string function
         string cost_center_type "offering|product|program_area|pool|org"
         uuid cost_center_id
@@ -474,7 +474,7 @@ A block, in `plan_activity_blocks`, is the activities on one date whose offering
 
 A program area's plan holds only offerings of that area's programs, and the engine warns about any other.
 
-A budget line counts in its `fiscal_year`. Capital belongs in the Operations Plan's ranked `plan_capital_items`. A budget line on an asset account is capital too, and is the organization's, so it never reaches an area or an offering, and the engine moves it to the organization with a warning. A cost on a product or a program area is divided among its offerings by MTDC (modified total direct costs: an offering's direct costs, less those on accounts excluded from MTDC). Whether a cost counts is set on its account: clearing an account's `included_in_mtdc` leaves every cost on it out, as [2 CFR 200.1](https://www.ecfr.gov/current/title-2/section-200.1) does for equipment, rent, participant support and the rest.
+A budget line counts in its `fiscal_year`. Capital goes in the Operations Plan's ranked `plan_capital_items`, and the database refuses a budget line on an asset account. A cost on a product or a program area is divided among its offerings by MTDC (modified total direct costs: an offering's direct costs, less those on accounts excluded from MTDC). Whether a cost counts is set on its account: clearing an account's `included_in_mtdc` leaves every cost on it out, as [2 CFR 200.1](https://www.ecfr.gov/current/title-2/section-200.1) does for equipment, rent, participant support and the rest.
 
 `plan_labor_lines` hold labor not tied to an activity, such as head-instructor weeks, training and boat-maintenance labor, priced at a staff level.
 
@@ -575,7 +575,7 @@ erDiagram
         string name
         int amount_cents
         uuid account_id FK "an asset account"
-        int sort "rank: 1 is the most needed"
+        int sort "required, rank: 1 is the most needed; left empty, it goes last"
         string note "at most 280 characters"
         string link "a quote or listing"
     }
@@ -606,7 +606,7 @@ An indirect cost pool, in `plan_pools`, is a group of indirect costs, such as Ma
 
 A bonus owner's programs, in `plan_bonus_owner_products`, each set its `bonus_rate` and `shared_cost_rate`. In each term, its bonus is the sum over its programs of `bonus_rate * (revenue - direct_costs - shared_cost_rate * mtdc_before_bonus)`, if that's above zero. The shared cost rate stands in for the program's indirect costs, so another program's year never changes the bonus. Scholarships never lower it ([Bonuses](planning-engine.md#bonuses)). Every bonus is in the Operations Plan, which the database enforces. `position_id` names the salaried position the bonus pays, so the engine can add up that person's pay. `term_id` limits it to one term, such as Winter; empty pays it in every term.
 
-`plan_capital_items` is the ranked list of what the organization means to buy, such as a powerboat, with the most needed first. Planners drag the rows into order in the Data Studio. Each is capital on the organization, and the engine says how far down the list the year's money goes.
+`plan_capital_items` is the ranked list of what the organization means to buy, such as a powerboat, with the most needed first. Planners drag the rows into order in the Data Studio. Every item has a rank: one added without one goes last in its plan. Each is capital on the organization, and the engine says how far down the list the year's money goes.
 
 `plan_terms` lists the year's terms, such as Spring, each with its first and last day. A term's name never holds the year, which is its Financial Plan's, and the year term, which covers the whole year, has none. An Operations Plan has each name once, and one term with no name, which the database enforces. A plan offering names its term by `term_id`, which it must have. Terms are in the Operations Plan, so every Program Plan shares them. A term's dates don't limit its offerings' dates, but the engine warns about a planned session that starts outside its offering's term, unless it's the year term ([Terms](planning-engine.md#terms)). `term_id` on a plan term is the catalog term it became, which Sync from plan writes back. A plan frozen before terms (cyc-seattle/platform#251) has none.
 

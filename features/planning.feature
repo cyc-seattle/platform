@@ -52,7 +52,9 @@ Feature: Plans
   lists each one, with its rate and the kinds of product it applies to. The organization's totals
   show its revenue, with merchandise sales less their cost of goods sold, its expenses, and the
   change in net assets, then its capital purchases, such as a new powerboat, and the net change in
-  cash. A capital purchase is never charged to a program area.
+  cash. A capital purchase is never charged to a program area. Each one goes in the Operations
+  Plan's capital list, ranked with the most needed first, so the year's money buys them in that
+  order.
 
   CSC pays program bonuses per term, so the P&L also shows each program area's P&L for each term
   the Operations Plan lists, such as Summer. A term's name leaves out the year, which is the Financial
@@ -118,7 +120,7 @@ Feature: Plans
   charter more of a class it doesn't own.
 
   A planner is also warned about each Program Plan line that moves a cost off the area's programs:
-  a line charged to an indirect cost pool or to the organization, or a line for capital. A Plan Admin looks over these before they make a
+  a line charged to an indirect cost pool or to the organization. A Plan Admin looks over these before they make a
   plan active. Lines in the Operations Plan never get these warnings, because only a Plan Admin
   changes the Operations Plan.
 
@@ -386,7 +388,6 @@ Feature: Plans
         | that                              |
         | charged to an indirect cost pool  |
         | charged to the organization       |
-        | for capital                       |
 
     Example: The same line in the Operations Plan
       Given a draft Financial Plan whose Operations Plan has a line charged to the organization
@@ -561,12 +562,18 @@ Feature: Plans
       Then no offering or program area pays for the powerboat
       And the organization's totals show $20,000 of capital purchases
 
-    Example: A powerboat charged to a program area goes to the organization's totals instead
-      Given a $20,000 powerboat charged to a program area
-      When a planner calculates the P&L
-      Then the program area doesn't pay for the powerboat
-      And the organization's totals show $20,000 of capital purchases
-      And the planner is warned that capital can't be charged to a program area
+  Rule: Every capital purchase is on the capital list, with a rank
+
+    Example: A purchase added without a rank goes to the bottom of the list
+      Given the Operations Plan's capital list has a powerboat first and new sails second
+      When a trailer is added to the list without a rank
+      Then the trailer is third on the list
+
+    Example: A capital purchase can't be entered as a budget line
+      Given a user with the Admin role
+      And a draft Financial Plan
+      When they add a powerboat to the Operations Plan as a budget line
+      Then they're told that it goes in the capital list
 
   Rule: The organization's totals show revenue, expenses and the change in net assets, then capital purchases and the net change in cash
 

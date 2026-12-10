@@ -330,6 +330,18 @@ export class PnlPlan {
     return line;
   }
 
+  /** An item on the Operations Plan's capital list, with its rank, or none for the database to give it one. */
+  async capitalItem(name: string, amount: number, sort?: number): Promise<Item> {
+    return adminCreate("plan_capital_items", {
+      id: randomUUID(),
+      plan_id: await this.operationsPlan(),
+      name,
+      account_id: await this.account("powerboats"),
+      amount_cents: amount,
+      ...(sort === undefined ? {} : { sort }),
+    });
+  }
+
   async pool(): Promise<string> {
     this.poolId ??= (
       await adminCreate("plan_pools", {

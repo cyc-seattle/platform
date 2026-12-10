@@ -205,22 +205,4 @@ describe("the organization's totals", () => {
         .sort(),
     ).toEqual([A.cogs, A.programRevenue, capitalAccount.id, donations.id].sort());
   });
-
-  it("move capital charged to a program area to the organization, and warn", () => {
-    const { summer, data } = twoOfferings([100_000, 100_000]);
-    data.accounts.push(capitalAccount);
-    data.plan_budget_lines.push(
-      budgetLine({
-        account_id: capitalAccount.id,
-        cost_center_type: "program_area",
-        cost_center_id: summer.id,
-        amount_cents: 2_000_000,
-      }),
-    );
-    const out = computePlan(data);
-    expect(total(out, { account_id: capitalAccount.id, cost_center_type: "org" })).toBe(2_000_000);
-    expect(pnlOf(out, summer.id, "program_area").by_account.map((a) => a.account_id)).not.toContain(capitalAccount.id);
-    expect(out.organization.capital_purchases_cents).toBe(2_000_000);
-    expect(out.warnings.map((w) => w.code)).toContain("capital_off_org");
-  });
 });

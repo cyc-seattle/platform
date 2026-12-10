@@ -223,7 +223,6 @@ describe("lines that move a cost off a program area's programs", () => {
       plan_pools: [pool({ id: "ga", plan_id: "v2" })],
       plan_budget_lines: [budgetLine({ name: "Storage", plan_id: version, ...line })],
     });
-    data.accounts.push({ ...data.accounts[0]!, id: "acct-boat", number: "1500", name: "Boats", type: "asset" });
     return data;
   }
   const shifts = (data: ReturnType<typeof planWith>) =>
@@ -237,12 +236,6 @@ describe("lines that move a cost off a program area's programs", () => {
     ]);
     expect(shifts(planWith({ cost_center_type: "pool", cost_center_id: "ga" }))).toEqual([
       { message: "Storage is charged to an indirect cost pool.", plan_id: "v1" },
-    ]);
-  });
-
-  it("warns about capital in a Program Plan", () => {
-    expect(shifts(planWith({ cost_center_type: "org", account_id: "acct-boat" }))).toEqual([
-      { message: "Storage is capital, so A club pays for it.", plan_id: "v1" },
     ]);
   });
 

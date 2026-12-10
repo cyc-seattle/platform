@@ -6,6 +6,8 @@
 // whether it's archived, and turning it back into a draft to correct it. Its filters refuse such a request with a clear 403, and stamp who froze a
 // Financial Plan. Directus skips filters on some paths, such as a flow's data steps, so the
 // database triggers it installs refuse the same writes on every path.
+// The same triggers refuse a budget line on an asset account, which goes in the capital list instead, and rank a
+// capital item added with no rank after its plan's others.
 // It also copies a new Financial Plan's parent into it, and works out its results: a draft's again
 // after each change to what they're worked out from, and a frozen one's once, when it's frozen.
 
@@ -26,6 +28,8 @@ const OFFERINGS = "plan_offerings";
 const CATALOG_OFFERINGS = "offerings";
 const PLAN_SESSIONS = "plan_sessions";
 const PLAN_TERMS = "plan_terms";
+const BUDGET_LINES = "plan_budget_lines";
+const CAPITAL_ITEMS = "plan_capital_items";
 
 const REFUSED = "A frozen plan can't be changed. Start a new Financial Plan from the one it's in.";
 const NOT_EDITOR = "Only someone who can edit this Financial Plan can do this.";
@@ -49,6 +53,8 @@ const ARCHIVED_NOT_ACTIVE = "An archived Financial Plan can't be made active. Br
 const ACTIVE_STAYS = "An active Financial Plan can't be deleted. Clear the date it's active from first.";
 const BONUS_IN_OPERATIONS = "A bonus goes in the Operations Plan.";
 const SHORT_NOTES = "Each note is one line of at most 280 characters.";
+const CAPITAL_IN_LIST =
+  "A purchase on an asset account goes in the capital list, where it has a rank. Add it there, not as a budget line.";
 const ONE_TERM_NAME =
   "An Operations Plan has each term name once, and one term with no name, which covers the whole year.";
 const NEEDS_PRODUCT = "A planned offering needs a program or product, or a catalog offering to take one from.";
@@ -92,6 +98,7 @@ const REASONS = {
   [ARCHIVED_NOT_ACTIVE]: 400,
   [BONUS_IN_OPERATIONS]: 400,
   [SHORT_NOTES]: 400,
+  [CAPITAL_IN_LIST]: 400,
   [ONE_TERM_NAME]: 400,
 };
 /** The SQLSTATE every trigger raises, so the hook can tell its refusals from other errors. */
@@ -305,6 +312,9 @@ function databaseError(error) {
 const literal = (text) => `'${text.replaceAll("'", "''")}'`;
 const raise = (reason) => `RAISE EXCEPTION USING ERRCODE = '${SQLSTATE}', MESSAGE = ${literal(reason)}`;
 
+/** The columns the row trigger reads beyond a row's links, by table. */
+const ROW_COLUMNS = { [BUDGET_LINES]: ["account_id"], [CAPITAL_ITEMS]: ["sort"] };
+
 /** The columns each trigger reads, by table. The triggers wait until every one exists. */
 function columnsNeeded(config) {
   return {
@@ -320,9 +330,13 @@ function columnsNeeded(config) {
       "archived_at",
       "effective_from",
     ],
+    accounts: ["id", "type"],
     ...Object.fromEntries(config.results.map((table) => [table, ["id", "financial_plan_id"]])),
     ...Object.fromEntries(
-      config.rows.map((table) => [table, ["id", "plan_id", ...Object.keys(config.links[table] ?? {})]]),
+      config.rows.map((table) => [
+        table,
+        ["id", "plan_id", ...Object.keys(config.links[table] ?? {}), ...(ROW_COLUMNS[table] ?? [])],
+      ]),
     ),
   };
 }
@@ -382,6 +396,17 @@ BEGIN
     ${raise(BONUS_IN_OPERATIONS)};
   END IF;
   ${checkNotes("NEW")}
+  IF TG_TABLE_NAME = ${literal(BUDGET_LINES)} AND EXISTS (
+    SELECT 1 FROM accounts a WHERE a.id = (to_jsonb(NEW) ->> 'account_id')::uuid AND a.type = 'asset'
+  ) THEN
+    ${raise(CAPITAL_IN_LIST)};
+  END IF;
+  -- Every capital item has a rank: one left empty goes last.
+  IF TG_TABLE_NAME = ${literal(CAPITAL_ITEMS)} AND to_jsonb(NEW) ->> 'sort' IS NULL THEN
+    PERFORM pg_advisory_xact_lock(hashtextextended('cyc_plan_capital|' || NEW.plan_id, 0));
+    NEW := jsonb_populate_record(NEW, jsonb_build_object('sort', 1 + coalesce(
+      (SELECT max(c.sort) FROM ${CAPITAL_ITEMS} c WHERE c.plan_id = NEW.plan_id AND c.id <> NEW.id), 0)));
+  END IF;
   IF TG_TABLE_NAME = ${literal(PLAN_TERMS)} THEN
     PERFORM pg_advisory_xact_lock(hashtextextended('cyc_plan_terms|' || NEW.plan_id, 0));
     IF EXISTS (
@@ -1714,4 +1739,5 @@ module.exports.ARCHIVED_NOT_ACTIVE = ARCHIVED_NOT_ACTIVE;
 module.exports.ACTIVE_STAYS = ACTIVE_STAYS;
 module.exports.BONUS_IN_OPERATIONS = BONUS_IN_OPERATIONS;
 module.exports.SHORT_NOTES = SHORT_NOTES;
+module.exports.CAPITAL_IN_LIST = CAPITAL_IN_LIST;
 module.exports.holdsPolicy = holdsPolicy;

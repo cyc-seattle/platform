@@ -1,9 +1,8 @@
 import type { Context } from "./context.ts";
 import { enteredTerm, type CostCenterBooker } from "./lines.ts";
-import type { CapitalRank, CostLine, OrganizationTotals, PlanCapitalItem } from "./types.ts";
+import type { CapitalRank, OrganizationTotals, PlanCapitalItem } from "./types.ts";
 
-const byRank = (a: PlanCapitalItem, b: PlanCapitalItem) =>
-  (a.sort ?? Number.POSITIVE_INFINITY) - (b.sort ?? Number.POSITIVE_INFINITY) || a.name.localeCompare(b.name);
+const byRank = (a: PlanCapitalItem, b: PlanCapitalItem) => a.sort - b.sort || a.name.localeCompare(b.name);
 
 /** The capital items on an asset account, most needed first. The rest are left out, with a warning. */
 function rankedItems(ctx: Context): PlanCapitalItem[] {
@@ -31,39 +30,20 @@ export function bookCapitalItems(ctx: Context, booker: CostCenterBooker): void {
   }
 }
 
-/**
- * The capital purchases in rank order, each with the running total and whether the year's change in net assets
- * covers it. Capital entered as a budget line comes after the ranked items, with
- * a warning, since it has no rank.
- */
-export function rankCapital(ctx: Context, lines: CostLine[], organization: OrganizationTotals): CapitalRank[] {
-  const budget = lines
-    .filter((l) => l.line_key.startsWith("budget:") && ctx.accountType(l.account_id) === "asset")
-    .sort((a, b) => a.line_name.localeCompare(b.line_name));
-  for (const l of budget) {
-    ctx.warn(
-      "capital_unranked",
-      `Add ${l.line_name} to the capital list to rank it.`,
-      l.line_key.slice("budget:".length),
-    );
-  }
+/** The capital purchases in rank order, each with the running total and whether the year's change in net assets covers it. */
+export function rankCapital(ctx: Context, organization: OrganizationTotals): CapitalRank[] {
   const available = organization.change_in_net_assets_cents;
   let running = 0;
-  return [
-    ...rankedItems(ctx).map((i) => ({
-      item_id: i.id,
-      name: i.name,
-      account_id: i.account_id,
-      amount_cents: i.amount_cents,
-    })),
-    ...budget.map((l) => ({
-      item_id: l.line_key.slice("budget:".length),
-      name: l.line_name,
-      account_id: l.account_id,
-      amount_cents: l.amount_cents,
-    })),
-  ].map((item, i) => {
+  return rankedItems(ctx).map((item, i) => {
     running += item.amount_cents;
-    return { rank: i + 1, ...item, running_cents: running, funded: running <= available };
+    return {
+      rank: i + 1,
+      item_id: item.id,
+      name: item.name,
+      account_id: item.account_id,
+      amount_cents: item.amount_cents,
+      running_cents: running,
+      funded: running <= available,
+    };
   });
 }
