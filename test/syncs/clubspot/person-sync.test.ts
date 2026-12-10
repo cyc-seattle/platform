@@ -365,17 +365,17 @@ describe("PersonSync.syncParticipant - creating and matching", () => {
     ]);
   });
 
-  // Regression test for the Felix Lenz / Shea Nicholas / Max McCredy duplicates: the same child
+  // Regression test for duplicate children in the CRM: the same child
   // registered by a different parent has a different email, but matchParticipant matches on name
   // and DOB once a DOB is known - the candidate fetch has to find the row without email's help.
   it("finds a stored person with the same name and date of birth registered under a different email", async () => {
     const existingPerson = {
       id: "person-1",
-      first_name: "Felix",
-      last_name: "Lenz",
+      first_name: "Sailor",
+      last_name: "One",
       email: "parent-a@example.com",
       phone: null,
-      date_of_birth: "2010-05-03",
+      date_of_birth: "2012-01-01",
       gender: null,
       street: null,
       city: null,
@@ -387,11 +387,11 @@ describe("PersonSync.syncParticipant - creating and matching", () => {
     const sync = new PersonSync(new DirectusClient(baseUrl, token));
 
     const data = {
-      firstName: "Felix",
-      lastName: "Lenz",
+      firstName: "Sailor",
+      lastName: "One",
       email: "parent-b@example.com",
       mobile: "2065559999",
-      DOB: new Date("2010-05-03T00:00:00Z"),
+      DOB: new Date("2012-01-01T00:00:00Z"),
     };
     const resolved = await sync.syncParticipant(participant(data), options({ mirrorFields: mirrorFieldsFor(data) }));
 
