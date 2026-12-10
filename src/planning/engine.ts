@@ -629,7 +629,6 @@ function summarize(
           days: add("days"),
           sailor_days: add("sailor_days"),
           on_water_hours: hours(add("on_water_hours")),
-          on_water_hours: hours(add("on_water_hours")),
         },
       );
     };
