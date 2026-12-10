@@ -103,12 +103,12 @@ describe("planContactPointUpserts", () => {
   it("updates rather than duplicates a phone row stored with a leading-1 country code", () => {
     const existing = existingPoint({
       kind: "phone",
-      value: "+1 206-334-4337",
-      normalized: "12063344337",
+      value: "+1 206-555-0177",
+      normalized: "12065550177",
     });
 
     const plan = planContactPointUpserts(
-      [candidate({ kind: "phone", value: "206-334-4337", participantId: "participant-2" })],
+      [candidate({ kind: "phone", value: "206-555-0177", participantId: "participant-2" })],
       [existing],
       now,
     );

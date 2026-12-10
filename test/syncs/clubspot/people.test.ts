@@ -73,11 +73,11 @@ describe("normalization", () => {
   });
 
   it("normalizePhone drops a leading North American country code", () => {
-    expect(normalizePhone("+1 (206) 334-4337")).toBe("2063344337");
+    expect(normalizePhone("+1 (206) 555-0177")).toBe("2065550177");
   });
 
   it("normalizePhone leaves a 10-digit number unchanged", () => {
-    expect(normalizePhone("2063344337")).toBe("2063344337");
+    expect(normalizePhone("2065550177")).toBe("2065550177");
   });
 
   it("normalizePhone leaves an international number of another length unchanged", () => {
@@ -340,10 +340,10 @@ describe("matchEmergencyContact", () => {
   });
 
   it("matches across a +1 country code difference", () => {
-    const candidate = person({ id: "e4", first_name: "Pat", last_name: "Nguyen", phone: "206-334-4337" });
+    const candidate = person({ id: "e4", first_name: "Pat", last_name: "Nguyen", phone: "206-555-0177" });
     const match = matchEmergencyContact([candidate], {
       fullName: "Pat Nguyen",
-      phone: "+1 206-334-4337",
+      phone: "+1 206-555-0177",
       email: null,
       asOf,
     });
