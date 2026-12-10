@@ -459,6 +459,11 @@ instead, and count by the day in Seattle.
 plan and writes `audit_findings` rows for the differences, including members the sync didn't add.
 Resolving a finding is a human decision, not something a later run does automatically.
 
+**A finding and the job's output never name a person.** A finding names a member by their person's id,
+which the Data Studio looks up, and counts the members at addresses no one in the CRM has, which the
+group's member list in the Google Admin console shows. The logs count the members a run would add or
+take out (cyc-seattle/platform#509).
+
 **A member from a past season is `stale_member`, not `unexpected_member`.** The audit computes two
 plans: `current`, from active camps, and `all`, which also counts camps that have ended or been
 archived. A live member in `all` but not `current` has a real registration, just not for a current
