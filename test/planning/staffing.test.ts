@@ -1448,6 +1448,23 @@ describe("a block costs what it's given", () => {
       expect(warningsFor(null, 50_000, 300_000)).toEqual([]);
     });
 
+    it("is an error when an offering's target is more than its capacity", () => {
+      const p = product({ name: "Opti Race Team" });
+      const off = offering(p.id, { capacity: 10, target_enrollment: 12 });
+      const errors = (data: PlanData) => computePlan(data).warnings.filter((w) => w.code === "target_above_capacity");
+      const data = emptyPlan({ products: [p], plan_offerings: [off] });
+      expect(errors(data)).toEqual([
+        expect.objectContaining({
+          category: "data",
+          severity: "error",
+          subject_id: off.id,
+          message: "2027 Opti Race Team's target is 12, more than its capacity of 10.",
+        }),
+      ]);
+      off.target_enrollment = 10;
+      expect(errors(data)).toEqual([]);
+    });
+
     it("counts the year's indirect cost rate on its own MTDC, which grows with its enrollment", () => {
       const p = product();
       const ga = pool();

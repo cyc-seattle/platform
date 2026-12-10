@@ -204,6 +204,9 @@ such as Summer Camp's setup, clean up and powerboats on July 13.
   revenue and less and less of the costs it shares, and once the offering pays for itself, more sailors still do.
   So the engine tries 1, then its `capacity`, then halves the range between them, and leaves out the checks
   that only warn. It's null when the offering doesn't cover its costs even when full, or has no `capacity`.
+- An offering whose `target_enrollment` is more than its `capacity` gets a data error, naming it in
+  `subject_id` (`target_above_capacity`): "2027 Summer Opti Race Team's target is 12, more than its capacity of
+  10."
 - An offering with a `capacity` gets a data warning, naming it in `subject_id`, when its
   `breakeven_enrollment` is more than its enrollment (`breakeven_above_target`), or null
   (`never_breaks_even`).
