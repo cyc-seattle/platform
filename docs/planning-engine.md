@@ -239,9 +239,7 @@ Allocation warnings:
   boats of another class that a program in the block can sail, its catalog program's `boat_classes`:
   those the organization has that day, less the most of them out at once that day, and less those
   already standing in. Each seats its own `max_capacity`, an activity lends out no more seats than its own
-  boats of the class take, and a class seats no more than the participants of the programs that can sail it,
-  less the seats of it the block is given: a block's K Pod can take C420s that its L Pod can't sail. It still
-  pays for the class it's given. Boats it charters, or participants bring,
+  boats of the class take, and it still pays for the class it's given. Boats it charters, or participants bring,
   don't count. Activities are out
   from their start to their end; one with no times is out all day.
 - Results frozen before boats were counted by class may also have `over_inventory_resource`, for
@@ -266,7 +264,9 @@ Allocation warnings:
 
   The most of a class the activities need at once on a date, counted as for `over_inventory_boats`, is
   checked against the boats of that class the organization has that day. Spare boats of a class its programs can sail
-  stand in, as for `over_inventory_boats`, counted against the most of them needed at once. A class it has none of
+  stand in, as for `over_inventory_boats`, counted against the most of them needed at once, but each seats no
+  more than the participants of the programs that can sail it, less the seats of it the block is given: a
+  block's K Pod can take C420s that its L Pod can't sail. A class it has none of
   that day isn't checked, since it can charter more. Powerboats have a check of their own,
   `short_of_powerboats`. Qualifications aren't checked (#208).
 

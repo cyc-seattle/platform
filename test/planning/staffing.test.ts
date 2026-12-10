@@ -1029,6 +1029,23 @@ describe("staffing", () => {
       );
     });
 
+    it("lets another class stand in boat for boat, however few sailors the blocks have", () => {
+      const data = twoBlocks(9, 5, morning);
+      data.boat_classes.push({ id: "fj", name: "FJ", max_capacity: 2, footprint_sq_ft: null });
+      Object.assign(
+        data,
+        assetList([
+          { boat_class_id: "sailqube", count: 12 },
+          { boat_class_id: "fj", count: 2 },
+        ]),
+      );
+      data.programs = data.products.map((p) => ({ id: p.id, product_id: p.id }));
+      data.program_boat_classes = data.products.flatMap((p) =>
+        ["sailqube", "fj"].map((id) => ({ program_id: p.id, boat_class_id: id })),
+      );
+      expect(codes(data)).not.toContain("over_inventory_boats");
+    });
+
     it("lets a morning block and an afternoon block use the same boats", () => {
       expect(
         codes(

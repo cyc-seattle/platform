@@ -534,8 +534,8 @@ export class Staffing {
    * (cyc-seattle/platform#313). Every class that seats no sailors is a powerboat, and any coach
    * boat can stand in for another, so they're counted together; only `checkPowerboats` finds them
    * short. A sailboat class that runs short
-   * is covered by spare boats of the other classes a program in the block can sail, for that program's
-   * sailors (cyc-seattle/platform#313). Boats it charters, or sailors bring, don't count. A class it has
+   * is covered by spare boats of the other classes a program in the block can sail, and, when it's short
+   * of boats needed, only for that program's sailors (cyc-seattle/platform#313). Boats it charters, or sailors bring, don't count. A class it has
    * none of that day is only chartered, and more can be.
    */
   private checkInventory(blocks: Block[]): void {
@@ -591,6 +591,7 @@ export class Staffing {
           return { id, room: sailors - taken };
         });
     };
+    // Boats given stand in boat for boat; boats needed, only for the sailors who can sail the class.
     const full = (o: OfferingInPlan) => ctx.capacity.get(o.id) ?? 0;
     const enrolled = (o: OfferingInPlan) => ctx.enrollment.get(o.id) ?? 0;
     for (const [date, list] of dates) {
@@ -656,7 +657,7 @@ export class Staffing {
         const what = nameOf(kind);
         const have = haveOf(kind);
         const out = peakOf((b) => given(b, kind));
-        if (out.total > have && !covered(kind, out.total - have, out.at, given, "given", full)) {
+        if (out.total > have && !covered(kind, out.total - have, out.at, given, "given", () => Infinity)) {
           const count = countIn(out.total, kind);
           // A block's activities out at once count together, under its name.
           const byName = new Map<string, number>();
