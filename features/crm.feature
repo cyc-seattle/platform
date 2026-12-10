@@ -92,6 +92,7 @@ Feature: The CRM
     Scenario Outline: A CRM policy alone doesn't let someone see medical information
       Given a user with the <policy> policy
       Then they can't see medical information
+      And they can't see the medical answers on sailors' Clubspot sign-up forms
 
       Examples:
         | policy     |

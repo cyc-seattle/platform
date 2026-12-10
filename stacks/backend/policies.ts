@@ -490,6 +490,25 @@ export function writerRules(
 
 const MEDICAL = "medical_profiles";
 
+/** Clubspot's raw registration form, which holds a sailor's medical answers beside who they are. */
+const PARTICIPANTS = "clubspot_participants";
+
+/** The participant fields that hold a medical answer, which no CRM policy reads. */
+export function participantHealthFields(schemas: LoadedSchema[]): string[] {
+  return fieldsIn(schemas, PARTICIPANTS).filter((field) => field.startsWith("medical_"));
+}
+
+/** Narrows each whole-collection read of participants to the fields that aren't medical answers. */
+function withoutParticipantHealth(rules: PermissionRuleInput[], schemas: LoadedSchema[]): PermissionRuleInput[] {
+  const health = participantHealthFields(schemas);
+  const fields = fieldsIn(schemas, PARTICIPANTS).filter((field) => !health.includes(field));
+  return rules.map((rule) =>
+    rule.collection === PARTICIPANTS && rule.action === "read" && rule.fields === undefined
+      ? { ...rule, fields }
+      : rule,
+  );
+}
+
 /**
  * The policies a group can give. Each is coarse: whole collections, with no row filter, but the
  * planners', which split a Financial Plan's rows by the kind of plan they're in.
@@ -557,7 +576,10 @@ export function groupPolicies(schemas: LoadedSchema[]): PolicyData[] {
       icon: "person_search",
       description: "Sees people, their details, and Clubspot's events and registrations. No medical information.",
       rules: [
-        ...collections.map((collection) => ({ collection, action: "read" as const })),
+        ...withoutParticipantHealth(
+          collections.map((collection) => ({ collection, action: "read" as const })),
+          schemas,
+        ),
         ...readPositionHolders,
         readProductNames,
       ],
@@ -569,10 +591,13 @@ export function groupPolicies(schemas: LoadedSchema[]): PolicyData[] {
       description: "Changes people and their details. Clubspot's own records stay read-only. No medical information.",
       // Programs, offerings, their sessions and terms belong to the catalog, so only a Catalog Writer changes them.
       rules: [
-        ...writerRules(
-          collections,
-          [...clubspotCollections(schemas), ...DERIVED_FROM_CLUBSPOT, "programs", "offerings", "sessions", "terms"],
-          (collection) => fieldsIn(schemas, collection),
+        ...withoutParticipantHealth(
+          writerRules(
+            collections,
+            [...clubspotCollections(schemas), ...DERIVED_FROM_CLUBSPOT, "programs", "offerings", "sessions", "terms"],
+            (collection) => fieldsIn(schemas, collection),
+          ),
+          schemas,
         ),
         ...readPositionHolders,
         readProductNames,

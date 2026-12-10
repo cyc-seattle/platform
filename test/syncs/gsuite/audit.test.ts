@@ -17,7 +17,11 @@ import {
   isTeamGroup,
 } from "../../../src/syncs/gsuite/audit.ts";
 
-const NO_SECONDARY_EMAILS = new Set<string>();
+const NO_SECONDARY_EMAILS = new Map<string, string>();
+const KNOWN = new Map([
+  ["extra@example.com", "person-extra"],
+  ["aged-out@example.com", "person-aged-out"],
+]);
 
 describe("findUnexpectedMembers", () => {
   it("raises a finding for a live member not in the plan", () => {
@@ -26,6 +30,7 @@ describe("findUnexpectedMembers", () => {
       ["planned@example.com"],
       [{ email: "extra@example.com", role: "MEMBER" }],
       NO_SECONDARY_EMAILS,
+      KNOWN,
     );
 
     expect(result).toEqual([
@@ -33,9 +38,33 @@ describe("findUnexpectedMembers", () => {
         source: "gsuite-sync",
         kind: "unexpected_member",
         subject: "class@cyccommunitysailing.org",
-        detail: "extra@example.com is a member of class@cyccommunitysailing.org but isn't in the plan for it",
+        detail: "Person person-extra is a member of class@cyccommunitysailing.org but isn't in the plan for it",
       },
     ]);
+  });
+
+  it("counts the members at addresses no one in the CRM has, in one finding", () => {
+    const result = findUnexpectedMembers(
+      { email: "class@cyccommunitysailing.org" },
+      ["planned@example.com"],
+      [
+        { email: "stranger-1@example.com", role: "MEMBER" },
+        { email: "stranger-2@example.com", role: "MEMBER" },
+      ],
+      NO_SECONDARY_EMAILS,
+      KNOWN,
+    );
+
+    expect(result).toEqual([
+      {
+        source: "gsuite-sync",
+        kind: "unexpected_member",
+        subject: "class@cyccommunitysailing.org",
+        detail:
+          "2 members of class@cyccommunitysailing.org at an address no one in the CRM has, so not in the plan for it",
+      },
+    ]);
+    expect(JSON.stringify(result)).not.toContain("stranger");
   });
 
   it("raises nothing for a member who is in the plan, case- and whitespace-insensitively", () => {
@@ -44,6 +73,7 @@ describe("findUnexpectedMembers", () => {
       ["planned@example.com"],
       [{ email: " Planned@Example.com ", role: "MEMBER" }],
       NO_SECONDARY_EMAILS,
+      KNOWN,
     );
 
     expect(result).toEqual([]);
@@ -55,6 +85,7 @@ describe("findUnexpectedMembers", () => {
       ["planned@example.com"],
       [{ email: "coaches@cyccommunitysailing.org", role: "MANAGER" }],
       NO_SECONDARY_EMAILS,
+      KNOWN,
     );
 
     expect(result).toEqual([]);
@@ -66,6 +97,7 @@ describe("findUnexpectedMembers", () => {
       ["planned@example.com"],
       [{ email: "stray-owner@example.com", role: "OWNER" }],
       NO_SECONDARY_EMAILS,
+      KNOWN,
     );
 
     expect(result.map((finding) => finding.kind)).toEqual(["unexpected_member"]);
@@ -76,7 +108,8 @@ describe("findUnexpectedMembers", () => {
       { email: "class@cyccommunitysailing.org" },
       ["planned@example.com"],
       [{ email: "old-address@example.com", role: "MEMBER" }],
-      new Set(["old-address@example.com"]),
+      new Map([["old-address@example.com", "person-1"]]),
+      KNOWN,
     );
 
     expect(result).toEqual([
@@ -85,7 +118,7 @@ describe("findUnexpectedMembers", () => {
         kind: "secondary_email_member",
         subject: "class@cyccommunitysailing.org",
         detail:
-          "old-address@example.com is a member of class@cyccommunitysailing.org but is a known secondary address, not a primary one",
+          "Person person-1 is a member of class@cyccommunitysailing.org by a secondary address, not their primary one",
       },
     ]);
   });
@@ -95,7 +128,8 @@ describe("findUnexpectedMembers", () => {
       { email: "class@cyccommunitysailing.org" },
       ["planned@example.com"],
       [{ email: "unknown@example.com", role: "MEMBER" }],
-      new Set(["old-address@example.com"]),
+      new Map([["old-address@example.com", "person-1"]]),
+      KNOWN,
     );
 
     expect(result.map((finding) => finding.kind)).toEqual(["unexpected_member"]);
@@ -112,7 +146,7 @@ describe("findSecondaryEmailAddresses", () => {
       ],
     );
 
-    expect(result).toEqual(new Set(["old-address@example.com"]));
+    expect(result).toEqual(new Map([["old-address@example.com", "person-1"]]));
   });
 
   it("ignores a phone contact point", () => {
@@ -121,7 +155,7 @@ describe("findSecondaryEmailAddresses", () => {
       [{ person_id: "person-1", kind: "phone", normalized: "12065550100" }],
     );
 
-    expect(result).toEqual(new Set());
+    expect(result).toEqual(new Map());
   });
 
   it("ignores a contact point for a person outside the planned set", () => {
@@ -130,7 +164,7 @@ describe("findSecondaryEmailAddresses", () => {
       [{ person_id: "person-2", kind: "email", normalized: "someone-elses-old-address@example.com" }],
     );
 
-    expect(result).toEqual(new Set());
+    expect(result).toEqual(new Map());
   });
 });
 
@@ -141,6 +175,7 @@ describe("findStaleMembers", () => {
       ["current@example.com"],
       ["current@example.com", "aged-out@example.com"],
       [{ email: "aged-out@example.com", role: "MEMBER" }],
+      KNOWN,
     );
 
     expect(result).toEqual([
@@ -149,7 +184,7 @@ describe("findStaleMembers", () => {
         kind: "stale_member",
         subject: "class@cyccommunitysailing.org",
         detail:
-          "aged-out@example.com is a member of class@cyccommunitysailing.org from a past season, with no current or upcoming camp",
+          "Person person-aged-out is a member of class@cyccommunitysailing.org from a past season, with no current or upcoming camp",
       },
     ]);
   });
@@ -160,6 +195,7 @@ describe("findStaleMembers", () => {
       ["current@example.com"],
       ["current@example.com"],
       [{ email: "current@example.com", role: "MEMBER" }],
+      KNOWN,
     );
 
     expect(result).toEqual([]);
@@ -171,6 +207,7 @@ describe("findStaleMembers", () => {
       ["current@example.com"],
       ["current@example.com", "aged-out@example.com"],
       [{ email: "aged-out@example.com", role: "MANAGER" }],
+      KNOWN,
     );
 
     expect(result).toEqual([]);
@@ -182,6 +219,7 @@ describe("findStaleMembers", () => {
       [],
       [],
       [{ email: "stranger@example.com", role: "MEMBER" }],
+      KNOWN,
     );
 
     expect(result).toEqual([]);
@@ -414,10 +452,10 @@ describe("findMissingGroupForArchivedTeamGroup", () => {
 describe("findInvalidEmails", () => {
   it("raises a clubspot-sync finding for an unusable email and nothing for a good, null or empty one", () => {
     const result = findInvalidEmails([
-      { id: "p1", first_name: "Sailor", last_name: "One", email: "206-555-0164" },
-      { id: "p2", first_name: "Ok", last_name: null, email: "ok@example.com" },
-      { id: "p3", first_name: "None", last_name: null, email: null },
-      { id: "p4", first_name: "Blank", last_name: null, email: "" },
+      { id: "p1", email: "206-555-0164" },
+      { id: "p2", email: "ok@example.com" },
+      { id: "p3", email: null },
+      { id: "p4", email: "" },
     ]);
 
     expect(result).toEqual([
@@ -425,7 +463,7 @@ describe("findInvalidEmails", () => {
         source: "clubspot-sync",
         kind: "invalid_email",
         subject: "p1",
-        detail: 'Sailor One has an unusable email: "206-555-0164"',
+        detail: "Person p1 has an email that isn't a usable address",
       },
     ]);
   });
