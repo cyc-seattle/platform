@@ -95,14 +95,14 @@ describe("normalization", () => {
   });
 
   it("toE164 keeps a number with an extension or a note as typed, rather than drop them", () => {
-    expect(toE164("206-555-1234 x12")).toBe("206-555-1234 x12");
-    expect(toE164("(206) 555-1234 ext. 5")).toBe("(206) 555-1234 ext. 5");
-    expect(toE164("206 555 1234 cell")).toBe("206 555 1234 cell");
+    expect(toE164("206-555-0123 x12")).toBe("206-555-0123 x12");
+    expect(toE164("(206) 555-0123 ext. 5")).toBe("(206) 555-0123 ext. 5");
+    expect(toE164("206 555 0123 cell")).toBe("206 555 0123 cell");
   });
 
   it("toE164 keeps a number that isn't valid as typed", () => {
     expect(toE164("000-000-0000")).toBe("000-000-0000");
-    expect(toE164("555-1234")).toBe("555-1234");
+    expect(toE164("555-0123")).toBe("555-0123");
   });
 
   it("toE164 keeps a number it can't parse as typed, and treats a blank as no value", () => {
