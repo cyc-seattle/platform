@@ -9,6 +9,8 @@
 //   Its hours on programs are those its plan's last results give, or its bookings' with none.
 // - A position with a salary and no hours on programs gets a booking of its paid hours a year, or 1 with none, to its
 //   remainder pool, or its Financial Plan's management pool, so no salary stays on the whole club.
+// - The frozen 2026 plans' two Junior program directors get the rest of their year booked to their areas, and 520 hours
+//   for management and general, so a copy of one has their 2,080 hours.
 // - plan_salaried_positions.paid_hours_per_year, .ga_share and .remainder_pool_id go.
 //
 // It changes frozen Financial Plans, which the frozen-plans rules forbid, so both tables' triggers are off for its
@@ -32,6 +34,21 @@ const RESULTS = [
 ];
 
 const literal = (value) => `'${value.replaceAll("'", "''")}'`;
+
+const [DOUBLEHANDED, LEARN_TO_SAIL, SUMMER] = [
+  "169a7e7a-671b-44f9-812c-d51bcf2c7638",
+  "4ac04ef1-1ba1-4a96-b567-fca63bcac6d9",
+  "b0dfe7a5-c36e-49e8-8d46-52cfdf1147d3",
+];
+/** The rest of each frozen 2026 Junior program director's year: position, program area, hours. */
+const FROZEN_DIRECTORS = [
+  // "2026 as originally planned": they coached only Doublehanded.
+  ["401ea732-30ec-4eaf-a4b6-f5cf0a060681", DOUBLEHANDED, 1172],
+  // "2026 re-planned for Fall": the hours later plans book for the Sailing Director, the same position.
+  ["b4973fd1-6f05-47fd-8f2c-483c2b473931", SUMMER, 843.3],
+  ["b4973fd1-6f05-47fd-8f2c-483c2b473931", LEARN_TO_SAIL, 70.5],
+  ["b4973fd1-6f05-47fd-8f2c-483c2b473931", DOUBLEHANDED, 184.2],
+];
 
 const SQL = `
 DO $migration$
@@ -82,6 +99,22 @@ BEGIN
         OR (program_hours <= 0 AND coalesce(annual_salary_cents, 0) <> 0)
       );
 
+  -- A one-off, by the maintainer's choice: the frozen 2026 plans' Junior program directors coached only part of their
+  -- year, and the rest went to the areas later plans book the Sailing Director's to. So a copy of one has their 2,080
+  -- hours, with 520 for management and general.
+  IF to_regclass('program_areas') IS NOT NULL THEN
+    INSERT INTO plan_salaried_bookings (id, plan_id, position_id, program_area_id, hours)
+      SELECT gen_random_uuid(), s.plan_id, s.id, a.id, v.hours
+        FROM (VALUES
+          ${FROZEN_DIRECTORS.map(([position, area, hours]) => `(${literal(position)}::uuid, ${literal(area)}::uuid, ${hours})`).join(", ")}
+        ) v (position_id, program_area_id, hours)
+        JOIN plan_salaried_positions s ON s.id = v.position_id
+        JOIN program_areas a ON a.id = v.program_area_id;
+    UPDATE plan_salaried_bookings SET hours = 520
+      WHERE pool_id IS NOT NULL
+        AND position_id IN (${[...new Set(FROZEN_DIRECTORS.map(([position]) => position))].map((id) => `${literal(id)}::uuid`).join(", ")});
+  END IF;
+
   ALTER TABLE plan_salaried_positions DROP COLUMN paid_hours_per_year, DROP COLUMN ga_share,
     DROP COLUMN remainder_pool_id;
   ALTER TABLE plan_salaried_bookings ENABLE TRIGGER USER;
@@ -120,4 +153,4 @@ async function up(knex) {
 // One way: the hours for management and general are bookings.
 async function down() {}
 
-module.exports = { up, down, SQL, RESULTS };
+module.exports = { up, down, SQL, RESULTS, FROZEN_DIRECTORS };

@@ -1,6 +1,6 @@
 import { PGlite } from "@electric-sql/pglite";
 import { describe, expect, it } from "vitest";
-import { RESULTS, up } from "../stacks/backend/migrations/cyc0052-salaried-hours.cjs";
+import { FROZEN_DIRECTORS, RESULTS, up } from "../stacks/backend/migrations/cyc0052-salaried-hours.cjs";
 
 // Each position's management and general share becomes hours booked to a pool, and its three fields go, in a real
 // Postgres (PGlite), with triggers like the frozen-plans hook's that refuse every write to a frozen plan's rows, and to
@@ -14,6 +14,10 @@ const migrate = async (db: PGlite) => {
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const [ADMIN, GA, OTHER_GA] = [id(30), id(31), id(32)];
 const [DIRECTOR, FACILITIES, COACH, NOBODY, LISTED] = [id(40), id(41), id(42), id(43), id(44)];
+// The frozen 2026 plan whose Junior program director is the later Sailing Director, and its areas.
+const JUNIOR = FROZEN_DIRECTORS[1]![0];
+// Doublehanded, Summer and Learn to Sail.
+const AREAS = [...new Set(FROZEN_DIRECTORS.map(([, area]) => area))];
 
 async function before() {
   const db = await PGlite.create();
@@ -24,6 +28,8 @@ async function before() {
     CREATE TABLE plan_salaried_positions (id uuid PRIMARY KEY, plan_id uuid NOT NULL, name varchar(255),
       annual_salary_cents integer, paid_hours_per_year integer, ga_share numeric(12, 4),
       remainder_pool_id uuid REFERENCES plan_pools (id));
+    CREATE TABLE program_areas (id uuid PRIMARY KEY, name varchar(255));
+    INSERT INTO program_areas (id) VALUES ${AREAS.map((a) => `('${a}')`).join(", ")};
     CREATE TABLE plan_salaried_bookings (id uuid PRIMARY KEY, plan_id uuid NOT NULL, position_id uuid NOT NULL,
       product_id uuid, program_area_id uuid, hours numeric(12, 4) NOT NULL);
     ${RESULTS.map((t) => `CREATE TABLE ${t} (id serial PRIMARY KEY, financial_plan_id uuid NOT NULL);`).join("\n")}
@@ -47,12 +53,13 @@ async function before() {
       -- No hours, no pool and no paid hours: 1 hour, so its salary goes there too.
       ('${LISTED}', '${id(10)}', 'Listed', 100, NULL, 0.5, NULL),
       -- No salary: nothing to book.
-      ('${id(45)}', '${id(10)}', 'Volunteer', 0, NULL, NULL, NULL);
+      ('${id(45)}', '${id(10)}', 'Volunteer', 0, NULL, NULL, NULL),
+      ('${JUNIOR}', '${id(11)}', 'Junior program director', 8100000, 2080, 0.25, '${OTHER_GA}');
     INSERT INTO plan_salaried_bookings VALUES
       ('${id(50)}', '${id(10)}', '${DIRECTOR}', NULL, '${id(60)}', 1098),
       ('${id(51)}', '${id(11)}', '${COACH}', '${id(61)}', NULL, 300);
     INSERT INTO plan_result_positions (financial_plan_id, position_id, salaried_coaching_hours, booking_hours)
-      VALUES ('${id(100)}', '${DIRECTOR}', 546, 1098);
+      VALUES ('${id(100)}', '${DIRECTOR}', 546, 1098), ('${id(101)}', '${JUNIOR}', 462, 0);
     ${RESULTS.filter((t) => t !== "plan_result_positions")
       .map((t) => `INSERT INTO ${t} (financial_plan_id) VALUES ('${id(100)}'), ('${id(101)}'), ('${id(102)}');`)
       .join("\n")}
@@ -91,7 +98,26 @@ describe("the salaried hours migration", { timeout: 30_000 }, () => {
       { plan_id: id(11), position_id: COACH, pool_id: OTHER_GA, hours: 100 },
       { plan_id: id(10), position_id: NOBODY, pool_id: GA, hours: 100 },
       { plan_id: id(10), position_id: LISTED, pool_id: GA, hours: 1 },
+      { plan_id: id(11), position_id: JUNIOR, pool_id: OTHER_GA, hours: 520 },
     ]);
+  });
+
+  it("books the rest of a frozen 2026 Junior program director's year to its areas, to 2,080 hours", async () => {
+    const db = await before();
+    await migrate(db);
+    const booked = await rows(
+      db,
+      `SELECT program_area_id, pool_id, hours::float AS hours FROM plan_salaried_bookings WHERE position_id = '${JUNIOR}'
+        ORDER BY hours DESC`,
+    );
+    expect(booked).toEqual([
+      { program_area_id: AREAS[1], pool_id: null, hours: 843.3 },
+      { program_area_id: null, pool_id: OTHER_GA, hours: 520 },
+      { program_area_id: AREAS[0], pool_id: null, hours: 184.2 },
+      { program_area_id: AREAS[2], pool_id: null, hours: 70.5 },
+    ]);
+    // With its 462 hours coaching.
+    expect(462 + (booked as { hours: number }[]).reduce((t, b) => t + b.hours, 0)).toBeCloseTo(2080);
   });
 
   it("removes the three fields, and turns the triggers back on", async () => {
