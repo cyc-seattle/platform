@@ -474,7 +474,7 @@ A block, in `plan_activity_blocks`, is the activities on one date whose offering
 
 A program area's plan holds only offerings of that area's programs, and the engine warns about any other.
 
-A budget line counts in its `fiscal_year`. Capital goes in the Operations Plan's ranked `plan_capital_items`, and the database refuses a budget line on an asset account. A cost on a product or a program area is divided among its offerings by MTDC (modified total direct costs: an offering's direct costs, less those on accounts excluded from MTDC). Whether a cost counts is set on its account: clearing an account's `included_in_mtdc` leaves every cost on it out, as [2 CFR 200.1](https://www.ecfr.gov/current/title-2/section-200.1) does for equipment, rent, participant support and the rest.
+A budget line counts in its `fiscal_year`. Capital goes in the Operations Plan's ranked `plan_capital_items`, and the database refuses a budget line on an asset account, or making an account with budget lines an asset. A cost on a product or a program area is divided among its offerings by MTDC (modified total direct costs: an offering's direct costs, less those on accounts excluded from MTDC). Whether a cost counts is set on its account: clearing an account's `included_in_mtdc` leaves every cost on it out, as [2 CFR 200.1](https://www.ecfr.gov/current/title-2/section-200.1) does for equipment, rent, participant support and the rest.
 
 `plan_labor_lines` hold labor not tied to an activity, such as head-instructor weeks, training and boat-maintenance labor, priced at a staff level.
 

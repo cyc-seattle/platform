@@ -9,6 +9,7 @@ import { frozenPlansConfig } from "../stacks/backend/policies.ts";
 import {
   ACTIVE_STAYS,
   ARCHIVED_NOT_ACTIVE,
+  ASSET_WITH_LINES,
   BONUS_IN_OPERATIONS,
   CAPITAL_IN_LIST,
   copyOrder,
@@ -858,6 +859,24 @@ describe("the frozen-plans triggers", { timeout: 30_000 }, () => {
       );
       const added = await w.insert("plan_budget_lines", { ...line, account_id: office, amount_cents: 1 });
       expect(await w.update("plan_budget_lines", added, { account_id: equipment })).toEqual(refusal(CAPITAL_IN_LIST));
+    });
+
+    it("refuse making an account with budget lines an asset, and take it once its lines are gone", async () => {
+      const { draftSet } = await plans(db, 2513);
+      const operations = await w.insert("plans", { financial_plan_id: draftSet, kind: "operations" });
+      const boats = await w.insert("accounts", { number: "6200", name: "Boats", type: "expense" });
+      const line = await w.insert("plan_budget_lines", {
+        plan_id: operations,
+        name: "Powerboat",
+        cost_center_type: "org",
+        fiscal_year: 2513,
+        account_id: boats,
+        amount_cents: 1,
+      });
+      expect(await w.update("accounts", boats, { name: "Powerboats" })).toBeUndefined();
+      expect(await w.update("accounts", boats, { type: "asset" })).toEqual(refusal(ASSET_WITH_LINES));
+      expect(await w.remove("plan_budget_lines", line)).toBeUndefined();
+      expect(await w.update("accounts", boats, { type: "asset" })).toBeUndefined();
     });
 
     it("rank an item added with no rank after the plan's others", async () => {

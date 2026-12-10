@@ -351,8 +351,9 @@ Data warnings about staff and boats:
 - A labor line costs its hours × its staff level's rate, and is a wage. A volunteer's rate is $0.
 - A cost on a product, or on a program area, is divided among its offerings that year by MTDC. If it
   has no offerings that year, the cost stays where it is and the engine shows a warning.
-- A budget line is never capital: the database refuses one on an asset account. Capital goes in
-  `plan_capital_items`.
+- A budget line is never capital: the database refuses one on an asset account, and refuses making
+  an account with budget lines an asset. Capital goes in `plan_capital_items`. A line on an asset
+  account from before then is left out, with a warning (`capital_budget_line`).
 
 ### Capital
 

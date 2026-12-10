@@ -109,10 +109,22 @@ function warnCostShift(ctx: Context, line: Pick<PlanBudgetLine, "plan_id" | "id"
   else if (line.cost_center_type === "pool") warn(`${line.name} is charged to an indirect cost pool.`);
 }
 
-/** Records the plan year's `plan_budget_lines`. None is capital: the database refuses one on an asset account. */
+/**
+ * Records the plan year's `plan_budget_lines`. Capital goes in the capital list, so a line on an asset account, which
+ * the database refuses but can be left from before it did, is left out, with a warning.
+ */
 export function bookBudgetLines(ctx: Context, booker: CostCenterBooker): void {
   for (const line of ctx.data.plan_budget_lines) {
     if (line.fiscal_year !== ctx.data.fiscal_year) continue;
+    if (ctx.accountType(line.account_id) === "asset") {
+      ctx.warn(
+        "capital_budget_line",
+        `${line.name} is on an asset account, so it's left out. Add it to the capital list instead.`,
+        line.id,
+        { plan_id: line.plan_id },
+      );
+      continue;
+    }
     if (!checkCostCenter(ctx, line.cost_center_type, line.cost_center_id, line.id)) continue;
     warnCostShift(ctx, line);
     booker.add({

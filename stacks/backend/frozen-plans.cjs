@@ -6,8 +6,8 @@
 // whether it's archived, and turning it back into a draft to correct it. Its filters refuse such a request with a clear 403, and stamp who froze a
 // Financial Plan. Directus skips filters on some paths, such as a flow's data steps, so the
 // database triggers it installs refuse the same writes on every path.
-// The same triggers refuse a budget line on an asset account, which goes in the capital list instead, and rank a
-// capital item added with no rank after its plan's others.
+// The same triggers refuse a budget line on an asset account, which goes in the capital list instead, or an account
+// becoming an asset while budget lines are on it, and rank a capital item added with no rank after its plan's others.
 // It also copies a new Financial Plan's parent into it, and works out its results: a draft's again
 // after each change to what they're worked out from, and a frozen one's once, when it's frozen.
 
@@ -28,6 +28,7 @@ const OFFERINGS = "plan_offerings";
 const CATALOG_OFFERINGS = "offerings";
 const PLAN_SESSIONS = "plan_sessions";
 const PLAN_TERMS = "plan_terms";
+const ACCOUNTS = "accounts";
 const BUDGET_LINES = "plan_budget_lines";
 const CAPITAL_ITEMS = "plan_capital_items";
 
@@ -55,6 +56,8 @@ const BONUS_IN_OPERATIONS = "A bonus goes in the Operations Plan.";
 const SHORT_NOTES = "Each note is one line of at most 280 characters.";
 const CAPITAL_IN_LIST =
   "A purchase on an asset account goes in the capital list, where it has a rank. Add it there, not as a budget line.";
+const ASSET_WITH_LINES =
+  "An account with budget lines can't become an asset account. Move its lines to the capital list first.";
 const ONE_TERM_NAME =
   "An Operations Plan has each term name once, and one term with no name, which covers the whole year.";
 const NEEDS_PRODUCT = "A planned offering needs a program or product, or a catalog offering to take one from.";
@@ -99,6 +102,7 @@ const REASONS = {
   [BONUS_IN_OPERATIONS]: 400,
   [SHORT_NOTES]: 400,
   [CAPITAL_IN_LIST]: 400,
+  [ASSET_WITH_LINES]: 400,
   [ONE_TERM_NAME]: 400,
 };
 /** The SQLSTATE every trigger raises, so the hook can tell its refusals from other errors. */
@@ -265,11 +269,12 @@ async function checkActual(collection, payload, keys, lookup) {
  */
 /**
  * A new capital item with no rank, ranked after its plan's others. Directus refuses a required field left empty before
- * the trigger that does the same can fill it.
+ * the trigger that does the same can fill it. `db` is the create's transaction, which holds the trigger's lock.
  */
 async function withRank(payload, db) {
   const planId = keyOf(payload.plan_id);
   if (payload.sort != null || !planId) return payload;
+  await db.raw("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))", [`cyc_plan_capital|${planId}`]);
   const ranks = (await db(CAPITAL_ITEMS).select("sort").where("plan_id", planId)).map((row) => row.sort ?? 0);
   return { ...payload, sort: Math.max(0, ...ranks) + 1 };
 }
@@ -341,7 +346,7 @@ function columnsNeeded(config) {
       "archived_at",
       "effective_from",
     ],
-    accounts: ["id", "type"],
+    [ACCOUNTS]: ["id", "type"],
     ...Object.fromEntries(config.results.map((table) => [table, ["id", "financial_plan_id"]])),
     ...Object.fromEntries(
       config.rows.map((table) => [
@@ -608,6 +613,18 @@ BEGIN
 END
 $fn$`;
 
+  // A budget line is never capital, so an account with lines stays what it is (cyc-seattle/platform#503).
+  const account = `
+CREATE OR REPLACE FUNCTION cyc_frozen_plans_account() RETURNS trigger LANGUAGE plpgsql AS $fn$
+BEGIN
+  IF NEW.type = 'asset' AND OLD.type IS DISTINCT FROM 'asset'
+    AND EXISTS (SELECT 1 FROM ${BUDGET_LINES} b WHERE b.account_id = NEW.id) THEN
+    ${raise(ASSET_WITH_LINES)};
+  END IF;
+  RETURN NEW;
+END
+$fn$`;
+
   const trigger = (table, fn, events, args = []) => [
     `DROP TRIGGER IF EXISTS cyc_frozen_plans ON ${table}`,
     `CREATE TRIGGER cyc_frozen_plans BEFORE ${events} ON ${table} FOR EACH ROW EXECUTE FUNCTION ${fn}(${args
@@ -620,6 +637,8 @@ $fn$`;
     result,
     plan,
     set,
+    account,
+    ...trigger(ACCOUNTS, "cyc_frozen_plans_account", "UPDATE"),
     ...trigger(PLANS, "cyc_frozen_plans_plan", all),
     ...trigger(SETS, "cyc_frozen_plans_set", all),
     // One Financial Plan for an organization's year active from each date, should two writes race the trigger.
@@ -632,7 +651,7 @@ $fn$`;
 }
 
 /** The tables that get a trigger. */
-const triggered = (config) => [PLANS, SETS, ...config.results, ...config.rows];
+const triggered = (config) => [ACCOUNTS, PLANS, SETS, ...config.results, ...config.rows];
 
 /** A hash of the triggers `config` installs, which the install records on a function it makes. */
 function fingerprint(config) {
@@ -1754,4 +1773,5 @@ module.exports.ACTIVE_STAYS = ACTIVE_STAYS;
 module.exports.BONUS_IN_OPERATIONS = BONUS_IN_OPERATIONS;
 module.exports.SHORT_NOTES = SHORT_NOTES;
 module.exports.CAPITAL_IN_LIST = CAPITAL_IN_LIST;
+module.exports.ASSET_WITH_LINES = ASSET_WITH_LINES;
 module.exports.holdsPolicy = holdsPolicy;

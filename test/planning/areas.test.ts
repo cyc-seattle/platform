@@ -179,7 +179,16 @@ describe("the organization's totals", () => {
         budgetLine({ cost_center_type: "offering", cost_center_id: "o", amount_cents: 9_000_000 }),
         budgetLine({ account_id: donations.id, function: "fundraising", amount_cents: 3_000_000 }),
         budgetLine({ account_id: A.insurance, function: "fundraising", amount_cents: 500_000 }),
-        budgetLine({ account_id: capitalAccount.id, amount_cents: 2_000_000 }),
+      ],
+      plan_capital_items: [
+        {
+          id: "boat",
+          plan_id: "v-ops",
+          name: "Powerboat",
+          amount_cents: 2_000_000,
+          account_id: capitalAccount.id,
+          sort: 1,
+        },
       ],
     });
     const out = computePlan(data);
