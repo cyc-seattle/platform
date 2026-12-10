@@ -134,14 +134,11 @@ export function realisticPlan(): PlanData {
     ...v("director"),
     name: "Program Director",
     annual_salary_cents: 7_000_000,
-    paid_hours_per_year: 2080,
-    ga_share: 0.2,
   });
   const facilities = position({
     ...v("facilities"),
     name: "Facilities Manager",
     annual_salary_cents: 5_200_000,
-    paid_hours_per_year: 2080,
   });
 
   // What the planner, or their AI, gives each block: staff, powerboats, equipment and boats.
@@ -225,8 +222,6 @@ export function realisticPlan(): PlanData {
 
   const ga = pool({ ...v("pool-ga"), name: "G&A" });
   const admin = pool({ ...v("pool-admin"), name: "Program admin", function: "program" });
-  director.remainder_pool_id = admin.id;
-  facilities.remainder_pool_id = ga.id;
 
   return emptyPlan({
     fiscal_year: 2027,
@@ -303,8 +298,23 @@ export function realisticPlan(): PlanData {
         program_area_id: null,
         hours: 80,
       },
-      // With its coaching, these fill the 80% of its 2,080 hours that isn't G&A.
       { ...v("director-adults"), position_id: director.id, product_id: null, program_area_id: adults.id, hours: 1500 },
+      {
+        ...v("director-admin"),
+        position_id: director.id,
+        product_id: null,
+        program_area_id: null,
+        pool_id: admin.id,
+        hours: 416,
+      },
+      {
+        ...v("facilities-ga"),
+        position_id: facilities.id,
+        product_id: null,
+        program_area_id: null,
+        pool_id: ga.id,
+        hours: 2080,
+      },
     ],
     plan_boat_rates: [
       { ...v("rate-opti"), boat_class_id: "opti", maintenance_per_boat_hour_cents: 35 },

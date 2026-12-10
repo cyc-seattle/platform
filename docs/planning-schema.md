@@ -496,12 +496,12 @@ erDiagram
     plans ||--o{ plan_capital_items : contains
     accounts ||--o{ plan_capital_items : "booked to"
     boat_classes ||--o{ plan_boat_rates : "rate for"
-    plan_salaried_positions ||--o{ plan_salaried_bookings : "management hours"
+    plan_salaried_positions ||--o{ plan_salaried_bookings : "hours"
     products |o--o{ plan_salaried_bookings : "booked to"
     program_areas |o--o{ plan_salaried_bookings : "booked to"
+    plan_pools |o--o{ plan_salaried_bookings : "booked to"
     plans ||--o{ plan_revenue_charges : contains
     accounts ||--o{ plan_revenue_charges : "booked to"
-    plan_salaried_positions }o--o| plan_pools : "rest of salary to"
     people |o--o{ plan_salaried_positions : "in the position"
     plan_bonus_owners ||--o{ plan_bonus_owner_products : owns
     plan_salaried_positions |o--o{ plan_bonus_owners : "paid by"
@@ -526,16 +526,14 @@ erDiagram
     plan_salaried_positions {
         string name
         int annual_salary_cents
-        int paid_hours_per_year
-        decimal ga_share
-        uuid remainder_pool_id FK
         int hourly_coaching_rate_cents "its own rate, when paid by the hour"
         uuid person_id FK "the person in it"
     }
     plan_salaried_bookings {
         uuid position_id FK
-        uuid product_id FK "or the area"
-        uuid program_area_id FK "or the product"
+        uuid product_id FK "or the area or the pool"
+        uuid program_area_id FK "or the product or the pool"
+        uuid pool_id FK "or the product or the area"
         decimal hours
     }
     plan_boat_rates {

@@ -301,7 +301,7 @@ collections:
       hidden: false
       icon: work
       item_duplication_fields: null
-      note: A salaried position, and where the part of its salary not charged to programs goes.
+      note: A salaried position. Its salary is split over the hours booked to it in Salaried bookings, and the hours it coaches on salary.
       preview_url: null
       singleton: false
       sort: null
@@ -322,12 +322,12 @@ collections:
       collapse: open
       collection: plan_salaried_bookings
       color: null
-      display_template: "{{position_id.name}}: {{product_id.name}} ({{hours}} h)"
+      display_template: "{{position_id.name}}: {{product_id.name}}{{program_area_id.name}}{{pool_id.name}} ({{hours}} h)"
       group: Planning
       hidden: false
       icon: schedule
       item_duplication_fields: null
-      note: Hours of a salaried position booked to a product.
+      note: Hours of a salaried position's year, booked to a product, a program area, or an indirect cost pool such as Management and general. Its salary is split over these hours and the hours it coaches on salary.
       preview_url: null
       singleton: false
       sort: null
@@ -4197,132 +4197,6 @@ fields:
       foreign_key_table: null
       foreign_key_column: null
   - collection: plan_salaried_positions
-    field: paid_hours_per_year
-    type: integer
-    meta:
-      collection: plan_salaried_positions
-      conditions: null
-      display: null
-      display_options: null
-      field: paid_hours_per_year
-      group: null
-      hidden: false
-      interface: input
-      note: null
-      options: null
-      readonly: false
-      required: false
-      searchable: true
-      sort: 6
-      special: null
-      translations: null
-      validation: null
-      validation_message: null
-      width: full
-    schema:
-      name: paid_hours_per_year
-      table: plan_salaried_positions
-      data_type: integer
-      default_value: null
-      max_length: null
-      numeric_precision: 32
-      numeric_scale: 0
-      is_nullable: true
-      is_unique: false
-      is_indexed: false
-      is_primary_key: false
-      is_generated: false
-      generation_expression: null
-      has_auto_increment: false
-      foreign_key_table: null
-      foreign_key_column: null
-  - collection: plan_salaried_positions
-    field: ga_share
-    type: decimal
-    meta:
-      collection: plan_salaried_positions
-      conditions: null
-      display: null
-      display_options: null
-      field: ga_share
-      group: null
-      hidden: false
-      interface: input
-      note: The share of its salary that is management and general. 0.2 means 20%.
-      options: null
-      readonly: false
-      required: false
-      searchable: true
-      sort: 8
-      special: null
-      translations:
-        - language: en-US
-          translation: Management and general share
-      validation: null
-      validation_message: null
-      width: full
-    schema:
-      name: ga_share
-      table: plan_salaried_positions
-      data_type: numeric
-      default_value: null
-      max_length: null
-      numeric_precision: 12
-      numeric_scale: 4
-      is_nullable: true
-      is_unique: false
-      is_indexed: false
-      is_primary_key: false
-      is_generated: false
-      generation_expression: null
-      has_auto_increment: false
-      foreign_key_table: null
-      foreign_key_column: null
-  - collection: plan_salaried_positions
-    field: remainder_pool_id
-    type: uuid
-    meta:
-      collection: plan_salaried_positions
-      conditions: null
-      display: related-values
-      display_options:
-        template: "{{name}}"
-      field: remainder_pool_id
-      group: null
-      hidden: false
-      interface: select-dropdown-m2o
-      note: The pool that takes the salary its hours don't charge to programs.
-      options: null
-      readonly: false
-      required: false
-      searchable: true
-      sort: 9
-      special:
-        - m2o
-      translations:
-        - language: en-US
-          translation: Remainder pool
-      validation: null
-      validation_message: null
-      width: full
-    schema:
-      name: remainder_pool_id
-      table: plan_salaried_positions
-      data_type: uuid
-      default_value: null
-      max_length: null
-      numeric_precision: null
-      numeric_scale: null
-      is_nullable: true
-      is_unique: false
-      is_indexed: false
-      is_primary_key: false
-      is_generated: false
-      generation_expression: null
-      has_auto_increment: false
-      foreign_key_table: plan_pools
-      foreign_key_column: id
-  - collection: plan_salaried_positions
     field: hourly_coaching_rate_cents
     type: integer
     meta:
@@ -4506,7 +4380,7 @@ fields:
       group: null
       hidden: false
       interface: select-dropdown-m2o
-      note: The product the hours are for. Set this or the program area, not both.
+      note: The product the hours are for. Set one of the product, the program area and the pool.
       options:
         filter:
           programs:
@@ -4555,7 +4429,7 @@ fields:
       group: null
       hidden: false
       interface: select-dropdown-m2o
-      note: The program area the hours are for, shared among its offerings. Set this or the product, not both.
+      note: The program area the hours are for, shared among its offerings. Set one of the product, the program area and the pool.
       options: null
       readonly: false
       required: false
@@ -4585,6 +4459,50 @@ fields:
       generation_expression: null
       has_auto_increment: false
       foreign_key_table: program_areas
+      foreign_key_column: id
+  - collection: plan_salaried_bookings
+    field: pool_id
+    type: uuid
+    meta:
+      collection: plan_salaried_bookings
+      conditions: null
+      display: related-values
+      display_options:
+        template: "{{name}}"
+      field: pool_id
+      group: null
+      hidden: false
+      interface: select-dropdown-m2o
+      note: The indirect cost pool the hours are for, such as Management and general. Set one of the product, the program area and the pool.
+      options: null
+      readonly: false
+      required: false
+      searchable: true
+      sort: 6
+      special:
+        - m2o
+      translations:
+        - language: en-US
+          translation: Pool
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: pool_id
+      table: plan_salaried_bookings
+      data_type: uuid
+      default_value: null
+      max_length: null
+      numeric_precision: null
+      numeric_scale: null
+      is_nullable: true
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: plan_pools
       foreign_key_column: id
   - collection: plan_salaried_bookings
     field: hours
@@ -12949,27 +12867,6 @@ relations:
       constraint_name: plan_salaried_positions_plan_id_foreign
       on_update: NO ACTION
       on_delete: CASCADE
-  - collection: plan_salaried_positions
-    field: remainder_pool_id
-    related_collection: plan_pools
-    meta:
-      junction_field: null
-      many_collection: plan_salaried_positions
-      many_field: remainder_pool_id
-      one_allowed_collections: null
-      one_collection: plan_pools
-      one_collection_field: null
-      one_deselect_action: nullify
-      one_field: null
-      sort_field: null
-    schema:
-      table: plan_salaried_positions
-      column: remainder_pool_id
-      foreign_key_table: plan_pools
-      foreign_key_column: id
-      constraint_name: plan_salaried_positions_remainder_pool_id_foreign
-      on_update: NO ACTION
-      on_delete: NO ACTION
   - collection: plan_salaried_bookings
     field: plan_id
     related_collection: plans
@@ -13054,6 +12951,27 @@ relations:
       constraint_name: plan_salaried_bookings_program_area_id_foreign
       on_update: NO ACTION
       on_delete: RESTRICT
+  - collection: plan_salaried_bookings
+    field: pool_id
+    related_collection: plan_pools
+    meta:
+      junction_field: null
+      many_collection: plan_salaried_bookings
+      many_field: pool_id
+      one_allowed_collections: null
+      one_collection: plan_pools
+      one_collection_field: null
+      one_deselect_action: nullify
+      one_field: null
+      sort_field: null
+    schema:
+      table: plan_salaried_bookings
+      column: pool_id
+      foreign_key_table: plan_pools
+      foreign_key_column: id
+      constraint_name: plan_salaried_bookings_pool_id_foreign
+      on_update: NO ACTION
+      on_delete: NO ACTION
   - collection: plan_boat_rates
     field: plan_id
     related_collection: plans

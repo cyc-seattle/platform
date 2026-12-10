@@ -558,12 +558,11 @@ export const builders: Record<string, (fixed: Row) => Promise<Row>> = {
     inPlan(fixed, {
       name: `Position ${key("position")}`,
       annual_salary_cents: 5_000_000,
-      remainder_pool_id: samePlanId("plan_pools", fixed),
     }),
   plan_salaried_bookings: async (fixed) =>
     inPlan(fixed, {
       position_id: samePlanId("plan_salaried_positions", fixed),
-      product_id: row["products"],
+      pool_id: samePlanId("plan_pools", fixed),
       hours: 40,
     }),
   plan_boat_rates: async (fixed) =>

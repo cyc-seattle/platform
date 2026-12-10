@@ -1,4 +1,4 @@
-import type { Context } from "./context.ts";
+import type { Context, Entry } from "./context.ts";
 import { mtdc, revenue } from "./measures.ts";
 import {
   count,
@@ -13,7 +13,7 @@ import {
   termSteps,
   type Term,
 } from "./explain.ts";
-import { payrollTaxTerm } from "./payroll.ts";
+import { payrollTax, payrollTaxTerm } from "./payroll.ts";
 import { compareTerms, type OfferingTerms } from "./terms.ts";
 import type { BonusSummary, Id, PlanBonusOwner, PlanBonusOwnerProduct, PlanPayrollTax, PlanTerm } from "./types.ts";
 
@@ -50,8 +50,9 @@ interface Share {
  *
  * Each program's bonus base is revenue − direct costs − its shared cost rate × its MTDC, and the owner earns its bonus
  * rate on it. The shared cost rate is set, so no other program's year moves the base. Scholarships never lower it
- * (cyc-seattle/platform#479), and every base is calculated before any bonus is booked, so no bonus counts in one. A
- * bonus pays for no hours, so no tax by the hour is charged on it. Returns each bonus, by owner and term.
+ * (cyc-seattle/platform#479), nor does the salary of the position the bonus pays, or its taxes. Every base is
+ * calculated before any bonus is booked, so no bonus counts in one. A bonus pays for no hours, so no tax by the hour is
+ * charged on it. Returns each bonus, by owner and term.
  */
 export function bookBonuses(ctx: Context, terms: OfferingTerms): BonusSummary[] {
   ctx.settle();
@@ -241,6 +242,28 @@ function areaOf(ctx: Context, owner: PlanBonusOwner): Id | null {
   return areas.size === 1 ? ([...areas][0] ?? null) : null;
 }
 
+const isOwnSalary = (e: Entry, position: Id | null) =>
+  position !== null && e.wages && e.line_key.startsWith(`salary:${position}:`);
+
+/**
+ * The bonus's own position's salary on each offering, and the payroll taxes on it, which its bonus base leaves out, so
+ * a bonus doesn't pay for its own salary.
+ */
+function ownSalaryOn(ctx: Context, position: Id | null): Map<Id, { cents: number; taxes: number }> {
+  const pay = new Map<Id, { cents: number; taxes: number }>();
+  if (position === null) return pay;
+  for (const e of ctx.entries) {
+    if (e.stage !== "direct" || e.cost_center_type !== "offering" || e.cost_center_id == null) continue;
+    if (!isOwnSalary(e, position)) continue;
+    const taxes = ctx.payrollTaxes.reduce((t, tax) => t + payrollTax(tax, e.amount, e.paid_hours), 0);
+    const sum = pay.get(e.cost_center_id) ?? { cents: 0, taxes: 0 };
+    sum.taxes += taxes;
+    sum.cents += e.amount + taxes;
+    pay.set(e.cost_center_id, sum);
+  }
+  return pay;
+}
+
 /**
  * Each term the owner's programs have an offering in, with each program's revenue, direct costs and MTDC there, in
  * term order and then no term. An owner with a `term_id` has only that term's. An area plan's bonus counts only that
@@ -288,16 +311,18 @@ function basesOf(ctx: Context, owner: PlanBonusOwner, terms: OfferingTerms): Bas
     }
     return program;
   };
+  const ownPay = ownSalaryOn(ctx, owner.position_id ?? null);
   const owned = new Map<Id, Id>();
   for (const o of ctx.data.plan_offerings) {
     if (!rows.has(o.product_id)) continue;
     owned.set(o.id, o.product_id);
     const term = terms.get(o.id) ?? null;
-    programOf(term, o.product_id).mtdc += Math.max(0, mtdc(ctx, o.id));
+    programOf(term, o.product_id).mtdc += Math.max(0, mtdc(ctx, o.id) - (ownPay.get(o.id)?.cents ?? 0));
     bases.get(term?.id ?? null)!.offeringIds.push(o.id);
   }
   for (const e of ctx.entries) {
     if (e.stage !== "direct" || e.cost_center_id == null || ctx.isScholarship(e.account_id)) continue;
+    if (isOwnSalary(e, owner.position_id ?? null)) continue;
     let program: Program;
     if (e.cost_center_type === "offering" && owned.has(e.cost_center_id)) {
       program = programOf(terms.get(e.cost_center_id) ?? null, owned.get(e.cost_center_id)!);
@@ -307,6 +332,11 @@ function basesOf(ctx: Context, owner: PlanBonusOwner, terms: OfferingTerms): Bas
     const type = ctx.accountType(e.account_id);
     if (type === "revenue") program.revenue += e.amount;
     else if (type === "expense") program.direct += e.amount;
+  }
+  // Its salary's taxes are booked with every other wage's, so they come off by what they charge on it.
+  for (const [offering, pay] of ownPay) {
+    const product = owned.get(offering);
+    if (product !== undefined) programOf(terms.get(offering) ?? null, product).direct -= pay.taxes;
   }
   for (const base of bases.values()) {
     base.programs = order.flatMap((product) => {

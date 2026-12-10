@@ -194,14 +194,12 @@ Step(
       plan_id: plan,
       name: "Director",
       annual_salary_cents: cents(money),
-      paid_hours_per_year: 2080,
     });
     await adminCreate("plan_salaried_bookings", {
       id: randomUUID(),
       plan_id: plan,
       position_id: position.id,
       program_area_id: p.areas[0],
-      kind: "management",
       hours: Number(hours),
     });
   },
@@ -495,22 +493,20 @@ Step("a director's bonus, with its payroll tax, on the first offering only", asy
 });
 
 /** A salaried director in the Operations Plan. */
-async function salaried(name: string, salary: number, hours: number, gaShare: number | null = null): Promise<void> {
-  position = await p.operationsRow("plan_salaried_positions", {
-    name,
-    annual_salary_cents: salary,
-    paid_hours_per_year: hours,
-    ga_share: gaShare,
-  });
+async function salaried(name: string, salary: number): Promise<void> {
+  position = await p.operationsRow("plan_salaried_positions", { name, annual_salary_cents: salary });
 }
-Step("a salaried director on a {money} salary, for {count} hours a year", (_, money: string, hours: string) =>
-  salaried("Director", cents(money), Number(hours)),
-);
-Step(
-  "a salaried director on a {money} salary, for {count} hours a year, with {percent} on management and general",
-  (_, money: string, hours: string, percent: string) =>
-    salaried("Director", cents(money), Number(hours), share(percent)),
-);
+Step("a salaried director on a {money} salary", (_, money: string) => salaried("Director", cents(money)));
+/** The Management and general pool the director's hours are booked to. */
+let managementPool: string | undefined;
+Step("{count} of the director's hours booked to management and general", async (_, hours: string) => {
+  managementPool = await p.operationsRow("plan_pools", { name: "Management and general", function: "management" });
+  await p.operationsRow("plan_salaried_bookings", {
+    position_id: position,
+    pool_id: managementPool,
+    hours: Number(hours),
+  });
+});
 const coachingOf = async (offering: unknown) => {
   const salaries = await p.account("salaries");
   return p.total((l) => onOffering(offering, salaries)(l) && l.line_key.endsWith(":coaching"));
@@ -523,17 +519,15 @@ Step("the second offering pays {money} of the director's salary", async (_, mone
 });
 Step("{money} of the director's salary stays with the organization", async (_, money: string) => {
   const salaries = await p.account("salaries");
-  expect(
-    p.total((l) => l.cost_center_type === "org" && l.account_id === salaries && l.line_key.endsWith(":remainder")),
-  ).toBe(cents(money));
+  expect(p.total((l) => l.cost_center_type === "org" && l.account_id === salaries)).toBe(cents(money));
 });
-Step(
-  "the planner is warned that the director is booked for {count} hours, more than their {count} hours a year",
-  (_, booked: string, hoursAYear: string) => {
-    const warning = p.out.warnings.find((w) => w.code === "position_over_hours_a_year");
-    expect(warning?.message).toContain(`is booked for ${booked} hours, more than their ${hoursAYear} hours a year.`);
-  },
-);
+Step("{money} of the director's salary goes to management and general", async (_, money: string) => {
+  const salaries = await p.account("salaries");
+  expect(p.total((l) => l.pool_id === managementPool && l.account_id === salaries)).toBe(cents(money));
+});
+Step("the planner is warned that the director's salary isn't allocated to anything", () => {
+  expect(p.warned("salary_not_allocated")).toBe(true);
+});
 Step("the offering pays {money} of coaches' wages", async (_, money: string) => {
   expect(p.total(onOffering(first(), await p.account("coachWages")))).toBe(cents(money));
 });
@@ -578,7 +572,6 @@ Step("a director on a {money} salary, who's paid {money} an hour to coach", asyn
   position = await p.operationsRow("plan_salaried_positions", {
     name: "Director",
     annual_salary_cents: cents(salary),
-    paid_hours_per_year: 2000,
     hourly_coaching_rate_cents: cents(rate),
   });
 });
@@ -1026,7 +1019,6 @@ Step("a director on a {money} salary, with no hourly rate to coach", async (_, s
   position = await p.operationsRow("plan_salaried_positions", {
     name: "Director",
     annual_salary_cents: cents(salary),
-    paid_hours_per_year: 2000,
   });
 });
 Step("the planner is warned that the director has no hourly rate to coach", () => {
@@ -1036,7 +1028,7 @@ Step("the planner is warned that the director has no hourly rate to coach", () =
 /** Offerings the salaried director coaches, each in blocks of its own. */
 let groups: Item[] = [];
 async function directorsBlocks(count: number): Promise<void> {
-  await salaried("Director", 6_000_000, 2000);
+  await salaried("Director", 6_000_000);
   groups = [];
   for (let i = 0; i < count; i++) groups.push(await offeringOf(undefined, 1));
 }

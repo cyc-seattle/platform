@@ -184,7 +184,7 @@ describe("line names", () => {
     const p = product();
     const ga = pool({ name: "Management and general" });
     const level = staffLevel({ hourly_rate_cents: 2000 });
-    const director = position({ name: "Director", ga_share: 0.25, remainder_pool_id: ga.id });
+    const director = position({ name: "Director" });
     const o = offering(p.id, { target_enrollment: 1, price_cents: 100_000 });
     const practice = activity(o.id);
     const data = emptyPlan({
@@ -194,6 +194,17 @@ describe("line names", () => {
       ...block([practice], { staff: [{ position_id: director.id }] }),
       plan_staff_levels: [level],
       plan_salaried_positions: [director],
+      plan_salaried_bookings: [
+        {
+          id: "b",
+          plan_id: "v1",
+          position_id: director.id,
+          product_id: null,
+          program_area_id: null,
+          pool_id: ga.id,
+          hours: 1,
+        },
+      ],
       plan_pools: [ga],
       plan_payroll_taxes: [payrollTax()],
       plan_budget_lines: [
@@ -202,12 +213,16 @@ describe("line names", () => {
     });
     const lines = computePlan(data).lines;
     const names = new Set(lines.map((l) => l.line_name));
-    for (const name of ["Revenue", "Director: coaching", "Payroll tax", "Office", "Director: rest of salary"]) {
+    for (const name of ["Revenue", "Director: coaching", "Payroll tax", "Office", "Director: Management and general"]) {
       expect(names, name).toContain(name);
     }
     // An offering's indirect costs are named for the pooled line, with the pool in its own field.
     const shares = lines.filter((l) => l.cost_center_id === o.id && l.pool_id !== null);
-    expect(shares.map((l) => l.line_name).sort()).toEqual(["Director: rest of salary", "Office", "Payroll tax"]);
+    expect(shares.map((l) => l.line_name).sort()).toEqual([
+      "Director: Management and general",
+      "Office",
+      "Payroll tax",
+    ]);
     expect(shares.every((l) => l.pool_id === ga.id)).toBe(true);
   });
 });

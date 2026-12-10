@@ -7,6 +7,7 @@ import {
   laborLine,
   offering,
   payrollTax,
+  pool,
   position,
   product,
   staffLevel,
@@ -73,35 +74,39 @@ describe("payroll taxes", () => {
     expect(total(out, { line: "payroll_tax:", cost_center_id: o.id })).toBe(3 * 2 * 50);
   });
 
-  it("charges a tax by the hour on a salary's paid hours, where its salary goes", () => {
+  it("charges a tax by the hour on the hours a salary is allocated to, where they go", () => {
     const { o, data } = oneOffering();
-    const director = position({ annual_salary_cents: 1_200_000, paid_hours_per_year: 2000, ga_share: 0.25 });
+    const ga = pool();
+    const director = position({ annual_salary_cents: 1_200_000 });
     const practice = activity(o.id, { start_time: "16:00", end_time: "18:00" });
     Object.assign(data, {
       plan_activities: [practice],
+      plan_pools: [ga],
       plan_salaried_positions: [director],
+      plan_salaried_bookings: [
+        {
+          id: "b",
+          plan_id: "v1",
+          position_id: director.id,
+          product_id: null,
+          program_area_id: null,
+          pool_id: ga.id,
+          hours: 6,
+        },
+      ],
       plan_payroll_taxes: [payrollTax({ name: "L&I", hourly_cents: 50 })],
       ...block([practice], { staff: [{ position_id: director.id }] }),
     });
     const out = computePlan(data);
-    // Its only hours on programs, so the offering takes the 75% of its hours that isn't G&A.
-    expect(total(out, { line: "payroll_tax:", cost_center_id: o.id })).toBe(1500 * 50);
-    expect(total(out, { line: "payroll_tax:", cost_center_type: "org" })).toBe(500 * 50);
-    expect(out.positions[0]?.payroll_tax_cents).toBe(2000 * 50);
-  });
-
-  it("warns when a salary has no paid hours to charge a tax by the hour on", () => {
-    const { data } = oneOffering();
-    data.plan_salaried_positions = [position({ name: "Director", paid_hours_per_year: null })];
-    data.plan_payroll_taxes = [payrollTax({ name: "L&I", hourly_cents: 50 })];
-    const out = computePlan(data);
-    expect(out.warnings).toContainEqual(
-      expect.objectContaining({
-        code: "no_paid_hours_for_tax",
-        message: "Director has no paid hours a year, so no L&I on its salary.",
-      }),
-    );
-    expect(total(out, { line: "payroll_tax:" })).toBe(0);
+    const coaching = out.positions[0]!.salaried_coaching_hours;
+    expect(coaching).toBeGreaterThan(0);
+    const tax = (inPool: boolean) =>
+      out.lines
+        .filter((l) => l.line_key.includes("payroll_tax:") && (l.pool_id !== null) === inPool)
+        .reduce((t, l) => t + l.amount_cents, 0);
+    expect(tax(false)).toBe(Math.round(coaching * 50));
+    expect(tax(true)).toBe(6 * 50);
+    expect(out.positions[0]?.payroll_tax_cents).toBe(Math.round((coaching + 6) * 50));
   });
 
   it("leaves out a tax with both a share of wages and an amount an hour, or neither, and says so", () => {

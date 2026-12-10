@@ -52,13 +52,11 @@ describe("how a figure is explained", () => {
 
   it("explains a salaried position's total pay, and where its salary goes", () => {
     expect(out.positions.find((p) => p.position_id === "director")?.total_pay_explanation.split("\n")).toEqual([
-      "$70,000.00 = $2,826.92 coaching + $2,692.31 Summer Camp + $50,480.77 Adults + $14,000.00 rest of salary in Program admin",
-      "$2,826.92 = $56,000.00 salary less management and general × 84 hours ÷ 1,664 hours on programs",
-      "$56,000.00 = 80% × $70,000.00 salary",
-      "$2,692.31 = $56,000.00 salary less management and general × 80 hours ÷ 1,664 hours on programs",
-      "$56,000.00 = 80% × $70,000.00 salary",
-      "$50,480.77 = $56,000.00 salary less management and general × 1,500 hours ÷ 1,664 hours on programs",
-      "$56,000.00 = 80% × $70,000.00 salary",
+      "$70,000.00 = $2,826.92 coaching + $2,692.31 Summer Camp + $50,480.77 Adults + $14,000.00 Program admin",
+      "$2,826.92 = $70,000.00 salary × 84 hours ÷ 2,080 hours allocated",
+      "$2,692.31 = $70,000.00 salary × 80 hours ÷ 2,080 hours allocated",
+      "$50,480.77 = $70,000.00 salary × 1,500 hours ÷ 2,080 hours allocated",
+      "$14,000.00 = $70,000.00 salary × 416 hours ÷ 2,080 hours allocated",
     ]);
   });
 
