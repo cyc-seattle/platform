@@ -111,6 +111,8 @@ export const BONUS_IN_OPERATIONS: string;
 export const SHORT_NOTES: string;
 export const CAPITAL_IN_LIST: string;
 export const ASSET_WITH_LINES: string;
+export const COST_ON_CLUB: string;
+export const CLUB_LINES_STAY: string;
 /** Whether `user` holds the policy named `name`, given to them or to their role. */
 export function holdsPolicy(
   query: (sql: string, bindings: unknown[]) => Promise<Record<string, unknown>[]>,

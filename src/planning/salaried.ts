@@ -1,45 +1,41 @@
 import type { Context } from "./context.ts";
 import type { CostCenterBooker } from "./lines.ts";
 import type { SalariedCoaching } from "./staffing.ts";
-import {
-  count,
-  formatCount,
-  formatMoney,
-  formatPercent,
-  money,
-  splitTerms,
-  termCents,
-  termSteps,
-  type Term,
-} from "./explain.ts";
-import type { Id } from "./types.ts";
+import { count, money, splitTerms, termCents, termSteps, type Term } from "./explain.ts";
+import type { CostCenterType, Id, PlanSalariedBooking } from "./types.ts";
 
-/** What a position's hours charged to programs, by position id, for its summary. */
+/** Where a position's salary went, by position id, for its summary. */
 export interface PositionCharges {
   coaching_hours: number;
   coaching_cents: number;
   booking_hours: number;
   booking_cents: number;
-  /** Each booking's charge, with its product's or program area's name. */
+  /** Each booking's charge, with its product's, program area's or pool's name. */
   bookings: { name: string; cents: number; steps: string[] }[];
   /** How the coaching charge is calculated. */
   coaching_steps: string[];
-  remainder_cents: number;
-  /** The pool the rest of its salary goes to, or null for the organization. */
-  remainder_pool: string | null;
+  /** Its coaching hours and booked hours: the hours its salary pays for. */
+  allocated_hours: number;
 }
 
 /** Hours as they're written in a step: to 4 decimals. */
 const hoursOf = (hours: number) => Number(hours.toFixed(4));
-/** Hours in a warning, whole, so a sum such as 546.0001 reads as 546. */
-const wholeHours = (hours: number) => formatCount(Math.round(hours));
+
+/** A booking's cost center: the one of its product, program area and pool it names. */
+function costCenterOf(b: PlanSalariedBooking): { type: CostCenterType; key: Id } | null {
+  const named = [
+    ...(b.product_id != null ? [{ type: "product" as const, key: b.product_id }] : []),
+    ...(b.program_area_id != null ? [{ type: "program_area" as const, key: b.program_area_id }] : []),
+    ...(b.pool_id != null ? [{ type: "pool" as const, key: b.pool_id }] : []),
+  ];
+  return named.length === 1 ? named[0]! : null;
+}
 
 /**
- * Charges each salaried position's salary. Its `ga_share` comes off the top, and the rest is split
- * among what its coaching and management hours served, by their share of those hours, however many
- * there are. Its `ga_share`, or all of it with no hours, goes to its remainder pool, or the
- * organization if it has none. Its coaching share is then split among the offerings it coached by
- * their hours, so the shares add up to it.
+ * Charges each salaried position's salary to what its hours are allocated to: the offerings it coaches on salary, and
+ * the products, program areas and pools its hours are booked to. Each gets salary × its hours ÷ all of them, so the
+ * charges add up to the salary. Its coaching share is then split among the offerings it coached by their hours. A
+ * position with no hours allocated stays on the organization, with an error.
  */
 export function bookSalaries(
   ctx: Context,
@@ -54,9 +50,6 @@ export function bookSalaries(
 
   for (const position of ctx.data.plan_salaried_positions) {
     const salary = position.annual_salary_cents;
-    const gaShare = position.ga_share ?? 0;
-    const hoursAYear =
-      position.paid_hours_per_year != null && position.paid_hours_per_year > 0 ? position.paid_hours_per_year : null;
 
     const byOffering = new Map<Id, number>();
     for (const c of coaching) {
@@ -67,51 +60,72 @@ export function bookSalaries(
     const coachingHours = hoursOf(offeringHours.reduce((t, [, h]) => t + h, 0));
     const bookings = ctx.data.plan_salaried_bookings
       .filter((b) => b.position_id === position.id)
-      .filter((b) => {
-        if ((b.product_id == null) !== (b.program_area_id == null)) return true;
-        ctx.warn("booking_cost_center", `Booking ${b.id} needs a product or an area, not both. It's left out.`, b.id);
-        return false;
-      })
-      .filter((b) => b.hours > 0);
+      .flatMap((b) => {
+        const center = costCenterOf(b);
+        if (center?.type === "pool" && !pools.has(center.key)) {
+          ctx.warn(
+            "unknown_cost_center",
+            `Booking ${b.id}'s pool ${center.key} isn't in the plan. It's left out.`,
+            b.id,
+          );
+          return [];
+        }
+        if (center !== null) return b.hours > 0 ? [{ booking: b, ...center }] : [];
+        ctx.warn(
+          "booking_cost_center",
+          `Booking ${b.id} needs one of a product, a program area or a pool. It's left out.`,
+          b.id,
+        );
+        return [];
+      });
 
-    const allHours = hoursOf(coachingHours + bookings.reduce((t, b) => t + b.hours, 0));
-    const gaHours = hoursAYear === null ? 0 : hoursOf(gaShare * hoursAYear);
-    if (hoursAYear !== null && allHours + gaHours > hoursAYear) {
-      ctx.warn(
-        "position_over_hours_a_year",
-        `${position.name} is booked for ${wholeHours(allHours + gaHours)} hours, more than their ` +
-          `${wholeHours(hoursAYear)} hours a year. ${wholeHours(allHours)} on programs, ` +
-          `${wholeHours(gaHours)} on management and general.`,
-        position.id,
-      );
+    const bookedHours = hoursOf(bookings.reduce((t, b) => t + b.booking.hours, 0));
+    const allHours = hoursOf(coachingHours + bookedHours);
+    if (allHours <= 0) {
+      if (salary !== 0) {
+        ctx.warn(
+          "salary_not_allocated",
+          `${position.name}'s salary isn't allocated to anything. Book their hours to a program area or to ` +
+            `Management and general.`,
+          position.id,
+          { severity: "error" },
+        );
+      }
+      charged.set(position.id, {
+        coaching_hours: 0,
+        coaching_cents: 0,
+        booking_hours: 0,
+        booking_cents: 0,
+        bookings: [],
+        coaching_steps: [],
+        allocated_hours: 0,
+      });
+      booker.add({
+        cost_center_type: "org",
+        cost_center_id: null,
+        account_id: account,
+        function: ctx.functionFor(account, null, "org"),
+        line_key: `salary:${position.id}:unallocated`,
+        line_name: `${position.name}: salary`,
+        terms: [{ key: `salary:${position.id}:unallocated`, formula: { times: [money(salary, "salary")] } }],
+        wages: true,
+        paid_hours: 0,
+      });
+      continue;
     }
 
-    // Programs share its salary less its `ga_share` by their hours, so their charges add up to it.
-    const toPrograms = allHours > 0 ? Math.round(salary * (1 - gaShare)) : 0;
-    const toProgramsSteps =
-      gaShare > 0 ? [`${formatMoney(toPrograms)} = ${formatPercent(1 - gaShare)} × ${formatMoney(salary)} salary`] : [];
-    // Its hours a year, for a tax by the hour, go where its salary does.
-    const paidHoursFor = (hours: number) =>
-      hoursAYear === null || allHours <= 0 ? 0 : (hoursAYear * (1 - gaShare) * hours) / allHours;
     const share = (key: string, hours: number): Term => ({
       key,
       formula: {
-        times: [
-          money(toPrograms, gaShare > 0 ? "salary less management and general" : "salary"),
-          count(hours, "hours"),
-        ],
-        per: [count(allHours, "hours on programs")],
+        times: [money(salary, "salary"), count(hours, "hours")],
+        per: [count(allHours, "hours allocated")],
       },
-      detail: toProgramsSteps,
     });
-    const shares =
-      allHours > 0
-        ? splitTerms(toPrograms, [
-            ...(coachingHours > 0 ? [share(`salary:${position.id}:coaching`, coachingHours)] : []),
-            ...bookings.map((b) => share(`salary:${position.id}:management:${b.id}`, b.hours)),
-          ])
-        : [];
-    const coachingTerm = coachingHours > 0 && shares.length > 0 ? shares[0]! : null;
+    const shares = splitTerms(salary, [
+      ...(coachingHours > 0 ? [share(`salary:${position.id}:coaching`, coachingHours)] : []),
+      ...bookings.map((b) => share(`salary:${position.id}:${b.type}:${b.booking.id}`, b.booking.hours)),
+    ]);
+    const coachingTerm = coachingHours > 0 ? shares[0]! : null;
     const bookingTerms = coachingTerm === null ? shares : shares.slice(1);
 
     const coachingCents = coachingTerm === null ? 0 : termCents(coachingTerm);
@@ -142,66 +156,43 @@ export function bookSalaries(
           line_name: `${position.name}: coaching`,
           terms: [term],
           wages: true,
-          paid_hours: paidHoursFor(hours),
+          paid_hours: hours,
         });
       });
     }
 
     const booked: PositionCharges["bookings"] = [];
-    bookings.forEach((b, i) => {
+    bookings.forEach(({ booking, type, key }, i) => {
       const term = bookingTerms[i]!;
       const cents = termCents(term);
-      const type = b.product_id != null ? ("product" as const) : ("program_area" as const);
-      const key = (b.product_id ?? b.program_area_id) as Id;
-      const name = type === "product" ? (ctx.products.get(key)?.name ?? key) : (ctx.areas.get(key)?.name ?? key);
+      const name =
+        type === "product"
+          ? (ctx.products.get(key)?.name ?? key)
+          : type === "program_area"
+            ? (ctx.areas.get(key)?.name ?? key)
+            : (pools.get(key)?.name ?? key);
       booked.push({ name, cents, steps: termSteps(term, cents) });
       booker.add({
         cost_center_type: type,
         cost_center_id: key,
         account_id: account,
-        function: ctx.functionFor(account, null, "offering"),
-        line_key: `salary:${position.id}:management`,
-        line_name: `${position.name}: management`,
+        function: ctx.functionFor(account, null, type === "pool" ? "pool" : "offering"),
+        line_key: `salary:${position.id}:${type === "pool" ? "pool" : "management"}`,
+        line_name: `${position.name}: ${type === "pool" ? name : "management"}`,
         terms: [term],
         wages: true,
-        paid_hours: paidHoursFor(b.hours),
+        paid_hours: booking.hours,
       });
     });
 
-    const remainderPool = position.remainder_pool_id == null ? undefined : pools.get(position.remainder_pool_id);
-    const chargedCents = coachingCents + booked.reduce((t, b) => t + b.cents, 0);
-    const remainder = salary - chargedCents;
     charged.set(position.id, {
       coaching_hours: coachingHours,
       coaching_cents: coachingCents,
-      booking_hours: bookings.reduce((t, b) => t + b.hours, 0),
-      booking_cents: chargedCents - coachingCents,
+      booking_hours: bookedHours,
+      booking_cents: booked.reduce((t, b) => t + b.cents, 0),
       bookings: booked,
       coaching_steps: coachingSteps,
-      remainder_cents: remainder,
-      remainder_pool: remainderPool?.name ?? null,
-    });
-    booker.add({
-      cost_center_type: remainderPool === undefined ? "org" : "pool",
-      cost_center_id: remainderPool?.id ?? null,
-      account_id: account,
-      function: ctx.functionFor(account, null, "pool"),
-      line_key: `salary:${position.id}:remainder`,
-      line_name: `${position.name}: rest of salary`,
-      terms: [
-        {
-          key: `salary:${position.id}:remainder`,
-          formula: {
-            times: [money(salary, "salary")],
-            minus: [
-              ...(coachingCents === 0 ? [] : [money(coachingCents, "coaching")]),
-              ...booked.map((b) => money(b.cents, b.name)),
-            ],
-          },
-        },
-      ],
-      wages: true,
-      paid_hours: hoursAYear === null ? 0 : hoursAYear - paidHoursFor(allHours),
+      allocated_hours: allHours,
     });
   }
   return charged;

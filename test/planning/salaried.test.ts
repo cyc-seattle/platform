@@ -1,80 +1,103 @@
 import { describe, expect, it } from "vitest";
 import { A, budgetLine, emptyPlan, offering, pool, position, product, total, computePlan } from "./fixtures.ts";
 
-function booking(positionId: string, productId: string, hours: number) {
+function booking(positionId: string, to: { product?: string; area?: string; pool?: string }, hours: number) {
+  const key = to.product ?? to.area ?? to.pool;
   return {
-    id: `booking-${positionId}-${productId}`,
+    id: `booking-${positionId}-${key}`,
     plan_id: "v1",
-    key: `booking-${positionId}-${productId}-key`,
+    key: `booking-${positionId}-${key}-key`,
     position_id: positionId,
-    product_id: productId,
-    program_area_id: null,
-    kind: "management" as const,
+    product_id: to.product ?? null,
+    program_area_id: to.area ?? null,
+    pool_id: to.pool ?? null,
     hours,
   };
 }
 
 describe("salaried positions", () => {
-  it("books the salary to the organization when no hours are charged", () => {
-    const data = emptyPlan({ plan_salaried_positions: [position({ annual_salary_cents: 600_000 })] });
-    expect(total(computePlan(data), { account_id: A.salaries, cost_center_type: "org" })).toBe(600_000);
+  it("leaves a salary with no hours allocated on the organization, with an error", () => {
+    const director = position({ name: "Head coach", annual_salary_cents: 600_000 });
+    const out = computePlan(emptyPlan({ plan_salaried_positions: [director] }));
+    expect(total(out, { account_id: A.salaries, cost_center_type: "org" })).toBe(600_000);
+    expect(out.warnings).toContainEqual(
+      expect.objectContaining({
+        code: "salary_not_allocated",
+        severity: "error",
+        message:
+          "Head coach's salary isn't allocated to anything. Book their hours to a program area or to " +
+          "Management and general.",
+      }),
+    );
   });
 
   it("splits its salary among its bookings by their share of its hours, however few", () => {
     const [p, q] = [product({ id: "p" }), product({ id: "q" })];
     const [op, oq] = [offering(p.id), offering(q.id)];
-    const director = position({ annual_salary_cents: 1_200_000, paid_hours_per_year: 2000 });
+    const director = position({ annual_salary_cents: 1_200_000 });
     const data = emptyPlan({
       products: [p, q],
       plan_offerings: [op, oq],
       plan_salaried_positions: [director],
-      plan_salaried_bookings: [booking(director.id, p.id, 90), booking(director.id, q.id, 30)],
+      plan_salaried_bookings: [
+        booking(director.id, { product: p.id }, 90),
+        booking(director.id, { product: q.id }, 30),
+      ],
     });
     const out = computePlan(data);
     expect(total(out, { line: `salary:${director.id}:management`, cost_center_id: op.id })).toBe(900_000);
     expect(total(out, { line: `salary:${director.id}:management`, cost_center_id: oq.id })).toBe(300_000);
-    expect(total(out, { line: `salary:${director.id}:remainder` })).toBe(0);
-    expect(out.warnings.map((w) => w.code)).not.toContain("position_over_hours_a_year");
+    expect(total(out, { account_id: A.salaries, cost_center_type: "org" })).toBe(0);
   });
 
-  it("keeps ga_share off the top, and splits the rest however many hours are booked", () => {
+  it("charges hours booked to a pool, such as Management and general, by their share of the total", () => {
     const p = product();
     const o = offering(p.id);
-    const director = position({
-      name: "Sailing Director",
-      annual_salary_cents: 1_200_000,
-      paid_hours_per_year: 2080,
-      ga_share: 0.25,
-    });
+    const ga = pool({ name: "Management and general", function: "management" });
+    const director = position({ annual_salary_cents: 1_200_000 });
     const data = emptyPlan({
       products: [p],
       plan_offerings: [o],
+      plan_pools: [ga],
       plan_salaried_positions: [director],
-      plan_salaried_bookings: [booking(director.id, p.id, 1644)],
+      plan_salaried_bookings: [
+        booking(director.id, { product: p.id }, 1500),
+        booking(director.id, { pool: ga.id }, 500),
+      ],
     });
     const out = computePlan(data);
     expect(total(out, { line: `salary:${director.id}:management` })).toBe(900_000);
-    expect(total(out, { line: `salary:${director.id}:remainder` })).toBe(300_000);
-    expect(out.warnings).toContainEqual(
-      expect.objectContaining({
-        code: "position_over_hours_a_year",
-        message:
-          "Sailing Director is booked for 2,164 hours, more than their 2,080 hours a year. " +
-          "1,644 on programs, 520 on management and general.",
-      }),
+    expect(out.positions[0]).toMatchObject({ booking_hours: 2000, booking_cents: 1_200_000 });
+    expect(out.positions[0]!.total_pay_explanation).toContain(
+      "$12,000.00 = $9,000.00 A program + $3,000.00 Management and general",
     );
   });
 
-  it("sends the rest to its pool, which splits it over the offerings", () => {
+  it("leaves out a booking that names more than one of a product, an area and a pool", () => {
+    const p = product();
+    const ga = pool();
+    const director = position();
+    const data = emptyPlan({
+      products: [p],
+      plan_offerings: [offering(p.id)],
+      plan_pools: [ga],
+      plan_salaried_positions: [director],
+      plan_salaried_bookings: [{ ...booking(director.id, { product: p.id }, 10), pool_id: ga.id }],
+    });
+    expect(computePlan(data).warnings.map((w) => w.code)).toContain("booking_cost_center");
+  });
+
+  it("sends hours booked to a pool through it, to the offerings", () => {
     const p = product();
     const o = offering(p.id, { target_enrollment: 1, price_cents: 1000 });
     const admin = pool({ name: "Program admin" });
-    const director = position({ annual_salary_cents: 120_000, remainder_pool_id: admin.id });
+    const director = position({ annual_salary_cents: 120_000 });
     const data = emptyPlan({
       products: [p],
       plan_offerings: [o],
       plan_pools: [admin],
       plan_salaried_positions: [director],
+      plan_salaried_bookings: [booking(director.id, { pool: admin.id }, 100)],
       plan_budget_lines: [budgetLine({ amount_cents: 1000, cost_center_type: "offering", cost_center_id: o.id })],
     });
     const out = computePlan(data);

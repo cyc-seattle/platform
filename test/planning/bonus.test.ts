@@ -1,6 +1,19 @@
 import { describe, expect, it } from "vitest";
 import { type PlanBonusOwner } from "../../src/planning/index.ts";
-import { A, area, budgetLine, emptyPlan, offering, pnlOf, pool, product, total, computePlan } from "./fixtures.ts";
+import {
+  A,
+  area,
+  budgetLine,
+  emptyPlan,
+  offering,
+  payrollTax,
+  pnlOf,
+  pool,
+  position,
+  product,
+  total,
+  computePlan,
+} from "./fixtures.ts";
 
 function owner(overrides: Partial<PlanBonusOwner> = {}): PlanBonusOwner {
   return {
@@ -68,6 +81,21 @@ describe("bonus owners", () => {
     );
     // 0.1 × (100000 + 1000 − 1200).
     expect(total(computePlan(data), { line: "bonus" })).toBe(9980);
+  });
+
+  it("leaves the salary of the position it pays, and its taxes, out of its base", () => {
+    const { g, data } = twoProducts(21_000);
+    data.plan_bonus_owner_products = data.plan_bonus_owner_products.map((r) => ({ ...r, shared_cost_rate: 0.2 }));
+    data.plan_payroll_taxes = [payrollTax({ wage_share: 0.1 }), payrollTax({ name: "L&I", hourly_cents: 50 })];
+    const without = total(computePlan(data), { line: "bonus", account_id: A.bonus });
+    const director = position({ annual_salary_cents: 30_000 });
+    data.plan_salaried_positions = [director];
+    data.plan_salaried_bookings = [
+      { id: "b", plan_id: "v1", position_id: director.id, product_id: g.product_id, program_area_id: null, hours: 100 },
+    ];
+    expect(total(computePlan(data), { line: "bonus", account_id: A.bonus })).toBeLessThan(without);
+    data.plan_bonus_owners = [owner({ position_id: director.id })];
+    expect(total(computePlan(data), { line: "bonus", account_id: A.bonus })).toBe(without);
   });
 });
 

@@ -341,7 +341,6 @@ describe("staffing", () => {
     function coached(pay: "salary" | "hourly" | null, rate: number | null = null) {
       const director = position({
         annual_salary_cents: 1_200_000,
-        paid_hours_per_year: 2000,
         hourly_coaching_rate_cents: rate,
       });
       const { data, off } = onePractice(
