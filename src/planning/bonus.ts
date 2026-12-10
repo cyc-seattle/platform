@@ -11,6 +11,7 @@ import {
   sumStep,
   termCents,
   termSteps,
+  type Formula,
   type Term,
 } from "./explain.ts";
 import { payrollTaxTerm } from "./payroll.ts";
@@ -26,6 +27,7 @@ interface Base {
 
 /** One program's part of a base, and the rates the owner earns on it. */
 interface Program {
+  product: Id;
   name: string;
   bonus_rate: number;
   shared_cost_rate: number;
@@ -63,19 +65,33 @@ export function bookBonuses(ctx: Context, terms: OfferingTerms): BonusSummary[] 
   for (const { owner, bases } of bonuses) {
     const area = areaOf(ctx, owner);
     for (const base of bases) {
-      const weights = weightsOf(ctx, base);
       const parts = base.programs.map((p) => bonusTerm(p, base.term));
-      const sum = parts.reduce((t, p) => t + termCents(p), 0);
-      const bonus = weights.size === 0 ? 0 : Math.max(0, sum);
-      if (weights.size === 0 && sum > 0) {
+      const whole = wholeTerm(base);
+      const sum = whole === undefined ? parts.reduce((t, p) => t + termCents(p), 0) : termCents(whole);
+      const offerings = base.offeringIds.length > 0;
+      const bonus = offerings ? Math.max(0, sum) : 0;
+      if (!offerings && sum > 0) {
         ctx.warn(
           "bonus_without_offerings",
           `${owner.role_name}'s bonus has no offerings this year. It's left out.`,
           owner.id,
         );
       }
-      if (bonus > 0)
-        bookShares(ctx, owner, base, shares(owner, weights, bonus, taxAccount === undefined ? [] : taxes), taxAccount);
+      if (bonus > 0) {
+        const detail =
+          whole !== undefined
+            ? termSteps(whole)
+            : parts.length === 1
+              ? termSteps(parts[0]!)
+              : [
+                  sumStep(
+                    sum,
+                    base.programs.map((p, i) => ({ cents: termCents(parts[i]!), label: p.name })),
+                  ),
+                ];
+        const list = shares(ctx, owner, base, bonus, detail, taxAccount === undefined ? [] : taxes);
+        bookShares(ctx, owner, list, taxAccount);
+      }
       const rates = new Set(base.programs.map((p) => p.bonus_rate));
       summaries.push({
         bonus_owner_id: owner.id,
@@ -86,7 +102,7 @@ export function bookBonuses(ctx: Context, terms: OfferingTerms): BonusSummary[] 
         bonus_rate: rates.size === 1 ? [...rates][0]! : null,
         net_cents: base.programs.reduce((t, p) => t + baseCents(p), 0),
         bonus_cents: bonus,
-        bonus_explanation: bonusSteps(base, parts, sum, weights.size > 0).join("\n"),
+        bonus_explanation: bonusSteps(base, parts, whole, sum, offerings).join("\n"),
       });
     }
   }
@@ -114,20 +130,43 @@ function bonusTerm(p: Program, term: PlanTerm | null): Term {
   };
 }
 
+/**
+ * A bonus with more than one program, all at one bonus rate: the rate × their bonus bases' sum, rounded once, so the
+ * bonus reads as one step. Undefined otherwise, when each program's part is rounded on its own.
+ */
+function wholeTerm(base: Base): Term | undefined {
+  const rates = new Set(base.programs.map((p) => p.bonus_rate));
+  if (base.programs.length < 2 || rates.size !== 1) return undefined;
+  const total = base.programs.reduce((t, p) => t + baseCents(p), 0);
+  return { key: "bonus", formula: { times: [percent([...rates][0]!), money(total, baseLabel(base.term))] } };
+}
+
 /** How a bonus is calculated: each program's part, its bonus rate × its bonus base, then the base's parts. */
-function bonusSteps(base: Base, parts: Term[], sum: number, offerings: boolean): string[] {
+function bonusSteps(base: Base, parts: Term[], whole: Term | undefined, sum: number, offerings: boolean): string[] {
   if (base.programs.length === 0) return [`${formatMoney(0)}: it has no offerings to charge it to`];
   const label = baseLabel(base.term);
   const one = base.programs.length === 1 ? base.programs[0]! : undefined;
   const steps: string[] = [];
+  const total = base.programs.reduce((t, p) => t + baseCents(p), 0);
   if (sum <= 0) {
     steps.push(
-      one === undefined
-        ? `${formatMoney(0)}: its programs' parts come to ${formatMoney(sum)}`
-        : `${formatMoney(0)}: the ${one.name} ${label} is ${formatMoney(baseCents(one))}`,
+      one !== undefined
+        ? `${formatMoney(0)}: the ${one.name} ${label} is ${formatMoney(baseCents(one))}`
+        : whole !== undefined
+          ? `${formatMoney(0)}: the ${label} is ${formatMoney(total)}`
+          : `${formatMoney(0)}: its programs' parts come to ${formatMoney(sum)}`,
     );
   } else if (!offerings) steps.push(`${formatMoney(0)}: it has no offerings to charge it to`);
-  if (one === undefined) {
+  if (whole !== undefined) {
+    if (steps.length === 0) steps.push(...termSteps(whole));
+    steps.push(
+      sumStep(
+        total,
+        base.programs.map((p) => ({ cents: baseCents(p), label: `${p.name} ${label}` })),
+        label,
+      ),
+    );
+  } else if (one === undefined) {
     steps.push(
       sumStep(
         sum,
@@ -136,7 +175,7 @@ function bonusSteps(base: Base, parts: Term[], sum: number, offerings: boolean):
     );
   }
   base.programs.forEach((p, i) => {
-    if (one === undefined || steps.length === 0) steps.push(...termSteps(parts[i]!));
+    if (whole === undefined && (one === undefined || steps.length === 0)) steps.push(...termSteps(parts[i]!));
     const shared = termCents(sharedTerm(p));
     steps.push(
       differenceStep({ cents: baseCents(p), label: `${p.name} ${label}` }, { cents: p.revenue, label: "revenue" }, [
@@ -151,36 +190,71 @@ function bonusSteps(base: Base, parts: Term[], sum: number, offerings: boolean):
   return steps;
 }
 
-/** How a base's bonus divides among its offerings: by revenue, or evenly when none has any. */
-function weightsOf(ctx: Context, base: Base): Map<Id, number> {
-  const weights = new Map<Id, number>();
-  for (const key of base.offeringIds) {
-    const r = revenue(ctx, key);
-    if (r > 0) weights.set(key, r);
-  }
-  if (weights.size === 0) for (const key of base.offeringIds) weights.set(key, 0);
-  return weights;
-}
-
-/** Each offering's share of a bonus, by revenue with the rounding on the last, and its payroll taxes. */
-function shares(owner: PlanBonusOwner, weights: Map<Id, number>, bonus: number, taxes: PlanPayrollTax[]): Share[] {
-  const offerings = [...weights.keys()];
-  const total = [...weights.values()].reduce((t, w) => t + w, 0);
+/**
+ * Each offering's share of a bonus, with the rounding on the last, and its payroll taxes. The programs with a bonus
+ * base above zero carry it, by their bases, as SailOps charges it; a program that lowered the bonus carries none.
+ * Within a program, its offerings carry its share by revenue, or evenly when none has any. When no such program has an
+ * offering here, the base's offerings carry it by revenue.
+ */
+function shares(
+  ctx: Context,
+  owner: PlanBonusOwner,
+  base: Base,
+  bonus: number,
+  detail: string[],
+  taxes: PlanPayrollTax[],
+): Share[] {
+  const label = baseLabel(base.term);
+  const offeringsOf = (p: Program) =>
+    base.offeringIds.filter((o) => ctx.offeringsById.get(o)?.product_id === p.product);
+  const carrying = base.programs.filter((p) => baseCents(p) > 0 && offeringsOf(p).length > 0);
+  const groups =
+    carrying.length > 0
+      ? carrying.map((p) => ({ program: p, offerings: offeringsOf(p) }))
+      : [{ program: undefined, offerings: base.offeringIds }];
+  const bases = carrying.reduce((t, p) => t + baseCents(p), 0);
   const key = `bonus:${owner.id}`;
-  const terms =
-    offerings.length === 1
-      ? [{ key, formula: { times: [money(bonus, "bonus")] }, note: `the whole bonus of ${owner.role_name}` }]
+  const parts: { offering: Id; formula: Formula }[] = [];
+  for (const { program, offerings } of groups) {
+    const formula = (): Formula => ({ times: [money(bonus, "bonus")], per: [] });
+    const byBase = (f: Formula) => {
+      if (program === undefined || groups.length === 1) return f;
+      f.times.push(money(baseCents(program), `${program.name} ${label}`));
+      f.per!.push(money(bases, "bonus bases above zero"));
+      return f;
+    };
+    const earning = offerings.filter((o) => revenue(ctx, o) > 0);
+    if (offerings.length === 1) parts.push({ offering: offerings[0]!, formula: byBase(formula()) });
+    else if (earning.length > 0) {
+      const total = earning.reduce((t, o) => t + revenue(ctx, o), 0);
+      for (const o of earning) {
+        const f = byBase(formula());
+        f.times.push(money(revenue(ctx, o), "revenue"));
+        f.per!.push(money(total, "revenue"));
+        parts.push({ offering: o, formula: f });
+      }
+    } else {
+      // Its net came from elsewhere, such as revenue booked on a product, so its offerings share it evenly.
+      ctx.warn(
+        "bonus_without_revenue",
+        `${owner.role_name}'s offerings have no revenue, so its bonus is split evenly.`,
+        owner.id,
+      );
+      for (const o of offerings) {
+        const f = byBase(formula());
+        f.per!.push(count(offerings.length, "offerings"));
+        parts.push({ offering: o, formula: f });
+      }
+    }
+  }
+  const terms: Term[] =
+    parts.length === 1
+      ? [{ key, formula: { times: [money(bonus, "bonus")] }, note: `the whole bonus of ${owner.role_name}`, detail }]
       : splitTerms(
           bonus,
-          offerings.map((o) => ({
-            key,
-            formula:
-              total > 0
-                ? { times: [money(bonus, "bonus"), money(weights.get(o)!, "revenue")], per: [money(total, "revenue")] }
-                : { times: [money(bonus, "bonus")], per: [count(offerings.length, "offerings")] },
-          })),
+          parts.map((p) => ({ key, formula: p.formula, detail })),
         );
-  return offerings.map((offering, i) => {
+  return parts.map(({ offering }, i) => {
     const share = termCents(terms[i]!);
     return {
       offering,
@@ -194,15 +268,7 @@ function shares(owner: PlanBonusOwner, weights: Map<Id, number>, bonus: number, 
 }
 
 /** Books one term's bonus on its offerings, with its payroll taxes. */
-function bookShares(ctx: Context, owner: PlanBonusOwner, base: Base, list: Share[], taxAccount: Id | undefined): void {
-  if (!base.offeringIds.some((key) => revenue(ctx, key) > 0)) {
-    // Its net came from elsewhere, such as revenue booked on a product, so its offerings share it evenly.
-    ctx.warn(
-      "bonus_without_revenue",
-      `${owner.role_name}'s offerings have no revenue, so its bonus is split evenly.`,
-      owner.id,
-    );
-  }
+function bookShares(ctx: Context, owner: PlanBonusOwner, list: Share[], taxAccount: Id | undefined): void {
   for (const share of list) {
     ctx.book({
       cost_center_type: "offering",
@@ -277,6 +343,7 @@ function basesOf(ctx: Context, owner: PlanBonusOwner, terms: OfferingTerms): Bas
     if (program === undefined) {
       const row = rows.get(product)!;
       program = {
+        product,
         name: ctx.products.get(product)?.name ?? product,
         bonus_rate: row.bonus_rate,
         shared_cost_rate: row.shared_cost_rate,
