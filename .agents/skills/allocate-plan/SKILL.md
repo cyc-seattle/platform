@@ -79,16 +79,17 @@ sailboats.
 
 For each date, in the part of the plan you're allocating:
 
-1. **Group the activities into blocks**, by the notes, where offerings share something: a note
-   such as "all the camps share the powerboats, and set up and clean up together" puts that day's
-   camps in one block. Share only when it's needed, such as two teams one coach watches at once, or
-   camps that together need more powerboats than each would have alone. Otherwise give each offering's
-   own activities their own staff and powerboats, with their own setup and clean up, and no block. Two
-   programs that practise back to back, or side by side with a coach each, share nothing. An activity
-   that shares nothing needs no block. A block's activities are all in one Program Plan.
+1. **Group the activities into blocks**: a date's programs that set up and clean up together go in
+   one block, with one shared setup and one shared clean up. Two teams that practise back to back, or
+   side by side, still share their block's setup and clean up. A block's activities are all in one
+   Program Plan.
 2. **Add the shared activities** a block needs, each with no `offering_id`, its `block_id`, and its
-   own times: a `setup` and a `clean_up` around the block's activities, and an activity over the
-   time on the water that holds the powerboats they share. Setup and clean up use no boats
+   own times: a `setup` and a `clean_up` around the block's activities, and, only when they need it,
+   an activity over the time on the water that holds the coach and powerboats they share. Share them
+   only when it's needed, such as two teams one coach watches at once, or camps that together need
+   more powerboats than each would have alone, or when the notes say so, such as "all the camps share
+   the powerboats". When each program can have its own coach and powerboat, give them to each
+   offering's own activities, and add no shared activity on the water. Setup and clean up use no boats
    (`uses_boats` false), unless the notes say a boat goes out then. Travel is the offering's own
    `travel` activity, in its block.
 3. **Give each activity its staff**, in `plan_activity_staff`. Start from each program's
