@@ -414,7 +414,7 @@ describe("findMissingGroupForArchivedTeamGroup", () => {
 describe("findInvalidEmails", () => {
   it("raises a clubspot-sync finding for an unusable email and nothing for a good, null or empty one", () => {
     const result = findInvalidEmails([
-      { id: "p1", first_name: "Kate", last_name: "Weaver", email: "206-965-5407" },
+      { id: "p1", first_name: "Sailor", last_name: "One", email: "206-555-0164" },
       { id: "p2", first_name: "Ok", last_name: null, email: "ok@example.com" },
       { id: "p3", first_name: "None", last_name: null, email: null },
       { id: "p4", first_name: "Blank", last_name: null, email: "" },
@@ -425,7 +425,7 @@ describe("findInvalidEmails", () => {
         source: "clubspot-sync",
         kind: "invalid_email",
         subject: "p1",
-        detail: 'Kate Weaver has an unusable email: "206-965-5407"',
+        detail: 'Sailor One has an unusable email: "206-555-0164"',
       },
     ]);
   });
@@ -485,7 +485,7 @@ describe("candidateMemberPeople", () => {
         { id: "e2", registration_id: "r-old", class_id: "old-class", status: "confirmed" },
         { id: "e3", registration_id: "r-groupless", class_id: "groupless-class", status: "confirmed" },
       ],
-      people: [person("current", "206-965-5407"), person("old", "Bauer"), person("groupless-kid", "N/A")],
+      people: [person("current", "206-555-0164"), person("old", "Lastname"), person("groupless-kid", "N/A")],
       contacts: [],
       crewTerms: [],
       crewMembers: [],

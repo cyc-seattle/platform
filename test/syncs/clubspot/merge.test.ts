@@ -68,7 +68,7 @@ describe("findDuplicatePeople", () => {
   it("returns each member's id and date of birth, not email or phone", () => {
     const people = [
       person({ id: "1", date_of_birth: "2010-01-01", email: "a@example.com" }),
-      person({ id: "2", date_of_birth: null, phone: "5551234" }),
+      person({ id: "2", date_of_birth: null, phone: "5550123" }),
     ];
     const groups = findDuplicatePeople(people, new Map());
     expect(groups[0]?.members).toEqual([
@@ -271,7 +271,7 @@ describe("planPersonMerge", () => {
     const contactPoints: MergeContactPoint[] = [
       { id: "cp1", person_id: "dup", kind: "email", normalized: "a@example.com" },
       { id: "cp2", person_id: "keep", kind: "email", normalized: "a@example.com" },
-      { id: "cp3", person_id: "dup", kind: "phone", normalized: "5551234" },
+      { id: "cp3", person_id: "dup", kind: "phone", normalized: "5550123" },
     ];
     const steps = planPersonMerge(keeper, duplicates, related({ contactPoints }));
     expect(steps).toContainEqual({ type: "delete", collection: "contact_points", ids: ["cp1"] });

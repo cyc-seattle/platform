@@ -880,20 +880,20 @@ Feature: Plans
   Rule: A salaried coach can be paid by the hour for coaching, at their own hourly rate, on top of their salary
 
     Example: A director is paid by the hour for the blocks they coach
-      Given a director on a $20,000 salary, who's paid $30 an hour to coach
+      Given a director on a $30,000 salary, who's paid $30 an hour to coach
       And an offering with 10 practices of 3 hours, each in a block the director coaches by the hour
       When a planner calculates the P&L
       Then the offering pays $900 of coaches' wages
       And the offering pays none of the director's salary
 
     Example: The block's other coaches are paid their staff level's rate
-      Given a director on a $20,000 salary, who's paid $40 an hour to coach
+      Given a director on a $30,000 salary, who's paid $40 an hour to coach
       And an offering with 10 practices of 3 hours, each in a block the director coaches by the hour with a coach paid $30 an hour
       When a planner calculates the P&L
       Then the offering pays $2,100 of coaches' wages
 
     Example: A director with no hourly rate of their own is paid nothing for those hours
-      Given a director on a $20,000 salary, with no hourly rate to coach
+      Given a director on a $30,000 salary, with no hourly rate to coach
       And an offering with 10 practices of 3 hours, each in a block the director coaches by the hour
       When a planner calculates the P&L
       Then the offering pays no coaches' wages
@@ -902,16 +902,16 @@ Feature: Plans
   Rule: A salaried person's pay for the year adds up their salary, their hourly coaching, and their bonus
 
     Example: A director's pay for the year
-      Given a director on a $20,000 salary, who's paid $30 an hour to coach
+      Given a director on a $30,000 salary, who's paid $30 an hour to coach
       And an offering with 10 practices of 3 hours, each in a block the director coaches by the hour
       And a bonus for the director that comes to $5,000
       When a planner calculates the P&L
       Then the director's pay for the year is:
         | pay             | amount  |
-        | salary          | $20,000 |
+        | salary          | $30,000 |
         | hourly coaching | $900    |
         | bonus           | $5,000  |
-        | total           | $25,900 |
+        | total           | $35,900 |
 
   Rule: A salaried coach can't coach two blocks at the same time
 
