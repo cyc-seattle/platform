@@ -298,7 +298,7 @@ Step("the organization's totals show {money} of unallocated indirect costs", (_,
 });
 
 Step("the Operations Plan buys a {money} powerboat", async (_, money: string) => {
-  await p.line(await p.operationsPlan(), "powerboats", { cost_center_type: "org" }, cents(money));
+  await p.capitalItem("Powerboat", cents(money));
 });
 Step("no offering or program area pays for the powerboat", async () => {
   const boats = await p.account("powerboats");
@@ -307,24 +307,34 @@ Step("no offering or program area pays for the powerboat", async () => {
 Step("the organization's totals show {money} of capital purchases", (_, money: string) => {
   expect(p.out.organization.capital_purchases_cents).toBe(cents(money));
 });
-Step("a {money} powerboat charged to a program area", async (_, money: string) => {
-  const area = await twoOfferings(10_000, [100_000, 100_000]);
-  await p.line(
-    p.areaPlan(area),
-    "powerboats",
-    { cost_center_type: "program_area", cost_center_id: area },
-    cents(money),
-  );
+
+// The capital list's items, by name, for the step that checks one's rank.
+let capitalItems: Record<string, Item> = {};
+onEachScenario(() => {
+  capitalItems = {};
 });
-Step("the program area doesn't pay for the powerboat", async () => {
-  const boats = await p.account("powerboats");
-  const pnl = p.out.pnl.find((x) => x.level === "program_area" && x.subject_id === p.areas[0]);
-  expect(pnl?.by_account.some((a) => a.account_id === boats)).toBe(false);
-  expect(p.total((l) => l.account_id === boats && l.cost_center_type !== "org")).toBe(0);
+Step("the Operations Plan's capital list has a powerboat first and new sails second", async () => {
+  capitalItems["powerboat"] = await p.capitalItem("Powerboat", 2_000_000, 1);
+  capitalItems["sails"] = await p.capitalItem("New sails", 300_000, 2);
 });
-Step("the planner is warned that capital can't be charged to a program area", () => {
-  expect(p.warned("capital_off_org")).toBe(true);
+Step("a trailer is added to the list without a rank", async () => {
+  capitalItems["trailer"] = await p.capitalItem("Trailer", 1_000_000);
 });
+Step("the trailer is third on the list", async () => {
+  expect((await one("plan_capital_items", capitalItems["trailer"]!["id"], "sort"))["sort"]).toBe(3);
+});
+Step("they add a powerboat to the Operations Plan as a budget line", async () => {
+  await theyWrite("POST", "/items/plan_budget_lines", {
+    id: randomUUID(),
+    plan_id: await p.operationsPlan(),
+    name: "Powerboat",
+    account_id: await p.account("powerboats"),
+    cost_center_type: "org",
+    amount_cents: 2_000_000,
+    fiscal_year: PLAN_YEAR,
+  });
+});
+Step("they're told that it goes in the capital list", () => expectTold(CAPITAL_IN_LIST));
 
 Step("programs that take in {money} and cost {money}", async (_, revenue: string, costs: string) => {
   const area = await p.area();
@@ -2223,6 +2233,7 @@ Step(
 const ONE_PER_DATE = "Another Financial Plan for the year is already active from that date.";
 const IN_FORCE_NOT_ARCHIVED = "The plan in force can't be archived";
 const BONUS_IN_OPERATIONS = "A bonus goes in the Operations Plan.";
+const CAPITAL_IN_LIST = "A purchase on an asset account goes in the capital list";
 const MONTHS = [
   "January",
   "February",
@@ -2417,13 +2428,11 @@ Step("they're told that bonuses go in the Operations Plan", () => expectTold(BON
 const SHIFTS: Record<string, (area: string) => Promise<Row>> = {
   "charged to an indirect cost pool": async () => ({ cost_center_type: "pool", cost_center_id: await p.pool() }),
   "charged to the organization": async () => ({ cost_center_type: "org", cost_center_id: null }),
-  "for capital": async () => ({ cost_center_type: "org", cost_center_id: null }),
 };
 parameter("shift", Object.keys(SHIFTS));
 Step("a draft Financial Plan whose Program Plan has a line {shift}", async (_, shift: string) => {
   const area = await p.area();
-  const account = shift === "for capital" ? "powerboats" : "storage";
-  await p.line(p.areaPlan(area), account, await SHIFTS[shift]!(area), 100_000);
+  await p.line(p.areaPlan(area), "storage", await SHIFTS[shift]!(area), 100_000);
 });
 Step("the planner is warned that the line moves a cost off the area's programs", () => {
   expect(p.warned("cost_off_programs")).toBe(true);

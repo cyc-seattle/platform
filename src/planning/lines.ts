@@ -100,42 +100,38 @@ function checkCostCenter(ctx: Context, type: CostCenterType, key: Id | null, lin
 /**
  * Warns about a Program Plan line that moves a cost off its area's programs, for a Plan Admin to
  * look over before making the plan active (cyc-seattle/platform#251). Only a Plan Admin changes the
- * Operations Plan, so its lines never get these. Capital charged anywhere but the
- * organization already has its own warning, `capital_off_org`.
+ * Operations Plan, so its lines never get these.
  */
-function warnCostShift(
-  ctx: Context,
-  line: Pick<PlanBudgetLine, "plan_id" | "id" | "name" | "cost_center_type" | "account_id">,
-): void {
+function warnCostShift(ctx: Context, line: Pick<PlanBudgetLine, "plan_id" | "id" | "name" | "cost_center_type">): void {
   if (ctx.planOf.get(line.plan_id)?.kind !== "program_area") return;
   const warn = (message: string) => ctx.warn("cost_off_programs", message, line.id, { plan_id: line.plan_id });
-  const org = ctx.data.organization.name;
-  const capital = ctx.accountType(line.account_id) === "asset";
-  if (capital && line.cost_center_type === "org") {
-    warn(`${line.name} is capital, so ${org} pays for it.`);
-  } else if (line.cost_center_type === "org") warn(`${line.name} is charged to ${org}.`);
+  if (line.cost_center_type === "org") warn(`${line.name} is charged to ${ctx.data.organization.name}.`);
   else if (line.cost_center_type === "pool") warn(`${line.name} is charged to an indirect cost pool.`);
 }
 
 /**
- * Records the plan year's `plan_budget_lines`. Capital, a line on an asset account, is the
- * organization's: fundraising pays for it, so it never reaches a program area or an offering.
+ * Records the plan year's `plan_budget_lines`. Capital goes in the capital list, so a line on an asset account, which
+ * the database refuses but can be left from before it did, is left out, with a warning.
  */
 export function bookBudgetLines(ctx: Context, booker: CostCenterBooker): void {
   for (const line of ctx.data.plan_budget_lines) {
     if (line.fiscal_year !== ctx.data.fiscal_year) continue;
-    if (!checkCostCenter(ctx, line.cost_center_type, line.cost_center_id, line.id)) continue;
-    const capital = ctx.accountType(line.account_id) === "asset";
-    const onOrg = line.cost_center_type === "org" || capital;
-    warnCostShift(ctx, line);
-    if (capital && line.cost_center_type !== "org") {
-      ctx.warn("capital_off_org", `${line.name} is capital, so ${ctx.data.organization.name} pays for it.`, line.id);
+    if (ctx.accountType(line.account_id) === "asset") {
+      ctx.warn(
+        "capital_budget_line",
+        `${line.name} is on an asset account, so it's left out. Add it to the capital list instead.`,
+        line.id,
+        { plan_id: line.plan_id },
+      );
+      continue;
     }
+    if (!checkCostCenter(ctx, line.cost_center_type, line.cost_center_id, line.id)) continue;
+    warnCostShift(ctx, line);
     booker.add({
-      cost_center_type: onOrg ? "org" : line.cost_center_type,
-      cost_center_id: onOrg ? null : line.cost_center_id,
+      cost_center_type: line.cost_center_type,
+      cost_center_id: line.cost_center_type === "org" ? null : line.cost_center_id,
       account_id: line.account_id,
-      function: ctx.functionFor(line.account_id, line.function, onOrg ? "org" : line.cost_center_type),
+      function: ctx.functionFor(line.account_id, line.function, line.cost_center_type),
       line_key: `budget:${line.id}`,
       line_name: line.name,
       terms: [enteredTerm(`budget:${line.id}`, line.amount_cents)],

@@ -9,10 +9,13 @@ import { frozenPlansConfig } from "../stacks/backend/policies.ts";
 import {
   ACTIVE_STAYS,
   ARCHIVED_NOT_ACTIVE,
+  ASSET_WITH_LINES,
   BONUS_IN_OPERATIONS,
+  CAPITAL_IN_LIST,
   copyOrder,
   copyParent,
   withPlanned,
+  withRank,
   NEEDS_PRODUCT,
   draftsChangedBy,
   fingerprint,
@@ -844,6 +847,57 @@ describe("the frozen-plans triggers", { timeout: 30_000 }, () => {
     });
   });
 
+  describe("on capital", () => {
+    it("refuse a budget line on an asset account, and take one on any other", async () => {
+      const { draftSet } = await plans(db, 2510);
+      const operations = await w.insert("plans", { financial_plan_id: draftSet, kind: "operations" });
+      const equipment = await w.insert("accounts", { number: "1500", name: "Equipment", type: "asset" });
+      const office = await w.insert("accounts", { number: "6100", name: "Office", type: "expense" });
+      const line = { plan_id: operations, name: "Powerboat", cost_center_type: "org", fiscal_year: 2510 };
+      expect(await w.refusedInsert("plan_budget_lines", { ...line, account_id: equipment, amount_cents: 1 })).toEqual(
+        refusal(CAPITAL_IN_LIST),
+      );
+      const added = await w.insert("plan_budget_lines", { ...line, account_id: office, amount_cents: 1 });
+      expect(await w.update("plan_budget_lines", added, { account_id: equipment })).toEqual(refusal(CAPITAL_IN_LIST));
+    });
+
+    it("refuse making an account with budget lines an asset, and take it once its lines are gone", async () => {
+      const { draftSet } = await plans(db, 2513);
+      const operations = await w.insert("plans", { financial_plan_id: draftSet, kind: "operations" });
+      const boats = await w.insert("accounts", { number: "6200", name: "Boats", type: "expense" });
+      const line = await w.insert("plan_budget_lines", {
+        plan_id: operations,
+        name: "Powerboat",
+        cost_center_type: "org",
+        fiscal_year: 2513,
+        account_id: boats,
+        amount_cents: 1,
+      });
+      expect(await w.update("accounts", boats, { name: "Powerboats" })).toBeUndefined();
+      expect(await w.update("accounts", boats, { type: "asset" })).toEqual(refusal(ASSET_WITH_LINES));
+      expect(await w.remove("plan_budget_lines", line)).toBeUndefined();
+      expect(await w.update("accounts", boats, { type: "asset" })).toBeUndefined();
+    });
+
+    it("rank an item added with no rank after the plan's others", async () => {
+      const { draftSet, draft } = await plans(db, 2511);
+      const operations = await w.insert("plans", { financial_plan_id: draftSet, kind: "operations" });
+      const equipment = await w.insert("accounts", { number: "1501", name: "Equipment", type: "asset" });
+      const item = (plan: string, sort?: number) =>
+        w.insert("plan_capital_items", { plan_id: plan, name: "Item", amount_cents: 1, account_id: equipment, sort });
+      const first = await item(operations);
+      await item(operations, 5);
+      const last = await item(operations);
+      // Another plan's ranks are its own.
+      const elsewhere = await item(draft);
+      expect((await w.read("plan_capital_items", first))?.["sort"]).toBe(1);
+      expect((await w.read("plan_capital_items", last))?.["sort"]).toBe(6);
+      expect((await w.read("plan_capital_items", elsewhere))?.["sort"]).toBe(1);
+      expect(await w.update("plan_capital_items", first, { sort: null })).toBeUndefined();
+      expect((await w.read("plan_capital_items", first))?.["sort"]).toBe(7);
+    });
+  });
+
   it("stay in place when a schema apply changes a table", async () => {
     const { frozenOffering } = await plans(db, 2124);
     await db.exec(`ALTER TABLE plan_offerings ADD COLUMN extra integer`);
@@ -1239,6 +1293,22 @@ describe("starting a Financial Plan from another", { timeout: 30_000 }, () => {
         if (linked !== table) expect(order.indexOf(linked), `${table} → ${linked}`).toBeLessThan(order.indexOf(table));
       }
     }
+  });
+});
+
+describe("a capital item made with no rank", { timeout: 30_000 }, () => {
+  it("is ranked after its plan's others, and one with a rank keeps it", async () => {
+    const db = await database(config(false));
+    const w = writer(db);
+    const { draftSet } = await plans(db, 2512);
+    const operations = await w.insert("plans", { financial_plan_id: draftSet, kind: "operations" });
+    const equipment = await w.insert("accounts", { number: "1502", name: "Equipment", type: "asset" });
+    const payload = { plan_id: operations, name: "Item", amount_cents: 1, account_id: equipment };
+    expect(await withRank(payload, knexOver(db))).toEqual({ ...payload, sort: 1 });
+    await w.insert("plan_capital_items", { ...payload, sort: 4 });
+    expect(await withRank(payload, knexOver(db))).toEqual({ ...payload, sort: 5 });
+    const ranked = { ...payload, sort: 2 };
+    expect(await withRank(ranked, knexOver(db))).toBe(ranked);
   });
 });
 

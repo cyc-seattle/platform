@@ -243,7 +243,7 @@ function calculate(data: CalcData, enrollment: Map<Id, number>, checks = true): 
     activities,
     positions: summarizePositions(ctx, coaching, charged, bonusByPosition, doubleBooked),
     bonuses,
-    capital: rankCapital(ctx, lines, organization),
+    capital: rankCapital(ctx, organization),
     warnings: ctx.warnings,
   };
 }

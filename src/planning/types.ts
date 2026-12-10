@@ -310,7 +310,7 @@ export interface PlanCapitalItem extends PlanRow {
   name: string;
   amount_cents: number;
   account_id: Id;
-  sort: number | null;
+  sort: number;
   note?: string | null;
   link?: string | null;
 }
@@ -623,7 +623,7 @@ export interface IndirectTotals {
  */
 export interface CapitalRank {
   rank: number;
-  /** The `plan_capital_items` id, or for capital entered as a budget line, that line's id. */
+  /** The `plan_capital_items` id. */
   item_id: Id;
   name: string;
   account_id: Id;

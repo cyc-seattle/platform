@@ -179,7 +179,16 @@ describe("the organization's totals", () => {
         budgetLine({ cost_center_type: "offering", cost_center_id: "o", amount_cents: 9_000_000 }),
         budgetLine({ account_id: donations.id, function: "fundraising", amount_cents: 3_000_000 }),
         budgetLine({ account_id: A.insurance, function: "fundraising", amount_cents: 500_000 }),
-        budgetLine({ account_id: capitalAccount.id, amount_cents: 2_000_000 }),
+      ],
+      plan_capital_items: [
+        {
+          id: "boat",
+          plan_id: "v-ops",
+          name: "Powerboat",
+          amount_cents: 2_000_000,
+          account_id: capitalAccount.id,
+          sort: 1,
+        },
       ],
     });
     const out = computePlan(data);
@@ -204,23 +213,5 @@ describe("the organization's totals", () => {
         .map((l) => l.account_id)
         .sort(),
     ).toEqual([A.cogs, A.programRevenue, capitalAccount.id, donations.id].sort());
-  });
-
-  it("move capital charged to a program area to the organization, and warn", () => {
-    const { summer, data } = twoOfferings([100_000, 100_000]);
-    data.accounts.push(capitalAccount);
-    data.plan_budget_lines.push(
-      budgetLine({
-        account_id: capitalAccount.id,
-        cost_center_type: "program_area",
-        cost_center_id: summer.id,
-        amount_cents: 2_000_000,
-      }),
-    );
-    const out = computePlan(data);
-    expect(total(out, { account_id: capitalAccount.id, cost_center_type: "org" })).toBe(2_000_000);
-    expect(pnlOf(out, summer.id, "program_area").by_account.map((a) => a.account_id)).not.toContain(capitalAccount.id);
-    expect(out.organization.capital_purchases_cents).toBe(2_000_000);
-    expect(out.warnings.map((w) => w.code)).toContain("capital_off_org");
   });
 });
