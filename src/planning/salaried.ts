@@ -31,7 +31,7 @@ export interface PositionCharges {
 
 /** Hours as they're written in a step: to 4 decimals. */
 const hoursOf = (hours: number) => Number(hours.toFixed(4));
-/** Hours in a warning, whole, so a sum such as 546.0001 reads as 546. */
+/** Hours in a warning, whole, so a sum such as 12.0001 reads as 12. */
 const wholeHours = (hours: number) => formatCount(Math.round(hours));
 
 /**

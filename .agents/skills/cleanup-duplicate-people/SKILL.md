@@ -50,7 +50,9 @@ Sort the groups by why they exist. A cause shared by many groups is a gap in the
   creates them again on every new registration.
 
 For each cause, report how many groups it explains, the line of code responsible, and the change
-you propose, with the test that would prove it. Stay inside the matcher's design: an email alone
+you propose, with the test that would prove it. The test uses made-up people in the same shape as the
+group, such as "Sailor One" at `sailor@example.com`, never the group's real names, dates or contact
+details. Stay inside the matcher's design: an email alone
 must never match, and a false merge is worse than a false split. Don't propose a new job, column,
 or sync pass. Ask before writing any code. If the user agrees, the change goes through
 `implement`.

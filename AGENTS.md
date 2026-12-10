@@ -123,6 +123,10 @@ Run `mise tasks` to list every task. `mise run ci` runs the checks and the tests
   before the apply. It must do nothing when run again or on a new database, and be tested in PGlite.
   The YAML is the baseline, so a migration is deleted once prod has run it and a release is out, and
   its key is never reused. [`docs/backend.md`](https://cyc-seattle.github.io/platform/backend/) explains.
+- A migration changes the schema, or data by a rule that holds on any database. It never names a
+  prod row (no uuid literals, no reviewed lists) and never carries prod figures. A one-off fix to
+  prod rows, frozen plans included, goes through `cyc:change-prod-rows`. A migration test builds its
+  own rows with made-up ids and figures.
 - A change to the planning design or its collections updates the ER diagrams in
   [`docs/planning-schema.md`](https://cyc-seattle.github.io/platform/planning-schema/) in the same PR.
 - A subtype, such as `programs` of `products`, is its own collection (cyc-seattle/isthmia#213 §2):
