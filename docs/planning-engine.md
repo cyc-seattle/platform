@@ -55,7 +55,7 @@ It returns:
   says whether it's revenue or expense. Each has a `line_key`, and a `line_name` that says in plain words what it is.
   See [Line names](#line-names). Each also has its `explanation`. See [Explanations](#explanations).
 - `pnl`: each offering's revenue, costs by account, and net, then each product's and each program
-  area's, which add up their offerings. Each also has its MTDC, enrollment, days and sailor-days.
+  area's, which add up their offerings. Each also has its MTDC, enrollment, days, sailor-days and hours on the water.
   An offering's also has its `capacity`, `allocated_capacity` and `breakeven_enrollment`. See
   [A full program](#a-full-program).
   Last come each program area's terms. See [Terms](#terms).
@@ -132,6 +132,10 @@ Plan policy can read them.
   block costs nothing, and the engine warns (`activity_without_offering`).
 - An offering's days are the dates it has an activity other than travel, setup or clean up. Its
   sailor-days are its enrollment × its days.
+- An offering's hours on the water (`on_water_hours`) are the time on the water of its activities, and of every
+  activity its blocks' offerings share, other than travel, setup and clean up, to the hundredth of an hour. Each
+  offering in a block counts a shared activity's whole time. A product's, program area's and term's add up their
+  offerings'.
 - The engine warns about an offering's activity, other than travel, setup or clean up, on one of the
   Operations Plan's `plan_closed_dates`. It still counts it. A closed day in a program area's plan is
   ignored, with a warning.

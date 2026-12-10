@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { activity, emptyPlan, offering, pnlOf, product, computePlan } from "./fixtures.ts";
+import { activity, block, emptyPlan, offering, pnlOf, product, computePlan } from "./fixtures.ts";
 
 function setup(activities: (offeringId: string) => ReturnType<typeof activity>[]) {
   const p = product();
@@ -45,6 +45,35 @@ describe("activities", () => {
     ]);
     expect(pnlOf(out, o.id).days).toBe(2);
     expect(pnlOf(out, o.id).sailor_days).toBe(12);
+  });
+
+  it("counts an offering's hours on the water, in its own activities and those its blocks share", () => {
+    const p = product();
+    const [a, b, c] = [offering(p.id), offering(p.id), offering(p.id)];
+    const own = [
+      activity(a.id, { on_water_minutes: 45 }),
+      activity(b.id, { start_time: "16:00", end_time: "16:30" }),
+      activity(c.id, { start_time: "10:00", end_time: "11:00" }),
+    ];
+    const rows = block(own.slice(0, 2));
+    const shared = (overrides: Parameters<typeof activity>[1]) =>
+      activity("", { offering_id: null, block_id: rows.plan_activity_blocks[0]!.id, ...overrides });
+    const out = computePlan(
+      emptyPlan({
+        products: [p],
+        plan_offerings: [a, b, c],
+        ...rows,
+        plan_activities: [
+          ...own,
+          shared({ on_water_minutes: 90 }),
+          shared({ kind: "travel", on_water_minutes: 60 }),
+          shared({ uses_boats: false }),
+          activity(a.id, { kind: "setup", on_water_minutes: 30 }),
+        ],
+      }),
+    );
+    expect([a, b, c].map((o) => pnlOf(out, o.id).on_water_hours)).toEqual([2.25, 2, 1]);
+    expect(pnlOf(out, p.id, "product").on_water_hours).toBe(5.25);
   });
 
   it("schedules an offering's activities on both sides of the plan year's start", () => {

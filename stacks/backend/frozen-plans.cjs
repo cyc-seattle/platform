@@ -954,6 +954,7 @@ function resultRows(data, out, operations) {
       enrollment: p.enrollment,
       days: p.days,
       sailor_days: p.sailor_days,
+      on_water_hours: p.on_water_hours,
       allocated_capacity: p.allocated_capacity,
       breakeven_enrollment: p.breakeven_enrollment,
       revenue_explanation: p.revenue_explanation ?? null,

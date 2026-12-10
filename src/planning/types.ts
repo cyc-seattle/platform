@@ -529,6 +529,11 @@ export interface Pnl extends Totals {
   days: number;
   /** Enrollment × days. */
   sailor_days: number;
+  /**
+   * Time on the water in its activities other than travel, setup and clean up, and in those its blocks' offerings
+   * share, in hours to the hundredth.
+   */
+  on_water_hours: number;
   /** The most enrollments an offering takes: its `capacity`, or else its target enrollment. Null for a product or area. */
   capacity: number | null;
   /**
