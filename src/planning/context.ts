@@ -24,6 +24,7 @@ import { offeringNames, type OfferingNames } from "./names.ts";
 const ALLOCATION_WARNINGS = new Set([
   "over_inventory_boats",
   "short_of_boats",
+  "boats_seat_too_few",
   "short_of_staff",
   "short_of_powerboats",
   "closed_date",
@@ -201,7 +202,8 @@ export class Context {
   }
 
   warn(code: string, message: string, subjectId?: string, scope: WarningScope = {}): void {
-    const same = (w: EngineWarning) => w.code === code && w.message === message && w.plan_id === scope.plan_id;
+    const same = (w: EngineWarning) =>
+      w.code === code && w.message === message && w.plan_id === scope.plan_id && w.date === scope.date;
     if (this.warnings.some(same)) return;
     const category: WarningCategory = ALLOCATION_WARNINGS.has(code) ? "allocation" : "data";
     this.warnings.push({

@@ -216,14 +216,14 @@ such as Summer Camp's setup, clean up and powerboats on July 13.
 Each warning has a `code`, a `message`, and a `category`. When it's about one plan or one date,
 it names them in `plan_id` and `date`. Its `severity` is `error` when the plan can't run as allocated
 for the sailors expected, and otherwise `warning`, such as too few boats if every offering fills
-(cyc-seattle/platform#313). A warning about a row that's given once for each plan, such as a program with no settings, names the first date it's seen on. `allocation` warnings say the blocks break a limit or run on
+(cyc-seattle/platform#313). A warning about a row that's given once for each plan, such as a program with no settings, names the first date it's seen on. Any other warning is given on each date it happens, even with the same message. `allocation` warnings say the blocks break a limit or run on
 a closed day; the rest are `data`, a row that's missing or wrong. The engine still costs what it's
 given.
 
 A message gives only the detail, in a few plain words, since the warning already gives its plan and
-date, and Sail Team names each code: "Guppies Week 2 and Opti Camp Week 2 need 12 Sailqubes when
-full. CSC has 10.", or "9 Sailqubes out for 2026 Summer Guppies Week 4. CSC has 8.". One about a block names the
-block's offerings. A message names an offering by its full name: its term, its program, and its session where the
+date, and Sail Team names each code: "Doublehanded Practice needs 12 FJs when full. CSC has 10.", or "9 Sailqubes
+out for Summer Camp. CSC has 8.". One about boats on a block names the block, and one about an activity in no block
+names its offering. A message names an offering by its full name: its term, its program, and its session where the
 program has more than one offering in that term, such as "2026 Summer Guppies · Week 4", "2026 Fall J Pod", or "2026
 Merchandise" (`offeringNames` in `src/planning/names.ts`). Each sentence ends with a period.
 Messages follow the `ui-copy` skill from
@@ -236,10 +236,12 @@ Allocation warnings:
   before it, or with no acquired date, and not yet disposed of. Every class with a `max_capacity` of
   0, such as a RIB or a support boat, is a powerboat, and powerboats are counted together, since
   any can stand in for another. A sailboat class out beyond what the organization has is covered by spare
-  boats of another class that every program in the block can sail, its catalog program's `boat_classes`:
+  boats of another class that a program in the block can sail, its catalog program's `boat_classes`:
   those the organization has that day, less the most of them out at once that day, and less those
   already standing in. Each seats its own `max_capacity`, an activity lends out no more seats than its own
-  boats of the class take, and it still pays for the class it's given. Boats it charters, or participants bring,
+  boats of the class take, and a class seats no more than the participants of the programs that can sail it,
+  less the seats of it the block is given: a block's K Pod can take C420s that its L Pod can't sail. It still
+  pays for the class it's given. Boats it charters, or participants bring,
   don't count. Activities are out
   from their start to their end; one with no times is out all day.
 - Results frozen before boats were counted by class may also have `over_inventory_resource`, for
@@ -268,6 +270,15 @@ Allocation warnings:
   that day isn't checked, since it can charter more. Powerboats have a check of their own,
   `short_of_powerboats`. Qualifications aren't checked (#208).
 
+- `boats_seat_too_few`, an error: a block's boats seat fewer than its participants expected, though
+  the organization may have more. The other boat checks assume a block gets more of the boats it's given, but
+  the P&L costs only those. Seats count the organization's boats, chartered ones and the boats participants
+  bring, × the class's `max_capacity`. An offering's own activities seat only its participants, so one team's
+  boats, or the boats its sailors bring, never seat another's. When the block has a shared activity with
+  sailboats, its seats take any offering's participants its own activities don't, and the error names the
+  block: "Doublehanded Practice's boats seat 24 of the 39 sailors expected." Otherwise it names each offering
+  short: "Opti Race and Development: 2027 Spring Opti Development Race Team's boats seat 2 of the 10 sailors
+  expected." A block given no sailboats yet isn't checked.
 - `short_of_staff`, an error: at some moment, a block's activities under way have fewer staff than
   the participants expected then need: Σ (each of their offerings' enrollment ÷ its program's
   `sailors_per_coach`), rounded up. Every staff row on them counts, at any level or a salaried

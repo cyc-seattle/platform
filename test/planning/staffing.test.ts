@@ -667,7 +667,7 @@ describe("staffing", () => {
           category: "allocation",
           date: "2027-07-13",
           plan_id: "v1",
-          message: "2027 Guppies needs 8 Sailqubes when full. A club has 6.",
+          message: "Guppies needs 8 Sailqubes when full. A club has 6.",
         }),
       ]);
       expect(short(guppies({ boats: [{ boat_class_id: "sailqube", count: 5 }] }, sailqubes(8)))).toEqual([]);
@@ -776,6 +776,57 @@ describe("staffing", () => {
       expect(short(data)[0]?.message).toMatch(/needs 8 Sailqubes when full/);
     });
 
+    it("lets a class stand in for the sailors of the programs in the block that can sail it", () => {
+      const [l, k] = [product({ name: "L Pod" }), product({ name: "K Pod" })];
+      const [x, y] = [
+        offering(l.id, { capacity: 15, target_enrollment: 11 }),
+        offering(k.id, { capacity: 10, target_enrollment: 10 }),
+      ];
+      const acts = [x, y].map((o) => activity(o.id, { date: "2027-03-02" }));
+      // 10 FJs and a C420 seat the 21 expected; the 25 when full need 2 more FJs, or 2 C420s for K Pod.
+      const data = emptyPlan({
+        products: [l, k],
+        plan_offerings: [x, y],
+        boat_classes: [...classes, { id: "c420", name: "C420", max_capacity: 2, footprint_sq_ft: null }],
+        ...assetList([
+          { boat_class_id: "fj", count: 10 },
+          { boat_class_id: "c420", count: 6 },
+        ]),
+        programs: [
+          { id: "l", product_id: l.id },
+          { id: "k", product_id: k.id },
+        ],
+        program_boat_classes: [
+          { program_id: "l", boat_class_id: "fj" },
+          { program_id: "k", boat_class_id: "fj" },
+          { program_id: "k", boat_class_id: "c420" },
+        ],
+        ...block(
+          acts,
+          {
+            boats: [
+              { boat_class_id: "fj", count: 10 },
+              { boat_class_id: "c420", count: 1 },
+            ],
+          },
+          { name: "Doublehanded Practice" },
+        ),
+      });
+      expect(short(data)).toEqual([]);
+      // K Pod's 2 sailors fill the C420 it's given, so none of them can take another.
+      y.capacity = 2;
+      x.capacity = 21;
+      expect(short(data).map((w) => w.message)).toEqual([
+        "Doublehanded Practice needs 11 FJs when full. A club has 10.",
+      ]);
+      data.program_boat_classes!.pop();
+      y.capacity = 10;
+      x.capacity = 15;
+      expect(short(data).map((w) => w.message)).toEqual([
+        "Doublehanded Practice needs 12 FJs when full. A club has 10.",
+      ]);
+    });
+
     it("covers boats given beyond what the organization has, too", () => {
       const data = guppies({ boats: [{ boat_class_id: "sailqube", count: 7 }] }, [
         ...sailqubes(6),
@@ -796,12 +847,12 @@ describe("staffing", () => {
       expect(short(data)).toEqual([
         expect.objectContaining({
           severity: "error",
-          message: "2027 Guppies needs 5 Sailqubes. A club has 4.",
+          message: "Guppies needs 5 Sailqubes. A club has 4.",
         }),
       ]);
     });
 
-    it("adds up the blocks out at once, and names their offerings", () => {
+    it("adds up the blocks out at once, and names them", () => {
       const data = guppies({ boats: [{ boat_class_id: "sailqube", count: 5 }] }, sailqubes(12));
       const p = product({ name: "Minnows" });
       const off = offering(p.id, { name: "Minnows Week 2", capacity: 8, target_enrollment: 4 });
@@ -816,7 +867,7 @@ describe("staffing", () => {
       expect(short(data)).toEqual([]);
       data.boats.pop();
       expect(short(data).map((w) => w.message)).toEqual([
-        "2027 Guppies and 2027 Minnows need 12 Sailqubes when full. A club has 11.",
+        "Guppies and Minnows need 12 Sailqubes when full. A club has 11.",
       ]);
       a.start_time = "13:00";
       a.end_time = "14:00";
@@ -827,6 +878,101 @@ describe("staffing", () => {
       const data = guppies({ boats: [{ boat_class_id: "sailqube", count: 7 }] }, sailqubes(6));
       expect(codes(data)).toContain("over_inventory_boats");
       expect(codes(data)).not.toContain("short_of_boats");
+    });
+  });
+
+  describe("seats for the sailors expected", () => {
+    const classes = [
+      { id: "opti", name: "Opti", max_capacity: 1, footprint_sq_ft: null },
+      { id: "sailqube", name: "Sailqube", max_capacity: 1, footprint_sq_ft: null },
+      { id: "fj", name: "FJ", max_capacity: 2, footprint_sq_ft: null },
+    ];
+    const seats = (data: PlanData) =>
+      computePlan(data)
+        .warnings.filter((w) => w.code === "boats_seat_too_few")
+        .map((w) => [w.severity, w.date, w.message]);
+
+    /** Race and Development on each of `dates`, each with its own practice and boats, in one block a day. */
+    function teams(race: Given, development: Given, shared?: Given, dates = ["2027-03-01"]) {
+      const [r, d] = [product({ name: "Race" }), product({ name: "Development" })];
+      const [x, y] = [
+        offering(r.id, { capacity: 10, target_enrollment: 8 }),
+        offering(d.id, { capacity: 10, target_enrollment: 10 }),
+      ];
+      const days = dates.map((date) => {
+        const [ax, ay] = [x, y].map((o) => activity(o.id, { date }));
+        const rows = block([ax!, ay!], shared ?? {}, { name: "Race and Development" });
+        const own = [given(ax!, race), given(ay!, development)];
+        return { ...rows, plan_activities: rows.plan_activities ?? [ax!, ay!], own };
+      });
+      return emptyPlan({
+        products: [r, d],
+        plan_offerings: [x, y],
+        plan_activities: days.flatMap((day) => day.plan_activities),
+        boat_classes: classes,
+        ...assetList([
+          { boat_class_id: "opti", count: 27 },
+          { boat_class_id: "sailqube", count: 12 },
+        ]),
+        plan_activity_blocks: days.flatMap((day) => day.plan_activity_blocks),
+        plan_activity_staff: [],
+        plan_activity_boats: days.flatMap((day) => [
+          ...day.plan_activity_boats,
+          ...day.own.flatMap((g) => g.plan_activity_boats),
+        ]),
+      });
+    }
+
+    it("is an error when an offering's boats seat fewer than its sailors expected, though the club has more", () => {
+      const data = teams(
+        { boats: [{ boat_class_id: "opti", count: 9 }] },
+        { boats: [{ boat_class_id: "sailqube", count: 2 }] },
+      );
+      expect(seats(data)).toEqual([
+        ["error", "2027-03-01", "Race and Development: 2027 Development's boats seat 2 of the 10 sailors expected."],
+      ]);
+      expect(codes(data)).not.toContain("short_of_boats");
+      expect(
+        seats(
+          teams(
+            { boats: [{ boat_class_id: "opti", count: 9 }] },
+            { boats: [{ boat_class_id: "sailqube", count: 10 }] },
+          ),
+        ),
+      ).toEqual([]);
+    });
+
+    it("doesn't let one offering's own boats, or the boats its sailors bring, seat another's sailors", () => {
+      const data = teams(
+        { boats: [{ boat_class_id: "opti", count: 0, sailor_owned: 18 }] },
+        { boats: [{ boat_class_id: "sailqube", count: 2 }] },
+      );
+      expect(seats(data)).toHaveLength(1);
+      data.plan_activity_boats.find((b) => b.boat_class_id === "sailqube")!.sailor_owned = 8;
+      expect(seats(data)).toEqual([]);
+    });
+
+    it("counts a shared activity's seats for any offering in the block, and names the block", () => {
+      const data = teams({}, {}, { boats: [{ boat_class_id: "fj", count: 8 }] });
+      expect(seats(data)).toEqual([
+        ["error", "2027-03-01", "Race and Development's boats seat 16 of the 18 sailors expected."],
+      ]);
+      data.plan_activity_boats[0]!.count = 9;
+      expect(seats(data)).toEqual([]);
+    });
+
+    it("doesn't check a block given no sailboats yet", () => {
+      expect(seats(teams({}, {}))).toEqual([]);
+    });
+
+    it("gives the error on each date it happens", () => {
+      const data = teams(
+        { boats: [{ boat_class_id: "opti", count: 9 }] },
+        { boats: [{ boat_class_id: "sailqube", count: 2 }] },
+        undefined,
+        ["2027-03-01", "2027-03-03"],
+      );
+      expect(seats(data).map(([, date]) => date)).toEqual(["2027-03-01", "2027-03-03"]);
     });
   });
 
@@ -865,21 +1011,21 @@ describe("staffing", () => {
           category: "allocation",
           date: "2027-07-13",
           plan_id: "v1",
-          message: "14 Sailqubes out: 9 for 2027 Guppies and 5 for 2027 Minnows. A club has 12.",
+          message: "14 Sailqubes out: 9 for Guppies and 5 for Minnows. A club has 12.",
         }),
       );
     });
 
-    it("names the offerings of the one block that's over", () => {
+    it("names the one block that's over", () => {
       const out = computePlan(twoBlocks(14, 0, morning));
-      expect(out.warnings.map((w) => w.message)).toContain("14 Sailqubes out for 2027 Guppies. A club has 12.");
+      expect(out.warnings.map((w) => w.message)).toContain("14 Sailqubes out for Guppies. A club has 12.");
     });
 
     it("uses a boat class's name as given unless it's one word", () => {
       const data = twoBlocks(9, 5, morning);
       data.boat_classes[0]!.name = "Laser Radial";
       expect(computePlan(data).warnings.map((w) => w.message)).toContain(
-        "14 Laser Radial out: 9 for 2027 Guppies and 5 for 2027 Minnows. A club has 12.",
+        "14 Laser Radial out: 9 for Guppies and 5 for Minnows. A club has 12.",
       );
     });
 
@@ -926,7 +1072,7 @@ describe("staffing", () => {
     it("says the organization has none of a boat class with no boats that day", () => {
       const data = Object.assign(twoBlocks(9, 5, morning), assetList([{ boat_class_id: "opti", count: 12 }]));
       expect(computePlan(data).warnings.map((w) => w.message)).toContain(
-        "14 Sailqubes out: 9 for 2027 Guppies and 5 for 2027 Minnows. A club has 0.",
+        "14 Sailqubes out: 9 for Guppies and 5 for Minnows. A club has 0.",
       );
     });
 
@@ -935,7 +1081,7 @@ describe("staffing", () => {
       data.boat_classes[0]!.name = "RIB";
       Object.assign(data, assetList([{ boat_class_id: "sailqube", count: 6, kind: "powerboat" }]));
       expect(computePlan(data).warnings.map((w) => w.message)).toContain(
-        "7 RIBs out: 4 for 2027 Guppies and 3 for 2027 Minnows. A club has 6.",
+        "7 RIBs out: 4 for Guppies and 3 for Minnows. A club has 6.",
       );
     });
 
