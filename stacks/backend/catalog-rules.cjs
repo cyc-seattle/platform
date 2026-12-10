@@ -213,8 +213,7 @@ async function installCatalogRules(db) {
 
 /**
  * Adds each of `lines` that form_990_lines lacks, and links each lettered line to the line it's part of, inside one
- * transaction the caller opens, once the rules are in. The frozen-plans hook then links the accounts to them. Returns
- * whether the lines are there, and how many it added.
+ * transaction the caller opens, once the rules are in. Returns whether the lines are there, and how many it added.
  */
 async function seedForm990Lines(db, lines) {
   const [{ index }] = await db.query(`SELECT to_regclass('${FORM_990_INDEX}') IS NOT NULL AS index`);
@@ -297,10 +296,7 @@ function databaseError(error) {
   return refused;
 }
 
-/** The action that tells the frozen-plans hook the Form 990 lines are in, so it can link the accounts to them. */
-const LINES_READY = "cyc.form-990-lines.ready";
-
-function register({ action, filter, init }, { database, logger, emitter }) {
+function register({ action, filter, init }, { database, logger }) {
   // Written beside this file by `backend`, from ./form-990-lines.ts.
   // eslint-disable-next-line @typescript-eslint/no-require-imports -- Directus loads this file as CommonJS.
   const { form990Lines } = require("./config.json");
@@ -322,9 +318,8 @@ function register({ action, filter, init }, { database, logger, emitter }) {
       return;
     }
     try {
-      const { ready, added } = await database.transaction((trx) => seedForm990Lines(connect(trx), form990Lines));
+      const { added } = await database.transaction((trx) => seedForm990Lines(connect(trx), form990Lines));
       if (added > 0) logger.info(`catalog-rules: added ${added} Form 990 lines`);
-      if (ready) emitter.emitAction(LINES_READY, {});
     } catch (error) {
       logger.error(error, "catalog-rules: couldn't add the Form 990 lines");
     }
@@ -357,7 +352,6 @@ function register({ action, filter, init }, { database, logger, emitter }) {
 module.exports = register;
 module.exports.installCatalogRules = installCatalogRules;
 module.exports.seedForm990Lines = seedForm990Lines;
-module.exports.LINES_READY = LINES_READY;
 module.exports.databaseError = databaseError;
 module.exports.catalogRulesStatus = catalogRulesStatus;
 module.exports.fingerprint = fingerprint;

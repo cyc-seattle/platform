@@ -80,14 +80,25 @@ instead. Ask the maintainer before any change that could activate a new Directus
   count, keeps the stored license for its 30-day grace period. To bind again, clear `license_key`
   (not the token) and restart, which spends one activation.
 
-## Migrations are one way
+## Migrations
 
-Directus runs `stacks/backend/migrations/` once each, at start, and none of them undo themselves. A
-rollback to an image from before a migration runs the old code on the migrated database:
+`schemas/*.yaml` is the baseline. A new database gets its whole schema from the apply, which creates
+and alters collections and fields but never renames or deletes them. `stacks/backend/migrations/` holds
+only what the apply can't do, such as a rename, a drop or a data move. Directus runs each one once, at
+start, before the apply, and records its key, the text before the file name's first `-`, in
+`directus_migrations`. A new database has no collections yet, so a migration there does nothing.
 
-- Before `cyc0004`, a Financial Plan was marked active in `version_set_activations`, which it drops.
-  The old hook's triggers don't know the `active` status, so an active Financial Plan, and its plans,
-  could be changed until the newer image is back. Roll forward instead.
+- **Retire a migration once prod has recorded it and a release is out.** Delete its file and its test.
+  Directus ignores a recorded key with no file. The deleted files and their reasons stay in git history
+  and their PRs.
+- **Never reuse a key.** Prod would skip a file whose key it has recorded. `test/migration-keys.test.ts`
+  holds the highest retired key, so number a new migration after it, and move it up when you retire more.
+- `cyc0001` to `cyc0051` are retired, except `cyc0007`, which makes the Website folder a new database needs.
+  `cyc0055` stops a start on a database restored from before `cyc0051`. Start that database with an image
+  from before cyc-seattle/platform#509 first, so it runs the old migrations, then upgrade.
+
+None of them undo themselves. A rollback to an image from before a migration runs the old code on the
+migrated database, so roll forward instead.
 
 ## MCP
 

@@ -121,6 +121,8 @@ Run `mise tasks` to list every task. `mise run ci` runs the checks and the tests
 - The schema apply never renames or deletes a collection. A change it can't make, such as a rename,
   goes in `stacks/backend/migrations/` as a Directus migration, which Directus runs once at start,
   before the apply. It must do nothing when run again or on a new database, and be tested in PGlite.
+  The YAML is the baseline, so a migration is deleted once prod has run it and a release is out, and
+  its key is never reused. [`docs/backend.md`](https://cyc-seattle.github.io/platform/backend/) explains.
 - A change to the planning design or its collections updates the ER diagrams in
   [`docs/planning-schema.md`](https://cyc-seattle.github.io/platform/planning-schema/) in the same PR.
 - A subtype, such as `programs` of `products`, is its own collection (cyc-seattle/isthmia#213 §2):

@@ -58,20 +58,6 @@ export function installTriggers(
   db: Database,
 ): Promise<{ missing: string[]; installed: boolean }>;
 
-/**
- * Adds the roles and levels the staff levels migration (cyc0018) listed, and points each row it
- * listed at its level, once the schema apply has added them. Returns the drafts it changed.
- */
-export function seedStaffLevels(db: Database): Promise<string[]>;
-export function seedPayrollTaxes(db: Database): Promise<string[]>;
-/**
- * Links each account cyc0047 listed to its Form 990 line, keeping the ones it can't. Returns every draft when it
- * linked any, and the accounts it couldn't link.
- */
-export function linkForm990Accounts(
-  db: Database,
-): Promise<{ drafts: string[]; unlinked: { number: string; name: string; part: string; line: string }[] }>;
-
 export interface TriggerStatus {
   /** The installed triggers' {@link fingerprint}, or null when there are none. */
   fingerprint: string | null;

@@ -709,111 +709,6 @@ async function installTriggers(config, db) {
   return { missing: [], installed: true };
 }
 
-/** Where the staff levels migration (cyc0018) lists the levels, and the rows that name one. */
-const STAFF_LEVELS_SEED = "cyc_seed_staff_levels";
-const STAFF_LEVEL_ROWS_SEED = "cyc_seed_staff_level_rows";
-const STAFF_LEVEL_TABLES = ["plan_staff_levels", "plan_programs", "plan_activity_staff", "plan_labor_lines"];
-
-/**
- * Adds the roles and levels the staff levels migration listed, and points each row it listed at its
- * level, once the schema apply has added `staff_level_id`, inside one transaction the caller opens.
- * Frozen plans' rows keep their meaning, so their triggers are off for it. Returns every draft, whose
- * results now name the levels.
- */
-async function seedStaffLevels(db) {
-  const [{ seed }] = await db.query(`SELECT to_regclass('${STAFF_LEVEL_ROWS_SEED}') IS NOT NULL AS seed`);
-  if (!seed) return [];
-  const [{ ready }] = await db.query(
-    `SELECT count(*) = ${STAFF_LEVEL_TABLES.length + 1} AS ready FROM information_schema.columns
-      WHERE table_schema = current_schema() AND ((table_name IN (${STAFF_LEVEL_TABLES.map(literal).join(", ")})
-        AND column_name = 'staff_level_id') OR (table_name = 'staff_levels' AND column_name = 'grade'))`,
-  );
-  if (!ready) return [];
-  await db.exec(
-    `INSERT INTO staff_roles (id, name, sort)
-      SELECT gen_random_uuid(), s.role, min(s.role_sort) FROM ${STAFF_LEVELS_SEED} s
-        WHERE NOT EXISTS (SELECT 1 FROM staff_roles r WHERE r.name = s.role) GROUP BY s.role`,
-  );
-  await db.exec(
-    `INSERT INTO staff_levels (id, name, role_id, grade)
-      SELECT gen_random_uuid(), s.name, (SELECT r.id FROM staff_roles r WHERE r.name = s.role ORDER BY r.id LIMIT 1), s.grade
-        FROM ${STAFF_LEVELS_SEED} s WHERE NOT EXISTS (SELECT 1 FROM staff_levels l WHERE l.name = s.name)`,
-  );
-  for (const table of STAFF_LEVEL_TABLES) {
-    await db.exec(`ALTER TABLE ${table} DISABLE TRIGGER USER`);
-    await db.exec(
-      `UPDATE ${table} t SET staff_level_id = (SELECT l.id FROM staff_levels l WHERE l.name = s.level ORDER BY l.id LIMIT 1)
-        FROM ${STAFF_LEVEL_ROWS_SEED} s WHERE s.collection = ${literal(table)} AND s.id = t.id`,
-    );
-    await db.exec(`ALTER TABLE ${table} ENABLE TRIGGER USER`);
-  }
-  await db.exec(`DROP TABLE ${STAFF_LEVEL_ROWS_SEED}, ${STAFF_LEVELS_SEED}`);
-  return (await db.query(`SELECT id FROM ${SETS} WHERE status = 'draft'`)).map((row) => row.id);
-}
-
-/** Where the payroll taxes migration (cyc0019) lists each plan's taxes. */
-const PAYROLL_TAXES_SEED = "cyc_seed_payroll_taxes";
-
-/**
- * Adds the taxes the payroll taxes migration listed, once the schema apply has made
- * `plan_payroll_taxes`, inside one transaction the caller opens. A frozen plan's rows are added
- * too, so its trigger is off for it. Returns every draft, whose results now charge the taxes.
- */
-async function seedPayrollTaxes(db) {
-  const [{ ready }] = await db.query(
-    `SELECT to_regclass('${PAYROLL_TAXES_SEED}') IS NOT NULL AND EXISTS (SELECT 1 FROM information_schema.columns
-      WHERE table_schema = current_schema() AND table_name = 'plan_payroll_taxes' AND column_name = 'hourly_cents') AS ready`,
-  );
-  if (!ready) return [];
-  await db.exec("ALTER TABLE plan_payroll_taxes DISABLE TRIGGER USER");
-  await db.exec(
-    `INSERT INTO plan_payroll_taxes (id, plan_id, name, wage_share, hourly_cents, sort)
-      SELECT gen_random_uuid(), s.plan_id, s.name, s.wage_share, s.hourly_cents, s.sort
-        FROM ${PAYROLL_TAXES_SEED} s JOIN ${PLANS} p ON p.id = s.plan_id`,
-  );
-  await db.exec("ALTER TABLE plan_payroll_taxes ENABLE TRIGGER USER");
-  await db.exec(`DROP TABLE ${PAYROLL_TAXES_SEED}`);
-  return (await db.query(`SELECT id FROM ${SETS} WHERE status = 'draft'`)).map((row) => row.id);
-}
-
-/** Where the glossary names migration (cyc0047) lists each account's Form 990 part and line. */
-const FORM_990_SEED = "cyc_seed_form_990_accounts";
-/** The action the catalog-rules hook emits once the Form 990 lines are in (./catalog-rules.cjs). */
-const FORM_990_LINES_READY = "cyc.form-990-lines.ready";
-
-/**
- * Links each account the glossary names migration listed to the Form 990 line with its part and line, once the
- * catalog-rules hook has added the lines, inside one transaction the caller opens. A listed account it can't link stays
- * listed, so its values aren't lost, and the list goes once it's empty. Returns every draft, whose results now read
- * the accounts' lines, when it linked any, and the accounts it couldn't link.
- */
-async function linkForm990Accounts(db) {
-  const [{ ready }] = await db.query(
-    `SELECT to_regclass('${FORM_990_SEED}') IS NOT NULL AND to_regclass('form_990_lines') IS NOT NULL
-      AND EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema()
-        AND table_name = 'accounts' AND column_name = 'form_990_line_id') AS ready`,
-  );
-  if (!ready) return { drafts: [], unlinked: [] };
-  // The start's run and the catalog-rules hook's can overlap.
-  await db.exec("SELECT pg_advisory_xact_lock(hashtext('cyc_form_990_accounts'))");
-  const linked = await db.query(
-    `UPDATE accounts a SET form_990_line_id = l.id FROM ${FORM_990_SEED} s
-      JOIN form_990_lines l ON l.part = s.part AND l.line = s.line WHERE s.account_id = a.id RETURNING a.id`,
-  );
-  await db.exec(
-    `DELETE FROM ${FORM_990_SEED} s WHERE NOT EXISTS (
-      SELECT 1 FROM accounts a WHERE a.id = s.account_id AND a.form_990_line_id IS NULL)`,
-  );
-  const unlinked = await db.query(
-    `SELECT a.number, a.name, s.part, s.line FROM ${FORM_990_SEED} s JOIN accounts a ON a.id = s.account_id
-      ORDER BY a.number`,
-  );
-  if (unlinked.length === 0) await db.exec(`DROP TABLE ${FORM_990_SEED}`);
-  const drafts =
-    linked.length === 0 ? [] : (await db.query(`SELECT id FROM ${SETS} WHERE status = 'draft'`)).map((row) => row.id);
-  return { drafts, unlinked };
-}
-
 // The catalog the engine reads as it is now.
 const CATALOG = [
   "products",
@@ -1440,23 +1335,6 @@ const CATALOG_TIMING = { delayMs: 30_000, maxWaitMs: 120_000 };
 const BEFORE_TTL_MS = 60_000;
 
 function register({ filter, action, init }, { services, env, database, getSchema, logger }) {
-  const linkAccounts = async () => {
-    try {
-      const { drafts: changed, unlinked } = await database.transaction((trx) => linkForm990Accounts(connect(trx)));
-      if (changed.length > 0) {
-        logger.info("frozen-plans: linked the accounts to their Form 990 lines");
-        // Linked by SQL, which skips Directus's actions.
-        drafts.mark(changed);
-      }
-      for (const a of unlinked) {
-        logger.warn(
-          `frozen-plans: account ${a.number} ${a.name} is on Form 990 ${a.part} ${a.line}, which isn't a line`,
-        );
-      }
-    } catch (error) {
-      logger.error(error, "frozen-plans: couldn't link the accounts to their Form 990 lines");
-    }
-  };
   // Written beside this file by `backend`, from ./policies.ts.
   // eslint-disable-next-line @typescript-eslint/no-require-imports -- Directus loads this file as CommonJS.
   const config = require("./config.json");
@@ -1478,26 +1356,6 @@ function register({ filter, action, init }, { services, env, database, getSchema
     } catch (error) {
       logger.error(error, "frozen-plans: couldn't install the triggers. Writes that skip this hook aren't checked.");
     }
-    try {
-      const changed = await database.transaction((trx) => seedStaffLevels(connect(trx)));
-      if (changed.length > 0) {
-        logger.info("frozen-plans: moved the plans' staff levels into the staff levels list");
-        // Moved by SQL, which skips Directus's actions.
-        drafts.mark(changed);
-      }
-    } catch (error) {
-      logger.error(error, "frozen-plans: couldn't move the plans' staff levels into the staff levels list");
-    }
-    try {
-      const changed = await database.transaction((trx) => seedPayrollTaxes(connect(trx)));
-      if (changed.length > 0) {
-        logger.info("frozen-plans: added each plan's payroll taxes");
-        drafts.mark(changed);
-      }
-    } catch (error) {
-      logger.error(error, "frozen-plans: couldn't add the plans' payroll taxes");
-    }
-    await linkAccounts();
   };
   let pending;
   const reinstall = () => {
@@ -1505,7 +1363,6 @@ function register({ filter, action, init }, { services, env, database, getSchema
     pending = setTimeout(install, DEBOUNCE_MS);
   };
   for (const event of SCHEMA_EVENTS) action(event, reinstall);
-  action(FORM_990_LINES_READY, linkAccounts);
 
   filter("database.error", (error) => databaseError(error));
 
@@ -1736,9 +1593,6 @@ module.exports = register;
 module.exports.guard = guard;
 module.exports.databaseError = databaseError;
 module.exports.installTriggers = installTriggers;
-module.exports.seedStaffLevels = seedStaffLevels;
-module.exports.seedPayrollTaxes = seedPayrollTaxes;
-module.exports.linkForm990Accounts = linkForm990Accounts;
 module.exports.triggerStatus = triggerStatus;
 module.exports.fingerprint = fingerprint;
 module.exports.triggerStatements = triggerStatements;
