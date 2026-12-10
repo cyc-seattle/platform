@@ -7,7 +7,8 @@
 // Financial Plan. Directus skips filters on some paths, such as a flow's data steps, so the
 // database triggers it installs refuse the same writes on every path.
 // The same triggers refuse a budget line on an asset account, which goes in the capital list instead, or an account
-// becoming an asset while budget lines are on it, and rank a capital item added with no rank after its plan's others.
+// becoming an asset while budget lines are on it, and a cost on the whole club, which goes on a program, a pool or
+// Fundraising instead, and rank a capital item added with no rank after its plan's others.
 // It also copies a new Financial Plan's parent into it, and works out its results: a draft's again
 // after each change to what they're worked out from, and a frozen one's once, when it's frozen.
 
@@ -30,6 +31,7 @@ const PLAN_SESSIONS = "plan_sessions";
 const PLAN_TERMS = "plan_terms";
 const ACCOUNTS = "accounts";
 const BUDGET_LINES = "plan_budget_lines";
+const LABOR_LINES = "plan_labor_lines";
 const CAPITAL_ITEMS = "plan_capital_items";
 
 const REFUSED = "A frozen plan can't be changed. Start a new Financial Plan from the one it's in.";
@@ -58,6 +60,10 @@ const CAPITAL_IN_LIST =
   "A purchase on an asset account goes in the capital list, where it has a rank. Add it there, not as a budget line.";
 const ASSET_WITH_LINES =
   "An account with budget lines can't become an asset account. Move its lines to the capital list first.";
+const COST_ON_CLUB =
+  "A cost goes on a program, a program area, a pool, or Fundraising, not the whole club. Charge it to where it belongs.";
+const CLUB_LINES_STAY =
+  "An account with budget lines on the whole club can't become an expense account. Move those lines first.";
 const ONE_TERM_NAME =
   "An Operations Plan has each term name once, and one term with no name, which covers the whole year.";
 const NEEDS_PRODUCT = "A planned offering needs a program or product, or a catalog offering to take one from.";
@@ -103,6 +109,8 @@ const REASONS = {
   [SHORT_NOTES]: 400,
   [CAPITAL_IN_LIST]: 400,
   [ASSET_WITH_LINES]: 400,
+  [COST_ON_CLUB]: 400,
+  [CLUB_LINES_STAY]: 400,
   [ONE_TERM_NAME]: 400,
 };
 /** The SQLSTATE every trigger raises, so the hook can tell its refusals from other errors. */
@@ -329,7 +337,11 @@ const literal = (text) => `'${text.replaceAll("'", "''")}'`;
 const raise = (reason) => `RAISE EXCEPTION USING ERRCODE = '${SQLSTATE}', MESSAGE = ${literal(reason)}`;
 
 /** The columns the row trigger reads beyond a row's links, by table. */
-const ROW_COLUMNS = { [BUDGET_LINES]: ["account_id"], [CAPITAL_ITEMS]: ["sort"] };
+const ROW_COLUMNS = {
+  [BUDGET_LINES]: ["account_id", "cost_center_type"],
+  [LABOR_LINES]: ["cost_center_type"],
+  [CAPITAL_ITEMS]: ["sort"],
+};
 
 /** The columns each trigger reads, by table. The triggers wait until every one exists. */
 function columnsNeeded(config) {
@@ -416,6 +428,12 @@ BEGIN
     SELECT 1 FROM accounts a WHERE a.id = (to_jsonb(NEW) ->> 'account_id')::uuid AND a.type = 'asset'
   ) THEN
     ${raise(CAPITAL_IN_LIST)};
+  END IF;
+  -- No program bears a cost on the whole club, so it may hold only revenue.
+  IF (TG_TABLE_NAME = ${literal(BUDGET_LINES)} AND to_jsonb(NEW) ->> 'cost_center_type' = 'org' AND EXISTS (
+    SELECT 1 FROM accounts a WHERE a.id = (to_jsonb(NEW) ->> 'account_id')::uuid AND a.type = 'expense'
+  )) OR (TG_TABLE_NAME = ${literal(LABOR_LINES)} AND to_jsonb(NEW) ->> 'cost_center_type' = 'org') THEN
+    ${raise(COST_ON_CLUB)};
   END IF;
   -- Every capital item has a rank: one left empty goes last.
   IF TG_TABLE_NAME = ${literal(CAPITAL_ITEMS)} AND to_jsonb(NEW) ->> 'sort' IS NULL THEN
@@ -620,6 +638,11 @@ BEGIN
   IF NEW.type = 'asset' AND OLD.type IS DISTINCT FROM 'asset'
     AND EXISTS (SELECT 1 FROM ${BUDGET_LINES} b WHERE b.account_id = NEW.id) THEN
     ${raise(ASSET_WITH_LINES)};
+  END IF;
+  IF NEW.type = 'expense' AND OLD.type IS DISTINCT FROM 'expense' AND EXISTS (
+    SELECT 1 FROM ${BUDGET_LINES} b WHERE b.account_id = NEW.id AND b.cost_center_type = 'org'
+  ) THEN
+    ${raise(CLUB_LINES_STAY)};
   END IF;
   RETURN NEW;
 END
@@ -1774,4 +1797,6 @@ module.exports.BONUS_IN_OPERATIONS = BONUS_IN_OPERATIONS;
 module.exports.SHORT_NOTES = SHORT_NOTES;
 module.exports.CAPITAL_IN_LIST = CAPITAL_IN_LIST;
 module.exports.ASSET_WITH_LINES = ASSET_WITH_LINES;
+module.exports.COST_ON_CLUB = COST_ON_CLUB;
+module.exports.CLUB_LINES_STAY = CLUB_LINES_STAY;
 module.exports.holdsPolicy = holdsPolicy;

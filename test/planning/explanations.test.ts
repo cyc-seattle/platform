@@ -19,8 +19,8 @@ describe("how a figure is explained", () => {
 
   it("explains expenses as direct and indirect costs, with the offering's share of MTDC, and MTDC", () => {
     expect(camp.expense_explanation.split("\n")).toEqual([
-      "$17,977.88 = $10,480.50 direct costs + $7,497.38 indirect costs",
-      "$7,497.38 = $117,000.63 indirect costs × $6,480.50 MTDC ÷ $101,131.62 programs' MTDC",
+      "$19,579.88 = $10,480.50 direct costs + $9,099.38 indirect costs",
+      "$9,099.38 = $142,000.63 indirect costs × $6,480.50 MTDC ÷ $101,131.62 programs' MTDC",
       "$6,480.50 MTDC = $10,480.50 direct costs − $4,000.00 excluded direct costs",
     ]);
   });
@@ -36,7 +36,7 @@ describe("how a figure is explained", () => {
 
   it("adds an offering's indirect cost lines up to its indirect costs, and each pooled line's shares up to it", () => {
     const shares = out.lines.filter((l) => l.cost_center_id === "camp-week-1" && l.line_key.startsWith("pool:"));
-    expect(shares.reduce((t, l) => t + l.amount_cents, 0)).toBe(749_738);
+    expect(shares.reduce((t, l) => t + l.amount_cents, 0)).toBe(909_938);
     const insurance = out.lines.filter((l) => l.line_key === "pool:pool-ga:budget:insurance");
     expect(insurance.reduce((t, l) => t + l.amount_cents, 0)).toBe(2_400_000);
     expect(out.lines.filter((l) => l.line_key.startsWith("pool:")).reduce((t, l) => t + l.amount_cents, 0)).toBe(
@@ -46,7 +46,7 @@ describe("how a figure is explained", () => {
 
   it("explains no break even as the fees at its capacity, against the costs", () => {
     expect(camp.breakeven_explanation?.split("\n")).toEqual([
-      "30 enrollment, its capacity: $12,600.00 in fees is $5,459.41 short of $18,059.41",
+      "30 enrollment, its capacity: $12,600.00 in fees is $7,070.75 short of $19,670.75",
     ]);
   });
 

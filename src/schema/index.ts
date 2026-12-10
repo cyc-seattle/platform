@@ -975,8 +975,8 @@ export interface PlanBudgetLines {
   /** A capital purchase, on an asset account, goes in the capital list instead. */
   account_id: string | Accounts;
   function: "program" | "management" | "fundraising" | null;
-  cost_center_type: "offering" | "product" | "program_area" | "pool" | "org";
-  /** Who the cost is charged to: the ID of an offering, a pool, a product or a program area, from the end of its page's web address. Leave it empty for the whole organization. */
+  cost_center_type: "offering" | "product" | "program_area" | "pool" | "fundraising" | "org";
+  /** Who the cost is charged to: the ID of an offering, a pool, a product or a program area, from the end of its page's web address. Leave it empty for Fundraising or the whole organization. */
   cost_center_id: string | null;
   /** In cents: 12500 is $125.00. */
   amount_cents: number;
@@ -1020,8 +1020,8 @@ export interface PlanLaborLines {
   /** The plan this row belongs to. */
   plan_id: string | Plans;
   name: string;
-  cost_center_type: "offering" | "product" | "program_area" | "pool" | "org";
-  /** Who the cost is charged to: the ID of an offering, a pool, a product or a program area, from the end of its page's web address. Leave it empty for the whole organization. */
+  cost_center_type: "offering" | "product" | "program_area" | "pool" | "fundraising";
+  /** Who the cost is charged to: the ID of an offering, a pool, a product or a program area, from the end of its page's web address. Leave it empty for Fundraising. */
   cost_center_id: string | null;
   /** Who does the work. */
   staff_level_id: string | StaffLevels | null;
@@ -1161,7 +1161,7 @@ export interface PlanResultCapital {
 /** Each cost and revenue line in a Financial Plan's P&L. A draft's are worked out again a moment after each change to it, and a frozen one's when it's frozen, and then never change. */
 export interface PlanResultLines {
   id: string;
-  cost_center_type: "offering" | "product" | "program_area" | "pool" | "org";
+  cost_center_type: "offering" | "product" | "program_area" | "pool" | "fundraising" | "org";
   cost_center_id: string | null;
   cost_center_name: string;
   account_id: string | Accounts;

@@ -365,6 +365,9 @@ Data warnings about staff and boats:
 - A labor line costs its hours × its staff level's rate, and is a wage. A volunteer's rate is $0.
 - A cost on a product, or on a program area, is divided among its offerings that year by MTDC. If it
   has no offerings that year, the cost stays where it is and the engine shows a warning.
+- A line on Fundraising is the fundraising function, whatever its own or its account's, and is never spread to
+  programs. A cost on the organization, which the database refuses but can be left from before it did, is booked
+  where it is, with a warning (`expense_on_organization`).
 - A budget line is never capital: the database refuses one on an asset account, and refuses making
   an account with budget lines an asset. Capital goes in `plan_capital_items`. A line on an asset
   account from before then is left out, with a warning (`capital_budget_line`).
@@ -391,7 +394,7 @@ The engine warns about:
 - an offering in an area plan whose product is in another area, and an offering in the Operations
   Plan whose product is in an area
 - a line in a Program Plan that moves a cost off the area's programs (`cost_off_programs`): one charged to an
-  indirect cost pool or to the organization. A Plan Admin looks these over
+  indirect cost pool, to Fundraising, or revenue on the organization. A Plan Admin looks these over
   before making a plan active (cyc-seattle/platform#251). The Operations Plan's lines never get
   one, and the engine costs the line as it's given.
 

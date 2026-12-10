@@ -1921,8 +1921,8 @@ fields:
             value: program_area
           - text: Indirect cost pool
             value: pool
-          - text: Whole club
-            value: org
+          - text: Fundraising
+            value: fundraising
       field: cost_center_type
       group: null
       hidden: false
@@ -1938,8 +1938,8 @@ fields:
             value: program_area
           - text: Indirect cost pool
             value: pool
-          - text: Whole club
-            value: org
+          - text: Fundraising
+            value: fundraising
       readonly: false
       required: true
       searchable: true
@@ -1953,8 +1953,8 @@ fields:
             - product
             - program_area
             - pool
-            - org
-      validation_message: "Must be one of: offering, product, program_area, pool, org."
+            - fundraising
+      validation_message: "Must be one of: offering, product, program_area, pool, fundraising."
       width: full
     schema:
       name: cost_center_type
@@ -1985,7 +1985,7 @@ fields:
       group: null
       hidden: false
       interface: input
-      note: "Who the cost is charged to: the ID of an offering, a pool, a product or a program area, from the end of its page's web address. Leave it empty for the whole organization."
+      note: "Who the cost is charged to: the ID of an offering, a pool, a product or a program area, from the end of its page's web address. Leave it empty for Fundraising."
       options: null
       readonly: false
       required: false
@@ -2489,6 +2489,8 @@ fields:
             value: program_area
           - text: Indirect cost pool
             value: pool
+          - text: Fundraising
+            value: fundraising
           - text: Whole club
             value: org
       field: cost_center_type
@@ -2506,6 +2508,8 @@ fields:
             value: program_area
           - text: Indirect cost pool
             value: pool
+          - text: Fundraising
+            value: fundraising
           - text: Whole club
             value: org
       readonly: false
@@ -2521,8 +2525,9 @@ fields:
             - product
             - program_area
             - pool
+            - fundraising
             - org
-      validation_message: "Must be one of: offering, product, program_area, pool, org."
+      validation_message: "Must be one of: offering, product, program_area, pool, fundraising, org."
       width: full
     schema:
       name: cost_center_type
@@ -2553,7 +2558,7 @@ fields:
       group: null
       hidden: false
       interface: input
-      note: "Who the cost is charged to: the ID of an offering, a pool, a product or a program area, from the end of its page's web address. Leave it empty for the whole organization."
+      note: "Who the cost is charged to: the ID of an offering, a pool, a product or a program area, from the end of its page's web address. Leave it empty for Fundraising or the whole organization."
       options: null
       readonly: false
       required: false
@@ -6937,6 +6942,8 @@ fields:
             value: program_area
           - text: Indirect cost pool
             value: pool
+          - text: Fundraising
+            value: fundraising
           - text: Organization
             value: org
       field: cost_center_type
@@ -6954,6 +6961,8 @@ fields:
             value: program_area
           - text: Indirect cost pool
             value: pool
+          - text: Fundraising
+            value: fundraising
           - text: Organization
             value: org
       readonly: true
@@ -6971,8 +6980,9 @@ fields:
             - product
             - program_area
             - pool
+            - fundraising
             - org
-      validation_message: "Must be one of: offering, product, program_area, pool, org."
+      validation_message: "Must be one of: offering, product, program_area, pool, fundraising, org."
       width: full
     schema:
       name: cost_center_type

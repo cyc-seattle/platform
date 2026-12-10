@@ -120,7 +120,7 @@ Feature: Plans
   charter more of a class it doesn't own.
 
   A planner is also warned about each Program Plan line that moves a cost off the area's programs:
-  a line charged to an indirect cost pool or to the organization. A Plan Admin looks over these before they make a
+  a line charged to an indirect cost pool or to Fundraising. A Plan Admin looks over these before they make a
   plan active. Lines in the Operations Plan never get these warnings, because only a Plan Admin
   changes the Operations Plan.
 
@@ -388,10 +388,10 @@ Feature: Plans
       Examples:
         | that                              |
         | charged to an indirect cost pool  |
-        | charged to the organization       |
+        | charged to Fundraising            |
 
     Example: The same line in the Operations Plan
-      Given a draft Financial Plan whose Operations Plan has a line charged to the organization
+      Given a draft Financial Plan whose Operations Plan has a line charged to an indirect cost pool
       When a planner calculates the P&L
       Then the planner isn't warned about the line
 
@@ -575,6 +575,17 @@ Feature: Plans
       And a draft Financial Plan
       When they add a powerboat to the Operations Plan as a budget line
       Then they're told that it goes in the capital list
+
+  Rule: Every cost is borne by a program, a program area, a pool or Fundraising, never the whole club
+
+    No program bears a cost on the whole club, so the club holds only revenue no program earns, such as donations.
+    Fundraising bears what the club spends to raise money, which is never charged to programs.
+
+    Example: A cost can't be charged to the whole club
+      Given a user with the Admin role
+      And a draft Financial Plan
+      When they add storage to the Operations Plan, charged to the whole club
+      Then they're told that a cost goes on a program, a program area, a pool or Fundraising
 
   Rule: The organization's totals show revenue, expenses and the change in net assets, then capital purchases and the net change in cash
 

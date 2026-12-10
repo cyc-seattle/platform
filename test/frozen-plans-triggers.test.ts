@@ -12,6 +12,8 @@ import {
   ASSET_WITH_LINES,
   BONUS_IN_OPERATIONS,
   CAPITAL_IN_LIST,
+  CLUB_LINES_STAY,
+  COST_ON_CLUB,
   copyOrder,
   copyParent,
   withPlanned,
@@ -847,13 +849,53 @@ describe("the frozen-plans triggers", { timeout: 30_000 }, () => {
     });
   });
 
+  describe("on the whole club", () => {
+    it("refuse a cost or a labor line on it, and take revenue", async () => {
+      const { draftSet } = await plans(db, 2514);
+      const operations = await w.insert("plans", { financial_plan_id: draftSet, kind: "operations" });
+      const storage = await w.insert("accounts", { number: "7351", name: "Storage", type: "expense" });
+      const donations = await w.insert("accounts", { number: "5350", name: "Donations", type: "revenue" });
+      const line = {
+        plan_id: operations,
+        name: "Storage",
+        cost_center_type: "org",
+        fiscal_year: 2514,
+        amount_cents: 1,
+      };
+      expect(await w.refusedInsert("plan_budget_lines", { ...line, account_id: storage })).toEqual(
+        refusal(COST_ON_CLUB),
+      );
+      const gift = await w.insert("plan_budget_lines", { ...line, account_id: donations });
+      expect(await w.update("plan_budget_lines", gift, { account_id: storage })).toEqual(refusal(COST_ON_CLUB));
+      await w.insert("plan_budget_lines", { ...line, cost_center_type: "fundraising", account_id: storage });
+      expect(
+        await w.refusedInsert("plan_labor_lines", { plan_id: operations, name: "Gala crew", cost_center_type: "org" }),
+      ).toEqual(refusal(COST_ON_CLUB));
+    });
+
+    it("refuse making an account with lines on it an expense account", async () => {
+      const { draftSet } = await plans(db, 2515);
+      const operations = await w.insert("plans", { financial_plan_id: draftSet, kind: "operations" });
+      const gifts = await w.insert("accounts", { number: "5351", name: "Gifts", type: "revenue" });
+      await w.insert("plan_budget_lines", {
+        plan_id: operations,
+        name: "Gifts",
+        cost_center_type: "org",
+        fiscal_year: 2515,
+        account_id: gifts,
+        amount_cents: 1,
+      });
+      expect(await w.update("accounts", gifts, { type: "expense" })).toEqual(refusal(CLUB_LINES_STAY));
+    });
+  });
+
   describe("on capital", () => {
     it("refuse a budget line on an asset account, and take one on any other", async () => {
       const { draftSet } = await plans(db, 2510);
       const operations = await w.insert("plans", { financial_plan_id: draftSet, kind: "operations" });
       const equipment = await w.insert("accounts", { number: "1500", name: "Equipment", type: "asset" });
       const office = await w.insert("accounts", { number: "6100", name: "Office", type: "expense" });
-      const line = { plan_id: operations, name: "Powerboat", cost_center_type: "org", fiscal_year: 2510 };
+      const line = { plan_id: operations, name: "Powerboat", cost_center_type: "fundraising", fiscal_year: 2510 };
       expect(await w.refusedInsert("plan_budget_lines", { ...line, account_id: equipment, amount_cents: 1 })).toEqual(
         refusal(CAPITAL_IN_LIST),
       );
@@ -868,7 +910,7 @@ describe("the frozen-plans triggers", { timeout: 30_000 }, () => {
       const line = await w.insert("plan_budget_lines", {
         plan_id: operations,
         name: "Powerboat",
-        cost_center_type: "org",
+        cost_center_type: "fundraising",
         fiscal_year: 2513,
         account_id: boats,
         amount_cents: 1,

@@ -333,6 +333,20 @@ Step("they add a powerboat to the Operations Plan as a budget line", async () =>
   });
 });
 Step("they're told that it goes in the capital list", () => expectTold(CAPITAL_IN_LIST));
+Step("they add storage to the Operations Plan, charged to the whole club", async () => {
+  await theyWrite("POST", "/items/plan_budget_lines", {
+    id: randomUUID(),
+    plan_id: await p.operationsPlan(),
+    name: "Storage",
+    account_id: await p.account("storage"),
+    cost_center_type: "org",
+    amount_cents: 100_000,
+    fiscal_year: PLAN_YEAR,
+  });
+});
+Step("they're told that a cost goes on a program, a program area, a pool or Fundraising", () =>
+  expectTold(COST_ON_CLUB),
+);
 
 Step("programs that take in {money} and cost {money}", async (_, revenue: string, costs: string) => {
   const area = await p.area();
@@ -341,7 +355,7 @@ Step("programs that take in {money} and cost {money}", async (_, revenue: string
 Step("donations of {money}, which cost {money} to raise", async (_, raised: string, cost: string) => {
   const plan = await p.operationsPlan();
   await p.line(plan, "donations", { cost_center_type: "org" }, cents(raised));
-  await p.line(plan, "costs", { cost_center_type: "org" }, cents(cost), { function: "fundraising" });
+  await p.line(plan, "costs", { cost_center_type: "fundraising" }, cents(cost));
 });
 Step("the organization's totals are:", (_, table: { line: string; amount: string }[]) => {
   const totals = p.out.organization;
@@ -2226,6 +2240,7 @@ const ONE_PER_DATE = "Another Financial Plan for the year is already active from
 const IN_FORCE_NOT_ARCHIVED = "The plan in force can't be archived";
 const BONUS_IN_OPERATIONS = "A bonus goes in the Operations Plan.";
 const CAPITAL_IN_LIST = "A purchase on an asset account goes in the capital list";
+const COST_ON_CLUB = "A cost goes on a program, a program area, a pool, or Fundraising, not the whole club.";
 const MONTHS = [
   "January",
   "February",
@@ -2419,7 +2434,7 @@ Step("they're told that bonuses go in the Operations Plan", () => expectTold(BON
 // A Program Plan line that moves a cost off the area's programs, for a Plan Admin to look over.
 const SHIFTS: Record<string, (area: string) => Promise<Row>> = {
   "charged to an indirect cost pool": async () => ({ cost_center_type: "pool", cost_center_id: await p.pool() }),
-  "charged to the organization": async () => ({ cost_center_type: "org", cost_center_id: null }),
+  "charged to Fundraising": async () => ({ cost_center_type: "fundraising", cost_center_id: null }),
 };
 parameter("shift", Object.keys(SHIFTS));
 Step("a draft Financial Plan whose Program Plan has a line {shift}", async (_, shift: string) => {
@@ -2429,9 +2444,14 @@ Step("a draft Financial Plan whose Program Plan has a line {shift}", async (_, s
 Step("the planner is warned that the line moves a cost off the area's programs", () => {
   expect(p.warned("cost_off_programs")).toBe(true);
 });
-Step("a draft Financial Plan whose Operations Plan has a line charged to the organization", async () => {
+Step("a draft Financial Plan whose Operations Plan has a line charged to an indirect cost pool", async () => {
   await p.area();
-  await p.line(await p.operationsPlan(), "storage", { cost_center_type: "org", cost_center_id: null }, 100_000);
+  await p.line(
+    await p.operationsPlan(),
+    "storage",
+    { cost_center_type: "pool", cost_center_id: await p.pool() },
+    100_000,
+  );
 });
 Step("the planner isn't warned about the line", () => {
   expect(p.warned("cost_off_programs")).toBe(false);

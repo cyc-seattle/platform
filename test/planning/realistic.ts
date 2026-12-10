@@ -365,13 +365,15 @@ export function realisticPlan(): PlanData {
         ...v("gala"),
         name: "Fundraising gala",
         account_id: A.rent,
-        function: "fundraising",
+        cost_center_type: "fundraising",
         amount_cents: 300_000,
       }),
       budgetLine({
         ...v("rib-purchase"),
         name: "New RIB",
         account_id: A.equipment,
+        cost_center_type: "pool",
+        cost_center_id: ga.id,
         amount_cents: 2_500_000,
       }),
       budgetLine({

@@ -14,7 +14,7 @@ export interface PlanRow {
   plan_id: Id;
 }
 
-export type CostCenterType = "offering" | "product" | "program_area" | "pool" | "org";
+export type CostCenterType = "offering" | "product" | "program_area" | "pool" | "fundraising" | "org";
 export type AccountFunction = "program" | "management" | "fundraising";
 
 // `core` catalog
