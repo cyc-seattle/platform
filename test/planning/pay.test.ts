@@ -277,8 +277,8 @@ describe("a salaried coach on a block", () => {
   it("coaches out of their salary by default", () => {
     const { o, coach, data } = coached(null);
     const out = computePlan(data);
-    // 30 hours at 4000¢, the salary's hourly equivalent.
-    expect(total(out, { line: `salary:${coach.id}:coaching`, cost_center_id: o.id })).toBe(120_000);
+    // Its only hours on programs, so the offering takes its whole salary.
+    expect(total(out, { line: `salary:${coach.id}:coaching`, cost_center_id: o.id })).toBe(2_000_000);
     expect(total(out, { account_id: A.coachWages })).toBe(0);
   });
 

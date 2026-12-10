@@ -20,37 +20,49 @@ describe("salaried positions", () => {
     expect(total(computePlan(data), { account_id: A.salaries, cost_center_type: "org" })).toBe(600_000);
   });
 
-  it("charges management hours at the hourly equivalent to the product's offerings", () => {
-    const p = product();
-    const o = offering(p.id);
+  it("splits its salary among its bookings by their share of its hours, however few", () => {
+    const [p, q] = [product({ id: "p" }), product({ id: "q" })];
+    const [op, oq] = [offering(p.id), offering(q.id)];
     const director = position({ annual_salary_cents: 1_200_000, paid_hours_per_year: 2000 });
     const data = emptyPlan({
-      products: [p],
-      plan_offerings: [o],
+      products: [p, q],
+      plan_offerings: [op, oq],
       plan_salaried_positions: [director],
-      plan_salaried_bookings: [booking(director.id, p.id, 120)],
+      plan_salaried_bookings: [booking(director.id, p.id, 90), booking(director.id, q.id, 30)],
     });
     const out = computePlan(data);
-    // 120 h at 600¢.
-    expect(total(out, { line: `salary:${director.id}:management`, cost_center_id: o.id })).toBe(72_000);
-    expect(total(out, { line: `salary:${director.id}:remainder` })).toBe(1_200_000 - 72_000);
+    expect(total(out, { line: `salary:${director.id}:management`, cost_center_id: op.id })).toBe(900_000);
+    expect(total(out, { line: `salary:${director.id}:management`, cost_center_id: oq.id })).toBe(300_000);
+    expect(total(out, { line: `salary:${director.id}:remainder` })).toBe(0);
+    expect(out.warnings.map((w) => w.code)).not.toContain("position_over_hours_a_year");
   });
 
-  it("keeps ga_share off the top, and scales bookings that overrun the rest", () => {
+  it("keeps ga_share off the top, and splits the rest however many hours are booked", () => {
     const p = product();
     const o = offering(p.id);
-    const director = position({ annual_salary_cents: 1_200_000, paid_hours_per_year: 2000, ga_share: 0.5 });
+    const director = position({
+      name: "Sailing Director",
+      annual_salary_cents: 1_200_000,
+      paid_hours_per_year: 2080,
+      ga_share: 0.25,
+    });
     const data = emptyPlan({
       products: [p],
       plan_offerings: [o],
       plan_salaried_positions: [director],
-      // 1200 h would cost 720000¢; only half of the 1200000¢ salary is free.
-      plan_salaried_bookings: [booking(director.id, p.id, 1200)],
+      plan_salaried_bookings: [booking(director.id, p.id, 1644)],
     });
     const out = computePlan(data);
-    expect(total(out, { line: `salary:${director.id}:management` })).toBe(600_000);
-    expect(total(out, { line: `salary:${director.id}:remainder` })).toBe(600_000);
-    expect(out.warnings.map((w) => w.code)).toContain("position_overbooked");
+    expect(total(out, { line: `salary:${director.id}:management` })).toBe(900_000);
+    expect(total(out, { line: `salary:${director.id}:remainder` })).toBe(300_000);
+    expect(out.warnings).toContainEqual(
+      expect.objectContaining({
+        code: "position_over_hours_a_year",
+        message:
+          "Sailing Director is booked for 2,164 hours, more than their 2,080 hours a year. " +
+          "1,644 on programs, 520 on management and general.",
+      }),
+    );
   });
 
   it("sends the rest to its pool, which splits it over the offerings", () => {

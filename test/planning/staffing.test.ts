@@ -354,9 +354,9 @@ describe("staffing", () => {
     it("charges a salaried coach's hours on a block to its offerings out of the salary", () => {
       const { data, director } = coached(null);
       const out = computePlan(data);
-      // 2 h at 600¢ an hour; the rest of the salary goes to the organization.
-      expect(total(out, { line: `salary:${director.id}:coaching` })).toBe(1200);
-      expect(total(out, { line: `salary:${director.id}:remainder`, cost_center_type: "org" })).toBe(1_198_800);
+      // Its only hours on programs, so the offering takes its whole salary.
+      expect(total(out, { line: `salary:${director.id}:coaching` })).toBe(1_200_000);
+      expect(total(out, { line: `salary:${director.id}:remainder`, cost_center_type: "org" })).toBe(0);
       expect(total(out, { line: "coach_wages" })).toBe(0);
     });
 

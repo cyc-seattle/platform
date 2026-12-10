@@ -303,6 +303,8 @@ export function realisticPlan(): PlanData {
         program_area_id: null,
         hours: 80,
       },
+      // With its coaching, these fill the 80% of its 2,080 hours that isn't G&A.
+      { ...v("director-adults"), position_id: director.id, product_id: null, program_area_id: adults.id, hours: 1500 },
     ],
     plan_boat_rates: [
       { ...v("rate-opti"), boat_class_id: "opti", maintenance_per_boat_hour_cents: 35 },

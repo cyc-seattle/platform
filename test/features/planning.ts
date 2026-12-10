@@ -186,14 +186,14 @@ Step("each offering pays {money} of the storage", async (_, money: string) => {
 });
 Step("a program area with two offerings with the same direct costs", () => twoOfferings(10_000, [100_000, 100_000]));
 Step(
-  "a salaried director paid {money} an hour, with {count} hours charged to the program area",
+  "a salaried director on a {money} salary, with {count} hours charged to the program area",
   async (_, money: string, hours: string) => {
     const plan = await p.operationsPlan();
     const position = await adminCreate("plan_salaried_positions", {
       id: randomUUID(),
       plan_id: plan,
       name: "Director",
-      annual_salary_cents: cents(money) * 2080,
+      annual_salary_cents: cents(money),
       paid_hours_per_year: 2080,
     });
     await adminCreate("plan_salaried_bookings", {
@@ -485,18 +485,45 @@ Step("a director's bonus, with its payroll tax, on the first offering only", asy
 });
 
 /** A salaried director in the Operations Plan. */
-async function salaried(name: string, salary: number, hours: number): Promise<void> {
+async function salaried(name: string, salary: number, hours: number, gaShare: number | null = null): Promise<void> {
   position = await p.operationsRow("plan_salaried_positions", {
     name,
     annual_salary_cents: salary,
     paid_hours_per_year: hours,
+    ga_share: gaShare,
   });
 }
-Step("a salaried director paid {money} an hour", (_, money: string) => salaried("Director", cents(money) * 2080, 2080));
-Step("the offering pays {money} of the director's salary", async (_, money: string) => {
+Step("a salaried director on a {money} salary, for {count} hours a year", (_, money: string, hours: string) =>
+  salaried("Director", cents(money), Number(hours)),
+);
+Step(
+  "a salaried director on a {money} salary, for {count} hours a year, with {percent} on management and general",
+  (_, money: string, hours: string, percent: string) =>
+    salaried("Director", cents(money), Number(hours), share(percent)),
+);
+const coachingOf = async (offering: unknown) => {
   const salaries = await p.account("salaries");
-  expect(p.total((l) => onOffering(first(), salaries)(l) && l.line_key.endsWith(":coaching"))).toBe(cents(money));
+  return p.total((l) => onOffering(offering, salaries)(l) && l.line_key.endsWith(":coaching"));
+};
+Step("the offering pays {money} of the director's salary", async (_, money: string) => {
+  expect(await coachingOf(first())).toBe(cents(money));
 });
+Step("the second offering pays {money} of the director's salary", async (_, money: string) => {
+  expect(await coachingOf(second())).toBe(cents(money));
+});
+Step("{money} of the director's salary stays with the organization", async (_, money: string) => {
+  const salaries = await p.account("salaries");
+  expect(
+    p.total((l) => l.cost_center_type === "org" && l.account_id === salaries && l.line_key.endsWith(":remainder")),
+  ).toBe(cents(money));
+});
+Step(
+  "the planner is warned that the director is booked for {count} hours, more than their {count} hours a year",
+  (_, booked: string, hoursAYear: string) => {
+    const warning = p.out.warnings.find((w) => w.code === "position_over_hours_a_year");
+    expect(warning?.message).toContain(`is booked for ${booked} hours, more than their ${hoursAYear} hours a year.`);
+  },
+);
 Step("the offering pays {money} of coaches' wages", async (_, money: string) => {
   expect(p.total(onOffering(first(), await p.account("coachWages")))).toBe(cents(money));
 });
@@ -951,12 +978,18 @@ Step("the offering pays no coaches' wages", async () => {
 
 // Salaried coaches on blocks.
 /** An offering with `practices` practices of `hours` hours in June, each in a block the director coaches. */
-async function coachedBlocks(practices: number, hours: number, pay: "salary" | "hourly", extra: Row[] = []) {
+async function coachedBlocks(
+  practices: number,
+  hours: number,
+  pay: "salary" | "hourly",
+  extra: Row[] = [],
+  start = 16,
+) {
   const offering = await offeringOf(undefined, 1);
   const plan = offering["plan_id"] as string;
   for (const date of juneDays(practices)) {
     const block = await p.block(plan, date);
-    const [practice] = await p.activities(offering, [date], "16:00", `${16 + hours}:00`, { block_id: block });
+    const [practice] = await p.activities(offering, [date], `${start}:00`, `${start + hours}:00`, { block_id: block });
     await p.given("plan_activity_staff", plan, practice!.id, { position_id: position, count: 1, pay });
     for (const s of extra) await p.given("plan_activity_staff", plan, practice!.id, s);
   }
@@ -964,6 +997,11 @@ async function coachedBlocks(practices: number, hours: number, pay: "salary" | "
 Step(
   "an offering with {count} practices of {count} hours, each in a block the director coaches",
   (_, practices: string, hours: string) => coachedBlocks(Number(practices), Number(hours), "salary"),
+);
+// In the morning, so the director isn't on two blocks at once.
+Step(
+  "a second offering with {count} practices of {count} hours, each in a block the director coaches",
+  (_, practices: string, hours: string) => coachedBlocks(Number(practices), Number(hours), "salary", [], 10),
 );
 Step(
   "an offering with {count} practices of {count} hours, each in a block the director coaches by the hour",
