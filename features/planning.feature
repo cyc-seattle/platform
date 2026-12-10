@@ -712,7 +712,7 @@ Feature: Plans
 
     Example: An offering pays L&I on all the hours of the salaried coach it shares no one with
       Given L&I of $0.50 for each hour worked
-      And a salaried director on a $20,000 salary, for 500 hours a year
+      And a salaried director on a $30,000 salary, for 500 hours a year
       And an offering with 10 practices of 3 hours, each in a block the director coaches
       When a planner calculates the P&L
       Then the offering pays $250.00 of L&I
@@ -745,10 +745,10 @@ Feature: Plans
 
     Example: A salaried coach and an hourly coach on one block
       Given Guppies have a coach for every 5 sailors
-      And a salaried director on a $20,000 salary, for 500 hours a year
+      And a salaried director on a $30,000 salary, for 500 hours a year
       And a Guppies offering for up to 10 sailors that expects 5, with a practice from 9am to noon, in a block the director coaches with a coach paid $20 an hour
       When a planner calculates the P&L
-      Then the offering pays $20,000 of the director's salary
+      Then the offering pays $30,000 of the director's salary
       And the offering pays $60 of coaches' wages
 
   Rule: A block's boats, its own and chartered, cost what it's given, however many sailors are expected
@@ -850,38 +850,38 @@ Feature: Plans
     stays with the organization.
 
     Example: Two offerings share their salaried coach's salary by the hours they're coached
-      Given a salaried director on a $20,000 salary, for 500 hours a year, with 25% on management and general
+      Given a salaried director on a $30,000 salary, for 500 hours a year, with 25% on management and general
       And an offering with 10 practices of 3 hours, each in a block the director coaches
       And a second offering with 10 practices of 2 hours, each in a block the director coaches
       When a planner calculates the P&L
-      Then the offering pays $9,000 of the director's salary
-      And the second offering pays $6,000 of the director's salary
-      And $5,000 of the director's salary stays with the organization
+      Then the offering pays $13,500 of the director's salary
+      And the second offering pays $9,000 of the director's salary
+      And $7,500 of the director's salary stays with the organization
 
     Example: A salaried person booked for more than their hours a year is still paid only their salary
-      Given a salaried director on a $20,000 salary, for 100 hours a year, with 25% on management and general
+      Given a salaried director on a $30,000 salary, for 100 hours a year, with 25% on management and general
       And an offering with 30 practices of 3 hours, each in a block the director coaches
       When a planner calculates the P&L
-      Then the offering pays $15,000 of the director's salary
+      Then the offering pays $22,500 of the director's salary
       And the planner is warned that the director is booked for 115 hours, more than their 100 hours a year
 
   Rule: A salaried coach can be paid by the hour for coaching, at their own hourly rate, on top of their salary
 
     Example: A director is paid by the hour for the blocks they coach
-      Given a director on a $20,000 salary, who's paid $30 an hour to coach
+      Given a director on a $30,000 salary, who's paid $30 an hour to coach
       And an offering with 10 practices of 3 hours, each in a block the director coaches by the hour
       When a planner calculates the P&L
       Then the offering pays $900 of coaches' wages
       And the offering pays none of the director's salary
 
     Example: The block's other coaches are paid their staff level's rate
-      Given a director on a $20,000 salary, who's paid $40 an hour to coach
+      Given a director on a $30,000 salary, who's paid $40 an hour to coach
       And an offering with 10 practices of 3 hours, each in a block the director coaches by the hour with a coach paid $30 an hour
       When a planner calculates the P&L
       Then the offering pays $2,100 of coaches' wages
 
     Example: A director with no hourly rate of their own is paid nothing for those hours
-      Given a director on a $20,000 salary, with no hourly rate to coach
+      Given a director on a $30,000 salary, with no hourly rate to coach
       And an offering with 10 practices of 3 hours, each in a block the director coaches by the hour
       When a planner calculates the P&L
       Then the offering pays no coaches' wages
@@ -890,16 +890,16 @@ Feature: Plans
   Rule: A salaried person's pay for the year adds up their salary, their hourly coaching, and their bonus
 
     Example: A director's pay for the year
-      Given a director on a $20,000 salary, who's paid $30 an hour to coach
+      Given a director on a $30,000 salary, who's paid $30 an hour to coach
       And an offering with 10 practices of 3 hours, each in a block the director coaches by the hour
       And a bonus for the director that comes to $5,000
       When a planner calculates the P&L
       Then the director's pay for the year is:
         | pay             | amount  |
-        | salary          | $20,000 |
+        | salary          | $30,000 |
         | hourly coaching | $900    |
         | bonus           | $5,000  |
-        | total           | $25,900 |
+        | total           | $35,900 |
 
   Rule: A salaried coach can't coach two blocks at the same time
 
