@@ -6,7 +6,10 @@ import { RESULTS, up } from "../stacks/backend/migrations/cyc0053-costs-off-the-
 // (PGlite), with triggers like the frozen-plans hook's that refuse every write to a plan's rows, and to results while
 // the hook's flag is off.
 
-const migrate = (db: PGlite) => up({ raw: (sql: string) => db.exec(sql) });
+// Twice, since it must do nothing the second time.
+const migrate = async (db: PGlite) => {
+  for (let i = 0; i < 2; i++) await up({ raw: (sql: string) => db.exec(sql) });
+};
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const [STORAGE, SCHOLARSHIPS, GALA, DONATIONS, PART_IX_2] = [id(1), id(2), id(3), id(4), id(5)];
@@ -74,7 +77,6 @@ const rows = async (db: PGlite, sql: string) => (await db.query(sql)).rows;
 describe("the costs off the club migration", { timeout: 30_000 }, () => {
   it("moves each draft's costs on the whole club to a pool or Fundraising, and leaves revenue and frozen plans", async () => {
     const db = await before();
-    await migrate(db);
     await migrate(db);
     expect(await rows(db, `SELECT id, cost_center_type, cost_center_id FROM plan_budget_lines ORDER BY id`)).toEqual([
       { id: id(20), cost_center_type: "pool", cost_center_id: GA },

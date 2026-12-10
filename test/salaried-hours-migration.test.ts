@@ -6,7 +6,10 @@ import { RESULTS, up } from "../stacks/backend/migrations/cyc0052-salaried-hours
 // Postgres (PGlite), with triggers like the frozen-plans hook's that refuse every write to a frozen plan's rows, and to
 // results while the hook's flag is off.
 
-const migrate = (db: PGlite) => up({ raw: (sql: string) => db.exec(sql) });
+// Twice, since it must do nothing the second time.
+const migrate = async (db: PGlite) => {
+  for (let i = 0; i < 2; i++) await up({ raw: (sql: string) => db.exec(sql) });
+};
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const [ADMIN, GA, OTHER_GA] = [id(30), id(31), id(32)];
@@ -39,10 +42,12 @@ async function before() {
       ('${FACILITIES}', '${id(10)}', 'Facilities', 5200000, 2080, NULL, '${ADMIN}'),
       -- 25% to its pool, with no results, so its bookings' hours.
       ('${COACH}', '${id(11)}', 'Coach', 1000000, 1000, 0.25, '${OTHER_GA}'),
-      -- No share and no pool: nothing to book.
+      -- No hours and no pool: its paid hours go to its Financial Plan's management pool.
       ('${NOBODY}', '${id(10)}', 'Performance Director', 2000000, 100, 0, NULL),
-      -- A share with no hours on programs and no pool of its own: its salary stayed on the organization.
-      ('${LISTED}', '${id(10)}', 'Listed', 100, NULL, 0.5, NULL);
+      -- No hours, no pool and no paid hours: 1 hour, so its salary goes there too.
+      ('${LISTED}', '${id(10)}', 'Listed', 100, NULL, 0.5, NULL),
+      -- No salary: nothing to book.
+      ('${id(45)}', '${id(10)}', 'Volunteer', 0, NULL, NULL, NULL);
     INSERT INTO plan_salaried_bookings VALUES
       ('${id(50)}', '${id(10)}', '${DIRECTOR}', NULL, '${id(60)}', 1098),
       ('${id(51)}', '${id(11)}', '${COACH}', '${id(61)}', NULL, 300);
@@ -72,7 +77,6 @@ describe("the salaried hours migration", { timeout: 30_000 }, () => {
   it("books each position's management and general share as hours to its pool, so its split stays the same", async () => {
     const db = await before();
     await migrate(db);
-    await migrate(db);
     expect(
       await rows(
         db,
@@ -85,6 +89,8 @@ describe("the salaried hours migration", { timeout: 30_000 }, () => {
       { plan_id: id(10), position_id: FACILITIES, pool_id: ADMIN, hours: 2080 },
       // 300 × 0.25 ÷ 0.75.
       { plan_id: id(11), position_id: COACH, pool_id: OTHER_GA, hours: 100 },
+      { plan_id: id(10), position_id: NOBODY, pool_id: GA, hours: 100 },
+      { plan_id: id(10), position_id: LISTED, pool_id: GA, hours: 1 },
     ]);
   });
 

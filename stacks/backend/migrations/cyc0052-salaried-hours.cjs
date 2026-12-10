@@ -7,8 +7,8 @@
 // - A position with a ga_share and hours on programs gets a booking to its remainder pool, or its Financial Plan's
 //   management pool, of hours on programs × ga_share ÷ (1 − ga_share), to one decimal, so its split stays as it was.
 //   Its hours on programs are those its plan's last results give, or its bookings' with none.
-// - A position with no hours on programs and a remainder pool gets a booking of its paid hours a year to that pool,
-//   so its salary still goes there.
+// - A position with a salary and no hours on programs gets a booking of its paid hours a year, or 1 with none, to its
+//   remainder pool, or its Financial Plan's management pool, so no salary stays on the whole club.
 // - plan_salaried_positions.paid_hours_per_year, .ga_share and .remainder_pool_id go.
 //
 // It changes frozen Financial Plans, which the frozen-plans rules forbid, so both tables' triggers are off for its
@@ -55,7 +55,7 @@ BEGIN
   -- Each position's hours on programs, and the pool its management and general hours go to.
   DROP TABLE IF EXISTS cyc0052_positions;
   CREATE TEMP TABLE cyc0052_positions ON COMMIT DROP AS
-    SELECT s.id, s.plan_id, s.paid_hours_per_year, coalesce(s.ga_share, 0) AS ga_share, s.remainder_pool_id,
+    SELECT s.id, s.plan_id, s.annual_salary_cents, s.paid_hours_per_year, coalesce(s.ga_share, 0) AS ga_share, s.remainder_pool_id,
         coalesce(
           s.remainder_pool_id,
           (SELECT m.id FROM plan_pools m JOIN plans mp ON mp.id = m.plan_id
@@ -79,7 +79,7 @@ BEGIN
       FROM cyc0052_positions
       WHERE pool_id IS NOT NULL AND (
         (program_hours > 0 AND ga_share > 0)
-        OR (program_hours <= 0 AND remainder_pool_id IS NOT NULL)
+        OR (program_hours <= 0 AND coalesce(annual_salary_cents, 0) <> 0)
       );
 
   ALTER TABLE plan_salaried_positions DROP COLUMN paid_hours_per_year, DROP COLUMN ga_share,
