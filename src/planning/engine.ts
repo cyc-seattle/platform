@@ -83,11 +83,24 @@ function withOfferings(input: PlanData): CalcData {
   };
 }
 
-/** Warns when an offering needs more than its target enrollment to pay for itself, or never does. */
+/**
+ * An error when an offering's target enrollment is more than its capacity, and a warning when it needs more than its
+ * target to pay for itself, or never does.
+ */
 function offeringWarnings(offering: OfferingInPlan, name: string, row: Pnl): EngineWarning[] {
   const about = { subject_id: offering.id, plan_id: offering.plan_id };
   const warnings: EngineWarning[] = [];
   if (offering.capacity == null) return warnings;
+  const target = offering.target_enrollment;
+  if (target != null && target > offering.capacity) {
+    warnings.push({
+      code: "target_above_capacity",
+      message: `${name}'s target is ${target}, more than its capacity of ${offering.capacity}.`,
+      category: "data",
+      severity: "error",
+      ...about,
+    });
+  }
   const breakeven = row.breakeven_enrollment;
   if (breakeven === null) {
     warnings.push({

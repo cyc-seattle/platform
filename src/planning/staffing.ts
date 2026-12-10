@@ -96,11 +96,6 @@ function listOf(names: string[]): string {
   return names.length <= 2 ? names.join(" and ") : `${names.slice(0, -1).join(", ")}, and ${names.at(-1)}`;
 }
 
-/** The offerings that pay for an activity, by name, so a warning about it says whose it is. */
-function offeringsOf(ctx: Context, block: Block): string {
-  return listOf([...new Set(block.members.map((a) => ctx.offeringName(a.offering!)))]);
-}
-
 /** The offerings whose participants an activity takes, other than travel, setup and clean up, each once. */
 function offeringsIn(block: Block): OfferingInPlan[] {
   return [
@@ -276,6 +271,52 @@ export class Staffing {
       const others = sum(offerings.filter((p) => p !== o).map((p) => Math.max(0, most(p) - (own.get(p.id) ?? 0))));
       const n = (own.get(o.id) ?? 0) + Math.max(0, shared - others);
       allocated.set(o.id, Math.min(allocated.get(o.id) ?? Infinity, n));
+    }
+  }
+
+  /**
+   * An error where a block's boats seat fewer than its participants expected: for each offering, its own
+   * activities' seats, and a shared activity's seats for what those leave. With a shared activity, the
+   * error is the block's, since any offering's sailors can take its seats. The other boat checks assume
+   * a block gets more of the boats it's given, but the P&L costs only those.
+   */
+  private checkSeats(blocks: Block[]): void {
+    const { ctx } = this;
+    for (const list of groupBy(blocks, (b) => b.group).values()) {
+      // A block given no sailboats yet isn't allocated, as `ownedFor` treats it.
+      if (!list.some((b) => this.seatsOf(b) > 0)) continue;
+      const first = list[0]!;
+      const scope = { plan_id: first.plan_id, date: first.date, severity: "error" as const };
+      const expected = (o: OfferingInPlan) => ctx.enrollment.get(o.id) ?? 0;
+      const offerings = [
+        ...new Map(list.filter((b) => b.uses_boats).flatMap((b) => offeringsIn(b).map((o) => [o.id, o]))).values(),
+      ];
+      const own = this.ownSeats(list);
+      const ownOf = (o: OfferingInPlan) => own.get(o.id) ?? 0;
+      const shared = Math.max(0, ...list.filter((b) => b.activity.offering === null).map((b) => this.seatsOf(b)));
+      if (shared > 0) {
+        const left = sum(offerings.map((o) => Math.max(0, expected(o) - ownOf(o))));
+        if (left <= shared) continue;
+        const seats = sum(offerings.map((o) => Math.min(expected(o), ownOf(o)))) + shared;
+        const total = sum(offerings.map(expected));
+        ctx.warn(
+          "boats_seat_too_few",
+          `${first.name}'s boats seat ${seats} of the ${total} sailors expected.`,
+          "boats",
+          scope,
+        );
+        continue;
+      }
+      for (const o of offerings) {
+        if (ownOf(o) >= expected(o)) continue;
+        const where = first.block === null ? "" : `${first.name}: `;
+        ctx.warn(
+          "boats_seat_too_few",
+          `${where}${ctx.offeringName(o)}'s boats seat ${ownOf(o)} of the ${expected(o)} sailors expected.`,
+          "boats",
+          scope,
+        );
+      }
     }
   }
 
@@ -493,8 +534,8 @@ export class Staffing {
    * (cyc-seattle/platform#313). Every class that seats no sailors is a powerboat, and any coach
    * boat can stand in for another, so they're counted together; only `checkPowerboats` finds them
    * short. A sailboat class that runs short
-   * is covered by spare boats of the other classes every program in the block can sail
-   * (cyc-seattle/platform#313). Boats it charters, or sailors bring, don't count. A class it has
+   * is covered by spare boats of the other classes a program in the block can sail, and, when it's short
+   * of boats needed, only for that program's sailors (cyc-seattle/platform#313). Boats it charters, or sailors bring, don't count. A class it has
    * none of that day is only chartered, and more can be.
    */
   private checkInventory(blocks: Block[]): void {
@@ -530,14 +571,29 @@ export class Staffing {
       if (product == null) continue;
       sails.set(product, (sails.get(product) ?? new Set()).add(row.boat_class_id));
     }
-    // The classes that can stand in for `kind` on a block: those every program in it can sail.
-    const standIns = (block: Block, kind: string): Id[] => {
-      const lists = offeringsIn(block).map((o) => sails.get(o.product_id));
-      if (lists.length === 0 || lists.some((l) => l === undefined)) return [];
-      return [...lists[0]!].filter(
-        (id) => id !== kind && (classes.get(id)?.max_capacity ?? 0) > 0 && lists.every((l) => l!.has(id)),
-      );
+    /**
+     * The classes that can stand in for `kind` on a block, and the most seats each can take: the `most`
+     * participants of its programs that can sail the class, less the seats of it the block is given.
+     */
+    const standIns = (block: Block, kind: string, most: (o: OfferingInPlan) => number) => {
+      const offerings = offeringsIn(block);
+      const ids = new Set(offerings.flatMap((o) => [...(sails.get(o.product_id) ?? [])]));
+      return [...ids]
+        .filter((id) => id !== kind && (classes.get(id)?.max_capacity ?? 0) > 0)
+        .sort()
+        .map((id) => {
+          const sailors = sum(offerings.filter((o) => sails.get(o.product_id)?.has(id)).map(most));
+          const taken = sum(
+            block.boats
+              .filter((b) => b.boat_class_id === id)
+              .map((b) => (b.count + (b.chartered ?? 0) + (b.sailor_owned ?? 0)) * classes.get(id)!.max_capacity!),
+          );
+          return { id, room: sailors - taken };
+        });
     };
+    // Boats given stand in boat for boat; boats needed, only for the sailors who can sail the class.
+    const full = (o: OfferingInPlan) => ctx.capacity.get(o.id) ?? 0;
+    const enrolled = (o: OfferingInPlan) => ctx.enrollment.get(o.id) ?? 0;
     for (const [date, list] of dates) {
       const has = (a: Asset) => hasOn(a, date);
       const peakOf = (used: (b: Block) => number) =>
@@ -556,6 +612,7 @@ export class Staffing {
         at: { block: Block; n: number }[],
         used: (b: Block, kind: string) => number,
         check: string,
+        most: (o: OfferingInPlan) => number,
       ) => {
         const perBoat = classes.get(kind)?.max_capacity ?? 0;
         if (kind === POWERBOATS || perBoat <= 0) return false;
@@ -564,11 +621,11 @@ export class Staffing {
         let seats = short * perBoat;
         for (const { block, n } of at) {
           let own = n * perBoat;
-          for (const id of standIns(block, kind)) {
+          for (const { id, room } of standIns(block, kind, most)) {
             if (seats <= 0 || own <= 0) break;
             const takes = classes.get(id)!.max_capacity!;
             const spare = haveOf(id) - peakOf((b) => used(b, id)).total - (done.get(id) ?? 0) - (borrowed.get(id) ?? 0);
-            const n = Math.min(spare, Math.ceil(Math.min(seats, own) / takes));
+            const n = Math.min(spare, Math.ceil(Math.min(seats, own, room) / takes));
             if (n <= 0) continue;
             borrowed.set(id, (borrowed.get(id) ?? 0) + n);
             seats -= n * takes;
@@ -600,15 +657,18 @@ export class Staffing {
         const what = nameOf(kind);
         const have = haveOf(kind);
         const out = peakOf((b) => given(b, kind));
-        if (out.total > have && !covered(kind, out.total - have, out.at, given, "given")) {
+        if (out.total > have && !covered(kind, out.total - have, out.at, given, "given", () => Infinity)) {
           const count = countIn(out.total, kind);
+          // A block's activities out at once count together, under its name.
+          const byName = new Map<string, number>();
+          for (const { block, n } of out.at) byName.set(block.name, (byName.get(block.name) ?? 0) + n);
           warn(
             "over_inventory_boats",
             what,
             out.at,
-            out.at.length === 1
-              ? `${count} out for ${offeringsOf(ctx, out.at[0]!.block)}. ${organization} has ${have}.`
-              : `${count} out: ${listOf(out.at.map(({ block, n }) => `${n} for ${offeringsOf(ctx, block)}`))}. ${organization} has ${have}.`,
+            byName.size === 1
+              ? `${count} out for ${[...byName.keys()][0]}. ${organization} has ${have}.`
+              : `${count} out: ${listOf([...byName].map(([name, n]) => `${n} for ${name}`))}. ${organization} has ${have}.`,
           );
           continue;
         }
@@ -618,13 +678,13 @@ export class Staffing {
           when: string,
           severity: WarningSeverity,
           check: string,
+          most: (o: OfferingInPlan) => number,
         ) => {
           const peak = peakOf((b) => need.get(b)!.get(kind) ?? 0);
           if (peak.total <= have) return false;
-          if (covered(kind, peak.total - have, peak.at, (b, id) => need.get(b)!.get(id) ?? 0, check)) return false;
-          const names = [
-            ...new Set(peak.at.flatMap(({ block }) => block.members.map((a) => ctx.offeringName(a.offering!)))),
-          ];
+          if (covered(kind, peak.total - have, peak.at, (b, id) => need.get(b)!.get(id) ?? 0, check, most))
+            return false;
+          const names = [...new Set(peak.at.map(({ block }) => block.name))];
           const needs = names.length === 1 ? "needs" : "need";
           warn(
             "short_of_boats",
@@ -635,7 +695,7 @@ export class Staffing {
           );
           return true;
         };
-        if (!short(expected, "", "error", "expected")) short(atMax, " when full", "warning", "max");
+        if (!short(expected, "", "error", "expected", enrolled)) short(atMax, " when full", "warning", "max", full);
       }
     }
   }
@@ -870,6 +930,7 @@ export class Staffing {
     // By date, so a warning given once names the first date it's seen on.
     for (const list of groupBy(byDate(blocks), (b) => b.group).values()) this.checkCapacity(list, allocated);
     if (checks) {
+      this.checkSeats(byDate(blocks));
       this.checkInventory(byDate(blocks));
       this.checkStaff(byDate(blocks), programs);
       this.checkPowerboats(byDate(blocks), programs);
