@@ -131,6 +131,8 @@ export function withPlanned<T extends Record<string, unknown>>(
   payload: T,
   db: unknown,
 ): Promise<T & { product_id?: string; plan_session_id?: string }>;
+/** A new capital item's payload, ranked after its plan's others when it gives no rank. `db` is Directus's knex. */
+export function withRank<T extends Record<string, unknown>>(payload: T, db: unknown): Promise<T & { sort?: number }>;
 export const NEEDS_PRODUCT: string;
 export const WRITE_BACK_ADMIN: string;
 export const NOT_PLAN_WRITER: string;

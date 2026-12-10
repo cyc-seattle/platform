@@ -14,6 +14,7 @@ import {
   copyOrder,
   copyParent,
   withPlanned,
+  withRank,
   NEEDS_PRODUCT,
   draftsChangedBy,
   fingerprint,
@@ -1273,6 +1274,22 @@ describe("starting a Financial Plan from another", { timeout: 30_000 }, () => {
         if (linked !== table) expect(order.indexOf(linked), `${table} → ${linked}`).toBeLessThan(order.indexOf(table));
       }
     }
+  });
+});
+
+describe("a capital item made with no rank", { timeout: 30_000 }, () => {
+  it("is ranked after its plan's others, and one with a rank keeps it", async () => {
+    const db = await database(config(false));
+    const w = writer(db);
+    const { draftSet } = await plans(db, 2512);
+    const operations = await w.insert("plans", { financial_plan_id: draftSet, kind: "operations" });
+    const equipment = await w.insert("accounts", { number: "1502", name: "Equipment", type: "asset" });
+    const payload = { plan_id: operations, name: "Item", amount_cents: 1, account_id: equipment };
+    expect(await withRank(payload, knexOver(db))).toEqual({ ...payload, sort: 1 });
+    await w.insert("plan_capital_items", { ...payload, sort: 4 });
+    expect(await withRank(payload, knexOver(db))).toEqual({ ...payload, sort: 5 });
+    const ranked = { ...payload, sort: 2 };
+    expect(await withRank(ranked, knexOver(db))).toBe(ranked);
   });
 });
 

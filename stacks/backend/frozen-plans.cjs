@@ -263,6 +263,17 @@ async function checkActual(collection, payload, keys, lookup) {
  * and the allocate-plan skill did before plan_sessions (cyc-seattle/platform#430). The product is the catalog
  * offering's. The planned session is the plan's one with its catalog session's name and dates, else a new one.
  */
+/**
+ * A new capital item with no rank, ranked after its plan's others. Directus refuses a required field left empty before
+ * the trigger that does the same can fill it.
+ */
+async function withRank(payload, db) {
+  const planId = keyOf(payload.plan_id);
+  if (payload.sort != null || !planId) return payload;
+  const ranks = (await db(CAPITAL_ITEMS).select("sort").where("plan_id", planId)).map((row) => row.sort ?? 0);
+  return { ...payload, sort: Math.max(0, ...ranks) + 1 };
+}
+
 async function withPlanned(payload, db) {
   const has = (field) => payload[field] != null;
   if (has("product_id") && has("plan_session_id")) return payload;
@@ -1695,7 +1706,9 @@ function register({ filter, action, init }, { services, env, database, getSchema
         config,
         lookupIn(database),
       );
-      return event === "create" && meta.collection === OFFERINGS ? withPlanned(checked, database) : checked;
+      if (event === "create" && meta.collection === OFFERINGS) return withPlanned(checked, database);
+      if (event === "create" && meta.collection === CAPITAL_ITEMS) return withRank(checked, database);
+      return checked;
     });
   }
 }
@@ -1718,6 +1731,7 @@ module.exports.draftQueue = draftQueue;
 module.exports.engineWorker = engineWorker;
 module.exports.copyParent = copyParent;
 module.exports.withPlanned = withPlanned;
+module.exports.withRank = withRank;
 module.exports.NEEDS_PRODUCT = NEEDS_PRODUCT;
 module.exports.WRITE_BACK_ADMIN = WRITE_BACK_ADMIN;
 module.exports.NOT_PLAN_WRITER = NOT_PLAN_WRITER;
