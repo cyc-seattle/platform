@@ -13,9 +13,6 @@ export function seedForm990Lines(
   lines: { part: string; line: string; name: string; parent?: string }[],
 ): Promise<{ ready: boolean; added: number }>;
 
-/** The action the hook emits once the Form 990 lines are in. */
-export const LINES_READY: string;
-
 /** Directus's error for a write a catalog trigger refused, or `error` as it is. */
 export function databaseError(error: unknown): unknown;
 

@@ -121,6 +121,8 @@ Run `mise tasks` to list every task. `mise run ci` runs the checks and the tests
 - The schema apply never renames or deletes a collection. A change it can't make, such as a rename,
   goes in `stacks/backend/migrations/` as a Directus migration, which Directus runs once at start,
   before the apply. It must do nothing when run again or on a new database, and be tested in PGlite.
+  The YAML is the baseline, so a migration is deleted once prod has run it and a release is out, and
+  its key is never reused. [`docs/backend.md`](https://cyc-seattle.github.io/platform/backend/) explains.
 - A migration changes the schema, or data by a rule that holds on any database. It never names a
   prod row (no uuid literals, no reviewed lists) and never carries prod figures. A one-off fix to
   prod rows, frozen plans included, goes through `cyc:change-prod-rows`. A migration test builds its
