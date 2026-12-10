@@ -161,8 +161,8 @@ such as Summer Camp's setup, clean up and powerboats on July 13.
   offering with several activities in the block splits its share among them.
 - Staff at a level cost `count` × paid hours × the level's `hourly_rate_cents`. Volunteers cost
   nothing.
-- A salaried position on an activity with `pay` `salary`, the default, is charged its paid hours at the
-  salary's hourly equivalent (see [Salaried positions](#salaried-positions)). With `hourly`, it's paid
+- A salaried position on an activity with `pay` `salary`, the default, is charged its share of the
+  salary by its hours there (see [Salaried positions](#salaried-positions)). With `hourly`, it's paid
   by the hour, on top of the salary, at its own `hourly_coaching_rate_cents`. With no rate of its own,
   those hours cost nothing, and the engine warns.
 - The organization's boats cost `count` × time on the water × their class's
@@ -384,16 +384,19 @@ The engine warns about:
 
 ### Salaried positions
 
-- A position costs its `annual_salary_cents`.
-- Its hourly rate is `annual_salary_cents / paid_hours_per_year`. The hours it spends coaching on a
-  block out of its salary, and its `plan_salaried_bookings` hours, are charged at that rate to the offerings
-  or products they were for. Its coaching is charged once, salary × hours ÷ paid hours, then split among the
-  offerings it coached by their hours. A booking names a product or a program area, whose offerings share it
-  by MTDC. A booking that names both, or neither, is left out with a warning.
-- First, the `ga_share` part of the salary goes to management and general. If the hours charged to programs add up to
-  more than what's left, the engine scales them down and shows a warning.
-- The rest of the salary, including the `ga_share` part, goes to the position's `remainder_pool_id`
-  pool, or to the organization if it has none.
+- A position costs its `annual_salary_cents`. A salary is never priced by the hour.
+- First, the `ga_share` part of the salary goes to management and general.
+- The rest is split among what its hours on programs served, by their share of those hours:
+  salary × (1 − `ga_share`) × hours on it ÷ hours on all programs. Its hours on programs are the hours it
+  spends coaching on a block out of its salary, and its `plan_salaried_bookings` hours. The programs
+  get all of that part, however many or few hours they have. Its coaching share is then split among
+  the offerings it coached by their hours. A booking names a product or a program area, whose
+  offerings share it by MTDC. A booking that names both, or neither, is left out with a warning.
+- The `ga_share` part, or the whole salary when it has no hours on programs, goes to the position's
+  `remainder_pool_id` pool, or to the organization if it has none.
+- `paid_hours_per_year` is the hours a year the person is expected to work. The engine warns
+  (`position_over_hours_a_year`) when its hours on programs, plus `ga_share` of those hours a year,
+  are more than them. It's a check on the workload, not a cap: the salary is split the same way.
 
 `positions` gives each position's year:
 
@@ -582,12 +585,12 @@ each line's `explanation`, a P&L's `revenue_explanation`, `expense_explanation` 
 first, one step a line, in the [glossary's](glossary.md) words:
 
 ```text
-$34,747.78 = $10,480.50 direct costs + $24,267.28 indirect costs
-$24,267.28 = $172,158.00 indirect costs × $6,480.50 MTDC ÷ $45,974.24 programs' MTDC
+$17,977.88 = $10,480.50 direct costs + $7,497.38 indirect costs
+$7,497.38 = $117,000.63 indirect costs × $6,480.50 MTDC ÷ $101,131.62 programs' MTDC
 $6,480.50 MTDC = $10,480.50 direct costs − $4,000.00 excluded direct costs
 ```
 
-- Money shows cents. An uneven rate is written as amounts, such as "$70,000.00 salary × 84 hours ÷ 2,080 paid hours",
+- Money shows cents. An uneven rate is written as amounts, such as "$56,000.00 salary less management and general × 84 hours ÷ 1,664 hours on programs",
   not as a rounded hourly rate.
 - Every amount is rounded to the cent when it's recorded, half away from zero, and each later step reads the rounded
   amount, so every step adds up exactly as written. A line is rounded once, after its parts are added up, so an

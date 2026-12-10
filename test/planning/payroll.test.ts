@@ -75,7 +75,7 @@ describe("payroll taxes", () => {
 
   it("charges a tax by the hour on a salary's paid hours, where its salary goes", () => {
     const { o, data } = oneOffering();
-    const director = position({ annual_salary_cents: 1_200_000, paid_hours_per_year: 2000 });
+    const director = position({ annual_salary_cents: 1_200_000, paid_hours_per_year: 2000, ga_share: 0.25 });
     const practice = activity(o.id, { start_time: "16:00", end_time: "18:00" });
     Object.assign(data, {
       plan_activities: [practice],
@@ -84,8 +84,9 @@ describe("payroll taxes", () => {
       ...block([practice], { staff: [{ position_id: director.id }] }),
     });
     const out = computePlan(data);
-    expect(total(out, { line: "payroll_tax:", cost_center_id: o.id })).toBe(2 * 50);
-    expect(total(out, { line: "payroll_tax:", cost_center_type: "org" })).toBe(1998 * 50);
+    // Its only hours on programs, so the offering takes the 75% of its hours that isn't G&A.
+    expect(total(out, { line: "payroll_tax:", cost_center_id: o.id })).toBe(1500 * 50);
+    expect(total(out, { line: "payroll_tax:", cost_center_type: "org" })).toBe(500 * 50);
     expect(out.positions[0]?.payroll_tax_cents).toBe(2000 * 50);
   });
 

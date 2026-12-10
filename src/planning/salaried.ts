@@ -1,7 +1,17 @@
 import type { Context } from "./context.ts";
 import type { CostCenterBooker } from "./lines.ts";
 import type { SalariedCoaching } from "./staffing.ts";
-import { count, formatMoney, formatPercent, money, splitTerms, termCents, termSteps, type Term } from "./explain.ts";
+import {
+  count,
+  formatCount,
+  formatMoney,
+  formatPercent,
+  money,
+  splitTerms,
+  termCents,
+  termSteps,
+  type Term,
+} from "./explain.ts";
 import type { Id } from "./types.ts";
 
 /** What a position's hours charged to programs, by position id, for its summary. */
@@ -21,12 +31,15 @@ export interface PositionCharges {
 
 /** Hours as they're written in a step: to 4 decimals. */
 const hoursOf = (hours: number) => Number(hours.toFixed(4));
+/** Hours in a warning, whole, so a sum such as 546.0001 reads as 546. */
+const wholeHours = (hours: number) => formatCount(Math.round(hours));
 
 /**
- * Charges each salaried position's salary: its coaching and management hours at its hourly
- * equivalent go to what they served, and the rest, including its `ga_share` off the top, goes to its
- * remainder pool, or the organization if it has none. Its coaching is calculated once for the position, then split
- * among the offerings it coached by their hours, so the shares add up to it.
+ * Charges each salaried position's salary. Its `ga_share` comes off the top, and the rest is split
+ * among what its coaching and management hours served, by their share of those hours, however many
+ * there are. Its `ga_share`, or all of it with no hours, goes to its remainder pool, or the
+ * organization if it has none. Its coaching share is then split among the offerings it coached by
+ * their hours, so the shares add up to it.
  */
 export function bookSalaries(
   ctx: Context,
@@ -41,7 +54,8 @@ export function bookSalaries(
 
   for (const position of ctx.data.plan_salaried_positions) {
     const salary = position.annual_salary_cents;
-    const paid =
+    const gaShare = position.ga_share ?? 0;
+    const hoursAYear =
       position.paid_hours_per_year != null && position.paid_hours_per_year > 0 ? position.paid_hours_per_year : null;
 
     const byOffering = new Map<Id, number>();
@@ -57,53 +71,53 @@ export function bookSalaries(
         if ((b.product_id == null) !== (b.program_area_id == null)) return true;
         ctx.warn("booking_cost_center", `Booking ${b.id} needs a product or an area, not both. It's left out.`, b.id);
         return false;
-      });
-    if (paid === null && (offeringHours.length > 0 || bookings.length > 0)) {
-      ctx.warn(
-        "no_paid_hours",
-        `${position.name} has no paid hours a year, so its hours on programs cost nothing.`,
-        position.id,
-      );
-    }
+      })
+      .filter((b) => b.hours > 0);
 
-    // What its hours on programs may take: its salary less its `ga_share`. More is scaled down to fit.
     const allHours = hoursOf(coachingHours + bookings.reduce((t, b) => t + b.hours, 0));
-    const available = Math.round(salary * (1 - (position.ga_share ?? 0)));
-    const demand = paid === null ? 0 : (salary * allHours) / paid;
-    const scaled = demand > available && demand > 0;
-    if (scaled) {
+    const gaHours = hoursAYear === null ? 0 : hoursOf(gaShare * hoursAYear);
+    if (hoursAYear !== null && allHours + gaHours > hoursAYear) {
       ctx.warn(
-        "position_overbooked",
-        `${position.name}'s hours on programs cost more than its salary allows, so they're cut to fit.`,
+        "position_over_hours_a_year",
+        `${position.name} is booked for ${wholeHours(allHours + gaHours)} hours, more than their ` +
+          `${wholeHours(hoursAYear)} hours a year. ${wholeHours(allHours)} on programs, ` +
+          `${wholeHours(gaHours)} on management and general.`,
         position.id,
       );
     }
-    const availableSteps = scaled
-      ? [`${formatMoney(available)} = ${formatPercent(1 - (position.ga_share ?? 0))} × ${formatMoney(salary)} salary`]
-      : [];
-    /** The charge for `hours` on programs: at the salary's hourly equivalent, or its share of what's available. */
-    const charge = (key: string, hours: number): Term | null =>
-      paid === null || hours <= 0
-        ? null
-        : scaled
-          ? {
-              key,
-              formula: {
-                times: [money(available, "available"), count(hours, "hours")],
-                per: [count(allHours, "hours on programs")],
-              },
-              detail: availableSteps,
-            }
-          : {
-              key,
-              formula: { times: [money(salary, "salary"), count(hours, "hours")], per: [count(paid, "paid hours")] },
-            };
 
-    const coachingTerm = charge(`salary:${position.id}:coaching`, coachingHours);
+    // Programs share its salary less its `ga_share` by their hours, so their charges add up to it.
+    const toPrograms = allHours > 0 ? Math.round(salary * (1 - gaShare)) : 0;
+    const toProgramsSteps =
+      gaShare > 0 ? [`${formatMoney(toPrograms)} = ${formatPercent(1 - gaShare)} × ${formatMoney(salary)} salary`] : [];
+    // Its hours a year, for a tax by the hour, go where its salary does.
+    const paidHoursFor = (hours: number) =>
+      hoursAYear === null || allHours <= 0 ? 0 : (hoursAYear * (1 - gaShare) * hours) / allHours;
+    const share = (key: string, hours: number): Term => ({
+      key,
+      formula: {
+        times: [
+          money(toPrograms, gaShare > 0 ? "salary less management and general" : "salary"),
+          count(hours, "hours"),
+        ],
+        per: [count(allHours, "hours on programs")],
+      },
+      detail: toProgramsSteps,
+    });
+    const shares =
+      allHours > 0
+        ? splitTerms(toPrograms, [
+            ...(coachingHours > 0 ? [share(`salary:${position.id}:coaching`, coachingHours)] : []),
+            ...bookings.map((b) => share(`salary:${position.id}:management:${b.id}`, b.hours)),
+          ])
+        : [];
+    const coachingTerm = coachingHours > 0 && shares.length > 0 ? shares[0]! : null;
+    const bookingTerms = coachingTerm === null ? shares : shares.slice(1);
+
     const coachingCents = coachingTerm === null ? 0 : termCents(coachingTerm);
     const coachingSteps = coachingTerm === null ? [] : termSteps(coachingTerm, coachingCents);
     if (coachingTerm !== null && coachingCents !== 0) {
-      const shares =
+      const offeringShares =
         offeringHours.length === 1
           ? [coachingTerm]
           : splitTerms(
@@ -117,7 +131,7 @@ export function bookSalaries(
                 detail: coachingSteps,
               })),
             );
-      shares.forEach((term, i) => {
+      offeringShares.forEach((term, i) => {
         const [offering, hours] = offeringHours[i]!;
         booker.add({
           cost_center_type: "offering",
@@ -128,15 +142,14 @@ export function bookSalaries(
           line_name: `${position.name}: coaching`,
           terms: [term],
           wages: true,
-          paid_hours: scaled ? (hours * available) / demand : hours,
+          paid_hours: paidHoursFor(hours),
         });
       });
     }
 
     const booked: PositionCharges["bookings"] = [];
-    for (const b of bookings) {
-      const term = charge(`salary:${position.id}:management:${b.id}`, b.hours);
-      if (term === null) continue;
+    bookings.forEach((b, i) => {
+      const term = bookingTerms[i]!;
       const cents = termCents(term);
       const type = b.product_id != null ? ("product" as const) : ("program_area" as const);
       const key = (b.product_id ?? b.program_area_id) as Id;
@@ -151,9 +164,9 @@ export function bookSalaries(
         line_name: `${position.name}: management`,
         terms: [term],
         wages: true,
-        paid_hours: scaled ? (b.hours * available) / demand : b.hours,
+        paid_hours: paidHoursFor(b.hours),
       });
-    }
+    });
 
     const remainderPool = position.remainder_pool_id == null ? undefined : pools.get(position.remainder_pool_id);
     const chargedCents = coachingCents + booked.reduce((t, b) => t + b.cents, 0);
@@ -188,8 +201,7 @@ export function bookSalaries(
         },
       ],
       wages: true,
-      // Its paid hours less those its hours on programs were charged for.
-      paid_hours: paid === null ? 0 : Math.max(0, paid - (scaled ? (allHours * available) / demand : allHours)),
+      paid_hours: hoursAYear === null ? 0 : hoursAYear - paidHoursFor(allHours),
     });
   }
   return charged;

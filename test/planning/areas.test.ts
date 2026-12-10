@@ -104,8 +104,9 @@ describe("program areas", () => {
       },
     ];
     const out = computePlan(data);
+    // Its only hours on programs, so the area takes its whole salary.
     for (const key of ["o0", "o1"]) {
-      expect(total(out, { line: `salary:${director.id}:management`, cost_center_id: key })).toBe(250_000);
+      expect(total(out, { line: `salary:${director.id}:management`, cost_center_id: key })).toBe(5_000_000);
     }
   });
 
