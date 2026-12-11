@@ -20,7 +20,9 @@ Feature: The CRM
   private. The CRM policies show them only for an adult. Here an adult is someone 18 or over, or
   someone with no date of birth on file who is a sailor's parent or is on Crew. No CRM policy shows
   sailors' answers to the sign-up questions, which can hold anything, or a registration's discount,
-  which is financial aid.
+  which is financial aid. A parent sees their child's details, and so does someone in their
+  household, so a CRM Writer doesn't list who's a sailor's parent or who's in a household: the
+  Clubspot sync and admins do.
   - Medical Reader: can see sailors' medical information, but can't change it.
   - Medical Writer: can change sailors' medical information.
 
@@ -175,6 +177,21 @@ Feature: The CRM
 
     Example: A CRM Writer can't merge a child into an adult
       When they approve merging the child into the adult
+      Then the CRM doesn't allow it
+
+    Example: A CRM Writer can't make a child an adult by merging them
+      Given a sailor with no date of birth on file
+      When they add someone with the sailor's name and an adult's date of birth
+      And they approve the finding that it's the sailor twice
+      And the Clubspot sync runs
+      Then the sailor still has no date of birth on file
+
+    Example: A CRM Writer can't make themselves a child's parent
+      When they list themselves as the child's parent
+      Then the CRM doesn't allow it
+
+    Example: A CRM Writer can't join a child's household
+      When they put themselves in the child's household
       Then the CRM doesn't allow it
 
     Example: A CRM Writer can't change who a duplicate finding lists

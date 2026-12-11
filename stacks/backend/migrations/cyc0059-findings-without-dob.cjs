@@ -2,8 +2,8 @@
 // start, before it serves, and records it in directus_migrations. CommonJS, with no imports.
 //
 // A duplicate_person finding raised before cyc-seattle/platform#509 lists each member as "<id> (dob <date>)", after the
-// keeper's name, and every CRM user reads it. This rewrites it as the sync now writes it, "<n> people: <id>, <id>". The
-// fingerprint stays, so a finding staff dismissed or approved keeps its status.
+// keeper's name, and every CRM user reads it. This rewrites it as the sync now writes it, "<n> people: <id>, <id>". It
+// leaves the fingerprint, so it can't collide with a finding the sync raised since.
 //
 // It does nothing to a finding in the new format, or on a new database.
 

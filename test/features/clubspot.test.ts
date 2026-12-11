@@ -234,9 +234,11 @@ describeAccessFeature("clubspot.feature", {
     let duplicateId: string;
     let crewMemberId: string;
 
-    Given("two people who are the same sailor, one a coach in a program", async () => {
+    Given("two people who are the same adult, one a coach in a program", async () => {
       // The same name is what makes them one merge group.
-      const sailor = () => adminCreate("people", { first_name: "Merge", last_name: `Sailor ${runId}` });
+      // A child with no date of birth can't take an adult's place on Crew, so both are adults.
+      const sailor = () =>
+        adminCreate("people", { first_name: "Merge", last_name: `Sailor ${runId}`, date_of_birth: "1990-01-01" });
       keeperId = (await sailor()).id;
       duplicateId = (await sailor()).id;
       const program = await adminCreate("programs", await newRow("programs", { name: `Program ${runId}` }));

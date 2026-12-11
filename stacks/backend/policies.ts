@@ -66,9 +66,10 @@ export function fieldsIn(schemas: LoadedSchema[], collection: string): string[] 
 
 /**
  * Fields only an admin writes. A person's login decides whose groups' policies a user gets
- * (docs/access.md), so a writer who could set it could take someone else's.
+ * (docs/access.md), so a writer who could set it could take someone else's. Community shows a household
+ * its members' details, so a writer who could join a child's would see them.
  */
-const ADMIN_ONLY: Record<string, string[]> = { people: ["logins"] };
+const ADMIN_ONLY: Record<string, string[]> = { people: ["logins", "household_id"], households: ["members"] };
 
 /** Catalog collections only an admin changes: the IRS's Form 990 lines, which the catalog-rules hook fills. */
 export const ADMIN_CATALOG = ["form_990_lines"];
@@ -577,13 +578,30 @@ export const ADULT_ROWS: Record<string, Record<string, unknown>> = {
 export const CONTACTS_SHOWN = { _or: [{ relationship_type: { _eq: "guardian" } }, { subject_id: ADULT_PERSON }] };
 
 /**
+ * Community shows a guardian their child's details, so a CRM policy never makes a guardian link, or changes one:
+ * the Clubspot sync and admins do. Linking a child to a made-up duplicate of themselves and merging it would get round
+ * a check on whose the link is.
+ */
+const NOT_GUARDIAN = { relationship_type: { _neq: "guardian" } };
+
+/**
  * Narrows each read and update of a collection with red fields to the fields that aren't red on any row, and a
  * CRM policy's contacts to `CONTACTS_SHOWN`. The policy's companion (`companionPolicies`) gives back a minor-red
  * field on an adult's row: Directus shows a field on a row only through a rule that allows both.
  */
 function withoutRed(rules: PermissionRuleInput[], schemas: LoadedSchema[]): PermissionRuleInput[] {
   return rules.map((rule) => {
-    if (rule.collection === "contacts" && rule.action !== "create") return { ...rule, permissions: CONTACTS_SHOWN };
+    if (rule.collection === "contacts") {
+      if (rule.action === "create") return { ...rule, validation: NOT_GUARDIAN };
+      if (rule.action === "update") {
+        return {
+          ...rule,
+          permissions: { _and: [{ subject_id: ADULT_PERSON }, NOT_GUARDIAN] },
+          validation: NOT_GUARDIAN,
+        };
+      }
+      return { ...rule, permissions: CONTACTS_SHOWN };
+    }
     const hidden = [
       ...(MINOR_RED_FIELDS[rule.collection] ?? []),
       ...alwaysRed(schemas, rule.collection),

@@ -1,6 +1,8 @@
 import { expect } from "vitest";
-import { expectRefusal, onEachScenario, parameter, Step, theirSession } from "./index.ts";
-import { adminCreate, email, itemPath, newRow, runId } from "./rows.ts";
+import { runClubspotSync } from "../syncs.ts";
+import { clubspotRun, seedClass } from "./clubspot.ts";
+import { expectRefusal, onEachScenario, parameter, Step, theirSession, them } from "./index.ts";
+import { admin, adminCreate, created, email, itemPath, key, newRow, runId } from "./rows.ts";
 
 // A child's date of birth and contact details, which the CRM and Crew policies show only for an adult
 // (cyc-seattle/platform#509). Every value here is made up.
@@ -279,6 +281,90 @@ Step("they approve merging the child into the adult", () => {
     });
     expect(status, JSON.stringify(body)).toBe(403);
   });
+});
+
+/** Their own person, which the Community policy shows its children's and household's details. */
+async function theirPerson(): Promise<string> {
+  const user = await (await admin()).ok("GET", `/users/${await them().userId()}?fields=person_id`);
+  return user.person_id ?? expect.fail("Their login has no person.");
+}
+
+/** Directus answers 400 to a payload that fails a rule's validation, and 403 to a field the rule doesn't allow. */
+async function refusedWrite(method: string, path: string, data: Record<string, unknown>) {
+  const { status, body } = await (await theirSession()).request(method, path, data);
+  expect([400, 403], `${path}: ${JSON.stringify(body)}`).toContain(status);
+}
+
+Step("they list themselves as the child's parent", () => {
+  const { child } = thePeople();
+  expectRefusal(async () => {
+    const me = await theirPerson();
+    await refusedWrite("POST", "/items/contacts", {
+      subject_id: child.personId,
+      contact_id: me,
+      relationship_type: "guardian",
+    });
+    await refusedWrite("PATCH", itemPath("people", me), {
+      contact_for: { create: [{ subject_id: child.personId, relationship_type: "guardian" }] },
+    });
+  });
+});
+
+Step("they put themselves in the child's household", () => {
+  const { child } = thePeople();
+  expectRefusal(async () => {
+    const household = await adminCreate("households", {});
+    await (await admin()).ok("PATCH", itemPath("people", child.personId), { household_id: household.id });
+    const me = await theirPerson();
+    await refusedWrite("PATCH", itemPath("people", me), { household_id: household.id });
+    await refusedWrite("PATCH", itemPath("households", household.id), { members: [child.personId, me] });
+  });
+});
+
+let sailor: string | undefined;
+onEachScenario(() => {
+  sailor = undefined;
+});
+const theSailor = () => sailor ?? expect.fail("No Given has made the sailor.");
+
+Step("a sailor with no date of birth on file", async () => {
+  sailor = (await adminCreate("people", { first_name: "Sailor", last_name: `Test ${runId}`, email: email("sailor") }))
+    .id;
+});
+
+Step("they add someone with the sailor's name and an adult's date of birth", async () => {
+  const { status, body } = await (
+    await theirSession()
+  ).request("POST", "/items/people?fields=id", {
+    first_name: "Sailor",
+    last_name: `Test ${runId}`,
+    date_of_birth: "1980-01-01",
+  });
+  expect(status, JSON.stringify(body)).toBe(200);
+  created.push({ collection: "people", id: body.data.id });
+  // As the Clubspot sync raises it, keeping the sailor, who has the Clubspot sign-ups.
+  const finding = duplicateFinding(theSailor(), [theSailor(), body.data.id]);
+  findingId = (await adminCreate("audit_findings", { ...finding, status: "open", fingerprint: key("twin") })).id;
+});
+
+Step("they approve the finding that it's the sailor twice", async () => {
+  const { status, body } = await (
+    await theirSession()
+  ).request("PATCH", itemPath("audit_findings", theFinding()), { status: "approved" });
+  expect(status, JSON.stringify(body)).toBe(200);
+});
+
+Step("the Clubspot sync runs", async () => {
+  const run = clubspotRun();
+  await seedClass(run);
+  await runClubspotSync(run.id("cmp"));
+});
+
+Step("the sailor still has no date of birth on file", async () => {
+  const person = await (await admin()).ok("GET", `${itemPath("people", theSailor())}?fields=date_of_birth`);
+  expect(person.date_of_birth).toBeNull();
+  const finding = await (await admin()).ok("GET", `${itemPath("audit_findings", theFinding())}?fields=status`);
+  expect(finding.status).toBe("open");
 });
 
 let findingId: string | undefined;

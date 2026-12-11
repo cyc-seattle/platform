@@ -460,12 +460,20 @@ function countsAsAdult(person: MergePerson, related: MergeRelatedData, asOf: Dat
   );
 }
 
-export type MergeRefusal = "dates_of_birth_differ" | "minor_into_adult";
+/** Whether the merged person would count as an adult: it takes the group's date of birth, and every guardian link and crew row. */
+function mergedCountsAsAdult(people: readonly MergePerson[], related: MergeRelatedData, asOf: Date): boolean {
+  const dated = people.find((person) => person.date_of_birth !== null);
+  if (dated) return !isMinorByDateOfBirth(dated, asOf);
+  return people.some((person) => countsAsAdult(person, related, asOf));
+}
+
+export type MergeRefusal = "dates_of_birth_differ" | "minor_into_adult" | "child_made_adult";
 
 /**
  * Why a group mustn't merge, or null. A merge puts every member's details on the keeper, so merging a minor into an
  * adult would show the minor's details to everyone who sees an adult's (cyc-seattle/platform#526). Once the dates of
  * birth agree, the keeper takes a minor's, so it's the keeper that counts as an adult with none that's caught here.
+ * Nor may a member who isn't counted as an adult become one, by taking a date of birth, guardian link or crew row.
  */
 export function mergeRefusal(
   keeper: MergePerson,
@@ -479,7 +487,9 @@ export function mergeRefusal(
   );
   if (datesOfBirth.size > 1) return "dates_of_birth_differ";
   const minorDuplicate = duplicates.some((duplicate) => isMinorByDateOfBirth(duplicate, asOf));
-  return minorDuplicate && countsAsAdult(keeper, related, asOf) ? "minor_into_adult" : null;
+  if (minorDuplicate && countsAsAdult(keeper, related, asOf)) return "minor_into_adult";
+  const childMember = people.some((person) => !countsAsAdult(person, related, asOf));
+  return childMember && mergedCountsAsAdult(people, related, asOf) ? "child_made_adult" : null;
 }
 
 /**

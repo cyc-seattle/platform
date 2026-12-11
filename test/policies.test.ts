@@ -92,7 +92,7 @@ describe("the policies a group can give", () => {
     expect(options.enableCreate).toBe(false);
   });
 
-  it("are coarse: no row filters but the planners' by kind of plan and Crew's photos, and no field lists but red fields held back, a person's writable fields, product names, Crew's, and the catalog fields the sync keeps", () => {
+  it("are coarse: no row filters but the planners' by kind of plan and Crew's photos, and no field lists but red fields held back, a person's and a household's writable fields, product names, Crew's, and the catalog fields the sync keeps", () => {
     const planners = ["Plan Writer", "Plan Admin"];
     for (const { name, rules } of policies.filter(({ name }) => !planners.includes(name))) {
       for (const rule of rules) {
@@ -115,6 +115,8 @@ describe("the policies a group can give", () => {
         !red.includes(rule.collection),
     );
     expect(fielded.map(({ collection, action }) => `${collection}.${action}`)).toEqual([
+      "households.create",
+      "households.update",
       "audit_findings.update",
       "products.read",
     ]);
@@ -152,7 +154,7 @@ describe("the policies a group can give", () => {
     }
     for (const name of ["CRM Reader", "CRM Writer"]) {
       const contacts = named(name).rules.filter(
-        ({ collection, action }) => collection === "contacts" && action !== "create",
+        ({ collection, action }) => collection === "contacts" && (action === "read" || action === "delete"),
       );
       expect(contacts.length).toBeGreaterThan(0);
       for (const rule of contacts) {
@@ -160,6 +162,16 @@ describe("the policies a group can give", () => {
         expect(rule.fields).toBeUndefined();
       }
     }
+    // Community shows a guardian their child's details, so a CRM Writer neither makes nor changes a guardian link.
+    const notGuardian = { relationship_type: { _neq: "guardian" } };
+    const contactWrites = named("CRM Writer").rules.filter(
+      ({ collection, action }) => collection === "contacts" && (action === "create" || action === "update"),
+    );
+    expect(contactWrites.map(({ action }) => action).sort()).toEqual(["create", "update"]);
+    for (const rule of contactWrites) expect(rule.validation).toEqual(notGuardian);
+    expect(contactWrites.find(({ action }) => action === "update")!.permissions).toEqual({
+      _and: [{ subject_id: ADULT_PERSON }, notGuardian],
+    });
     expect(CONTACTS_SHOWN).toEqual({ _or: [{ relationship_type: { _eq: "guardian" } }, { subject_id: ADULT_PERSON }] });
     // A CRM Writer can't move a child's row to an adult to read it.
     for (const [collection, keys] of Object.entries(ROW_KEYS)) {
@@ -203,6 +215,7 @@ describe("the policies a group can give", () => {
     ]);
     expect(writes.find(({ collection }) => collection === "contact_points")!.fields).toContain("person_id");
     expect(writes.find(({ collection }) => collection === "people")!.fields).not.toContain("logins");
+    expect(writes.find(({ collection }) => collection === "people")!.fields).not.toContain("household_id");
     // docs/access.md's adult, plus anyone on Crew with no date of birth.
     expect(JSON.stringify(ADULT_PERSON)).toContain('"$NOW(-18 years)"');
     expect(JSON.stringify(ADULT_PERSON)).toContain("crew_members");
@@ -643,15 +656,15 @@ describe("a person's login", () => {
     expect(held.filter((rule) => rule.collection === "directus_users" && rule.action !== "read")).toEqual([]);
   });
 
-  it("leaves every other field of a person to a CRM Writer: an adult's through its companion", () => {
+  it("leaves every other field of a person to a CRM Writer, but who's in a household: an adult's through its companion", () => {
     const update = named("CRM Writer").rules.find((rule) => rule.collection === "people" && rule.action === "update");
-    expect([...(update?.fields ?? []), "logins", ...MINOR_RED_FIELDS["people"]!].sort()).toEqual(
+    expect([...(update?.fields ?? []), "logins", "household_id", ...MINOR_RED_FIELDS["people"]!].sort()).toEqual(
       fieldsOf("people").sort(),
     );
     const adults = companionPolicies(schemas)
       .find(({ name }) => name === "CRM Writer: adults")!
       .rules.find((rule) => rule.collection === "people" && rule.action === "update");
-    expect([...(adults?.fields ?? []), "logins"].sort()).toEqual(fieldsOf("people").sort());
+    expect([...(adults?.fields ?? []), "logins", "household_id"].sort()).toEqual(fieldsOf("people").sort());
   });
 });
 

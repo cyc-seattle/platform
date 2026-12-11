@@ -141,7 +141,7 @@ Feature: Registrations from Clubspot
   Rule: When the Clubspot sync merges two people, the person kept takes over the duplicate's place on Crew
 
     Example: The person kept becomes the coach
-      Given two people who are the same sailor, one a coach in a program
+      Given two people who are the same adult, one a coach in a program
       And staff have approved merging them
       When the Clubspot sync runs
       Then the person kept is the coach

@@ -138,10 +138,6 @@ person decides whose family and groups' policies it gets. Only an admin or the g
 The Clubspot sync's own policy moves a linked login, since a merge moves a duplicate's logins onto
 the person it keeps.
 
-One risk is known and accepted: a CRM Writer can edit guardian links in `contacts`, so they could
-make themselves a child's guardian and read that child's medical information. CRM Writers are people
-an admin trusts, and the change log is the check.
-
 To add a policy, add a `PolicyData` to `groupPolicies`, or to the list a role gets. `declarePolicy` in
 `stacks/backend/index.ts` declares it once, with its rules, and attaches it to each role it's given
 to. A role that shares another role's policy gets a `DirectusAccess` link, not a copy.
@@ -181,21 +177,27 @@ Writer can't move a child's to an adult to read it. They change only the links `
 so a CRM Writer who adds an emergency contact to a child doesn't see it once it's saved: the Data Studio
 says it couldn't read the new link back, and only an admin sees it.
 
+Community shows a guardian their child's details and medical information, and everyone in a household
+each other's, so a CRM Writer never makes a guardian link or changes one (`NOT_GUARDIAN`), and never
+changes who's in a household (`people.household_id`, `households.members`). The Clubspot sync and admins do.
+Directus checks a create only against a rule's `validation`, never its row filter, and ANDs every
+policy's, so a Crew member who is also a CRM Writer can't add a guardian link by hand either.
+
 A merge moves every duplicate's details onto the person it keeps, so a CRM Writer only sets a sync's
 finding's status, and never adds one or changes what it lists. For the same reason only an admin links
 a Clubspot sailor to a person, `clubspot_participants.person_id`: the Clubspot sync copies the sailor's
 sign-up form, contact details included, onto whoever it's linked to. A CRM Writer who finds an
 `unlinked_participant` asks an admin to link it. The Clubspot sync won't merge a group whose
-dates of birth differ, or that would put a minor's details on someone who counts as an adult, and reopens
-its finding instead.
+dates of birth differ, that would put a minor's details on someone who counts as an adult, or that would
+make someone who doesn't count as an adult one, by a date of birth, guardian link or place on Crew they
+take from the others. It reopens the finding instead.
 
 The query guard refuses a filter, sort, group or aggregate on a private field to a CRM or Crew user
 who isn't on the Crew or Staff role, an adult's included, and a relational filter or sort through
 `contacts`, which they read only in part, such as people filtered by their emergency contacts.
 
-Two more risks are known and accepted. A CRM Writer can make a child with
-no date of birth an adult, by listing them as someone's guardian, and a Crew Writer can, by adding
-them to Crew. And a junior instructor under 18 on Crew with no date of birth on file counts as an
+Two more risks are known and accepted. A Crew Writer can make a child with
+no date of birth an adult, by adding them to Crew. And a junior instructor under 18 on Crew with no date of birth on file counts as an
 adult. CRM and Crew Writers are people an admin trusts, the change log is the check, and a date of
 birth on file settles it.
 
