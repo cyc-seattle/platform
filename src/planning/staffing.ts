@@ -394,7 +394,7 @@ export class Staffing {
         ctx.warn(
           "boats_seat_too_few",
           `${first.name}'s boats seat ${seats} of the ${total} ${sailors}.`,
-          "boats",
+          first.group,
           scope,
         );
         continue;
@@ -405,7 +405,7 @@ export class Staffing {
         ctx.warn(
           "boats_seat_too_few",
           `${where}${ctx.offeringName(o)}'s boats seat ${ownOf(o)} of the ${expected(o)} ${sailors}.`,
-          "boats",
+          first.group,
           scope,
         );
       }
@@ -724,37 +724,26 @@ export class Staffing {
       };
       const given = (b: Block, kind: string) =>
         sum(b.boats.filter((x) => kindOf(x.boat_class_id) === kind).map((x) => x.ours));
-      const warn = (
-        code: string,
-        what: string,
-        at: { block: Block }[],
-        message: string,
-        severity: WarningSeverity = "warning",
-      ) => {
-        for (const plan of new Set(at.map(({ block }) => block.plan_id))) {
-          ctx.warn(code, message, what, { plan_id: plan, date: date as DateString, severity });
-        }
-      };
+      // A warning on one block, which names it, and whose plan it's in.
+      const warn = (code: string, block: Block, message: string, severity: WarningSeverity = "warning") =>
+        ctx.warn(code, message, block.group, { plan_id: block.plan_id, date: date as DateString, severity });
       const kinds = new Set(
         list.flatMap((b) => [...b.boats.map((x) => kindOf(x.boat_class_id)), ...atMax.get(b)!.keys()]),
       );
       for (const kind of kinds) {
-        const what = nameOf(kind);
         const have = haveOf(kind);
         const out = peakOf((b) => given(b, kind));
         if (out.total > have && !covered(kind, out.total - have, out.at, given, "given", () => Infinity)) {
-          const count = countIn(out.total, kind);
-          // A block's activities out at once count together, under its name.
-          const byName = new Map<string, number>();
-          for (const { block, n } of out.at) byName.set(block.name, (byName.get(block.name) ?? 0) + n);
-          warn(
-            "over_inventory_boats",
-            what,
-            out.at,
-            byName.size === 1
-              ? `${count} out for ${[...byName.keys()][0]}. ${organization} has ${have}.`
-              : `${count} out: ${listOf([...byName].map(([name, n]) => `${n} for ${name}`))}. ${organization} has ${have}.`,
-          );
+          for (const own of byBlock(out.at)) {
+            const others = out.total - own.n;
+            warn(
+              "over_inventory_boats",
+              own.block,
+              others === 0
+                ? `${own.block.name} has ${countIn(own.n, kind)} out. ${organization} has ${have}.`
+                : `${own.block.name} has ${countIn(own.n, kind)} out, and other blocks ${others} more. ${organization} has ${have}.`,
+            );
+          }
           continue;
         }
         if (have === 0) continue;
@@ -769,15 +758,17 @@ export class Staffing {
           if (peak.total <= have) return false;
           if (covered(kind, peak.total - have, peak.at, (b, id) => need.get(b)!.get(id) ?? 0, check, most))
             return false;
-          const names = [...new Set(peak.at.map(({ block }) => block.name))];
-          const needs = names.length === 1 ? "needs" : "need";
-          warn(
-            "short_of_boats",
-            what,
-            peak.at,
-            `${listOf(names)} ${needs} ${countIn(peak.total, kind)}${when}. ${organization} has ${have}.`,
-            severity,
-          );
+          for (const own of byBlock(peak.at)) {
+            const others = peak.total - own.n;
+            warn(
+              "short_of_boats",
+              own.block,
+              others === 0
+                ? `${own.block.name} needs ${countIn(own.n, kind)}${when}. ${organization} has ${have}.`
+                : `${own.block.name} needs ${countIn(own.n, kind)}${when}, and other blocks ${others} more. ${organization} has ${have}.`,
+              severity,
+            );
+          }
           return true;
         };
         if (!short(expected, "", "error", "expected", enrolled)) short(atMax, " when full", "warning", "max", full);
@@ -786,12 +777,13 @@ export class Staffing {
   }
 
   /**
-   * The sailboats an activity that uses boats has on the water for `participants`: other providers' boats
+   * The sailboats of each class an activity that uses boats has on the water for `participants`: other providers' boats
    * first, then the roomiest classes of the organization's it's given, until they seat them. With `every`, all it's given.
    * Either way, if they seat too few, more of the roomiest class it's given, as `ownedFor` adds.
    */
-  private sailboatsFor(block: Block, participants: number, every: boolean): number {
-    if (!block.uses_boats) return 0;
+  private sailboatsFor(block: Block, participants: number, every: boolean): Map<Id, number> {
+    const result = new Map<Id, number>();
+    if (!block.uses_boats) return result;
     const capacity = new Map(this.ctx.data.boat_classes.map((c) => [c.id, c.max_capacity ?? 0]));
     const rows = block.boats.filter((b) => (capacity.get(b.boat_class_id) ?? 0) > 0);
     const roomiest = (n: (b: BoatsGiven) => number) =>
@@ -801,16 +793,18 @@ export class Staffing {
         .sort((x, y) => y.perBoat - x.perBoat || y.n - x.n || x.id.localeCompare(y.id));
     const given = roomiest((b) => b.ours);
     const brought = roomiest((b) => b.others);
+    const add = (id: Id, n: number) => {
+      if (n > 0) result.set(id, (result.get(id) ?? 0) + n);
+    };
     let left = participants;
-    let boats = 0;
     for (const g of [...brought, ...given]) {
       const n = every ? g.n : Math.min(g.n, Math.max(0, Math.ceil(left / g.perBoat - 1e-9)));
-      boats += n;
+      add(g.id, n);
       left -= n * g.perBoat;
     }
     const more = given[0] ?? brought[0];
-    if (left > 0 && more !== undefined) boats += Math.ceil(left / more.perBoat - 1e-9);
-    return boats;
+    if (left > 0 && more !== undefined) add(more.id, Math.ceil(left / more.perBoat - 1e-9));
+    return result;
   }
 
   /**
@@ -837,37 +831,32 @@ export class Staffing {
       const has = (at: Block[]) => sum(at.flatMap((b) => b.staff.map((s) => Math.max(0, s.count))));
       const expected = onWater(list, (o) => ctx.enrollment.get(o.id) ?? 0);
       for (const r of shortRanges(list, (at) => needed(at, expected), has)) {
-        const offerings = [
-          ...new Map(
-            r.at.flatMap((b) => (b.activity.offering === null ? [] : offeringsIn(b))).map((o) => [o.id, o]),
-          ).values(),
-        ];
-        const one = offerings.length === 1;
         found.push({
           date: list[0]!.date,
+          subject: list[0]!.group,
           times: timesOf(r.start, r.end),
-          detail: `${listOf(offerings.map((o) => ctx.offeringName(o)))} ${one ? "needs" : "need"} ${r.needed} staff. ${one ? "It has" : "They have"} ${r.given}.`,
+          detail: `${list[0]!.name} needs ${r.needed} staff. It has ${r.given}.`,
           severity: "error",
           plans: new Set(r.at.map((b) => b.plan_id)),
         });
       }
     }
-    warnByDays(ctx, "short_of_staff", "staff", found);
+    warnByDays(ctx, "short_of_staff", found);
   }
 
   /**
-   * Warns when too few powerboats are on the water for the sailboats there.
-   * At each moment of a date, the activities on the water then need, together, Σ (each one's sailboats ÷
-   * its strictest program's `sailboats_per_powerboat`), rounded up, and are short when that's more
-   * than the powerboats they're given. That's an error for the sailboats the participants expected
-   * need. Powerboats given grow with enrollment, as staff do, so with every offering full, every boat
-   * given is only checked against the powerboats the organization has: a warning. A program with no
-   * ratio needs none, with a data warning.
+   * Warns when too few powerboats are on the water for the sailboats there. A block's powerboats cover only its own
+   * sailboats, since the plan doesn't say where a block is. At each moment of a date, a block's activities on the
+   * water then need, together, Σ (each one's sailboats ÷ its strictest program's `sailboats_per_powerboat`), rounded
+   * up, and it's short when that's more than the powerboats it's given: an error, for the sailboats the participants
+   * expected need. Powerboats given grow with enrollment, as staff do, so with every offering full, every block out
+   * at once is checked together only against the powerboats the organization has: a warning on each. A program with
+   * no ratio needs none, with a data warning.
    */
   private checkPowerboats(blocks: Block[], programs: Map<Id, PlanProgram>): void {
     const { ctx } = this;
-    const capacity = new Map(ctx.data.boat_classes.map((c) => [c.id, c.max_capacity]));
-    const isPowerboat = (id: Id) => capacity.get(id) === 0;
+    const classes = new Map(ctx.data.boat_classes.map((c) => [c.id, c]));
+    const isPowerboat = (id: Id) => classes.get(id)?.max_capacity === 0;
     const assets = new Map(ctx.data.assets.map((a) => [a.id, a]));
     const powerboats = ctx.data.boats.flatMap((b) => {
       const asset = assets.get(b.asset_id);
@@ -882,14 +871,16 @@ export class Staffing {
         if (!block.uses_boats) return [];
         const offerings = offeringsIn(block);
         const group = groups.get(block.group)!;
-        const full = this.sailboatsFor(
-          block,
-          this.participantsFor(
+        const full = sum(
+          this.sailboatsFor(
             block,
-            group,
-            onWater(group, (o) => ctx.capacity.get(o.id) ?? 0),
-          ),
-          true,
+            this.participantsFor(
+              block,
+              group,
+              onWater(group, (o) => ctx.capacity.get(o.id) ?? 0),
+            ),
+            true,
+          ).values(),
         );
         const powered = block.boats.filter((b) => isPowerboat(b.boat_class_id));
         const given = sum(powered.map((b) => b.ours + b.others));
@@ -910,7 +901,7 @@ export class Staffing {
           return [];
         });
         const ratio = ratios.length === 0 ? null : Math.min(...ratios);
-        const expected = this.sailboatsFor(
+        const sailboats = this.sailboatsFor(
           block,
           this.participantsFor(
             block,
@@ -926,48 +917,77 @@ export class Staffing {
             given,
             // Other providers' powerboats stay as given when every offering fills, as their sailboats do.
             lent: sum(powered.map((b) => b.others)),
-            expected: ratio === null ? 0 : expected / ratio,
+            ratio,
+            sailboats: ratio === null ? new Map<Id, number>() : sailboats,
+            expected: ratio === null ? 0 : sum(sailboats.values()) / ratio,
             full: ratio === null ? 0 : full / ratio,
           },
         ];
       });
-      const check = (
-        need: (b: (typeof on)[number]) => number,
-        given: (at: typeof on) => number,
-        severity: WarningSeverity,
-        when: string,
-      ) => {
-        const ranges = shortRanges(on, (at) => sum(at.map(need)), given);
+      type On = (typeof on)[number];
+      // Each class's sailboats at a ratio, and the powerboats they need: "10 SailQubes at 8 a powerboat (1.25)".
+      const terms = (at: On[]) => {
+        const shares = new Map<string, { id: Id; n: number; ratio: number }>();
+        for (const b of at) {
+          for (const [id, n] of b.sailboats) {
+            const key = `${id}|${b.ratio}`;
+            const share = shares.get(key) ?? { id, n: 0, ratio: b.ratio! };
+            share.n += n;
+            shares.set(key, share);
+          }
+        }
+        return [...shares.values()].map(
+          ({ id, n, ratio }, i) =>
+            `${countOf(n, classes.get(id)?.name ?? id)} at ${ratio}${i === 0 ? " a powerboat" : ""} (${round2(n / ratio)})`,
+        );
+      };
+      const powerboatsIn = (n: number) => `${n} powerboat${n === 1 ? "" : "s"}`;
+      for (const own of groupBy(on, (b) => b.block.group).values()) {
+        const first = own[0]!.block;
+        const ranges = shortRanges(
+          own,
+          (at) => sum(at.map((b) => b.expected)),
+          (at) => sum(at.map((b) => b.given)),
+        );
         for (const r of ranges) {
           found.push({
             date,
+            subject: first.group,
             times: timesOf(r.start, r.end),
-            detail:
-              `${r.needed} powerboat${r.needed === 1 ? "" : "s"} needed${when}. ` +
-              (r.needed > have && have > 0
-                ? `${organization} has ${have}${severity === "warning" && r.given > have ? `, and ${r.given - have} more ${r.given - have === 1 ? "is" : "are"} given` : ""}.`
-                : `${r.given} given.`),
-            severity,
+            detail: `${first.name} needs ${powerboatsIn(r.needed)} and has ${r.given}: ${listOf(terms(r.peak))}.`,
+            severity: "error",
             plans: new Set(r.at.map((b) => b.block.plan_id)),
           });
         }
-        return ranges.length > 0;
-      };
-      const expected = check(
-        (b) => b.expected,
-        (at) => sum(at.map((b) => b.given)),
-        "error",
-        "",
+      }
+      if (have === 0) continue;
+      const fleet = shortRanges(
+        on,
+        (at) => sum(at.map((b) => b.full)),
+        (at) => have + sum(at.map((b) => b.lent)),
       );
-      if (!expected && have > 0)
-        check(
-          (b) => b.full,
-          (at) => have + sum(at.map((b) => b.lent)),
-          "warning",
-          " when full",
-        );
+      for (const r of fleet) {
+        const more = r.given - have;
+        const has = `${organization} has ${have}${more > 0 ? `, and ${more} more ${more === 1 ? "is" : "are"} given` : ""}.`;
+        for (const own of groupBy(r.peak, (b) => b.block.group).values()) {
+          const first = own[0]!.block;
+          const needs = Math.ceil(sum(own.map((b) => b.full)) - 1e-9);
+          const others = r.needed - needs;
+          found.push({
+            date,
+            subject: first.group,
+            times: timesOf(r.start, r.end),
+            detail:
+              others > 0
+                ? `${first.name} needs ${powerboatsIn(needs)} when full, and other blocks ${others} more. ${has}`
+                : `${first.name} needs ${powerboatsIn(r.needed)} when full. ${has}`,
+            severity: "warning",
+            plans: new Set(own.map((b) => b.block.plan_id)),
+          });
+        }
+      }
     }
-    warnByDays(ctx, "short_of_powerboats", "powerboats", found);
+    warnByDays(ctx, "short_of_powerboats", found);
   }
 
   /**
@@ -1244,6 +1264,8 @@ const byDate = (blocks: Map<Id, Block>) => [...blocks.values()].sort((x, y) => x
 /** A date's shortage: what it's short, and when, for `warnByDays` to merge. */
 interface Shortage {
   date: DateString;
+  /** The block it's about: its id, or a lone activity's; or what's short, for a shortage of the whole fleet. */
+  subject: string;
   times: string;
   /** What's short, such as "7 powerboats needed. CSC has 6." */
   detail: string;
@@ -1255,11 +1277,11 @@ interface Shortage {
  * Warns about each run of consecutive days short the same way at the same times, once, naming them:
  * "Mon-Fri July 5-9, 9:00 am-4:00 pm: 7 powerboats needed. CSC has 6."
  */
-function warnByDays(ctx: Context, code: string, subject: string, found: Shortage[]): void {
+function warnByDays(ctx: Context, code: string, found: Shortage[]): void {
   const runs: { first: Shortage; last: DateString; plans: Set<Id> }[] = [];
   const open = new Map<string, (typeof runs)[number]>();
   for (const s of [...found].sort((x, y) => x.date.localeCompare(y.date))) {
-    const key = `${s.times}|${s.detail}|${s.severity}`;
+    const key = `${s.subject}|${s.times}|${s.detail}|${s.severity}`;
     const run = open.get(key);
     if (run !== undefined && (run.last === s.date || nextDay(run.last) === s.date)) {
       run.last = s.date;
@@ -1273,7 +1295,7 @@ function warnByDays(ctx: Context, code: string, subject: string, found: Shortage
   for (const { first, last, plans } of runs) {
     const message = `${daysOf(first.date, last)}, ${first.times}: ${first.detail}`;
     for (const plan of plans)
-      ctx.warn(code, message, subject, { plan_id: plan, date: first.date, severity: first.severity });
+      ctx.warn(code, message, first.subject, { plan_id: plan, date: first.date, severity: first.severity });
   }
 }
 
@@ -1283,6 +1305,8 @@ interface ShortRange<T> {
   needed: number;
   given: number;
   at: T[];
+  /** Those out at the moment the most is needed. */
+  peak: T[];
 }
 
 /**
@@ -1315,10 +1339,10 @@ function shortRanges<T extends { start: number | null; end: number | null }>(
     if (last !== undefined && last.end === span.start) {
       last.end = span.end;
       for (const o of at) if (!last.at.includes(o)) last.at.push(o);
-      if (needed > last.needed) Object.assign(last, { needed, given: has });
+      if (needed > last.needed) Object.assign(last, { needed, given: has, peak: at });
       continue;
     }
-    last = { ...span, needed, given: has, at: [...at] };
+    last = { ...span, needed, given: has, at: [...at], peak: at };
     result.push(last);
   }
   return result;
@@ -1343,6 +1367,17 @@ function mostAtOnce(out: { block: Block; n: number }[]): { total: number; at: { 
     if (total > best.total) best = { total, at };
   }
   return best;
+}
+
+/** What each block has out of something, its activities' together, in the order they're out. */
+function byBlock(at: { block: Block; n: number }[]): { block: Block; n: number }[] {
+  const result = new Map<Id, { block: Block; n: number }>();
+  for (const { block, n } of at) {
+    const own = result.get(block.group) ?? { block, n: 0 };
+    own.n += n;
+    result.set(block.group, own);
+  }
+  return [...result.values()];
 }
 
 /** Whether `x` is out at the moment `y` starts. */

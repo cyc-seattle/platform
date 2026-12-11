@@ -112,12 +112,14 @@ Feature: Plans
   director. Staff are hired to match enrollment, so too few for every offering full isn't a warning.
 
   Powerboats keep sailors safe, and one can watch only so many sailboats: US Sailing's number
-  differs by the sailors' experience, so each program has its own. A powerboat can watch any
-  program's sailboats, so every activity on the water at once counts together. Guppies' coaches can
-  sail with them while the other programs' powerboats watch over them. Any of the
+  differs by the sailors' experience, so each program has its own. A block's powerboats watch only
+  its own sailboats, since the plan doesn't say where a block is, and another block may be out at
+  another club. Within a block, a powerboat can watch any of its programs' sailboats, so Guppies'
+  coaches can sail with them while the block's other powerboats watch over them. Any of the
   organization's powerboats, of any class, counts, and a boat of another class a program can sail can stand in for
-  one it's given, if it's spare that day. A warning about staff or powerboats names the days and
-  the times of day that are short.
+  one it's given, if it's spare that day. A warning about staff, boats or powerboats is about one
+  block on one day: it names the block, never a list of offerings, and the times of day that are short,
+  so it shows on that block in the calendar.
 
   Too few staff or boats for the participants expected is an error, since the plan can't run as it
   is. Too few of the organization's boats if every offering fills is a warning, since a planner can
@@ -1000,6 +1002,7 @@ Feature: Plans
       And two blocks on the morning of July 13, with 4 RIBs and 3 RIBs
       When a planner calculates the P&L
       Then the planner is warned that July 13 has 7 RIBs out, but the organization has 6
+      And the warning is on each block, with its own RIBs
 
     Example: A class a program can sail stands in for the one it's given
       Given Guppies can sail Sailqubes and FJs
@@ -1079,27 +1082,25 @@ Feature: Plans
 
   Rule: A planner is warned when too few powerboats are on the water for the sailboats there
 
-    Example: Guppies rely on another program's powerboats
+    Example: Too few powerboats in a block is an error on that block
+      Given Guppies have a powerboat for every 3 sailboats
+      And the organization has 6 RIBs
+      And a Guppies offering for up to 6 sailors that expects 6, in a block with 6 Optis and 1 RIB on the morning of July 13
+      When a planner calculates the P&L
+      Then the planner is shown an error on the block that on "Tue July 13, 9:00 am-12:00 pm" it needs 2 powerboats, but has 1
+
+    Example: Guppies can't rely on another block's powerboats
       Given Guppies have a powerboat for every 3 sailboats
       And Minnows have a powerboat for every 8 sailboats
       And the organization has 6 RIBs
       And a Guppies block with 6 Optis, and a Minnows block with 8 Optis and 3 RIBs, both on the morning of July 13
       When a planner calculates the P&L
-      Then the planner isn't warned about powerboats
-
-    Example: Too few powerboats on the water at once is an error
-      Given Guppies have a powerboat for every 3 sailboats
-      And Minnows have a powerboat for every 8 sailboats
-      And the organization has 6 RIBs
-      And a Guppies block with 6 Optis, and a Minnows block with 8 Optis and 2 RIBs, both on the morning of July 13
-      When a planner calculates the P&L
-      Then the planner is shown an error that on "Tue July 13, 9:00 am-12:00 pm" 3 powerboats are needed, but 2 are given
+      Then the planner is shown an error on the Guppies block that on "Tue July 13, 9:00 am-12:00 pm" it needs 2 powerboats, but has 0
 
     Example: A regatta host's RIB counts
-      Given Guppies have a powerboat for every 3 sailboats
-      And Minnows have a powerboat for every 8 sailboats
+      Given Minnows have a powerboat for every 8 sailboats
       And the organization has 6 RIBs
-      And a Guppies block with 6 Optis, and a Minnows block with 8 Optis, 2 RIBs and 1 RIB from the regatta host, both on the morning of July 13
+      And a Guppies block with 6 Optis, and a Minnows block with 8 Optis, 0 RIBs and 1 RIB from the regatta host, both on the morning of July 13
       When a planner calculates the P&L
       Then the planner isn't warned about powerboats
 
@@ -1108,7 +1109,7 @@ Feature: Plans
       And the organization has 2 RIBs
       And a Guppies offering for up to 9 sailors that expects 3, in a block with 9 Optis and 2 RIBs on the morning of July 13
       When a planner calculates the P&L
-      Then the planner is warned that on "Tue July 13, 9:00 am-12:00 pm" 3 powerboats are needed when it's full, but the organization has 2
+      Then the planner is warned on the block that on "Tue July 13, 9:00 am-12:00 pm" it needs 3 powerboats when it's full, but the organization has 2
 
     Example: A program with no number of sailboats for each powerboat needs none
       Given the organization has 6 RIBs
