@@ -175,7 +175,7 @@ async function applyApprovedFinding(
   const duplicates = people.filter((person) => person.id !== keeper.id);
 
   const related = await readGroupRelatedData(directus, memberIds);
-  const refusal = mergeRefusal(people, related);
+  const refusal = mergeRefusal(keeper, duplicates, related);
   if (refusal !== null) {
     await reopenFinding(directus, findingId, `duplicate_person finding not merged: ${refusal.replaceAll("_", " ")}`);
     return "skipped";

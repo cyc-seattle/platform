@@ -183,7 +183,8 @@ says it couldn't read the new link back, and only an admin sees it.
 
 A merge moves every duplicate's details onto the person it keeps, so a CRM Writer only sets a sync's
 finding's status, and never adds one or changes what it lists. The Clubspot sync won't merge a group whose
-dates of birth differ, or where some count as adults and some don't, and reopens its finding instead.
+dates of birth differ, or that would put a minor's details on someone who counts as an adult, and reopens
+its finding instead.
 
 The query guard refuses a filter, sort, group or aggregate on a private field to a CRM or Crew user
 who isn't on the Crew or Staff role, an adult's included, and a relational filter or sort through
