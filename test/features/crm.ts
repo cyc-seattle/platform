@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { expect } from "vitest";
 import "./steps/community.ts";
+import "./steps/minors.ts";
 import {
   describeAccessFeature,
   expectRefusal,

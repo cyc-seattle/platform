@@ -98,13 +98,13 @@ one position. Sail-team shows both.
 
 ## Who can do what
 
-| Policy                               | Reads                                                                                                                                    | Changes                                                                               |
-| ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| Crew Writer                          | Every Crew collection; people's names and emails; programs, program areas, qualifications, and staff levels by name; the website's lists | Every Crew collection, who's on the website's lists, and photos in the Website folder |
-| Crew Reader                          | The same, but a term's pay                                                                                                               | Nothing                                                                               |
-| CRM Reader, CRM Writer               | Crew members' people, positions, and terms, but pay                                                                                      | Nothing in Crew                                                                       |
-| Plan Reader, Plan Writer, Plan Admin | Terms with their pay, crew members' people, positions' names, and people's names                                                         | Nothing in Crew                                                                       |
-| Website Build                        | Public profiles on the website, their people's first and last names, their current terms, positions' names, and the lists they're on     | Nothing                                                                               |
+| Policy                               | Reads                                                                                                                                            | Changes                                                                               |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------- |
+| Crew Writer                          | Every Crew collection; people's names and adults' emails; programs, program areas, qualifications, and staff levels by name; the website's lists | Every Crew collection, who's on the website's lists, and photos in the Website folder |
+| Crew Reader                          | The same, but a term's pay                                                                                                                       | Nothing                                                                               |
+| CRM Reader, CRM Writer               | Crew members' people, positions, and terms, but pay                                                                                              | Nothing in Crew                                                                       |
+| Plan Reader, Plan Writer, Plan Admin | Terms with their pay, crew members' people, positions' names, and people's names                                                                 | Nothing in Crew                                                                       |
+| Website Build                        | Public profiles on the website, their people's first and last names, their current terms, positions' names, and the lists they're on             | Nothing                                                                               |
 
 Groups give each of them, and an admin fills each group by hand. No role gets a Crew policy, and
 the Crew role reads nothing in Crew. [access.md](access.md) has the rest.

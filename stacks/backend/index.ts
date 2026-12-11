@@ -65,7 +65,7 @@ const schema = mergeSchemas(loadedSchemas);
 // A Directus the CI job runs in containers (scripts/ci-stack), not one on the cluster: no GCP, no Kubernetes.
 const local = config.getBoolean("local") ?? false;
 
-const { extensions, frozenPlans, grantable, websiteBuild } = backendPolicies(loadedSchemas, {
+const { extensions, frozenPlans, grantable, companions, websiteBuild } = backendPolicies(loadedSchemas, {
   contactTo: config.require("contactTo"),
   formsOrigins: config.requireObject<string[]>("formsOrigins"),
   externalDomain: config.require("externalDomain"),
@@ -727,7 +727,7 @@ for (const policy of teamPolicies) {
   declarePolicy(`crm-team-${policy.key}`, policy, [teamRoleId]);
 }
 
-// The policies a group can give, attached to no role. The group-policies hook gives them to users.
-for (const policy of grantable) {
+// The policies a group can give, and their companions, attached to no role. The group-policies hook gives them to users.
+for (const policy of [...grantable, ...companions]) {
   declarePolicy(`crm-${policy.key}`, policy);
 }

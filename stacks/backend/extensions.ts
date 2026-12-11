@@ -2,6 +2,7 @@ import { familyPolicies, teamPolicies } from "./community-rules.ts";
 import type { DirectusExtensions } from "./directus-files.ts";
 import { engineFiles, engineVersion } from "./engine-files.ts";
 import {
+  companionPolicies,
   crewRules,
   frozenPlansConfig,
   groupPolicies,
@@ -35,18 +36,22 @@ export interface BackendPolicies {
   frozenPlans: FrozenPlansConfig;
   /** The policies a group can give (docs/access.md). */
   grantable: PolicyData[];
+  /** The policies the group-policies hook gives with some of those, which no group gives by itself. */
+  companions: PolicyData[];
   /** What the csc-website build reads (docs/access.md). */
   websiteBuild: PermissionRuleInput[];
 }
 
 export function backendPolicies(schemas: LoadedSchema[], settings: ExtensionSettings): BackendPolicies {
   const grantable = groupPolicies(schemas);
+  const companions = companionPolicies(schemas);
   const websiteBuild = websiteBuildRules(schemas);
   // The hook runs the engine when a Financial Plan is frozen, and records which engine it was.
   const engine = engineFiles();
   const frozenPlans = frozenPlansConfig(schemas, settings.frozenPlansDeletable, engineVersion(engine));
   return {
     grantable,
+    companions,
     websiteBuild,
     frozenPlans,
     extensions: {
@@ -57,6 +62,7 @@ export function backendPolicies(schemas: LoadedSchema[], settings: ExtensionSett
         { name: WEBSITE_BUILD, rules: websiteBuild },
         sailTeamPolicy,
         ...grantable,
+        ...companions,
       ]),
       groupPolicies: groupPoliciesConfig(grantable),
       frozenPlans,

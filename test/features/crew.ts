@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { expect } from "vitest";
 import { describeAccessFeature, expectRefusal, onEachScenario, Step, theirSession } from "./steps/index.ts";
+import "./steps/minors.ts";
 import { admin, adminCreate, created, itemPath, newRow, row, runId, runRows } from "./steps/rows.ts";
 
 // The data model's rules hold for everyone, so an admin checks them.

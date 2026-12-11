@@ -9,7 +9,7 @@ type Filter = Record<string, unknown>;
 
 /** A null date of birth fails `_lte`, so an unknown birthdate counts as a minor with no special
  * case. */
-const ADULT: Filter = { date_of_birth: { _lte: "$NOW(-18 years)" } };
+export const ADULT: Filter = { date_of_birth: { _lte: "$NOW(-18 years)" } };
 
 /** Guardians usually have a null date of birth, so `ADULT` alone would lock them out; this only
  * rules out a contact who is *known* to be a minor. */

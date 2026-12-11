@@ -53,6 +53,12 @@ const sets: Record<string, Target[]> = {
         "id,medical_conditions,medical_allergies,medical_medications,medical_last_tetanus,medical_physician_name,medical_physician_phone,medical_weight",
     },
   ],
+  "sailors' answers to the sign-up questions": [
+    { collection: "clubspot_custom_field_responses", rows: ["clubspot_custom_field_responses"], fields: "id,value" },
+  ],
+  "registrations' discounts": [
+    { collection: "clubspot_registration_billing", rows: ["clubspot_registration_billing"], fields: "id,discount" },
+  ],
   "the list of schools": plain("schools"),
   "the rosters": plain(
     "programs",

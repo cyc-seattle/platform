@@ -15,6 +15,12 @@ Feature: The CRM
 
   - CRM Reader: can see people and their details, but can't change them.
   - CRM Writer: can change people and their details.
+
+  A child's date of birth, address, email, and phone, and who their emergency contacts are, are
+  private. The CRM policies show them only for an adult. Here an adult is someone 18 or over, or
+  someone with no date of birth on file who is a sailor's parent or is on Crew. No CRM policy shows
+  sailors' answers to the sign-up questions, which can hold anything, or a registration's discount,
+  which is financial aid.
   - Medical Reader: can see sailors' medical information, but can't change it.
   - Medical Writer: can change sailors' medical information.
 
@@ -80,6 +86,50 @@ Feature: The CRM
     Example: A CRM Writer adds, edits, and deletes people and their details
       Given a user with the CRM Writer policy
       Then they can change people and their details
+
+  Rule: The CRM policies show an adult's date of birth, address, email, and phone, but not a child's
+
+    Scenario Outline: A CRM policy shows an adult's details, but not a child's
+      Given a user with the <policy> policy
+      And an adult and a child, each with their details and a Clubspot sign-up form
+      Then they see the adult's date of birth, address, email, and phone
+      And they see who the adult's emergency contacts are
+      But they don't see the child's date of birth, address, email, or phone
+      And they don't see who the child's emergency contacts are
+
+      Examples:
+        | policy     |
+        | CRM Reader |
+        | CRM Writer |
+
+    Example: A parent with no date of birth on file counts as an adult
+      Given a user with the CRM Reader policy
+      And a parent with no date of birth on file
+      Then they see their email and phone
+
+    Example: Someone on Crew with no date of birth on file counts as an adult
+      Given a user with the CRM Reader policy
+      And someone on Crew with no date of birth on file
+      Then they see their email and phone
+
+    Example: A CRM Writer can change an adult's email, but not a child's
+      Given a user with the CRM Writer policy
+      And an adult and a child, each with their details and a Clubspot sign-up form
+      When they change the child's email
+      Then the CRM doesn't allow it
+      But they can change the adult's email
+
+  Rule: The CRM policies don't show sign-up answers or discounts
+
+    Scenario Outline: A CRM policy doesn't show sign-up answers or discounts
+      Given a user with the <policy> policy
+      Then they can't see sailors' answers to the sign-up questions
+      And they can't see registrations' discounts
+
+      Examples:
+        | policy     |
+        | CRM Reader |
+        | CRM Writer |
 
   Rule: A CRM Writer keeps the list of schools
 

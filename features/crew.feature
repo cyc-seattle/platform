@@ -15,6 +15,9 @@ Feature: Crew
   - Plan Reader, Plan Writer, and Plan Admin, the planners: can see who holds which position, and
     their pay.
 
+  The Crew policies show anyone's name, so a Crew Writer can pick someone for Crew, and an adult's
+  email, but never a child's. crm.feature says who counts as an adult.
+
   A group gives each of these, and an admin adds its members by hand. A committee, such as the
   Finance Committee, is a group too. Being on Crew or holding a position gives no access, and puts
   no one in a group.
@@ -65,6 +68,19 @@ Feature: Crew
     Example: Only an admin changes groups
       Given a user with the Crew Writer policy
       Then they can't add, see, edit, or delete groups
+
+  Rule: The Crew policies show an adult's email, but not a child's
+
+    Scenario Outline: A Crew policy shows an adult's email, but not a child's
+      Given a user with the <policy> policy
+      And an adult and a child, each with their details and a Clubspot sign-up form
+      Then they see the adult's email
+      But they don't see the child's email
+
+      Examples:
+        | policy      |
+        | Crew Reader |
+        | Crew Writer |
 
   Rule: A Crew Reader can see Crew, but not pay, and can't change it
 

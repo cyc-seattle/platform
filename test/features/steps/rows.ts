@@ -639,7 +639,7 @@ export const changes: Record<string, () => Row> = {
   clubspot_custom_field_definitions: () => ({ label: "T-shirt size" }),
   clubspot_custom_field_responses: () => ({ value: "L" }),
   people: () => ({ last_name: `Test ${runId} (renamed)` }),
-  contacts: () => ({ relationship_detail: "Changed" }),
+  contacts: () => ({ contact_order: 2 }),
   contact_points: () => ({ last_seen_at: new Date().toISOString() }),
   medical_profiles: () => ({ medications: "none" }),
   clubspot_participants: () => ({ last_name: `Test ${runId}` }),
