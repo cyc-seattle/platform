@@ -29,7 +29,7 @@ export const HANDLED_PEOPLE_FOREIGN_KEYS: readonly HandledPeopleForeignKey[] = [
   { collection: "registrations", field: "person_id" },
   { collection: "google_group_memberships", field: "person_id" },
   { collection: "clubspot_participants", field: "person_id" },
-  // A person's logins, which all move to the keeper.
+  // Never repointed: `mergeRefusal` refuses a group with a login, which an admin merges by hand.
   { collection: "directus_users", field: "person_id" },
   // Never repointed: a group gives access, so an admin moves a duplicate's memberships by hand, and
   // until then the merge stops on the final delete.
@@ -386,8 +386,8 @@ function planContactPointMerge(
   return steps;
 }
 
-/** These just repoint. A duplicate `google_group_memberships` row is left for gsuite-sync, which reads a removed row first,
- * and a person can have any number of logins, so a duplicate's join the keeper's. */
+/** These just repoint. A duplicate `google_group_memberships` row is left for gsuite-sync, which reads a removed row
+ * first. */
 function planSimpleRepoint(
   collection: string,
   keeperId: string,
@@ -504,7 +504,7 @@ export function mergeRefusal(
 
 /**
  * An ordered, explicit plan for one approved `duplicate_person` finding, following the doc's merge
- * steps: relink participants, merge medical profiles, repoint every other FK and every login,
+ * steps: relink participants, merge medical profiles, repoint every other FK but logins, which `mergeRefusal` keeps out,
  * collapse the duplicates that repointing created, fill the keeper's null scalars, and delete the
  * duplicate people last so a rerun of a partial merge still completes.
  */
@@ -533,7 +533,6 @@ export function planPersonMerge(
   steps.push(...planContactPointMerge(keeper.id, duplicateIds, related.contactPoints));
   steps.push(...planSimpleRepoint("registrations", keeper.id, duplicateIds, related.registrations));
   steps.push(...planSimpleRepoint("google_group_memberships", keeper.id, duplicateIds, related.googleGroupMemberships));
-  steps.push(...planSimpleRepoint("directus_users", keeper.id, duplicateIds, related.logins));
   steps.push(...planCrewMemberMerge(keeper.id, duplicateIds, related.crewMembers));
 
   const personPatch = buildKeeperPersonPatch(keeper, duplicates);

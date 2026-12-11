@@ -317,28 +317,6 @@ describe("planPersonMerge", () => {
     });
   });
 
-  it("moves every login from each duplicate to the keeper, and leaves the keeper's own", () => {
-    const keeper = person({ id: "keep" });
-    const duplicates = [person({ id: "dup1" }), person({ id: "dup2" })];
-    const logins = [
-      { id: "u-keep", person_id: "keep" },
-      { id: "u-dup1a", person_id: "dup1" },
-      { id: "u-dup1b", person_id: "dup1" },
-      { id: "u-dup2", person_id: "dup2" },
-    ];
-    const steps = planPersonMerge(keeper, duplicates, related({ logins }));
-
-    expect(steps.filter((step) => step.collection === "directus_users")).toEqual(
-      ["u-dup1a", "u-dup1b", "u-dup2"].map((id) => ({
-        type: "update",
-        collection: "directus_users",
-        id,
-        patch: { person_id: "keep" },
-      })),
-    );
-    expect(steps.at(-1)).toEqual({ type: "delete", collection: "people", ids: ["dup1", "dup2"] });
-  });
-
   it("moves a duplicate's crew member to the keeper when no one else in the group is on Crew", () => {
     const keeper = person({ id: "keep" });
     const duplicates = [person({ id: "dup" })];

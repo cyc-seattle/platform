@@ -135,8 +135,7 @@ but never changes one. The directory, `schemas/directory.yaml`, is the organizat
 One field is held back: no policy a person can hold sets a login's person,
 `directus_users.person_id`, or the list of a person's logins, `people.logins`, because a login's
 person decides whose family and groups' policies it gets. Only an admin or the group hook sets it.
-The Clubspot sync's own policy can move a linked login, as a merge's plan does, but the sync never
-merges a group with a login in it.
+The Clubspot sync only reads logins: it never merges a group with a login in it.
 
 To add a policy, add a `PolicyData` to `groupPolicies`, or to the list a role gets. `declarePolicy` in
 `stacks/backend/index.ts` declares it once, with its rules, and attaches it to each role it's given

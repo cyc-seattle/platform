@@ -539,19 +539,6 @@ permissionRule(
   },
   { dependsOn: crmSchema },
 );
-// Merging duplicate people moves each duplicate's logins to the person it keeps.
-permissionRule(
-  "crm-clubspot-sync-users-update",
-  {
-    ...auth,
-    policyId: clubspotSyncPolicyId,
-    collection: "directus_users",
-    action: "update",
-    fields: ["person_id"],
-    permissions: { person_id: { _nnull: true } },
-  },
-  { dependsOn: crmSchema },
-);
 
 // google_group_memberships is owned elsewhere - the merge executor only repoints person_id off a
 // duplicate onto its keeper (cyc-seattle/isthmia#133).
