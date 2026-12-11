@@ -718,9 +718,16 @@ const upTo = (program: string | undefined, max: string, expected = max, price = 
  * A block on `date` holding a practice of each offering at `times`, given `given`: on its one practice, or on
  * a practice the offerings share. Returns the block.
  */
-async function blockOf(offerings: Item[], times: string, given: Given, date = JUNE, name = "A block"): Promise<string> {
+async function blockOf(
+  offerings: Item[],
+  times: string,
+  given: Given,
+  date = JUNE,
+  name = "A block",
+  fields: Row = {},
+): Promise<string> {
   const plan = offerings[0]!["plan_id"] as string;
-  const block = await p.block(plan, date, name);
+  const block = await p.block(plan, date, name, fields);
   // A practice with boats is on the water.
   const sails = (given.boats ?? []).length > 0;
   const made: string[] = [];
@@ -1394,6 +1401,62 @@ Step(
   async (_, guppies: string, minnows: string, sailors: string) => {
     const offerings = [await upTo("Guppies", guppies), await upTo("Minnows", minnows)];
     await blockOf(offerings, MORNING, { boats: await enoughBoats(Number(sailors)) });
+  },
+);
+// Sailors on the water at once.
+const onWaterPractice = async (program: string, expected: string, fields: Row = {}) =>
+  blockOf(
+    [await upTo(program, expected)],
+    MORNING,
+    {
+      staff: [await staffAt("Coach", 2)],
+      boats: [{ boat_class_id: await boatClass("Sailqubes"), count: 12 }],
+    },
+    JUNE,
+    "A block",
+    fields,
+  );
+Step(
+  "a {program} offering that expects {count} sailors, in a block with 2 coaches and 12 Sailqubes",
+  async (_, program: string, expected: string) => {
+    await onWaterPractice(program, expected);
+  },
+);
+Step(
+  "a {program} offering that expects {count} sailors, in a block with 2 coaches and 12 Sailqubes, where at most {count} sailors are on the water at once",
+  async (_, program: string, expected: string, cap: string) => {
+    await onWaterPractice(program, expected, { on_water_cap: Number(cap) });
+  },
+);
+Step(
+  "a {program} offering that expects {count} sailors, in a block with 2 coaches and 12 Sailqubes, where {percent} of the sailors are on the water at once",
+  async (_, program: string, expected: string, percent: string) => {
+    await onWaterPractice(program, expected, { on_water_share: share(percent) });
+  },
+);
+Step(
+  "a {program} offering that expects {count} sailors, in a block with 2 coaches and 12 Sailqubes, where at most {count} sailors, and {percent} of them, are on the water at once",
+  async (_, program: string, expected: string, cap: string, percent: string) => {
+    await onWaterPractice(program, expected, { on_water_cap: Number(cap), on_water_share: share(percent) });
+  },
+);
+Step("the planner is shown an error that the block's boats seat too few sailors", () => {
+  expect(warning("boats_seat_too_few")).toMatchObject({ category: "allocation", severity: "error" });
+});
+Step("the planner isn't warned that the block's boats seat too few sailors", () => {
+  expect(p.warned("boats_seat_too_few")).toBe(false);
+});
+Step("the offering still expects {count} sailors", (_, expected: string) => {
+  expect(p.out.pnl.find((x) => x.level === "offering")?.enrollment).toBe(Number(expected));
+});
+
+Step(
+  "a block for up to {count} Guppies and up to {count} Minnows, with boats for {count} sailors, where {percent} of the sailors are on the water at once",
+  async (_, guppies: string, minnows: string, sailors: string, percent: string) => {
+    const offerings = [await upTo("Guppies", guppies), await upTo("Minnows", minnows)];
+    await blockOf(offerings, MORNING, { boats: await enoughBoats(Number(sailors)) }, JUNE, "A block", {
+      on_water_share: share(percent),
+    });
   },
 );
 const pnlOf = (offering: Item) => p.out.pnl.find((x) => x.level === "offering" && x.subject_id === offering["id"]);

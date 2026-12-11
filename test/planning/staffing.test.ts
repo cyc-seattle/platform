@@ -975,6 +975,122 @@ describe("staffing", () => {
     });
   });
 
+  describe("sailors on the water at once", () => {
+    const classes = [
+      { id: "fj", name: "FJ", max_capacity: 2, footprint_sq_ft: null },
+      { id: "rib", name: "RIB", max_capacity: 0, footprint_sq_ft: null },
+    ];
+    const checks = ["boats_seat_too_few", "short_of_boats", "short_of_staff", "short_of_powerboats"];
+    const found = (data: PlanData) =>
+      computePlan(data)
+        .warnings.filter((w) => checks.includes(w.code))
+        .map((w) => [w.code, w.message]);
+
+    /** Three pods of 15, 12 and 12 sharing a practice with 12 FJs, 2 coaches and 2 RIBs, in a block given `limit`. */
+    function practice(limit: { on_water_cap?: number; on_water_share?: number } = {}) {
+      const pods = ["A Pod", "B Pod", "C Pod"].map((name) => product({ name }));
+      const offerings = pods.map((p, i) =>
+        offering(p.id, { target_enrollment: i === 0 ? 15 : 12, capacity: i === 0 ? 15 : 12 }),
+      );
+      const own = offerings.map((o) => activity(o.id, { date: "2027-03-05", start_time: "16:30", end_time: "18:30" }));
+      const rows = block(
+        own,
+        {
+          staff: [{ count: 2 }],
+          boats: [
+            { boat_class_id: "fj", count: 12 },
+            { boat_class_id: "rib", count: 2 },
+          ],
+        },
+        { name: "Practice", ...limit },
+      );
+      return emptyPlan({
+        boat_classes: classes,
+        ...assetList([
+          { boat_class_id: "fj", count: 12 },
+          { boat_class_id: "rib", count: 2, kind: "powerboat" },
+        ]),
+        products: pods,
+        plan_programs: pods.map((p) => program(p.id, { sailors_per_coach: 12, sailboats_per_powerboat: 6 })),
+        plan_offerings: offerings,
+        ...rows,
+      });
+    }
+
+    it("counts every sailor on the water with neither a cap nor a share", () => {
+      expect(found(practice())).toEqual([
+        ["boats_seat_too_few", "Practice's boats seat 24 of the 39 sailors expected."],
+        ["short_of_boats", "Practice needs 20 FJs. A club has 12."],
+        ["short_of_staff", expect.stringContaining("need 4 staff. They have 2.")],
+        ["short_of_powerboats", "Fri March 5, 4:30 pm-6:30 pm: 4 powerboats needed. A club has 2."],
+      ]);
+    });
+
+    it("sizes boats, seats, staff and powerboats for the cap", () => {
+      // 24 sailors seat 12 FJs, need 2 coaches at 12 a coach, and 2 RIBs at 6 FJs a RIB.
+      expect(found(practice({ on_water_cap: 24 }))).toEqual([]);
+      expect(found(practice({ on_water_cap: 30 }))).toContainEqual([
+        "boats_seat_too_few",
+        "Practice's boats seat 24 of the 30 sailors on the water.",
+      ]);
+    });
+
+    it("rounds a share up to whole sailors", () => {
+      // 60% of 39 is 23.4, so 24 are on the water.
+      expect(found(practice({ on_water_share: 0.6 }))).toEqual([]);
+      expect(found(practice({ on_water_share: 0.65 }))).toContainEqual([
+        "boats_seat_too_few",
+        "Practice's boats seat 24 of the 26 sailors on the water.",
+      ]);
+    });
+
+    it("uses the smaller of a cap and a share", () => {
+      expect(found(practice({ on_water_cap: 30, on_water_share: 0.6 }))).toEqual([]);
+      expect(found(practice({ on_water_cap: 24, on_water_share: 0.9 }))).toEqual([]);
+    });
+
+    it("splits the sailors on the water among the pods by their sailors, in whole sailors", () => {
+      // Of a cap of 10: 15, 12 and 12 of 39 are 3.8, 3.1 and 3.1, so 4, 3 and 3.
+      const data = practice({ on_water_cap: 10 });
+      data.plan_programs.forEach((p, i) => (p.sailors_per_coach = i === 0 ? 4 : null));
+      data.plan_activity_staff[0]!.count = 1;
+      expect(found(data)).toEqual([]);
+      data.plan_programs[0]!.sailors_per_coach = 3;
+      expect(found(data).map(([code]) => code)).toEqual(["short_of_staff"]);
+    });
+
+    it("lets the seats take as many sailors as leave the sailors on the water seated", () => {
+      const most = (data: PlanData) =>
+        computePlan(data)
+          .pnl.filter((r) => r.level === "offering")
+          .map((r) => [r.enrollment, r.allocated_capacity]);
+      // With every other pod full, 24 seats leave nothing for the third.
+      expect(most(practice())).toEqual([
+        [15, 0],
+        [12, 0],
+        [12, 0],
+      ]);
+      // 24 seats seat a cap of 24, however many sign up.
+      expect(most(practice({ on_water_cap: 24 }))).toEqual([
+        [15, null],
+        [12, null],
+        [12, null],
+      ]);
+      // 60% of 16 and the other 24 is 24, and of 17 and 24 is 25; 60% of 13 and the other 27 is 24.
+      expect(most(practice({ on_water_share: 0.6 }))).toEqual([
+        [15, 16],
+        [12, 13],
+        [12, 13],
+      ]);
+    });
+
+    it("changes no enrollment or revenue", () => {
+      const before = computePlan(practice()).pnl;
+      const after = computePlan(practice({ on_water_cap: 24 })).pnl;
+      expect(after.map((r) => [r.enrollment, r.by_account])).toEqual(before.map((r) => [r.enrollment, r.by_account]));
+    });
+  });
+
   describe("inventory", () => {
     /** Two blocks on July 13, with `first` and `second` Sailqubes, at the given times. */
     function twoBlocks(first: number, second: number, times: [string, string][], sailorOwned = 0, chartered = 0) {

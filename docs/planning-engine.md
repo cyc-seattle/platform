@@ -159,6 +159,13 @@ such as Summer Camp's setup, clean up and powerboats on July 13.
   every cost set per sailor use it, and it splits the costs a block's offerings share.
 - An offering's capacity, the most enrollments it takes, is its `capacity`, or its target enrollment when it has
   none. The checks use it.
+- Not every sailor in a block is on the water at once: a block's `on_water_cap` is the most that are, and its
+  `on_water_share` the share that are, such as 0.6 for 60%
+  ([cyc-seattle/platform#496](https://github.com/cyc-seattle/platform/issues/496)). With both, the smaller counts.
+  With neither, every sailor is. A share is rounded up to whole sailors, and the sailors on the water are split
+  among the block's offerings by their sailors, in whole sailors, the largest remainders first. The checks of
+  seats, sailboats, staff and powerboats count only the sailors on the water, both those expected and with
+  every offering full. Enrollment, revenue, and how a block's costs are split don't change.
 - Each activity's staff are paid for its paid time, and its boats are out for its time on the water.
 - An activity with an offering is costed to it. The costs of one with no offering are split among its
   block's offerings by their enrollment, each offering counted once, or evenly if none has any. An
@@ -198,7 +205,10 @@ such as Summer Camp's setup, clean up and powerboats on July 13.
   activities, plus what the most seats of an activity with no offering leave once every other
   offering at its capacity has filled its own. Coaches don't limit it, since more can always be hired.
   It's the fewest over its blocks, and null when none of them use boats. It can be more than its
-  capacity.
+  capacity. In a block with a cap or share of sailors on the water, the seats need seat only those: it's the
+  most the offering can enroll, with every other offering at its capacity, whose sailors on the water are
+  seated. A block whose seats seat its sailors on the water however many sign up, such as 24 seats under a cap
+  of 24, doesn't limit it, so it's null when no other block does.
 - Its `breakeven_enrollment` is the fewest sailors, from 1 up to its `capacity`, at which its net after
   indirect costs is zero or more. The engine recalculates only the offering's slice: it, its
   activities with their costs, its own lines, and its blocks with the activities that share them, less, for a
@@ -277,7 +287,7 @@ Allocation warnings:
   that day isn't checked, since it can charter more. Powerboats have a check of their own,
   `short_of_powerboats`. Qualifications aren't checked (#208).
 
-- `boats_seat_too_few`, an error: a block's boats seat fewer than its participants expected, though
+- `boats_seat_too_few`, an error: a block's boats seat fewer than its participants expected on the water, though
   the organization may have more. The other boat checks assume a block gets more of the boats it's given, but
   the P&L costs only those. Seats count the organization's boats, chartered ones and the boats participants
   bring, × the class's `max_capacity`. An offering's own activities seat only its participants, so one team's
@@ -285,9 +295,10 @@ Allocation warnings:
   sailboats, its seats take any offering's participants its own activities don't, and the error names the
   block: "Doublehanded Practice's boats seat 24 of the 39 sailors expected." Otherwise it names each offering
   short: "Opti Race and Development: 2027 Spring Opti Development Race Team's boats seat 2 of the 10 sailors
-  expected." A block given no sailboats yet isn't checked.
+  expected." With a cap or share, it says "sailors on the water" in place of "sailors expected". A block given no
+  sailboats yet isn't checked.
 - `short_of_staff`, an error: at some moment, a block's activities under way have fewer staff than
-  the participants expected then need: Σ (each of their offerings' enrollment ÷ its program's
+  the participants expected on the water then need: Σ (each of their offerings' sailors on the water ÷ its program's
   `sailors_per_coach`), rounded up. Every staff row on them counts, at any level or a salaried
   position. Travel, setup and clean up need none. Staff are hired to match enrollment, so there's no
   check of every offering at its capacity. A program with no `sailors_per_coach` needs none.

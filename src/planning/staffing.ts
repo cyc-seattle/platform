@@ -103,6 +103,48 @@ function offeringsIn(block: Block): OfferingInPlan[] {
   ];
 }
 
+/** More sailors than any block takes, so its seats seating this many on the water seat any number. */
+const UNLIMITED = 100_000;
+
+/** A block's cap or share of its sailors on the water at once, when it has either. */
+function onWaterLimit(list: Block[]): { cap: number | null; share: number | null } | null {
+  const row = list.find((b) => b.block !== null)?.block;
+  const cap = row?.on_water_cap ?? null;
+  const share = row?.on_water_share ?? null;
+  return cap === null && share === null ? null : { cap, share };
+}
+
+/**
+ * Each offering's sailors on the water at once in a block, for `n` of each (cyc-seattle/platform#496): all of
+ * them, or with a cap or share, the smaller, in whole sailors split among the offerings by their `n`.
+ */
+function onWater(list: Block[], n: (o: OfferingInPlan) => number): (o: OfferingInPlan) => number {
+  const limit = onWaterLimit(list);
+  if (limit === null) return n;
+  const offerings = [...new Map(list.flatMap((b) => offeringsIn(b)).map((o) => [o.id, o])).values()];
+  const total = sum(offerings.map(n));
+  const most = Math.min(
+    total,
+    limit.cap ?? Infinity,
+    limit.share === null ? Infinity : Math.ceil(limit.share * total - 1e-9),
+  );
+  // Infinite room, as when only boats given are checked, has no share to take.
+  if (most >= total || !Number.isFinite(total)) return n;
+  // Whole sailors, by largest remainder; the id settles a tie, so the rows' order can't.
+  const exact = offerings.map((o) => {
+    const x = (n(o) * most) / total;
+    return { o, whole: Math.floor(x + 1e-9), part: x - Math.floor(x + 1e-9) };
+  });
+  const result = new Map(exact.map(({ o, whole }) => [o.id, whole]));
+  let left = most - sum(result.values());
+  for (const { o } of [...exact].sort((a, b) => b.part - a.part || a.o.id.localeCompare(b.o.id))) {
+    if (left <= 0) break;
+    result.set(o.id, result.get(o.id)! + 1);
+    left -= 1;
+  }
+  return (o) => result.get(o.id) ?? n(o);
+}
+
 /** Whether the organization has the asset on `date`. */
 function hasOn(asset: Asset, date: DateString): boolean {
   return (
@@ -266,10 +308,31 @@ export class Staffing {
     for (const b of list) this.seatsOf(b, warns);
     const own = this.ownSeats(list);
     const shared = Math.max(0, ...list.filter((b) => b.activity.offering === null).map((b) => this.seatsOf(b)));
+    const ownOf = (o: OfferingInPlan) => own.get(o.id) ?? 0;
+    const limited = onWaterLimit(list) !== null;
     // What's left for each offering once the others are full.
     for (const o of offerings) {
-      const others = sum(offerings.filter((p) => p !== o).map((p) => Math.max(0, most(p) - (own.get(p.id) ?? 0))));
-      const n = (own.get(o.id) ?? 0) + Math.max(0, shared - others);
+      let n: number;
+      if (!limited) {
+        const others = sum(offerings.filter((p) => p !== o).map((p) => Math.max(0, most(p) - ownOf(p))));
+        n = ownOf(o) + Math.max(0, shared - others);
+      } else {
+        // The seats take only the sailors on the water, so the most is the largest enrollment whose sailors on the
+        // water still fit, found by halving; none when the seats always fit them, as under a cap they can seat.
+        const fits = (e: number) => {
+          const on = onWater(list, (p) => (p === o ? e : most(p)));
+          const others = sum(offerings.filter((p) => p !== o).map((p) => Math.max(0, on(p) - ownOf(p))));
+          return Math.max(0, on(o) - ownOf(o)) <= Math.max(0, shared - others);
+        };
+        if (fits(UNLIMITED)) continue;
+        let [low, high] = [0, UNLIMITED];
+        while (high - low > 1) {
+          const mid = Math.floor((low + high) / 2);
+          if (fits(mid)) low = mid;
+          else high = mid;
+        }
+        n = low;
+      }
       allocated.set(o.id, Math.min(allocated.get(o.id) ?? Infinity, n));
     }
   }
@@ -287,7 +350,8 @@ export class Staffing {
       if (!list.some((b) => this.seatsOf(b) > 0)) continue;
       const first = list[0]!;
       const scope = { plan_id: first.plan_id, date: first.date, severity: "error" as const };
-      const expected = (o: OfferingInPlan) => ctx.enrollment.get(o.id) ?? 0;
+      const expected = onWater(list, (o) => ctx.enrollment.get(o.id) ?? 0);
+      const sailors = onWaterLimit(list) === null ? "sailors expected" : "sailors on the water";
       const offerings = [
         ...new Map(list.filter((b) => b.uses_boats).flatMap((b) => offeringsIn(b).map((o) => [o.id, o]))).values(),
       ];
@@ -301,7 +365,7 @@ export class Staffing {
         const total = sum(offerings.map(expected));
         ctx.warn(
           "boats_seat_too_few",
-          `${first.name}'s boats seat ${seats} of the ${total} sailors expected.`,
+          `${first.name}'s boats seat ${seats} of the ${total} ${sailors}.`,
           "boats",
           scope,
         );
@@ -312,7 +376,7 @@ export class Staffing {
         const where = first.block === null ? "" : `${first.name}: `;
         ctx.warn(
           "boats_seat_too_few",
-          `${where}${ctx.offeringName(o)}'s boats seat ${ownOf(o)} of the ${expected(o)} sailors expected.`,
+          `${where}${ctx.offeringName(o)}'s boats seat ${ownOf(o)} of the ${expected(o)} ${sailors}.`,
           "boats",
           scope,
         );
@@ -560,7 +624,7 @@ export class Staffing {
     };
     const groups = groupBy(blocks, (b) => b.group);
     const ownedAt = (n: (o: OfferingInPlan) => number) =>
-      new Map(blocks.map((b) => [b, byKind(this.ownedFor(b, groups.get(b.group)!, n))]));
+      new Map(blocks.map((b) => [b, byKind(this.ownedFor(b, groups.get(b.group)!, onWater(groups.get(b.group)!, n)))]));
     const atMax = ownedAt((o) => ctx.capacity.get(o.id) ?? 0);
     const expected = ownedAt((o) => ctx.enrollment.get(o.id) ?? 0);
     const organization = ctx.data.organization.name;
@@ -621,7 +685,7 @@ export class Staffing {
         let seats = short * perBoat;
         for (const { block, n } of at) {
           let own = n * perBoat;
-          for (const { id, room } of standIns(block, kind, most)) {
+          for (const { id, room } of standIns(block, kind, onWater(groups.get(block.group)!, most))) {
             if (seats <= 0 || own <= 0) break;
             const takes = classes.get(id)!.max_capacity!;
             const spare = haveOf(id) - peakOf((b) => used(b, id)).total - (done.get(id) ?? 0) - (borrowed.get(id) ?? 0);
@@ -747,7 +811,7 @@ export class Staffing {
           }),
         );
       const has = (at: Block[]) => sum(at.flatMap((b) => b.staff.map((s) => Math.max(0, s.count))));
-      const expected = (o: OfferingInPlan) => ctx.enrollment.get(o.id) ?? 0;
+      const expected = onWater(list, (o) => ctx.enrollment.get(o.id) ?? 0);
       for (const r of shortRanges(list, (at) => needed(at, expected), has)) {
         const offerings = [
           ...new Map(
@@ -796,7 +860,11 @@ export class Staffing {
         const group = groups.get(block.group)!;
         const full = this.sailboatsFor(
           block,
-          this.participantsFor(block, group, (o) => ctx.capacity.get(o.id) ?? 0),
+          this.participantsFor(
+            block,
+            group,
+            onWater(group, (o) => ctx.capacity.get(o.id) ?? 0),
+          ),
           true,
         );
         const given = sum(
@@ -821,7 +889,11 @@ export class Staffing {
         const ratio = ratios.length === 0 ? null : Math.min(...ratios);
         const expected = this.sailboatsFor(
           block,
-          this.participantsFor(block, group, (o) => ctx.enrollment.get(o.id) ?? 0),
+          this.participantsFor(
+            block,
+            group,
+            onWater(group, (o) => ctx.enrollment.get(o.id) ?? 0),
+          ),
           false,
         );
         return [
