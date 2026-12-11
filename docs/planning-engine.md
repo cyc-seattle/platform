@@ -336,7 +336,7 @@ Allocation warnings:
   while it's short without a break, with the most needed in it. One about staff: "Tue July 13, 9:00 am-12:00
   pm: Summer Camp needs 2 staff. It has 1."
 
-- Results worked out before cyc-seattle/platform#<n> name no block in `subject_id`, but "boats", "staff",
+- Results worked out before cyc-seattle/platform#535 name no block in `subject_id`, but "boats", "staff",
   "powerboats" or a boat class. Their `short_of_powerboats` counts every block's powerboats on the water at once,
   and a run of days short the same way is one warning, dated its first day.
 - Results worked out before `short_of_powerboats` may have a `short_of_boats` about powerboats,
