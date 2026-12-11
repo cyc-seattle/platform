@@ -196,8 +196,12 @@ export function draftQueue(
   maxWaitMs: number,
 ): { mark(ids: string[], timing?: { delayMs: number; maxWaitMs: number }): void };
 
-/** Marks for `drafts` every draft with no results, and answers how many. */
-export function markMissing(db: unknown, drafts: { mark(ids: string[]): void }): Promise<number>;
+/** Marks for `drafts` every draft with no results from this engine, and answers how many. */
+export function markStale(
+  config: { platformVersion: string },
+  db: unknown,
+  drafts: { mark(ids: string[]): void },
+): Promise<number>;
 
 /** Runs `settle` when Directus starts, and again once each schema apply's burst of events stops. */
 export function onSchema(

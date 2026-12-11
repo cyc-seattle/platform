@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
+import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import url from "node:url";
@@ -20,7 +21,7 @@ import {
   withRank,
   NEEDS_PRODUCT,
   draftsChangedBy,
-  markMissing,
+  markStale,
   onSchema,
   fingerprint,
   IN_FORCE_NOT_ARCHIVED,
@@ -1484,7 +1485,7 @@ describe("working out a Financial Plan's results", { timeout: 30_000 }, () => {
     };
     const handlers = new Map<string, () => unknown>();
     const hook = (event: string, handler: () => unknown) => void handlers.set(event, handler);
-    onSchema({ action: hook, init: hook }, async () => void (await markMissing(knexOver(db), queue)), 0);
+    onSchema({ action: hook, init: hook }, async () => void (await markStale(config(false), knexOver(db), queue)), 0);
 
     await handlers.get("app.after")!();
     expect(await Promise.all(runs)).toEqual([`${draftSet} failed`]);
@@ -1495,6 +1496,57 @@ describe("working out a Financial Plan's results", { timeout: 30_000 }, () => {
     await vi.waitFor(() => expect(runs).toHaveLength(2));
     expect(await runs[1]).toBe(`${draftSet} written`);
     expect(await totals(db, draftSet)).toHaveLength(1);
+  });
+
+  it("works out a draft again at start when another engine worked out its results, and never a frozen one", async () => {
+    const db = await database(config(false));
+    const { draftSet, set } = await draft(db, 2821);
+    const older = frozenPlansConfig(schemas, false, "0.9.0+engine.old");
+    expect(await writeDraftResults(older, knexOver(db), draftSet, engine)).toBe(true);
+    expect(await writeSetResults(older, knexOver(db), set, engine)).toBe(true);
+    const marked: string[] = [];
+    const queue = { mark: (ids: string[]) => void marked.push(...ids) };
+
+    expect(await markStale(config(false), knexOver(db), queue)).toBe(1);
+    expect(marked).toEqual([draftSet]);
+
+    expect(await writeDraftResults(config(false), knexOver(db), draftSet, engine)).toBe(true);
+    expect(await markStale(config(false), knexOver(db), queue)).toBe(0);
+  });
+
+  it("works out the drafts again when Directus starts with a new engine, as the deployed hook runs", async () => {
+    const db = await database(config(false));
+    const { draftSet, set } = await draft(db, 2822);
+    const older = frozenPlansConfig(schemas, false, "0.9.0+engine.old");
+    expect(await writeDraftResults(older, knexOver(db), draftSet, engine)).toBe(true);
+    expect(await writeSetResults(older, knexOver(db), set, engine)).toBe(true);
+    // The hook as `backend` mounts it: its config and the bundled engine beside it.
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "frozen-plans-"));
+    fs.copyFileSync(path.join(import.meta.dirname, "../stacks/backend/frozen-plans.cjs"), path.join(dir, "index.cjs"));
+    fs.writeFileSync(path.join(dir, "config.json"), JSON.stringify(config(false)));
+    for (const [name, source] of Object.entries(engineFiles())) fs.writeFileSync(path.join(dir, name), source);
+    const register = createRequire(import.meta.url)(path.join(dir, "index.cjs"));
+    const inits = new Map<string, () => Promise<void>>();
+    const none = () => {};
+    register(
+      { filter: none, action: none, init: (event: string, handler: () => Promise<void>) => inits.set(event, handler) },
+      {
+        services: {},
+        env: {},
+        database: knexOver(db),
+        getSchema: none,
+        logger: { info: none, warn: none, error: none },
+      },
+    );
+
+    await inits.get("app.after")!();
+    await vi.waitFor(
+      async () => expect((await totals(db, draftSet))[0]!["platform_version"]).toBe("1.0.0+engine.abc"),
+      {
+        timeout: 20_000,
+      },
+    );
+    expect((await totals(db, set))[0]!["platform_version"]).toBe("0.9.0+engine.old");
   });
 
   it("works out a draft's results again in place of the ones it had", async () => {
