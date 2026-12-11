@@ -97,6 +97,20 @@ describe("bonus owners", () => {
     data.plan_bonus_owners = [owner({ position_id: director.id })];
     expect(total(computePlan(data), { line: "bonus", account_id: A.bonus })).toBe(without);
   });
+
+  it("keeps its base in whole cents when its own salary's taxes come to a fraction of one", () => {
+    const { g, data } = twoProducts(21_000);
+    data.plan_payroll_taxes = [payrollTax({ wage_share: 0.0765 })];
+    const director = position({ annual_salary_cents: 30_001 });
+    data.plan_salaried_positions = [director];
+    data.plan_salaried_bookings = [
+      { id: "b", plan_id: "v1", position_id: director.id, product_id: g.product_id, program_area_id: null, hours: 100 },
+    ];
+    data.plan_bonus_owners = [owner({ position_id: director.id })];
+    const bonuses = computePlan(data).bonuses;
+    expect(bonuses.length).toBeGreaterThan(0);
+    for (const b of bonuses) expect(Number.isInteger(b.net_cents), String(b.net_cents)).toBe(true);
+  });
 });
 
 describe("bonuses by term", () => {

@@ -261,6 +261,11 @@ function ownSalaryOn(ctx: Context, position: Id | null): Map<Id, { cents: number
     sum.cents += e.amount + taxes;
     pay.set(e.cost_center_id, sum);
   }
+  // A base is whole cents, like every line it's made of.
+  for (const sum of pay.values()) {
+    sum.taxes = Math.round(sum.taxes);
+    sum.cents = Math.round(sum.cents);
+  }
   return pay;
 }
 
