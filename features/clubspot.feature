@@ -93,11 +93,11 @@ Feature: Registrations from Clubspot
       Then they can see Clubspot's events and registrations
       But they can't change Clubspot's events and registrations
 
-  Rule: A CRM Writer can link a sailor to the right person in the CRM
+  Rule: Only an admin links a sailor to a person
 
-    Example: A CRM Writer matches a sailor to a person
+    Example: A CRM Writer can't match a sailor to a person
       Given a user with the CRM Writer policy
-      Then they can match a registration's sailor to a person in the CRM
+      Then they can't match a registration's sailor to a person in the CRM
 
   Rule: The Clubspot sync can add, see, and edit what it copies from Clubspot, its notes, and its run logs
 

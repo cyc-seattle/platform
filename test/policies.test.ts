@@ -92,7 +92,7 @@ describe("the policies a group can give", () => {
     expect(options.enableCreate).toBe(false);
   });
 
-  it("are coarse: no row filters but the planners' by kind of plan and Crew's photos, and no field lists but red fields held back, a person's writable fields, CRM Writer's hand-set one and product names, Crew's, and the catalog fields the sync keeps", () => {
+  it("are coarse: no row filters but the planners' by kind of plan and Crew's photos, and no field lists but red fields held back, a person's writable fields, product names, Crew's, and the catalog fields the sync keeps", () => {
     const planners = ["Plan Writer", "Plan Admin"];
     for (const { name, rules } of policies.filter(({ name }) => !planners.includes(name))) {
       for (const rule of rules) {
@@ -127,7 +127,8 @@ describe("the policies a group can give", () => {
     const participantUpdate = named("CRM Writer").rules.filter(
       ({ collection, action }) => collection === "clubspot_participants" && action === "update",
     );
-    expect(participantUpdate.map(({ fields }) => fields)).toEqual([["person_id"]]);
+    // Only an admin links a sailor to a person: the sync copies the form onto whoever it's linked to (cyc-seattle/platform#526).
+    expect(participantUpdate).toEqual([]);
     const catalogFielded = named("Catalog Writer").rules.filter((rule) => rule.fields);
     expect(catalogFielded.map(({ collection, action }) => `${collection}.${action}`)).toEqual([
       "offerings.create",

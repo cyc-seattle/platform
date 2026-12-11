@@ -1,7 +1,7 @@
 import { expect } from "vitest";
 import { asAdmin } from "./cluster.ts";
 import { type ClubspotRun, clubspotRun, scheduleRegistration, seedClass, seedSailor } from "./steps/clubspot.ts";
-import { canSet, describeAccessFeature, Step } from "./steps/index.ts";
+import { canSet, cantSet, describeAccessFeature, Step } from "./steps/index.ts";
 import { admin, adminCreate, itemPath, key, newRow, type Row } from "./steps/rows.ts";
 import { runClubspotSync } from "./syncs.ts";
 
@@ -30,8 +30,8 @@ async function linkOffering({ runId, id }: ClubspotRun, daysLate: number): Promi
   });
   return offering.id;
 }
-Step("they can match a registration's sailor to a person in the CRM", () =>
-  canSet("clubspot_participants", "person_id"),
+Step("they can't match a registration's sailor to a person in the CRM", () =>
+  cantSet("clubspot_participants", "person_id"),
 );
 
 Step("it can move people's places on Crew and which Google groups they're in to another person", async () => {

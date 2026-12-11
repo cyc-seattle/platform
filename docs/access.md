@@ -182,7 +182,10 @@ so a CRM Writer who adds an emergency contact to a child doesn't see it once it'
 says it couldn't read the new link back, and only an admin sees it.
 
 A merge moves every duplicate's details onto the person it keeps, so a CRM Writer only sets a sync's
-finding's status, and never adds one or changes what it lists. The Clubspot sync won't merge a group whose
+finding's status, and never adds one or changes what it lists. For the same reason only an admin links
+a Clubspot sailor to a person, `clubspot_participants.person_id`: the Clubspot sync copies the sailor's
+sign-up form, contact details included, onto whoever it's linked to. A CRM Writer who finds an
+`unlinked_participant` asks an admin to link it. The Clubspot sync won't merge a group whose
 dates of birth differ, or that would put a minor's details on someone who counts as an adult, and reopens
 its finding instead.
 
