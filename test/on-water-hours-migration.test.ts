@@ -1,6 +1,6 @@
 import { PGlite } from "@electric-sql/pglite";
 import { describe, expect, it } from "vitest";
-import { RESULTS, up } from "../stacks/backend/migrations/cyc0054-on-water-hours.cjs";
+import { RESULTS, up } from "../stacks/backend/migrations/cyc0058-on-water-hours.cjs";
 
 // Every draft's results go, for the hook to work out again with their hours on the water, in a real Postgres
 // (PGlite), with a trigger like the frozen-plans hook's that refuses to delete results while the hook's flag is off.
