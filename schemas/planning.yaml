@@ -11362,6 +11362,103 @@ fields:
       has_auto_increment: false
       foreign_key_table: null
       foreign_key_column: null
+  - collection: plan_activity_blocks
+    field: on_water_cap
+    type: integer
+    meta:
+      collection: plan_activity_blocks
+      conditions: null
+      display: null
+      display_options: null
+      field: on_water_cap
+      group: null
+      hidden: false
+      interface: input
+      note: "At most this many of its sailors are on the water at once, such as 6 at a regatta. Coaches and boats are counted for them. Empty: every sailor."
+      options: null
+      readonly: false
+      required: false
+      searchable: true
+      sort: 6
+      special: null
+      translations:
+        - language: en-US
+          translation: Most sailors on the water
+      validation:
+        _or:
+          - on_water_cap:
+              _null: true
+          - on_water_cap:
+              _gte: 1
+      validation_message: "Must be at least 1, or empty."
+      width: half
+    schema:
+      name: on_water_cap
+      table: plan_activity_blocks
+      data_type: integer
+      default_value: null
+      max_length: null
+      numeric_precision: 32
+      numeric_scale: 0
+      is_nullable: true
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: null
+      foreign_key_column: null
+  - collection: plan_activity_blocks
+    field: on_water_share
+    type: decimal
+    meta:
+      collection: plan_activity_blocks
+      conditions: null
+      display: null
+      display_options: null
+      field: on_water_share
+      group: null
+      hidden: false
+      interface: input
+      note: "The share of its sailors on the water at once. 0.6 means 60%. With a most too, the smaller counts. Empty: every sailor."
+      options: null
+      readonly: false
+      required: false
+      searchable: true
+      sort: 7
+      special: null
+      translations:
+        - language: en-US
+          translation: Share of sailors on the water
+      validation:
+        _or:
+          - on_water_share:
+              _null: true
+          - _and:
+              - on_water_share:
+                  _gt: 0
+              - on_water_share:
+                  _lte: 1
+      validation_message: "Must be more than 0 and at most 1, or empty."
+      width: half
+    schema:
+      name: on_water_share
+      table: plan_activity_blocks
+      data_type: numeric
+      default_value: null
+      max_length: null
+      numeric_precision: 5
+      numeric_scale: 4
+      is_nullable: true
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: null
+      foreign_key_column: null
   - collection: plan_activity_staff
     field: id
     type: uuid
