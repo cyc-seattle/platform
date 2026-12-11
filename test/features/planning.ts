@@ -1483,10 +1483,10 @@ for (const [text, name] of [
         subject_id: blocksNamed.get(block!),
       }),
     ]);
-    // It says what each class of sailboats needs, such as "6 Optis at 3 a powerboat (2)".
+    // It says what each class of sailboats needs, such as "6 Optis at 3 per powerboat (2)".
     expect(found[0]!.message).toMatch(
       new RegExp(
-        `^${when}: ${block} needs ${needed} powerboats and has ${given}: \\d+ .+ at \\d+ a powerboat \\(.+\\)\\.$`,
+        `^${when}: ${block} needs ${needed} powerboats and has ${given}: \\d+ .+ at \\d+ per powerboat \\(.+\\)\\.$`,
       ),
     );
   });
