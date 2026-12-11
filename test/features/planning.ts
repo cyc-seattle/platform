@@ -1195,12 +1195,11 @@ Step(
 Step(
   "the planner is warned that July 13 has {count} {boats} out, but the organization has {count}",
   (_, out: string, _boats: string, have: string) => {
-    const found = p.out.warnings.filter((w) => w.code === "over_inventory_boats");
-    expect(found.length).toBeGreaterThan(0);
-    for (const w of found) {
-      expect(w).toMatchObject({ category: "allocation", date: JULY_13 });
-      expect(w.message).toMatch(new RegExp(`^Tue July 13, .+: ${out} .+ out at once\\. .+ has ${have}\\.$`));
-    }
+    // One a day for each class, so another class out that day has its own.
+    const said = new RegExp(`^Tue July 13, .+: ${out} .+ out at once\\. .+ has ${have}\\.$`);
+    const found = p.out.warnings.filter((w) => w.code === "over_inventory_boats" && said.test(w.message));
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatchObject({ category: "allocation", date: JULY_13 });
   },
 );
 Step("the warning names no block", () => {
