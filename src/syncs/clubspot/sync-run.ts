@@ -1289,8 +1289,8 @@ async function detectAuditFindings(
 ): Promise<AuditDetectionResult> {
   const [people, participants, blocks, blockActivities] = await Promise.all([
     directus.readItems<MergePerson>("people", { fields: [...MERGE_PERSON_FIELDS], limit: -1 }),
-    directus.readItems<Pick<ParticipantRow, "id" | "person_id" | "first_name" | "last_name">>("clubspot_participants", {
-      fields: ["id", "person_id", "first_name", "last_name"],
+    directus.readItems<Pick<ParticipantRow, "id" | "person_id">>("clubspot_participants", {
+      fields: ["id", "person_id"],
       limit: -1,
     }),
     directus.readItems<{ id: string; date: string; name: string | null }>("activity_blocks", {
@@ -1316,7 +1316,7 @@ async function detectAuditFindings(
 
   const groups = findDuplicatePeople(people, participantsByPerson);
   const findings = [
-    ...findDuplicatePersonFindings(groups, people),
+    ...findDuplicatePersonFindings(groups),
     ...findUnlinkedParticipantFindings(participants),
     ...findBlockDateMismatches(blocks, blockActivities),
     ...(offeringFindings ?? []),
