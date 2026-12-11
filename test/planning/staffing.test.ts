@@ -282,7 +282,9 @@ describe("staffing", () => {
         computePlan(summerCamp(3).data)
           .warnings.filter((w) => w.code === "short_of_powerboats")
           .map((w) => w.message),
-      ).toEqual(["Tue July 13, 9:00 am-4:00 pm: 4 powerboats needed. 3 given."]);
+      ).toEqual([
+        "Tue July 13, 9:00 am-4:00 pm: A block needs 4 powerboats and has 3: 10 Optis at 3 a powerboat (3.33).",
+      ]);
     });
 
     it("seats each offering in its own boats, and the rest in a shared activity's", () => {
@@ -474,9 +476,7 @@ describe("staffing", () => {
         .map((w) => [w.severity, w.message]);
 
     it("is an error with too few staff for the sailors expected", () => {
-      expect(short(guppies(1))).toEqual([
-        ["error", "Tue July 13, 9:00 am-12:00 pm: 2027 Guppies needs 2 staff. It has 1."],
-      ]);
+      expect(short(guppies(1))).toEqual([["error", "Tue July 13, 9:00 am-12:00 pm: Guppies needs 2 staff. It has 1."]]);
     });
 
     it("doesn't check staff for a full program, since staff are hired to match enrollment", () => {
@@ -487,7 +487,7 @@ describe("staffing", () => {
       expect(short(guppies(0, null))).toEqual([]);
     });
 
-    it("names a run of days short the same way once", () => {
+    it("warns about each day on its own block, so it shows on that block", () => {
       const p = product({ name: "Guppies" });
       const off = offering(p.id, { name: "Guppies Week 2", capacity: 10, target_enrollment: 10 });
       const days = ["2027-06-28", "2027-06-29", "2027-06-30", "2027-07-01", "2027-07-02", "2027-07-06"];
@@ -497,12 +497,18 @@ describe("staffing", () => {
         plan_programs: [program(p.id, { sailors_per_coach: 5 })],
         plan_offerings: [off],
         plan_activities: acts,
-        ...blocks(...acts.map((a) => block([a], { staff: [{ count: 1 }] }))),
+        ...blocks(...acts.map((a) => block([a], { staff: [{ count: 1 }] }, { name: "Guppies" }))),
       });
-      expect(short(data).map(([, m]) => m)).toEqual([
-        "Mon-Fri June 28-July 2, 9:00 am-4:00 pm: 2027 Guppies needs 2 staff. It has 1.",
-        "Tue July 6, 9:00 am-4:00 pm: 2027 Guppies needs 2 staff. It has 1.",
+      const out = computePlan(data).warnings.filter((w) => w.code === "short_of_staff");
+      expect(out.map((w) => w.message)).toEqual([
+        "Mon June 28, 9:00 am-4:00 pm: Guppies needs 2 staff. It has 1.",
+        "Tue June 29, 9:00 am-4:00 pm: Guppies needs 2 staff. It has 1.",
+        "Wed June 30, 9:00 am-4:00 pm: Guppies needs 2 staff. It has 1.",
+        "Thu July 1, 9:00 am-4:00 pm: Guppies needs 2 staff. It has 1.",
+        "Fri July 2, 9:00 am-4:00 pm: Guppies needs 2 staff. It has 1.",
+        "Tue July 6, 9:00 am-4:00 pm: Guppies needs 2 staff. It has 1.",
       ]);
+      expect(out.map((w) => w.subject_id)).toEqual(data.plan_activity_blocks.map((b) => b.id));
     });
   });
 
@@ -538,7 +544,7 @@ describe("staffing", () => {
           off,
           a,
           prog: program(p.id, { sailboats_per_powerboat: g.ratio }),
-          b: block([a], { boats: g.boats }),
+          b: block([a], { boats: g.boats }, { name: g.name }),
         };
       });
       return {
@@ -559,27 +565,52 @@ describe("staffing", () => {
       ...(ribs > 0 ? [{ boat_class_id: "rib", count: ribs }] : []),
     ];
 
-    it("counts the powerboats of every block on the water at once, so one with none relies on the others", () => {
+    it("counts only a block's own powerboats, since another block may be somewhere else", () => {
       // 6 Optis at 3 a powerboat need 2, and 8 at 8 need 1.
-      const guppies = { name: "Guppies", sailors: 6, ratio: 3, boats: optis(6) };
-      expect(short(day([guppies, { name: "Racers", sailors: 8, ratio: 8, boats: optis(8, 3) }]))).toEqual([]);
-      expect(short(day([guppies, { name: "Racers", sailors: 8, ratio: 8, boats: optis(8, 2) }]))).toEqual([
-        ["error", "Tue July 13, 9:00 am-12:00 pm: 3 powerboats needed. 2 given."],
+      const racers = { name: "Racers", sailors: 8, ratio: 8, boats: optis(8, 3) };
+      expect(short(day([{ name: "Guppies", sailors: 6, ratio: 3, boats: optis(6, 2) }, racers]))).toEqual([]);
+      const data = day([{ name: "Guppies", sailors: 6, ratio: 3, boats: optis(6) }, racers]);
+      expect(short(data)).toEqual([
+        ["error", "Tue July 13, 9:00 am-12:00 pm: Guppies needs 2 powerboats and has 0: 6 Optis at 3 a powerboat (2)."],
       ]);
+      const guppies = data.plan_activity_blocks.find((b) => b.name === "Guppies")!;
+      expect(computePlan(data).warnings.find((w) => w.code === "short_of_powerboats")?.subject_id).toBe(guppies.id);
     });
 
-    it("says how many the organization has when it hasn't enough", () => {
+    it("warns, too, when the organization hasn't enough for it", () => {
       const data = day([{ name: "Guppies", sailors: 6, ratio: 3, boats: optis(6, 1) }], 1);
-      expect(short(data)).toEqual([["error", "Tue July 13, 9:00 am-12:00 pm: 2 powerboats needed. A club has 1."]]);
+      expect(short(data)).toEqual([
+        ["error", "Tue July 13, 9:00 am-12:00 pm: Guppies needs 2 powerboats and has 1: 6 Optis at 3 a powerboat (2)."],
+        ["warning", "Tue July 13, 9:00 am-12:00 pm: Guppies needs 2 powerboats when full. A club has 1."],
+      ]);
     });
 
-    it("names the span of the day that's short, with the most needed in it", () => {
+    it("names the span of the day that's short, with the most needed in it, and each class's share then", () => {
       // 9-10: 2 needed, 2 given. 10-12: 3 needed, 2 given. 12-2: 1 needed, none given.
-      const data = day([
-        { name: "Guppies", sailors: 6, ratio: 3, boats: optis(6, 2) },
-        { name: "Racers", sailors: 8, ratio: 8, boats: optis(8), start: "10:00", end: "14:00" },
+      const [g, r] = [product({ name: "Guppies" }), product({ name: "Racers" })];
+      const [og, or] = [g, r].map((p) => offering(p.id, { name: p.name, capacity: 8, target_enrollment: 8 }));
+      const ag = activity(og!.id, { date: "2027-07-13", start_time: "09:00", end_time: "12:00" });
+      const ar = activity(or!.id, { date: "2027-07-13", start_time: "10:00", end_time: "14:00" });
+      const data = emptyPlan({
+        boat_classes: classes,
+        ...assetList([{ boat_class_id: "rib", count: 6, kind: "powerboat" }]),
+        products: [g, r],
+        plan_offerings: [{ ...og!, capacity: 6, target_enrollment: 6 }, or!],
+        plan_activities: [ag, ar],
+        plan_programs: [program(g.id, { sailboats_per_powerboat: 3 }), program(r.id, { sailboats_per_powerboat: 8 })],
+        ...blocks(block([ag, ar], {}, { name: "Morning" })),
+      });
+      data.plan_activity_boats = [
+        ...block([ag], { boats: optis(6, 2) }).plan_activity_boats,
+        ...block([ar], { boats: optis(8) }).plan_activity_boats,
+      ];
+      ag.block_id = ar.block_id = data.plan_activity_blocks[0]!.id;
+      expect(short(data)).toEqual([
+        [
+          "error",
+          "Tue July 13, 10:00 am-2:00 pm: Morning needs 3 powerboats and has 2: 6 Optis at 3 a powerboat (2) and 8 Optis at 8 (1).",
+        ],
       ]);
-      expect(short(data)).toEqual([["error", "Tue July 13, 10:00 am-2:00 pm: 3 powerboats needed. 2 given."]]);
     });
 
     it("counts only the boats the participants expected need for the error, and every boat given, against the organization's, for the warning", () => {
@@ -595,12 +626,15 @@ describe("staffing", () => {
         ],
       });
       expect(short(day([guppies(1)]))).toEqual([
-        ["error", "Tue July 13, 9:00 am-12:00 pm: 2 powerboats needed. 1 given."],
+        [
+          "error",
+          "Tue July 13, 9:00 am-12:00 pm: Guppies needs 2 powerboats and has 1: 5 Sailqubes at 3 a powerboat (1.67).",
+        ],
       ]);
       // Given 2 is the planner's choice for the participants expected; the organization has the 3 a full program needs.
       expect(short(day([guppies(2)]))).toEqual([]);
       expect(short(day([guppies(2)], 2))).toEqual([
-        ["warning", "Tue July 13, 9:00 am-12:00 pm: 3 powerboats needed when full. A club has 2."],
+        ["warning", "Tue July 13, 9:00 am-12:00 pm: Guppies needs 3 powerboats when full. A club has 2."],
       ]);
     });
 
@@ -631,11 +665,14 @@ describe("staffing", () => {
       });
       expect(short(day([guppies(1)], 2))).toEqual([]);
       expect(short(day([guppies(0)], 2))).toEqual([
-        ["warning", "Tue July 13, 9:00 am-12:00 pm: 3 powerboats needed when full. A club has 2."],
+        ["warning", "Tue July 13, 9:00 am-12:00 pm: Guppies needs 3 powerboats when full. A club has 2."],
       ]);
       // Too few even with the lent one: the warning counts it.
       expect(short(day([guppies(1)], 1))).toEqual([
-        ["warning", "Tue July 13, 9:00 am-12:00 pm: 3 powerboats needed when full. A club has 1, and 1 more is given."],
+        [
+          "warning",
+          "Tue July 13, 9:00 am-12:00 pm: Guppies needs 3 powerboats when full. A club has 1, and 1 more is given.",
+        ],
       ]);
     });
 
@@ -648,7 +685,7 @@ describe("staffing", () => {
       ];
       expect(short(day([{ name: "Racers", sailors: 6, ratio: 3, boats }]))).toEqual([]);
       expect(short(day([{ name: "Racers", sailors: 6, ratio: 2, boats }]))).toEqual([
-        ["error", "Tue July 13, 9:00 am-12:00 pm: 3 powerboats needed. 2 given."],
+        ["error", "Tue July 13, 9:00 am-12:00 pm: Racers needs 3 powerboats and has 2: 6 Optis at 2 a powerboat (3)."],
       ]);
     });
 
@@ -666,7 +703,9 @@ describe("staffing", () => {
         plan_programs: [program(g.id, { sailboats_per_powerboat: 3 }), program(r.id, { sailboats_per_powerboat: 6 })],
         ...block(acts, { boats: optis(6, 1) }),
       });
-      expect(short(data)).toEqual([["error", "Tue July 13, 4:00 pm-6:00 pm: 2 powerboats needed. 1 given."]]);
+      expect(short(data)).toEqual([
+        ["error", "Tue July 13, 4:00 pm-6:00 pm: A block needs 2 powerboats and has 1: 6 Optis at 3 a powerboat (2)."],
+      ]);
     });
 
     it("needs no powerboats for a program with no ratio, and asks for one", () => {
@@ -934,7 +973,7 @@ describe("staffing", () => {
       ]);
     });
 
-    it("adds up the blocks out at once, and names them", () => {
+    it("adds up the blocks out at once, and warns on each with its part", () => {
       const data = guppies({ boats: [{ boat_class_id: "sailqube", count: 5 }] }, sailqubes(12));
       const p = product({ name: "Minnows" });
       const off = offering(p.id, { name: "Minnows Week 2", capacity: 8, target_enrollment: 4 });
@@ -949,7 +988,8 @@ describe("staffing", () => {
       expect(short(data)).toEqual([]);
       data.boats.pop();
       expect(short(data).map((w) => w.message)).toEqual([
-        "Guppies and Minnows need 12 Sailqubes when full. A club has 11.",
+        "Guppies needs 8 Sailqubes when full, and other blocks 4 more. A club has 11.",
+        "Minnows needs 4 Sailqubes when full, and other blocks 8 more. A club has 11.",
       ]);
       a.start_time = "13:00";
       a.end_time = "14:00";
@@ -1109,8 +1149,12 @@ describe("staffing", () => {
       expect(found(practice())).toEqual([
         ["boats_seat_too_few", "Practice's boats seat 24 of the 39 sailors expected."],
         ["short_of_boats", "Practice needs 20 FJs. A club has 12."],
-        ["short_of_staff", expect.stringContaining("need 4 staff. They have 2.")],
-        ["short_of_powerboats", "Fri March 5, 4:30 pm-6:30 pm: 4 powerboats needed. A club has 2."],
+        ["short_of_staff", "Fri March 5, 4:30 pm-6:30 pm: Practice needs 4 staff. It has 2."],
+        [
+          "short_of_powerboats",
+          "Fri March 5, 4:30 pm-6:30 pm: Practice needs 4 powerboats and has 2: 20 FJs at 6 a powerboat (3.33).",
+        ],
+        ["short_of_powerboats", "Fri March 5, 4:30 pm-6:30 pm: Practice needs 4 powerboats when full. A club has 2."],
       ]);
     });
 
@@ -1217,21 +1261,21 @@ describe("staffing", () => {
           category: "allocation",
           date: "2027-07-13",
           plan_id: "v1",
-          message: "14 Sailqubes out: 9 for Guppies and 5 for Minnows. A club has 12.",
+          message: "Guppies has 9 Sailqubes out, and other blocks 5 more. A club has 12.",
         }),
       );
     });
 
     it("names the one block that's over", () => {
       const out = computePlan(twoBlocks(14, 0, morning));
-      expect(out.warnings.map((w) => w.message)).toContain("14 Sailqubes out for Guppies. A club has 12.");
+      expect(out.warnings.map((w) => w.message)).toContain("Guppies has 14 Sailqubes out. A club has 12.");
     });
 
     it("uses a boat class's name as given unless it's one word", () => {
       const data = twoBlocks(9, 5, morning);
       data.boat_classes[0]!.name = "Laser Radial";
       expect(computePlan(data).warnings.map((w) => w.message)).toContain(
-        "14 Laser Radial out: 9 for Guppies and 5 for Minnows. A club has 12.",
+        "Guppies has 9 Laser Radial out, and other blocks 5 more. A club has 12.",
       );
     });
 
@@ -1291,7 +1335,7 @@ describe("staffing", () => {
     it("says the organization has none of a boat class with no boats that day", () => {
       const data = Object.assign(twoBlocks(9, 5, morning), assetList([{ boat_class_id: "opti", count: 12 }]));
       expect(computePlan(data).warnings.map((w) => w.message)).toContain(
-        "14 Sailqubes out: 9 for Guppies and 5 for Minnows. A club has 0.",
+        "Guppies has 9 Sailqubes out, and other blocks 5 more. A club has 0.",
       );
     });
 
@@ -1300,7 +1344,7 @@ describe("staffing", () => {
       data.boat_classes[0]!.name = "RIB";
       Object.assign(data, assetList([{ boat_class_id: "sailqube", count: 6, kind: "powerboat" }]));
       expect(computePlan(data).warnings.map((w) => w.message)).toContain(
-        "7 RIBs out: 4 for Guppies and 3 for Minnows. A club has 6.",
+        "Minnows has 3 RIBs out, and other blocks 4 more. A club has 6.",
       );
     });
 

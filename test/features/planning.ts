@@ -32,8 +32,11 @@ import {
 
 // The P&L examples' plans, made fresh for each one.
 let p = new PnlPlan();
+/** Each block made in the scenario, by name, the latest when two share one. */
+let blocksNamed = new Map<string, string>();
 onEachScenario(() => {
   p = new PnlPlan();
+  blocksNamed = new Map();
 });
 const first = () => p.offerings[0]!["id"];
 const second = () => p.offerings[1]!["id"];
@@ -746,6 +749,7 @@ async function blockOf(
 ): Promise<string> {
   const plan = offerings[0]!["plan_id"] as string;
   const block = await p.block(plan, date, name, fields);
+  blocksNamed.set(name, block);
   // A practice with boats is on the water.
   const sails = (given.boats ?? []).length > 0;
   const made: string[] = [];
@@ -1191,24 +1195,35 @@ Step(
 Step(
   "the planner is warned that July 13 has {count} {boats} out, but the organization has {count}",
   (_, out: string, _boats: string, have: string) => {
-    const found = warning("over_inventory_boats");
-    expect(found).toMatchObject({ category: "allocation", date: JULY_13 });
-    // The warning gives the date, so the message starts with the count, and ends with how many the organization has.
-    expect(found?.message).toMatch(new RegExp(`^${out} .+ out.*\\. .+ has ${have}\\.$`));
+    const found = p.out.warnings.filter((w) => w.code === "over_inventory_boats");
+    expect(found.length).toBeGreaterThan(0);
+    for (const w of found) {
+      expect(w).toMatchObject({ category: "allocation", date: JULY_13 });
+      // Each block's own, and the other blocks' together, make the count out.
+      const [, own, others] =
+        w.message.match(/^.+ has (\d+) .+ out(?:, and other blocks (\d+) more)?\. .+ has (\d+)\.$/) ?? [];
+      expect(Number(own) + Number(others ?? 0)).toBe(Number(out));
+      expect(w.message).toMatch(new RegExp(`has ${have}\\.$`));
+    }
   },
 );
+Step("the warning is on each block, with its own {boats}", () => {
+  const found = p.out.warnings.filter((w) => w.code === "over_inventory_boats");
+  expect(found.map((w) => w.subject_id).sort()).toEqual([...blocksNamed.values()].sort());
+});
 Step("the planner isn't warned about {boats}", () => {
   expect(p.warned("over_inventory_boats")).toBe(false);
 });
 Step(
   "two blocks on the morning of July 13, with {count} {boats} and {count} {boats}",
   async (_, n: string, boats: string, m: string) => {
-    for (const count of [n, m]) {
+    for (const [i, count] of [n, m].entries()) {
       await blockOf(
         [await offeringOf(undefined, 1)],
         MORNING,
         { boats: [{ boat_class_id: await boatClass(boats), count: Number(count) }] },
         JULY_13,
+        `Block ${i + 1}`,
       );
     }
   },
@@ -1379,6 +1394,7 @@ Step(
       MORNING,
       { boats: [{ boat_class_id: await boatClass(boats), count: Number(n) }] },
       JULY_13,
+      one,
     );
     await blockOf(
       [await upTo(other, m)],
@@ -1390,6 +1406,7 @@ Step(
         ],
       },
       JULY_13,
+      other,
     );
   },
 );
@@ -1429,32 +1446,51 @@ Step(
   },
 );
 Step(
-  "the planner is warned that on {string} {count} powerboats are needed when it's full, but the organization has {count}",
+  "the planner is warned on the block that on {string} it needs {count} powerboats when it's full, but the organization has {count}",
   (_, when: string, needed: string, have: string) => {
     expect(warning("short_of_powerboats")).toMatchObject({
       category: "allocation",
       severity: "warning",
       date: JULY_13,
+      subject_id: blocksNamed.get("A block"),
     });
     expect(warning("short_of_powerboats")?.message).toMatch(
-      new RegExp(`^${when}: ${needed} powerboats needed when full\\. .+ has ${have}\\.$`),
+      new RegExp(`^${when}: A block needs ${needed} powerboats when full\\. .+ has ${have}\\.$`),
     );
   },
 );
 Step("the planner isn't warned about powerboats", () => {
   expect(p.warned("short_of_powerboats")).toBe(false);
 });
-Step(
-  "the planner is shown an error that on {string} {count} powerboats are needed, but {count} are given",
-  (_, when: string, needed: string, given: string) => {
-    expect(warning("short_of_powerboats")).toMatchObject({
-      category: "allocation",
-      severity: "error",
-      date: JULY_13,
-      message: `${when}: ${needed} powerboats needed. ${given} given.`,
-    });
-  },
-);
+for (const [text, name] of [
+  [
+    "the planner is shown an error on the block that on {string} it needs {count} powerboats, but has {count}",
+    "A block",
+  ],
+  [
+    "the planner is shown an error on the {program} block that on {string} it needs {count} powerboats, but has {count}",
+    null,
+  ],
+] as const) {
+  Step(text, (_, ...args: string[]) => {
+    const [block, when, needed, given] = name === null ? args : [name, ...args];
+    const found = p.out.warnings.filter((w) => w.code === "short_of_powerboats");
+    expect(found).toEqual([
+      expect.objectContaining({
+        category: "allocation",
+        severity: "error",
+        date: JULY_13,
+        subject_id: blocksNamed.get(block!),
+      }),
+    ]);
+    // It says what each class of sailboats needs, such as "6 Optis at 3 a powerboat (2)".
+    expect(found[0]!.message).toMatch(
+      new RegExp(
+        `^${when}: ${block} needs ${needed} powerboats and has ${given}: \\d+ .+ at \\d+ a powerboat \\(.+\\)\\.$`,
+      ),
+    );
+  });
+}
 Step(
   "a {program} offering for up to {count} sailors, in a block with {count} coaches and {count} {boats}",
   async (_, program: string, max: string, coaches: string, count: string, boats: string) => {
