@@ -633,6 +633,10 @@ describe("staffing", () => {
       expect(short(day([guppies(0)], 2))).toEqual([
         ["warning", "Tue July 13, 9:00 am-12:00 pm: 3 powerboats needed when full. A club has 2."],
       ]);
+      // Too few even with the lent one: the warning counts it.
+      expect(short(day([guppies(1)], 1))).toEqual([
+        ["warning", "Tue July 13, 9:00 am-12:00 pm: 3 powerboats needed when full. A club has 1, and 1 more is given."],
+      ]);
     });
 
     it("counts the boats sailors bring, and any class that seats no sailors as a powerboat", () => {
@@ -780,6 +784,24 @@ describe("staffing", () => {
       };
       expect(short(guppies(given, sailqubes(6)))).toEqual([]);
       expect(short(guppies(given, sailqubes(5)))[0]?.message).toMatch(/needs 6 Sailqubes/);
+    });
+
+    it("scales the organization's own class, not a roomier one another provider brings", () => {
+      // 5 Sailqubes seat 10 and the participants' Harpoon 4, so 16 sailors need 1 more Sailqube.
+      const data = guppies(
+        {
+          boats: [
+            { boat_class_id: "sailqube", count: 5 },
+            { boat_class_id: "harpoon", provider_id: PROVIDER.participants, count: 1 },
+          ],
+        },
+        sailqubes(5),
+      );
+      data.boat_classes = [
+        ...data.boat_classes,
+        { id: "harpoon", name: "Harpoon", max_capacity: 4, footprint_sq_ft: null },
+      ];
+      expect(short(data)[0]?.message).toMatch(/needs 6 Sailqubes when full\. A club has 5\.$/);
     });
 
     it("keeps charters as given, so the organization's own boats make up the rest", () => {

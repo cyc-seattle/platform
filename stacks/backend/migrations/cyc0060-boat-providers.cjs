@@ -81,10 +81,15 @@ BEGIN
       WHERE EXISTS (SELECT 1 FROM plan_activity_boats b JOIN plans p ON p.id = b.plan_id WHERE p.financial_plan_id = s.id)
         AND NOT EXISTS (SELECT 1 FROM plans o WHERE o.financial_plan_id = s.id AND o.kind = 'operations');
 
+  -- The plans trigger allows one Operations Plan to a Financial Plan; with two, a plan's providers would be ambiguous.
+  IF EXISTS (SELECT 1 FROM plans WHERE kind = 'operations' GROUP BY financial_plan_id HAVING count(*) > 1) THEN
+    RAISE EXCEPTION 'cyc0060: a Financial Plan has more than one Operations Plan';
+  END IF;
+
   -- Each Operations Plan's providers, with whether it needs a charter and a participants' one.
   DROP TABLE IF EXISTS cyc0060_providers;
   CREATE TEMP TABLE cyc0060_providers ON COMMIT DROP AS
-    SELECT DISTINCT ON (o.financial_plan_id) o.id AS plan_id, o.financial_plan_id,
+    SELECT o.id AS plan_id, o.financial_plan_id,
         coalesce(nullif(g.short_name, ''), nullif(g.name, ''), 'Our boats') AS name,
         gen_random_uuid() AS ours, gen_random_uuid() AS charter, gen_random_uuid() AS participants,
         EXISTS (
@@ -100,8 +105,7 @@ BEGIN
       FROM plans o
       JOIN financial_plans s ON s.id = o.financial_plan_id
       LEFT JOIN organizations g ON g.id = s.organization_id
-      WHERE o.kind = 'operations'
-      ORDER BY o.financial_plan_id, o.id;
+      WHERE o.kind = 'operations';
 
   INSERT INTO plan_boat_providers (id, plan_id, name, owned_by_organization)
     SELECT ours, plan_id, name, true FROM cyc0060_providers

@@ -38,7 +38,7 @@ const COST_TYPES: Record<CostType, string> = {
   payroll_tax: "payroll tax",
   powerboats: "powerboats",
   boat_maintenance: "boat maintenance",
-  resources: "boat charters",
+  resources: "boat charters and other providers' boats",
   cogs: "cost of goods sold",
 };
 

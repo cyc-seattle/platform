@@ -172,8 +172,12 @@ export class Staffing {
   private readonly ctx: Context;
   private readonly warned = new Set<string>();
 
+  /** The providers whose boats are the organization's own. */
+  private readonly ownProviders: Set<Id>;
+
   constructor(ctx: Context) {
     this.ctx = ctx;
+    this.ownProviders = new Set(ctx.data.plan_boat_providers.filter((p) => p.owned_by_organization).map((p) => p.id));
   }
 
   /** Warns once for each row and plan, about the first date it's seen on. */
@@ -258,7 +262,7 @@ export class Staffing {
 
   /** Boat rows by class, split into the organization's own and every other provider's. */
   private byClass(rows: PlanActivityBoats[]): BoatsGiven[] {
-    const owned = new Set(this.ctx.data.plan_boat_providers.filter((p) => p.owned_by_organization).map((p) => p.id));
+    const owned = this.ownProviders;
     const result = new Map<Id, BoatsGiven>();
     for (const r of rows) {
       const given = result.get(r.boat_class_id) ?? { boat_class_id: r.boat_class_id, ours: 0, others: 0 };
@@ -440,21 +444,24 @@ export class Staffing {
         x.activity.offering === null && x.uses_boats && x.boats.some((b) => (capacity.get(b.boat_class_id) ?? 0) > 0),
     );
     if (block.activity.offering !== null && sharedSeats) return result;
-    // The seats it's short, in whatever classes it's given, come in the fewest more boats: of the class
-    // that seats the most, of those, the one it's given most of (cyc-seattle/platform#313), then the
-    // one the organization has most of that day. The class's id settles the rest, so the rows' order can't.
+    // The seats it's short come in the fewest more of the organization's boats: of the class it gives that seats
+    // the most, of those, the one it gives most of (cyc-seattle/platform#313), then the one it has most of that
+    // day. The class's id settles the rest, so the rows' order can't. Only when it gives no sailboats of its own
+    // does another provider's class grow, since another provider can supply more.
     const short =
       this.participantsFor(block, list, most) - sum(sailboats.map((b) => given(b) * capacity.get(b.boat_class_id)!));
     const perBoat = (b: BoatsGiven) => capacity.get(b.boat_class_id)!;
     const owned = this.ownedOn(block.date);
-    const rank = (b: BoatsGiven) => [perBoat(b), given(b), owned.get(b.boat_class_id) ?? 0];
+    const ours = sailboats.some((b) => b.ours > 0);
+    const offered = (b: BoatsGiven) => (ours ? b.ours : given(b));
+    const rank = (b: BoatsGiven) => [perBoat(b), offered(b), owned.get(b.boat_class_id) ?? 0];
     const before = (x: BoatsGiven, b: BoatsGiven) => {
       const [rx, rb] = [rank(x), rank(b)];
       const i = rx.findIndex((n, j) => n !== rb[j]);
       return i >= 0 ? rx[i]! > rb[i]! : x.boat_class_id <= b.boat_class_id;
     };
     const roomiest = sailboats
-      .filter((b) => given(b) > 0)
+      .filter((b) => offered(b) > 0)
       .reduce<BoatsGiven | undefined>((x, b) => (x && before(x, b) ? x : b), undefined);
     if (short > 0 && roomiest !== undefined) {
       const id = roomiest.boat_class_id;
@@ -937,7 +944,9 @@ export class Staffing {
             times: timesOf(r.start, r.end),
             detail:
               `${r.needed} powerboat${r.needed === 1 ? "" : "s"} needed${when}. ` +
-              (r.needed > have && have > 0 ? `${organization} has ${have}.` : `${r.given} given.`),
+              (r.needed > have && have > 0
+                ? `${organization} has ${have}${severity === "warning" && r.given > have ? `, and ${r.given - have} more ${r.given - have === 1 ? "is" : "are"} given` : ""}.`
+                : `${r.given} given.`),
             severity,
             plans: new Set(r.at.map((b) => b.block.plan_id)),
           });

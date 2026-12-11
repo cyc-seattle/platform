@@ -219,6 +219,17 @@ describe("the boat providers migration", { timeout: 30_000 }, () => {
     expect(await rows(db, `SELECT count(*)::int AS n FROM plan_boat_providers`)).toEqual([{ n: 6 }]);
   });
 
+  it("fails, changing nothing, when a Financial Plan has two Operations Plans", async () => {
+    const db = await before();
+    await db.exec(`
+      ALTER TABLE plans DISABLE TRIGGER refuse;
+      INSERT INTO plans VALUES ('${id(25)}', '${draft}', 'operations', NULL, NULL);
+      ALTER TABLE plans ENABLE TRIGGER refuse;
+    `);
+    await expect(migrate(db)).rejects.toThrow("more than one Operations Plan");
+    expect(await rows(db, `SELECT to_regclass('plan_boat_providers') AS t`)).toEqual([{ t: null }]);
+  });
+
   it("does nothing on a new database", async () => {
     const db = await PGlite.create();
     await migrate(db);

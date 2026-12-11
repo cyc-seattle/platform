@@ -273,8 +273,9 @@ Allocation warnings:
     their seats, with other providers' boats, are fewer than the
     participants it seats (its offering's, or for one with no offering, those its block's own
     activities don't), the
-    seats it's short come in the fewest more boats: of the class it's given that seats the most, of
-    those, the one it's given most of, and then the one the organization has most of that day. Seats
+    seats it's short come in the fewest more of the organization's boats: of its class it's given that seats
+    the most, of those, the one it's given most of, and then the one the organization has most of that day.
+    Only an activity given none of the organization's sailboats grows another provider's class instead. Seats
     count across classes, so an activity with a Harpoon and a Venture that's 4 short needs 1 more
     Harpoon, not 1 more of each (cyc-seattle/platform#313). An offering's own activity isn't scaled
     when an activity with no offering in its block has sailboats to seat the rest.
@@ -321,7 +322,8 @@ Allocation warnings:
   Each warning about staff or powerboats names the days and the times of day that are short, and
   what's short: "Mon-Fri July 5-9, 9:00 am-4:00 pm: 7 powerboats needed. CSC has 6.", with
   "when full" after "needed" for the warning. The error gives how many the organization has when
-  that's fewer than needed, and otherwise how many are given: "3 powerboats needed. 2 given.".
+  that's fewer than needed, and otherwise how many are given: "3 powerboats needed. 2 given.". The warning
+  adds other providers' powerboats given: "4 powerboats needed when full. CSC has 2, and 1 more is given."
   A run of days short the same way at the same times is one warning, dated its first day. A span
   of a day is the time the activities out are short, joined while it's short without a break, with the
   most needed in it. One about staff names the offerings under way then: "Tue July 13, 9:00 am-12:00 pm:
