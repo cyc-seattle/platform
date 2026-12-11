@@ -229,6 +229,10 @@ export interface PlanActivity extends PlanRow {
 export interface PlanActivityBlock extends PlanRow {
   date: DateString;
   name: string;
+  /** The most of its sailors on the water at once; none when it's empty. */
+  on_water_cap?: number | null;
+  /** The share of its sailors on the water at once, 0.6 for 60%; all of them when it's empty. */
+  on_water_share?: number | null;
 }
 
 /** Staff on an activity: a number at one staff level, or a salaried position. */

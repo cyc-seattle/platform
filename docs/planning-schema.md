@@ -412,6 +412,8 @@ erDiagram
     plan_activity_blocks {
         date date
         string name
+        int on_water_cap
+        decimal on_water_share
     }
     plan_activity_staff {
         uuid activity_id FK
@@ -470,7 +472,7 @@ Each program has one `plan_programs` row in its area's Program Plan: the staff l
 
 Each activity's rows say what it's given: `plan_activity_staff`, a number at a staff level or one salaried position, paid out of the salary or by the hour; `plan_activity_boats`, its boats of a class, sailboats or powerboats such as RIBs, and the provider that supplies them; and `plan_activity_costs`, its other costs, such as airfare, lodging, miles, an entry fee or food: a quantity at one of the year's rates, or else the whole amount on one account, which the planner works out. Trips are gone ([cyc-seattle/platform#477](https://github.com/cyc-seattle/platform/issues/477)). The planner, or their AI, writes them. Nothing derives them, and nothing records which rule made them.
 
-A block, in `plan_activity_blocks`, is the activities on one date whose offerings share the costs of the ones with no offering, such as Summer Camp on July 13: its setup, its clean up, and a shared activity holding the powerboats every camp uses, beside each camp's own activity with its own staff and sailboats. Each activity is in at most one block, through `block_id`. An activity with no offering belongs to its block. Every foreign key restricts delete, so an activity's rows go before the activity, and its `block_id` before the block.
+A block, in `plan_activity_blocks`, is the activities on one date whose offerings share the costs of the ones with no offering, such as Summer Camp on July 13: its setup, its clean up, and a shared activity holding the powerboats every camp uses, beside each camp's own activity with its own staff and sailboats. Each activity is in at most one block, through `block_id`. An activity with no offering belongs to its block. Every foreign key restricts delete, so an activity's rows go before the activity, and its `block_id` before the block. A block's `on_water_cap` and `on_water_share` say how many of its sailors are on the water at once, such as at most 6 of a team at a regatta, or 60% of them. The [engine](planning-engine.md) sizes the block's coaches and boats for them, and leaves enrollment and fees alone.
 
 A program area's plan holds only offerings of that area's programs, and the engine warns about any other.
 

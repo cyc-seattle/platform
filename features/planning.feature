@@ -95,6 +95,9 @@ Feature: Plans
   P&L costs every coach and boat an activity is given, however many sailors sign up: CSC pays a whole
   coach and RIB for every practice.
   Revenue and the costs per sailor follow the sailors expected.
+  Not every sailor is on the water at once. A block can say at most how many of its sailors are, or
+  what share of them, and the warnings about coaches and boats count only those. Revenue still counts
+  every sailor.
   A planner sees two numbers for each offering: the most sailors its block can take, and the fewest
   sailors at which it pays for itself.
 
@@ -1113,6 +1116,45 @@ Feature: Plans
       When a planner calculates the P&L
       Then the planner isn't warned about powerboats
 
+  Rule: The warnings about coaches and boats count only the sailors on the water at once
+
+    Example: With no limit, every sailor is on the water
+      Given Guppies have a coach for every 12 sailors
+      And Sailqubes take 2 sailors each
+      And the organization has 12 Sailqubes
+      And a Guppies offering that expects 39 sailors, in a block with 2 coaches and 12 Sailqubes
+      When a planner calculates the P&L
+      Then the planner is shown an error that on "Tue June 1, 9:00 am-12:00 pm" Guppies needs 4 staff, but has 2
+      And the planner is shown an error that the block's boats seat too few sailors
+
+    Example: At most 24 sailors on the water at once
+      Given Guppies have a coach for every 12 sailors
+      And Sailqubes take 2 sailors each
+      And the organization has 12 Sailqubes
+      And a Guppies offering that expects 39 sailors, in a block with 2 coaches and 12 Sailqubes, where at most 24 sailors are on the water at once
+      When a planner calculates the P&L
+      Then the planner isn't warned about staff
+      And the planner isn't warned that the organization hasn't enough Sailqubes
+      And the planner isn't warned that the block's boats seat too few sailors
+      And the offering still expects 39 sailors
+
+    Example: 60% of the sailors on the water at once
+      Given Guppies have a coach for every 12 sailors
+      And Sailqubes take 2 sailors each
+      And the organization has 12 Sailqubes
+      And a Guppies offering that expects 39 sailors, in a block with 2 coaches and 12 Sailqubes, where 60% of the sailors are on the water at once
+      When a planner calculates the P&L
+      Then the planner isn't warned about staff
+      And the planner isn't warned that the block's boats seat too few sailors
+
+    Example: With both, the smaller number is on the water
+      Given Guppies have a coach for every 12 sailors
+      And Sailqubes take 2 sailors each
+      And the organization has 12 Sailqubes
+      And a Guppies offering that expects 39 sailors, in a block with 2 coaches and 12 Sailqubes, where at most 30 sailors, and 60% of them, are on the water at once
+      When a planner calculates the P&L
+      Then the planner isn't warned about staff
+
   Rule: A planner sees the most sailors each offering's block can take
 
     Example: Two coaches for 16 Guppies, but boats for only 12
@@ -1127,6 +1169,12 @@ Feature: Plans
       When a planner calculates the P&L
       Then the Guppies offering's block can take 35 sailors
       And the Minnows offering's block can take 30 sailors
+
+    Example: A block where half the sailors are on the water at once takes more
+      Given a block for up to 10 Guppies and up to 5 Minnows, with boats for 10 sailors, where 50% of the sailors are on the water at once
+      When a planner calculates the P&L
+      Then the Guppies offering's block can take 15 sailors
+      And the Minnows offering's block can take 10 sailors
 
   Rule: A planner sees the fewest sailors at which an offering pays for itself
 

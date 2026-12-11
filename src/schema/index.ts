@@ -877,6 +877,10 @@ export interface PlanActivityBlocks {
   date: string;
   /** Such as Guppies and Minnows, morning. */
   name: string;
+  /** At most this many of its sailors are on the water at once, such as 6 at a regatta. Coaches and boats are counted for them. Empty: every sailor. */
+  on_water_cap: number | null;
+  /** The share of its sailors on the water at once. 0.6 means 60%. With a most too, the smaller counts. Empty: every sailor. */
+  on_water_share: string | null;
 }
 
 /** Boats of one class an activity uses, and who supplies them. */
