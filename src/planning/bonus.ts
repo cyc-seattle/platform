@@ -255,7 +255,8 @@ function ownSalaryOn(ctx: Context, position: Id | null): Map<Id, { cents: number
   for (const e of ctx.entries) {
     if (e.stage !== "direct" || e.cost_center_type !== "offering" || e.cost_center_id == null) continue;
     if (!isOwnSalary(e, position)) continue;
-    const taxes = ctx.payrollTaxes.reduce((t, tax) => t + payrollTax(tax, e.amount, e.paid_hours), 0);
+    // Whole cents, as the tax lines are booked, so a bonus base never carries a fraction of a cent.
+    const taxes = ctx.payrollTaxes.reduce((t, tax) => t + Math.round(payrollTax(tax, e.amount, e.paid_hours)), 0);
     const sum = pay.get(e.cost_center_id) ?? { cents: 0, taxes: 0 };
     sum.taxes += taxes;
     sum.cents += e.amount + taxes;
