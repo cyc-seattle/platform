@@ -671,6 +671,7 @@ erDiagram
         int enrollment
         int days
         int sailor_days
+        decimal on_water_hours "null in results frozen before it"
         int allocated_capacity
         int breakeven_enrollment
         text revenue_explanation

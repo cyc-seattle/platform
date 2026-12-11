@@ -1197,6 +1197,8 @@ export interface PlanResultPnl {
   enrollment: number;
   days: number;
   sailor_days: number;
+  /** Time on the water in its activities other than travel, setup and clean up, and in those its blocks share. A product's or program area's adds up its offerings'. Empty in a frozen plan's results from before it was added. */
+  on_water_hours: string | null;
   /** The Financial Plan these results are for. */
   financial_plan_id: string | FinancialPlans;
   /** The plan it's charged in, or about. */

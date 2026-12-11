@@ -489,6 +489,9 @@ function sumLines(ctx: Context): CostLine[] {
     .filter((l) => l.amount_cents !== 0);
 }
 
+/** Hours to the hundredth, as `plan_result_pnl` stores them. */
+const hours = (h: number) => Math.round(h * 100) / 100;
+
 /** Each plan-year offering's P&L, then each product's, then each program area's, then each area's terms. */
 function summarize(
   ctx: Context,
@@ -502,7 +505,7 @@ function summarize(
     level: Pnl["level"],
     key: Id,
     own: CostLine[],
-    counts: Pick<Pnl, "mtdc_cents" | "enrollment" | "days" | "sailor_days">,
+    counts: Pick<Pnl, "mtdc_cents" | "enrollment" | "days" | "sailor_days" | "on_water_hours">,
     limits: Pick<Pnl, "capacity" | "allocated_capacity"> = { capacity: null, allocated_capacity: null },
   ): Pnl => {
     const byAccount = new Map<Id, number>();
@@ -545,11 +548,18 @@ function summarize(
   const offeringPnl = offerings.map((o) => {
     const enrollment = ctx.enrollment.get(o.id) ?? 0;
     const days = ctx.days.get(o.id) ?? 0;
+    const on_water_hours = hours((ctx.onWaterMinutes.get(o.id) ?? 0) / 60);
     return pnl(
       "offering",
       o.id,
       lines.filter((l) => l.cost_center_type === "offering" && l.cost_center_id === o.id),
-      { mtdc_cents: Math.round(mtdcByOffering.get(o.id) ?? 0), enrollment, days, sailor_days: enrollment * days },
+      {
+        mtdc_cents: Math.round(mtdcByOffering.get(o.id) ?? 0),
+        enrollment,
+        days,
+        sailor_days: enrollment * days,
+        on_water_hours,
+      },
       { capacity: ctx.capacity.get(o.id) ?? 0, allocated_capacity: allocated.get(o.id) ?? null },
     );
   });
@@ -560,7 +570,7 @@ function summarize(
   const productPnl = [...productIds].sort().map((id) => {
     const own = offeringPnl.filter((s) => ctx.offeringsById.get(s.subject_id)?.product_id === id);
     const keys = new Set(own.map((s) => s.subject_id));
-    const add = (field: "mtdc_cents" | "enrollment" | "days" | "sailor_days"): number =>
+    const add = (field: "mtdc_cents" | "enrollment" | "days" | "sailor_days" | "on_water_hours"): number =>
       own.reduce((t, s) => t + s[field], 0);
     return pnl(
       "product",
@@ -575,6 +585,7 @@ function summarize(
         enrollment: add("enrollment"),
         days: add("days"),
         sailor_days: add("sailor_days"),
+        on_water_hours: hours(add("on_water_hours")),
       },
     );
   });
@@ -596,7 +607,7 @@ function summarize(
     // Costs left on the area or a product, because it had no offerings to divide them among, are in no term.
     const rollup = (level: Pnl["level"], offerings: Pnl[], leftovers: boolean): Pnl => {
       const keys = new Set(offerings.map((s) => s.subject_id));
-      const add = (field: "mtdc_cents" | "enrollment" | "days" | "sailor_days"): number =>
+      const add = (field: "mtdc_cents" | "enrollment" | "days" | "sailor_days" | "on_water_hours"): number =>
         offerings.reduce((t, s) => t + s[field], 0);
       return pnl(
         level,
@@ -612,6 +623,7 @@ function summarize(
           enrollment: add("enrollment"),
           days: add("days"),
           sailor_days: add("sailor_days"),
+          on_water_hours: hours(add("on_water_hours")),
         },
       );
     };
