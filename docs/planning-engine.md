@@ -290,8 +290,8 @@ Allocation warnings:
 
 - `boats_seat_too_few`, an error: a block's boats seat fewer than its participants expected on the water, though
   the organization may have more. The other boat checks assume a block gets more of the boats it's given, but
-  the P&L costs only those. Seats count every provider's boats × the class's `max_capacity`. An offering's own activities seat only its participants, so one team's
-  boats, or the boats its sailors bring, never seat another's. When the block has a shared activity with
+  the P&L costs only those. Seats count every provider's boats × the class's `max_capacity`. An offering's own
+  activities seat only its participants, so one team's boats, from any provider, never seat another's. When the block has a shared activity with
   sailboats, its seats take any offering's participants its own activities don't, and the error names the
   block: "Doublehanded Practice's boats seat 24 of the 39 sailors expected." Otherwise it names each offering
   short: "Opti Race and Development: 2027 Spring Opti Development Race Team's boats seat 2 of the 10 sailors
