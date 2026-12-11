@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import url from "node:url";
 import { PGlite, type Transaction } from "@electric-sql/pglite";
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import { frozenPlansConfig } from "../stacks/backend/policies.ts";
 import {
   ACTIVE_STAYS,
@@ -20,6 +20,8 @@ import {
   withRank,
   NEEDS_PRODUCT,
   draftsChangedBy,
+  markMissing,
+  onSchema,
   fingerprint,
   IN_FORCE_NOT_ARCHIVED,
   installTriggers,
@@ -1005,12 +1007,15 @@ function knexOver(db: PGlite | Transaction): unknown {
     return self;
   };
   return Object.assign(builder, {
-    raw: (sql: string, bindings: unknown[] = []) => {
+    // As knex's pg driver answers.
+    raw: async (sql: string, bindings: unknown[] = []) => {
       let n = 0;
-      return query(
-        sql.replace(/\?/g, () => `$${++n}`),
-        bindings,
-      );
+      return {
+        rows: await query(
+          sql.replace(/\?/g, () => `$${++n}`),
+          bindings,
+        ),
+      };
     },
     transaction: <T>(fn: (trx: unknown) => Promise<T>) =>
       "transaction" in db ? db.transaction((tx) => fn(knexOver(tx))) : fn(knexOver(db)),
@@ -1457,6 +1462,39 @@ describe("working out a Financial Plan's results", { timeout: 30_000 }, () => {
     expect([row!["indirect_cents"], row!["program_mtdc_cents"], Number(row!["indirect_cost_rate"])]).toEqual([
       10_000, 40_000, 0.25,
     ]);
+  });
+
+  it("works out a draft whose results a migration cleared once the schema apply adds their column", async () => {
+    const db = await database(config(false));
+    const { draftSet, set } = await draft(db, 2820);
+    expect(await writeSetResults(config(false), knexOver(db), set, engine)).toBe(true);
+    // As cyc0058 left prod: the column dropped here stands for the one the apply had yet to add.
+    await db.exec("ALTER TABLE plan_result_pnl DROP COLUMN on_water_hours");
+    const runs: Promise<string>[] = [];
+    const queue = {
+      mark: (ids: string[]) => {
+        for (const id of ids)
+          runs.push(
+            writeDraftResults(config(false), knexOver(db), id, engine).then(
+              () => `${id} written`,
+              () => `${id} failed`,
+            ),
+          );
+      },
+    };
+    const handlers = new Map<string, () => unknown>();
+    const hook = (event: string, handler: () => unknown) => void handlers.set(event, handler);
+    onSchema({ action: hook, init: hook }, async () => void (await markMissing(knexOver(db), queue)), 0);
+
+    await handlers.get("app.after")!();
+    expect(await Promise.all(runs)).toEqual([`${draftSet} failed`]);
+    expect(await totals(db, draftSet)).toEqual([]);
+
+    await db.exec("ALTER TABLE plan_result_pnl ADD COLUMN on_water_hours numeric");
+    handlers.get("fields.create")!();
+    await vi.waitFor(() => expect(runs).toHaveLength(2));
+    expect(await runs[1]).toBe(`${draftSet} written`);
+    expect(await totals(db, draftSet)).toHaveLength(1);
   });
 
   it("works out a draft's results again in place of the ones it had", async () => {

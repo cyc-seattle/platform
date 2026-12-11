@@ -1182,6 +1182,34 @@ function draftQueue(run, delayMs, maxWaitMs) {
 }
 
 /**
+ * Marks for `drafts` every draft with no results, such as those from before drafts had any, or a migration cleared.
+ * Answers how many.
+ */
+async function markMissing(db, drafts) {
+  const { rows } = await db.raw(
+    `SELECT id FROM ${SETS} WHERE status = 'draft'` +
+      ` AND NOT EXISTS (SELECT 1 FROM ${RESULTS} WHERE ${RESULTS}.financial_plan_id = ${SETS}.id)`,
+  );
+  drafts.mark(rows.map((set) => set.id));
+  return rows.length;
+}
+
+/**
+ * Runs `settle` when Directus starts, and again once each schema apply's burst of events stops. A migration runs before
+ * the start, but the apply that adds the columns it makes room for comes after, from the deploy, so a draft's results
+ * worked out at the start can fail until then.
+ */
+function onSchema({ action, init }, settle, debounceMs = DEBOUNCE_MS) {
+  let pending;
+  init("app.after", settle);
+  for (const event of SCHEMA_EVENTS)
+    action(event, () => {
+      clearTimeout(pending);
+      pending = setTimeout(settle, debounceMs);
+    });
+}
+
+/**
  * The plans' row tables in an order that copies a row only after every row it links to, such as an
  * offering before its activities.
  */
@@ -1418,11 +1446,11 @@ async function clubCosts(trx, parentId, planIds) {
   );
 }
 
-// Applying a schema emits these once it commits. A changed table may need its trigger again.
+// Applying a schema emits these once it commits. A changed table may need its trigger again, and a draft its results.
 const SCHEMA_EVENTS = ["collections", "fields", "relations"].flatMap((scope) =>
   ["create", "update", "delete"].map((event) => `${scope}.${event}`),
 );
-// Coalesces the burst of events one schema apply emits into one install.
+// Coalesces the burst of events one schema apply emits into one install, and one look for drafts with no results.
 const DEBOUNCE_MS = 1000;
 // Coalesces a burst of writes to a draft, such as an agent's over MCP, into one run of the engine.
 const DRAFT_DELAY_MS = 1000;
@@ -1456,13 +1484,6 @@ function register({ filter, action, init }, { services, env, database, getSchema
       logger.error(error, "frozen-plans: couldn't install the triggers. Writes that skip this hook aren't checked.");
     }
   };
-  let pending;
-  const reinstall = () => {
-    clearTimeout(pending);
-    pending = setTimeout(install, DEBOUNCE_MS);
-  };
-  for (const event of SCHEMA_EVENTS) action(event, reinstall);
-
   filter("database.error", (error) => databaseError(error));
 
   // The engine, bundled beside this file by `backend` (./engine-files.ts).
@@ -1495,15 +1516,11 @@ function register({ filter, action, init }, { services, env, database, getSchema
     DRAFT_DELAY_MS,
     DRAFT_MAX_WAIT_MS,
   );
-  init("app.after", async () => {
+  onSchema({ action, init }, async () => {
     await install();
-    // Fills in the results of drafts that have none, such as those from before drafts had any.
     try {
-      const missing = await database(SETS)
-        .where("status", "draft")
-        .whereNotExists(database(RESULTS).select(1).whereRaw(`${RESULTS}.financial_plan_id = ${SETS}.id`))
-        .select("id");
-      drafts.mark(missing.map((set) => set.id));
+      const count = await markMissing(database, drafts);
+      if (count > 0) logger.info(`frozen-plans: working out the results of ${count} drafts that have none`);
     } catch (error) {
       logger.error(error, "frozen-plans: couldn't list the drafts to work out their results");
     }
@@ -1700,6 +1717,8 @@ module.exports.writeDraftResults = writeDraftResults;
 module.exports.workOutAgain = workOutAgain;
 module.exports.draftsChangedBy = draftsChangedBy;
 module.exports.draftQueue = draftQueue;
+module.exports.markMissing = markMissing;
+module.exports.onSchema = onSchema;
 module.exports.engineWorker = engineWorker;
 module.exports.copyParent = copyParent;
 module.exports.withPlanned = withPlanned;
