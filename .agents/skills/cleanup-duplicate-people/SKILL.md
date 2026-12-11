@@ -79,8 +79,16 @@ Show the verdicts as a table, with group, verdict, and evidence. Get the user's 
 or on each row, before you write anything. Then set each finding's `status` to `approved` or
 `dismissed`, and apply any `date_of_birth` corrections, through the Directus MCP tools.
 
-The merge refuses a group whose dates of birth differ, or whose keeper counts as an adult while a
-duplicate's date of birth says they're a minor ([access.md](../../../docs/access.md#a-childs-private-details)), and reopens its finding.
+The merge refuses four kinds of group, and reopens its finding
+([access.md](../../../docs/access.md#a-childs-private-details)):
+
+- `dates_of_birth_differ`: the members' dates of birth differ.
+- `minor_into_adult`: the keeper counts as an adult, and a duplicate's date of birth says they're a minor.
+- `child_made_adult`: someone who doesn't count as an adult would become one, by a date of birth,
+  guardian link or place on Crew they'd take from the others.
+- `crew_needs_adult_birthday`: a duplicate's place on Crew would move to a keeper without an adult
+  date of birth.
+
 Fix the data first, or merge such a group by hand.
 
 A group where every member has the same non-null date of birth is safe to approve without a
