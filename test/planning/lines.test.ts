@@ -184,7 +184,7 @@ describe("line names", () => {
     const p = product();
     const ga = pool({ name: "Management and general" });
     const level = staffLevel({ hourly_rate_cents: 2000 });
-    const director = position({ name: "Director", ga_share: 0.25, remainder_pool_id: ga.id });
+    const director = position({ name: "Director" });
     const o = offering(p.id, { target_enrollment: 1, price_cents: 100_000 });
     const practice = activity(o.id);
     const data = emptyPlan({
@@ -194,6 +194,17 @@ describe("line names", () => {
       ...block([practice], { staff: [{ position_id: director.id }] }),
       plan_staff_levels: [level],
       plan_salaried_positions: [director],
+      plan_salaried_bookings: [
+        {
+          id: "b",
+          plan_id: "v1",
+          position_id: director.id,
+          product_id: null,
+          program_area_id: null,
+          pool_id: ga.id,
+          hours: 1,
+        },
+      ],
       plan_pools: [ga],
       plan_payroll_taxes: [payrollTax()],
       plan_budget_lines: [
@@ -202,12 +213,16 @@ describe("line names", () => {
     });
     const lines = computePlan(data).lines;
     const names = new Set(lines.map((l) => l.line_name));
-    for (const name of ["Revenue", "Director: coaching", "Payroll tax", "Office", "Director: rest of salary"]) {
+    for (const name of ["Revenue", "Director: coaching", "Payroll tax", "Office", "Director: Management and general"]) {
       expect(names, name).toContain(name);
     }
     // An offering's indirect costs are named for the pooled line, with the pool in its own field.
     const shares = lines.filter((l) => l.cost_center_id === o.id && l.pool_id !== null);
-    expect(shares.map((l) => l.line_name).sort()).toEqual(["Director: rest of salary", "Office", "Payroll tax"]);
+    expect(shares.map((l) => l.line_name).sort()).toEqual([
+      "Director: Management and general",
+      "Office",
+      "Payroll tax",
+    ]);
     expect(shares.every((l) => l.pool_id === ga.id)).toBe(true);
   });
 });
@@ -230,16 +245,65 @@ describe("lines that move a cost off a program area's programs", () => {
       .warnings.filter((w) => w.code === "cost_off_programs")
       .map((w) => ({ message: w.message, plan_id: w.plan_id }));
 
-  it("warns about a Program Plan line charged to an indirect cost pool or the organization", () => {
-    expect(shifts(planWith({ cost_center_type: "org" }))).toEqual([
+  it("warns about a Program Plan line charged to an indirect cost pool, Fundraising or the organization", () => {
+    expect(shifts(planWith({ cost_center_type: "org", account_id: A.programRevenue }))).toEqual([
       { message: "Storage is charged to A club.", plan_id: "v1" },
     ]);
     expect(shifts(planWith({ cost_center_type: "pool", cost_center_id: "ga" }))).toEqual([
       { message: "Storage is charged to an indirect cost pool.", plan_id: "v1" },
     ]);
+    expect(shifts(planWith({ cost_center_type: "fundraising" }))).toEqual([
+      { message: "Storage is charged to Fundraising.", plan_id: "v1" },
+    ]);
   });
 
   it("never warns about the Operations Plan's lines", () => {
-    expect(shifts(planWith({ cost_center_type: "org" }, "v2"))).toEqual([]);
+    expect(shifts(planWith({ cost_center_type: "pool", cost_center_id: "ga" }, "v2"))).toEqual([]);
+  });
+});
+
+describe("a cost on the organization", () => {
+  it("warns in any plan, since no program bears it", () => {
+    const out = computePlan(emptyPlan({ plan_budget_lines: [budgetLine({ name: "Storage", amount_cents: 1000 })] }));
+    expect(out.warnings).toContainEqual(
+      expect.objectContaining({
+        code: "expense_on_organization",
+        message:
+          "Storage is charged to A club, so no program pays it. Charge it to a program, a program area, a pool, " +
+          "or Fundraising.",
+      }),
+    );
+  });
+
+  it("never warns about revenue on the organization", () => {
+    const out = computePlan(
+      emptyPlan({ plan_budget_lines: [budgetLine({ account_id: A.programRevenue, amount_cents: 1000 })] }),
+    );
+    expect(out.warnings.map((w) => w.code)).not.toContain("expense_on_organization");
+  });
+});
+
+describe("Fundraising", () => {
+  it("bears its costs itself, as fundraising, never spread to programs", () => {
+    const p = product();
+    const o = offering(p.id, { target_enrollment: 1, price_cents: 100_000 });
+    const ga = pool();
+    const out = computePlan(
+      emptyPlan({
+        products: [p],
+        plan_offerings: [o],
+        plan_pools: [ga],
+        plan_budget_lines: [
+          budgetLine({ name: "Gala", amount_cents: 5000, cost_center_type: "fundraising", function: "management" }),
+          budgetLine({ amount_cents: 1000, cost_center_type: "offering", cost_center_id: o.id }),
+        ],
+      }),
+    );
+    const gala = out.lines.filter((l) => l.line_name === "Gala");
+    expect(gala).toEqual([
+      expect.objectContaining({ cost_center_type: "fundraising", cost_center_id: null, function: "fundraising" }),
+    ]);
+    expect(gala[0]!.amount_cents).toBe(5000);
+    expect(out.warnings.map((w) => w.code)).not.toContain("expense_on_organization");
   });
 });

@@ -287,6 +287,7 @@ export class Context {
   ): AccountFunction | null {
     const account = this.accounts.get(accountId);
     if (account?.type !== "expense" || this.isCogs(accountId)) return null;
+    if (costCenter === "fundraising") return "fundraising";
     if (explicit != null) return explicit;
     if (costCenter === "offering" || costCenter === "product" || costCenter === "program_area") return "program";
     return account?.default_function ?? "management";

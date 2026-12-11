@@ -251,7 +251,6 @@ describe("a salaried coach on a block", () => {
     const coach = position({
       name: "Head coach",
       annual_salary_cents: 2_000_000,
-      paid_hours_per_year: 500,
       hourly_coaching_rate_cents: rate,
     });
     const o = offering(p.id, { target_enrollment: 1, price_cents: 2_000_000 });

@@ -91,7 +91,7 @@ describe("program areas", () => {
 
   it("share a salaried booking on the area among its offerings", () => {
     const { summer, data } = twoOfferings([100_000, 100_000]);
-    const director = position({ annual_salary_cents: 10_000_000, paid_hours_per_year: 2000 });
+    const director = position({ annual_salary_cents: 10_000_000 });
     data.plan_salaried_positions = [director];
     data.plan_salaried_bookings = [
       {
