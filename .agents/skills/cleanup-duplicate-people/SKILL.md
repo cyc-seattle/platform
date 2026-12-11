@@ -19,8 +19,9 @@ Use the Directus MCP tools (`mcp__directus__*`). If they need auth, run their `a
 first.
 
 1. Read every `audit_findings` row with `kind = duplicate_person` and `status = open`. `subject` is
-   the proposed keeper. `detail` lists each member's id and date of birth
-   (`parseDuplicatePersonFindingMemberIds`, `src/syncs/clubspot/audit.ts`).
+   the proposed keeper. `detail` lists each member's id, and nothing else of them, since every CRM
+   user reads it (`parseDuplicatePersonFindingMemberIds`, `src/syncs/clubspot/audit.ts`). Read a
+   member's date of birth from their `people` row.
 2. For each member, read the `people` row (`first_name`, `last_name`, `date_of_birth`, `email`,
    `phone`, `logins.email`), plus:
    - `participant_links` with each participant's registration and camp — is this row a participant?
@@ -77,6 +78,10 @@ Give each group one verdict, with one line of evidence:
 Show the verdicts as a table, with group, verdict, and evidence. Get the user's yes on the batch,
 or on each row, before you write anything. Then set each finding's `status` to `approved` or
 `dismissed`, and apply any `date_of_birth` corrections, through the Directus MCP tools.
+
+The merge refuses a group whose dates of birth differ, or where some members count as adults and
+some don't ([access.md](../../../docs/access.md#a-childs-private-details)), and reopens its finding.
+Fix the data first, or merge such a group by hand.
 
 A group where every member has the same non-null date of birth is safe to approve without a
 second look. `selectMatchingDuplicateFindings`

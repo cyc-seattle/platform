@@ -439,6 +439,43 @@ function buildKeeperPersonPatch(keeper: MergePerson, duplicates: readonly MergeP
   return patch;
 }
 
+const ADULT_AGE_YEARS = 18;
+
+/**
+ * Whether the CRM and Crew policies count someone as an adult, and so show their date of birth and contact details:
+ * 18 or over, or with no date of birth and someone's guardian or on Crew (`ADULT_PERSON`, stacks/backend/policies.ts).
+ */
+function countsAsAdult(person: MergePerson, related: MergeRelatedData, asOf: Date): boolean {
+  if (person.date_of_birth !== null) {
+    const adultFrom = new Date(asOf);
+    adultFrom.setUTCFullYear(adultFrom.getUTCFullYear() - ADULT_AGE_YEARS);
+    return person.date_of_birth.slice(0, 10) <= adultFrom.toISOString().slice(0, 10);
+  }
+  return (
+    related.contacts.some((contact) => contact.contact_id === person.id && contact.relationship_type === "guardian") ||
+    related.crewMembers.some((member) => member.person_id === person.id)
+  );
+}
+
+export type MergeRefusal = "dates_of_birth_differ" | "adults_and_minors";
+
+/**
+ * Why a group mustn't merge, or null. A merge puts every member's details on the keeper, so a group of an adult and a
+ * minor would show the minor's details to everyone who sees an adult's (cyc-seattle/platform#526).
+ */
+export function mergeRefusal(
+  people: readonly MergePerson[],
+  related: MergeRelatedData,
+  asOf: Date = new Date(),
+): MergeRefusal | null {
+  const datesOfBirth = new Set(
+    people.flatMap((person) => (person.date_of_birth === null ? [] : [person.date_of_birth])),
+  );
+  if (datesOfBirth.size > 1) return "dates_of_birth_differ";
+  const adults = new Set(people.map((person) => countsAsAdult(person, related, asOf)));
+  return adults.size > 1 ? "adults_and_minors" : null;
+}
+
 /**
  * An ordered, explicit plan for one approved `duplicate_person` finding, following the doc's merge
  * steps: relink participants, merge medical profiles, repoint every other FK and every login,

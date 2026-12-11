@@ -147,6 +147,15 @@ Feature: Registrations from Clubspot
       Then the person kept is the coach
       And the duplicate is gone
 
+  Rule: The Clubspot sync doesn't merge a child into an adult, even once staff approve it
+
+    Example: The Clubspot sync leaves a child and an adult unmerged
+      Given a child and an adult with the same name
+      And staff have approved merging them
+      When the Clubspot sync runs
+      Then both are still in the CRM
+      And the adult hasn't taken the child's email
+
   Rule: The Clubspot sync can move a person's place on Crew and which Google groups they're in to someone else, but can't add or delete them
 
     Example: The Clubspot sync can only move what a person takes part in

@@ -14,6 +14,7 @@ import {
   type MergePersonReference,
   type MergeRelatedData,
   type MergeStep,
+  mergeRefusal,
   planPersonMerge,
 } from "./merge.ts";
 
@@ -174,6 +175,11 @@ async function applyApprovedFinding(
   const duplicates = people.filter((person) => person.id !== keeper.id);
 
   const related = await readGroupRelatedData(directus, memberIds);
+  const refusal = mergeRefusal(people, related);
+  if (refusal !== null) {
+    await reopenFinding(directus, findingId, `duplicate_person finding not merged: ${refusal.replaceAll("_", " ")}`);
+    return "skipped";
+  }
 
   for (const step of planPersonMerge(keeper, duplicates, related)) {
     // The final guard below is what actually earns this delete - see findRemainingReferences.

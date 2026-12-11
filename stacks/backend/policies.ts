@@ -456,11 +456,11 @@ export function isResultCollection(collection: string): boolean {
 }
 
 /**
- * Full CRUD on every collection, except each one in `readOnlyCollections`. Two exceptions:
- * `clubspot_promoted_fields` is staff-authored config despite living in the clubspot schema, and
- * `classes.program_id` and `participants.person_id` are set by hand: a class's program, and a
- * participant's match to a person. `fieldsOf` lists a collection's fields, so a rule can leave out
- * the ones only an admin writes.
+ * Full CRUD on every collection, except each one in `readOnlyCollections`, and `clubspot_promoted_fields`, which is
+ * staff-authored config despite living in the clubspot schema. A sync's findings are only reviewed: the merge acts on
+ * an approved one, so a writer who could write its members could merge a child's row into an adult's
+ * (cyc-seattle/platform#526). `participants.person_id` is set by hand, a participant's match to a person. `fieldsOf`
+ * lists a collection's fields, so a rule can leave out the ones only an admin writes.
  */
 export function writerRules(
   collections: string[],
@@ -472,6 +472,10 @@ export function writerRules(
   for (const collection of collections) {
     if (readOnly.has(collection)) {
       rules.push({ collection, action: "read" });
+      continue;
+    }
+    if (collection === "audit_findings") {
+      rules.push({ collection, action: "read" }, { collection, action: "update", fields: ["status"] });
       continue;
     }
     const withheld = ADMIN_ONLY[collection];

@@ -273,4 +273,44 @@ describeAccessFeature("clubspot.feature", {
       expect(status).not.toBe(200);
     });
   },
+
+  "The Clubspot sync leaves a child and an adult unmerged": ({ Given, And, When, Then }) => {
+    const run = clubspotRun();
+    const { runId } = run;
+    let adultId: string;
+    let childId: string;
+
+    Given("a child and an adult with the same name", async () => {
+      const named = (fields: Row) =>
+        adminCreate("people", { first_name: "Merge", last_name: `Minor ${runId}`, ...fields });
+      adultId = (await named({ date_of_birth: "1980-01-01" })).id;
+      childId = (
+        await named({ date_of_birth: `${new Date().getFullYear() - 10}-01-01`, email: `child-${runId}@example.com` })
+      ).id;
+    });
+
+    And("staff have approved merging them", async () => {
+      await adminCreate("audit_findings", {
+        source: "clubspot-sync",
+        kind: "duplicate_person",
+        subject: adultId,
+        detail: `2 people: ${adultId}, ${childId}`,
+        status: "approved",
+        fingerprint: key("fingerprint"),
+      });
+    });
+
+    When("the Clubspot sync runs", async () => {
+      await seedClass(run);
+      await runClubspotSync(run.id("cmp"));
+    });
+
+    Then("both are still in the CRM", async () => {
+      for (const id of [adultId, childId]) await (await admin()).ok("GET", itemPath("people", id));
+    });
+
+    And("the adult hasn't taken the child's email", async () => {
+      expect((await (await admin()).ok("GET", itemPath("people", adultId))).email).toBeNull();
+    });
+  },
 });

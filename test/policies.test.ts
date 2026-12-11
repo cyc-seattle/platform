@@ -114,7 +114,16 @@ describe("the policies a group can give", () => {
         !rule.collection.startsWith("crew_") &&
         !red.includes(rule.collection),
     );
-    expect(fielded.map(({ collection, action }) => `${collection}.${action}`)).toEqual(["products.read"]);
+    expect(fielded.map(({ collection, action }) => `${collection}.${action}`)).toEqual([
+      "audit_findings.update",
+      "products.read",
+    ]);
+    // A merge acts on an approved finding, so a writer only reviews one (cyc-seattle/platform#526).
+    const findings = named("CRM Writer").rules.filter(({ collection }) => collection === "audit_findings");
+    expect(findings.map(({ action, fields }) => [action, fields])).toEqual([
+      ["read", undefined],
+      ["update", ["status"]],
+    ]);
     const participantUpdate = named("CRM Writer").rules.filter(
       ({ collection, action }) => collection === "clubspot_participants" && action === "update",
     );

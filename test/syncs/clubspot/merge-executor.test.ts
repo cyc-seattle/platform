@@ -174,7 +174,7 @@ describe("runApprovedPersonMerges", () => {
     const { fetchMock, tables } = makeDirectusStore({
       people: [
         person("person-1", { date_of_birth: "2010-01-01" }),
-        person("person-2", { date_of_birth: "2011-02-02", school: "Roosevelt High" }),
+        person("person-2", { date_of_birth: "2010-01-01", school: "Roosevelt High" }),
       ],
       clubspot_participants: [
         { id: "part-1", person_id: "person-1" },
@@ -266,6 +266,45 @@ describe("runApprovedPersonMerges", () => {
     const result = await runApprovedPersonMerges(directus);
 
     expect(result).toEqual({ mergesApplied: 0, mergesSkipped: 1 });
+    const findings = tables.get("audit_findings") as unknown as AuditFindingRow[];
+    expect(findings).toEqual([expect.objectContaining({ id: "finding-1", status: "open" })]);
+  });
+
+  it("reopens the finding, without writing anything, when the group's dates of birth differ", async () => {
+    const { fetchMock, tables } = makeDirectusStore({
+      people: [
+        person("person-1", { date_of_birth: "1970-01-01" }),
+        person("person-2", { date_of_birth: "2015-05-01" }),
+      ],
+      contact_points: [{ id: "cp-child", person_id: "person-2", kind: "email", normalized: "kid@example.com" }],
+      audit_findings: [duplicatePersonFinding({ subject: "person-1", detail: GROUP_DETAIL })],
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const directus = new DirectusClient(baseUrl, token);
+
+    const result = await runApprovedPersonMerges(directus);
+
+    expect(result).toEqual({ mergesApplied: 0, mergesSkipped: 1 });
+    expect(tables.get("people")).toHaveLength(2);
+    expect(tables.get("contact_points")).toEqual([expect.objectContaining({ id: "cp-child", person_id: "person-2" })]);
+    const findings = tables.get("audit_findings") as unknown as AuditFindingRow[];
+    expect(findings).toEqual([expect.objectContaining({ id: "finding-1", status: "open" })]);
+  });
+
+  it("reopens the finding when an adult would take a minor's details", async () => {
+    // person-1 has no date of birth but is someone's guardian, so counts as an adult; person-2 is a child.
+    const { fetchMock, tables } = makeDirectusStore({
+      people: [person("person-1"), person("person-2", { date_of_birth: "2015-05-01" }), person("child-x")],
+      contacts: [{ id: "c-1", subject_id: "child-x", contact_id: "person-1", relationship_type: "guardian" }],
+      audit_findings: [duplicatePersonFinding({ subject: "person-1", detail: GROUP_DETAIL })],
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const directus = new DirectusClient(baseUrl, token);
+
+    const result = await runApprovedPersonMerges(directus);
+
+    expect(result).toEqual({ mergesApplied: 0, mergesSkipped: 1 });
+    expect(tables.get("people")).toHaveLength(3);
     const findings = tables.get("audit_findings") as unknown as AuditFindingRow[];
     expect(findings).toEqual([expect.objectContaining({ id: "finding-1", status: "open" })]);
   });

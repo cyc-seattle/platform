@@ -260,6 +260,57 @@ Step("they change the child's emergency contact into a parent", () => {
   expectRefusal(() => refused("contacts", thePeople().child.emergencyLinkId, { relationship_type: "guardian" }));
 });
 
+const duplicateFinding = (keeper: string, members: string[]) => ({
+  source: "clubspot-sync",
+  kind: "duplicate_person",
+  subject: keeper,
+  detail: `${members.length} people: ${members.join(", ")}`,
+});
+
+Step("they approve merging the child into the adult", () => {
+  const { adult, child } = thePeople();
+  expectRefusal(async () => {
+    const finding = { ...duplicateFinding(adult.personId, [adult.personId, child.personId]), status: "approved" };
+    const { status, body } = await (
+      await theirSession()
+    ).request("POST", "/items/audit_findings", {
+      ...finding,
+      fingerprint: `test-${runId}-forged`,
+    });
+    expect(status, JSON.stringify(body)).toBe(403);
+  });
+});
+
+let findingId: string | undefined;
+onEachScenario(() => {
+  findingId = undefined;
+});
+const theFinding = () => findingId ?? expect.fail("No Given has made a finding.");
+
+Step("the Clubspot sync has found the adult twice", async () => {
+  const { adult } = thePeople();
+  const twin = await adminCreate("people", { first_name: "adult", last_name: `Test ${runId}` });
+  const finding = duplicateFinding(adult.personId, [adult.personId, twin.id]);
+  findingId = (await adminCreate("audit_findings", { ...finding, status: "open", fingerprint: `test-${runId}-twice` }))
+    .id;
+});
+
+Step("they change the finding to list the child", () => {
+  const { adult, child } = thePeople();
+  expectRefusal(() =>
+    refused("audit_findings", theFinding(), duplicateFinding(adult.personId, [adult.personId, child.personId])),
+  );
+});
+
+Step("they can approve the finding", async () => {
+  const { status, body } = await (
+    await theirSession()
+  ).request("PATCH", itemPath("audit_findings", theFinding()), {
+    status: "approved",
+  });
+  expect(status, JSON.stringify(body)).toBe(200);
+});
+
 Step("they change the child's extra email", () => {
   expectRefusal(() => refused("contact_points", thePeople().child.pointId, { value: email("changed") }));
 });

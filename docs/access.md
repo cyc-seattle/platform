@@ -177,13 +177,19 @@ hook gives it with the policy it goes with, and takes it away with it.
 
 A CRM Writer changes a child's other fields, and an admin changes the private ones. Only the companion
 changes whose an email, phone or membership is (`ROW_KEYS`), and only on an adult's row, so a CRM
-Writer can't move a child's to an adult to read it. They change only the links `CONTACTS_SHOWN` shows.
+Writer can't move a child's to an adult to read it. They change only the links `CONTACTS_SHOWN` shows,
+so a CRM Writer who adds an emergency contact to a child doesn't see it once it's saved: the Data Studio
+says it couldn't read the new link back, and only an admin sees it.
+
+A merge moves every duplicate's details onto the person it keeps, so a CRM Writer only sets a sync's
+finding's status, and never adds one or changes what it lists. The Clubspot sync won't merge a group whose
+dates of birth differ, or where some count as adults and some don't, and reopens its finding instead.
 
 The query guard refuses a filter, sort, group or aggregate on a private field to a CRM or Crew user
 who isn't on the Crew or Staff role, an adult's included, and a relational filter or sort through
 `contacts`, which they read only in part, such as people filtered by their emergency contacts.
 
-Two risks are known and accepted, like the guardian-link one above. A CRM Writer can make a child with
+Two more risks are known and accepted. A CRM Writer can make a child with
 no date of birth an adult, by listing them as someone's guardian, and a Crew Writer can, by adding
 them to Crew. And a junior instructor under 18 on Crew with no date of birth on file counts as an
 adult. CRM and Crew Writers are people an admin trusts, the change log is the check, and a date of

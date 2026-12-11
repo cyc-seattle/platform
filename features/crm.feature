@@ -173,6 +173,16 @@ Feature: The CRM
       When they change the child's emergency contact into a parent
       Then the CRM doesn't allow it
 
+    Example: A CRM Writer can't merge a child into an adult
+      When they approve merging the child into the adult
+      Then the CRM doesn't allow it
+
+    Example: A CRM Writer can't change who a duplicate finding lists
+      Given the Clubspot sync has found the adult twice
+      When they change the finding to list the child
+      Then the CRM doesn't allow it
+      But they can approve the finding
+
   Rule: The CRM policies don't show sign-up answers or discounts
 
     Scenario Outline: A CRM policy doesn't show sign-up answers or discounts
