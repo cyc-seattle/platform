@@ -1450,6 +1450,15 @@ Step("the offering still expects {count} sailors", (_, expected: string) => {
   expect(p.out.pnl.find((x) => x.level === "offering")?.enrollment).toBe(Number(expected));
 });
 
+Step(
+  "a block for up to {count} Guppies and up to {count} Minnows, with boats for {count} sailors, where {percent} of the sailors are on the water at once",
+  async (_, guppies: string, minnows: string, sailors: string, percent: string) => {
+    const offerings = [await upTo("Guppies", guppies), await upTo("Minnows", minnows)];
+    await blockOf(offerings, MORNING, { boats: await enoughBoats(Number(sailors)) }, JUNE, "A block", {
+      on_water_share: share(percent),
+    });
+  },
+);
 const pnlOf = (offering: Item) => p.out.pnl.find((x) => x.level === "offering" && x.subject_id === offering["id"]);
 const offeringOfProgram = (program: string) => p.offerings.find((o) => o["product_id"] === programs[program])!;
 Step("the offering's block can take {count} sailors", (_, sailors: string) => {

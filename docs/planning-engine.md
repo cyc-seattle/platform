@@ -205,7 +205,10 @@ such as Summer Camp's setup, clean up and powerboats on July 13.
   activities, plus what the most seats of an activity with no offering leave once every other
   offering at its capacity has filled its own. Coaches don't limit it, since more can always be hired.
   It's the fewest over its blocks, and null when none of them use boats. It can be more than its
-  capacity.
+  capacity. In a block with a cap or share of sailors on the water, the seats need seat only those: it's the
+  most the offering can enroll, with every other offering at its capacity, whose sailors on the water are
+  seated. A block whose seats seat its sailors on the water however many sign up, such as 24 seats under a cap
+  of 24, doesn't limit it, so it's null when no other block does.
 - Its `breakeven_enrollment` is the fewest sailors, from 1 up to its `capacity`, at which its net after
   indirect costs is zero or more. The engine recalculates only the offering's slice: it, its
   activities with their costs, its own lines, and its blocks with the activities that share them, less, for a

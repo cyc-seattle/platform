@@ -103,6 +103,9 @@ function offeringsIn(block: Block): OfferingInPlan[] {
   ];
 }
 
+/** More sailors than any block takes, so its seats seating this many on the water seat any number. */
+const UNLIMITED = 100_000;
+
 /** A block's cap or share of its sailors on the water at once, when it has either. */
 function onWaterLimit(list: Block[]): { cap: number | null; share: number | null } | null {
   const row = list.find((b) => b.block !== null)?.block;
@@ -305,10 +308,31 @@ export class Staffing {
     for (const b of list) this.seatsOf(b, warns);
     const own = this.ownSeats(list);
     const shared = Math.max(0, ...list.filter((b) => b.activity.offering === null).map((b) => this.seatsOf(b)));
+    const ownOf = (o: OfferingInPlan) => own.get(o.id) ?? 0;
+    const limited = onWaterLimit(list) !== null;
     // What's left for each offering once the others are full.
     for (const o of offerings) {
-      const others = sum(offerings.filter((p) => p !== o).map((p) => Math.max(0, most(p) - (own.get(p.id) ?? 0))));
-      const n = (own.get(o.id) ?? 0) + Math.max(0, shared - others);
+      let n: number;
+      if (!limited) {
+        const others = sum(offerings.filter((p) => p !== o).map((p) => Math.max(0, most(p) - ownOf(p))));
+        n = ownOf(o) + Math.max(0, shared - others);
+      } else {
+        // The seats take only the sailors on the water, so the most is the largest enrollment whose sailors on the
+        // water still fit, found by halving; none when the seats always fit them, as under a cap they can seat.
+        const fits = (e: number) => {
+          const on = onWater(list, (p) => (p === o ? e : most(p)));
+          const others = sum(offerings.filter((p) => p !== o).map((p) => Math.max(0, on(p) - ownOf(p))));
+          return Math.max(0, on(o) - ownOf(o)) <= Math.max(0, shared - others);
+        };
+        if (fits(UNLIMITED)) continue;
+        let [low, high] = [0, UNLIMITED];
+        while (high - low > 1) {
+          const mid = Math.floor((low + high) / 2);
+          if (fits(mid)) low = mid;
+          else high = mid;
+        }
+        n = low;
+      }
       allocated.set(o.id, Math.min(allocated.get(o.id) ?? Infinity, n));
     }
   }

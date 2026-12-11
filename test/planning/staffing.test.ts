@@ -1059,6 +1059,31 @@ describe("staffing", () => {
       expect(found(data).map(([code]) => code)).toEqual(["short_of_staff"]);
     });
 
+    it("lets the seats take as many sailors as leave the sailors on the water seated", () => {
+      const most = (data: PlanData) =>
+        computePlan(data)
+          .pnl.filter((r) => r.level === "offering")
+          .map((r) => [r.enrollment, r.allocated_capacity]);
+      // With every other pod full, 24 seats leave nothing for the third.
+      expect(most(practice())).toEqual([
+        [15, 0],
+        [12, 0],
+        [12, 0],
+      ]);
+      // 24 seats seat a cap of 24, however many sign up.
+      expect(most(practice({ on_water_cap: 24 }))).toEqual([
+        [15, null],
+        [12, null],
+        [12, null],
+      ]);
+      // 60% of 16 and the other 24 is 24, and of 17 and 24 is 25; 60% of 13 and the other 27 is 24.
+      expect(most(practice({ on_water_share: 0.6 }))).toEqual([
+        [15, 16],
+        [12, 13],
+        [12, 13],
+      ]);
+    });
+
     it("changes no enrollment or revenue", () => {
       const before = computePlan(practice()).pnl;
       const after = computePlan(practice({ on_water_cap: 24 })).pnl;

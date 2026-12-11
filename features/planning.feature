@@ -1153,6 +1153,12 @@ Feature: Plans
       Then the Guppies offering's block can take 35 sailors
       And the Minnows offering's block can take 30 sailors
 
+    Example: A block where half the sailors are on the water at once takes more
+      Given a block for up to 10 Guppies and up to 5 Minnows, with boats for 10 sailors, where 50% of the sailors are on the water at once
+      When a planner calculates the P&L
+      Then the Guppies offering's block can take 15 sailors
+      And the Minnows offering's block can take 10 sailors
+
   Rule: A planner sees the fewest sailors at which an offering pays for itself
 
     Example: $500 a sailor against $3,000 of costs
