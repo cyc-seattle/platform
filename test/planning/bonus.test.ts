@@ -59,13 +59,42 @@ describe("bonus owners", () => {
     expect(total(computePlan(data), { line: "bonus" })).toBe(0);
   });
 
-  it("goes to the owned offerings by revenue", () => {
-    const { g, l, data } = twoProducts(1000);
+  it("charges only the programs with a bonus base above zero", () => {
+    // Bases: 100000 and 1000 − 21000 = −20000. The bonus is 10% of 80000, all on g.
+    const { g, l, data } = twoProducts(21_000);
     const out = computePlan(data);
-    // 10% of 100000: 100/101 of it to g.
-    expect(Math.abs(total(out, { line: "bonus", cost_center_id: g.id }) - 9901)).toBeLessThanOrEqual(1);
-    expect(total(out, { line: "bonus" })).toBe(10_000);
-    expect(total(out, { line: "bonus", cost_center_id: l.id })).toBeGreaterThan(0);
+    expect(total(out, { line: "bonus", cost_center_id: g.id })).toBe(8000);
+    expect(total(out, { line: "bonus", cost_center_id: l.id })).toBe(0);
+  });
+
+  it("charges the programs above zero by their bases, and says so in two steps", () => {
+    // Bases: 100000 and 1000 − 400 = 600, so 10% of 100600 is 10060, 600/100600 of it on l.
+    const { g, l, data } = twoProducts(400);
+    data.products[0]!.name = "Gain";
+    data.products[1]!.name = "Loss";
+    const out = computePlan(data);
+    expect(total(out, { line: "bonus", cost_center_id: g.id })).toBe(10_000);
+    expect(total(out, { line: "bonus", cost_center_id: l.id })).toBe(60);
+    expect(out.lines.find((x) => x.line_key === "bonus:owner" && x.cost_center_id === g.id)?.explanation).toBe(
+      [
+        "$100.00 = $100.60 bonus × $1,000.00 Gain bonus base ÷ $1,006.00 bonus bases above zero",
+        "$100.60 = 10% × $1,006.00 bonus base",
+      ].join("\n"),
+    );
+    expect(out.lines.find((x) => x.line_key === "bonus:owner" && x.cost_center_id === l.id)?.explanation).toContain(
+      "× $6.00 Loss bonus base ÷ $1,006.00 bonus bases above zero",
+    );
+  });
+
+  it("charges a program's share to its offerings by revenue", () => {
+    const { g, data } = twoProducts(400);
+    const g2 = offering(g.product_id, { target_enrollment: 10, price_cents: 30_000 });
+    data.plan_offerings.push(g2);
+    const out = computePlan(data);
+    // Bases: 400000 and 600; 10% is 40060, 400000/400600 of it, 40000, on g and g2 by revenue, 1 to 3.
+    expect(total(out, { line: "bonus", cost_center_id: g.id })).toBe(10_000);
+    expect(total(out, { line: "bonus", cost_center_id: g2.id })).toBe(30_000);
+    expect(total(out, { line: "bonus" })).toBe(40_060);
   });
 
   it("never takes the indirect costs, which go to the programs by MTDC share", () => {

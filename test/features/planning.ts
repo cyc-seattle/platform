@@ -441,6 +441,31 @@ Step(
     await byNet(second, cents(more));
   },
 );
+/** The programs a scenario gives the director, in order. */
+let bonusPrograms: Item[] = [];
+onEachScenario(() => {
+  bonusPrograms = [];
+});
+Step(
+  "its programs make {money} and {money}, and a third loses {money}",
+  async (_, first: string, second: string, lost: string) => {
+    bonusPrograms = [
+      await bonusProgram(cents(first), 0),
+      await bonusProgram(cents(second), 0),
+      await bonusProgram(0, cents(lost)),
+    ];
+  },
+);
+Step("each program carries this much of the bonus:", (_, table: { program: string; bonus: string }[]) => {
+  const order = ["first", "second", "third"];
+  expect(
+    table.map((r) => {
+      const offering = bonusPrograms[order.indexOf(r.program)]!.id;
+      const bonus = p.total((l) => l.line_key.startsWith("bonus:") && l.cost_center_id === offering);
+      return { program: r.program, bonus };
+    }),
+  ).toEqual(table.map((r) => ({ program: r.program, bonus: cents(r.bonus) })));
+});
 Step("the director's bonus for each term is:", (_, table: { term: string; net: string; bonus: string }[]) => {
   const mine = p.out.bonuses.filter((b) => b.program_area_id === earner!.area);
   expect(mine.map((b) => ({ term: termNamed(b.term_id), net: b.net_cents, bonus: b.bonus_cents }))).toEqual(

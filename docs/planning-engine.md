@@ -552,8 +552,17 @@ other program's MTDC, so no other program's year changes a director's bonus.
 - A bonus owner with a `term_id` is paid only in that term, on its offerings there. A term the
   Operations Plan doesn't have pays nothing, with a warning (`unknown_bonus_term`).
 - An owner that names a program twice counts the first, and the engine warns (`bonus_program_twice`).
-- Each term's bonus is divided among that term's offerings by revenue. If none has revenue,
-  they share it evenly; if there are none, it's left out. Either way the engine warns.
+- Each term's bonus is charged to the programs whose bonus base is above zero, by their bases, as SailOps charges it.
+  A program that lowered the bonus carries none of it:
+
+  ```text
+  program_share = bonus * bonus_base / sum of the term's bonus bases above zero
+  ```
+
+  Within a program, its offerings carry its share by revenue. If none has revenue, they share it evenly, and the
+  engine warns (`bonus_without_revenue`). If no program above zero has an offering in the term, the term's offerings
+  carry the bonus by revenue. If the term has no offerings, it's left out, with a warning (`bonus_without_offerings`).
+
 - `bonuses` has a row for each owner and term: its programs' bonus bases added up (`net_cents`), which can be below
   zero, the bonus, `bonus_rate` when every program in it has the same one, else null, and its `bonus_explanation`.
   Its `program_area_id` is the area of all the owner's products, or null when they're in more than
@@ -625,10 +634,13 @@ $6,480.50 MTDC = $10,480.50 direct costs − $4,000.00 excluded direct costs
   cost's, such as "$1,560.00 = 60 hours × $26.00 Senior Instructor", since a statement shows it once at its full
   amount.
 - An indirect cost line: "$3,383.02 = $24,000.00 Insurance × $6,480.50 MTDC ÷ $45,974.24 programs' MTDC".
+- A bonus line: its offering's share, then the bonus: "$1,350.00 = $1,800.00 bonus × $15,000.00 Youth Racing
+  bonus base in Fall ÷ $20,000.00 bonus bases above zero", then "$1,800.00 = 10% × $18,000.00 bonus base in Fall".
 - A bonus: each program's part, its bonus rate × its bonus base, then the base and its shared costs:
   "$922.61 = 5% × $18,452.11 Youth Racing bonus base", "$18,452.11 Youth Racing bonus base = $58,500.00 revenue −
   $32,158.31 direct costs − $7,889.58 shared costs", "$7,889.58 Youth Racing shared costs = 25% shared cost rate ×
-  $31,558.31 MTDC". With more than one program, the parts' sum comes first.
+  $31,558.31 MTDC". With more than one program at one bonus rate, it's the rate × the bases' sum, rounded once, then
+  the sum; at more than one rate, the parts' sum comes first.
 - Break even gives the fees at it, and at one fewer: "29 enrollment: $12,180.00 in fees covers $12,132.13 in costs",
   then "28 enrollment: $11,760.00 in fees is $356.38 short of $12,116.38". With none, it gives the fees at its capacity.
 - `src/planning/explain.ts` writes and checks the steps. Every unit test's plan checks that its steps add up.

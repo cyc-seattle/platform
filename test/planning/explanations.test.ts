@@ -102,10 +102,11 @@ describe("how a bonus is explained", () => {
     ]);
   });
 
-  it("divides the bonus among its offerings by revenue", () => {
-    expect(lineOf(out, "racing-fall", "Bonus: Youth racing director")?.explanation).toBe(
+  it("divides the bonus among its offerings by revenue, then gives the bonus", () => {
+    expect(lineOf(out, "racing-fall", "Bonus: Youth racing director")?.explanation.split("\n")).toEqual([
       "$425.82 = $922.61 bonus × $27,000.00 revenue ÷ $58,500.00 revenue",
-    );
+      "$922.61 = 5% × $18,452.11 Youth Racing bonus base",
+    ]);
   });
 
   it("says when there's no bonus because the base is below zero", () => {

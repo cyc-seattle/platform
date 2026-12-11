@@ -682,6 +682,22 @@ Feature: Plans
       Then the program area's P&L for "Summer" includes $2,000 of bonus
       And the program area's P&L for "Fall" includes $1,000 of bonus
 
+  Rule: The programs that make a term's bonus pay for it, by their bonus base
+
+    As SailOps charges it, a term's bonus goes to the programs whose bonus base is above zero, in proportion to it. A
+    program that loses money lowers the bonus, and carries none of it.
+
+    Example: A program that loses money carries none of the bonus
+      Given the Operations Plan pays a program area's director 10% of its programs' bonus base
+      And its programs make $30,000 and $10,000, and a third loses $8,000
+      When a planner calculates the P&L
+      Then the director's bonus is $3,200
+      And each program carries this much of the bonus:
+        | program | bonus  |
+        | first   | $2,400 |
+        | second  | $800   |
+        | third   | $0     |
+
   Rule: The organization pays each tax on wages on a bonus, but no L&I, since a bonus pays for no hours
 
     Example: A bonus costs the taxes on wages, but no L&I
