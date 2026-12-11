@@ -103,6 +103,9 @@ describe("effectiveAccess", () => {
     expect(crm.open).toEqual(expect.arrayContaining(["people", "contact_points", "google_group_memberships"]));
     // Its contacts it reads only in part, so a filter can't join through them.
     expect(crm.open).not.toContain("contacts");
+    // Every rule shows a link's id and order, so a lookup by id and the default view's sort pass.
+    expect(crm.restricted["contacts"]).toEqual(["relationship_detail"]);
+    expect(check("contacts", { filter: { id: { _eq: "x" } }, sort: ["contact_order"] }, crm)).toBeUndefined();
     expect(check("contact_points", { sort: ["person_id.last_name", "kind"] }, crm)).toBeUndefined();
     expect(check("google_group_memberships", { sort: ["group_id.email", "person_id.last_name"] }, crm)).toBeUndefined();
     expect(check("people", { filter: { contact_point_links: { value: { _eq: "x" } } } }, crm)).toBe(

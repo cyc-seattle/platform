@@ -175,7 +175,7 @@ export const familyPolicies: CommunityPolicyData[] = [
       {
         collection: "contacts",
         action: "read",
-        fields: ["subject_id", "contact_id", "relationship_type"],
+        fields: ["id", "subject_id", "contact_id", "relationship_type", "contact_order"],
         permissions: {
           _or: [MY_CHILD_LINK, { _and: [{ relationship_type: { _eq: "guardian" } }, { subject_id: MY_HOUSEHOLD }] }],
         },
@@ -276,7 +276,7 @@ export const teamPolicies: CommunityPolicyData[] = [
       {
         collection: "contacts",
         action: "read",
-        fields: ["subject_id", "contact_id", "relationship_type"],
+        fields: ["id", "subject_id", "contact_id", "relationship_type", "contact_order"],
         permissions: TEAM_GUARDIAN_LINK,
       },
       {
