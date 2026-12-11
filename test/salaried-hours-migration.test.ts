@@ -1,6 +1,6 @@
 import { PGlite } from "@electric-sql/pglite";
 import { describe, expect, it } from "vitest";
-import { RESULTS, up } from "../stacks/backend/migrations/cyc0052-salaried-hours.cjs";
+import { RESULTS, up } from "../stacks/backend/migrations/cyc0056-salaried-hours.cjs";
 
 // Each position's management and general share becomes hours booked to a pool, and its three fields go, in a real
 // Postgres (PGlite), with triggers like the frozen-plans hook's that refuse every write to a frozen plan's rows, and to

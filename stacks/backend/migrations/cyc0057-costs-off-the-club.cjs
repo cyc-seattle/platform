@@ -43,8 +43,8 @@ BEGIN
     RETURN;
   END IF;
   -- Each draft's cost on the whole club, what it is, and where it goes.
-  DROP TABLE IF EXISTS cyc0053_moves;
-  CREATE TEMP TABLE cyc0053_moves ON COMMIT DROP AS
+  DROP TABLE IF EXISTS cyc0057_moves;
+  CREATE TEMP TABLE cyc0057_moves ON COMMIT DROP AS
     SELECT l.id, l.kind, l.account_id, p.financial_plan_id,
         (SELECT o.id FROM plans o WHERE o.financial_plan_id = p.financial_plan_id AND o.kind = 'operations'
           ORDER BY o.id LIMIT 1) AS operations_id,
@@ -66,7 +66,7 @@ BEGIN
       JOIN plans p ON p.id = l.plan_id
       JOIN financial_plans s ON s.id = p.financial_plan_id AND s.status = 'draft'
       LEFT JOIN accounts a ON a.id = l.account_id;
-  IF NOT EXISTS (SELECT 1 FROM cyc0053_moves) THEN
+  IF NOT EXISTS (SELECT 1 FROM cyc0057_moves) THEN
     RETURN;
   END IF;
   ALTER TABLE plan_budget_lines DISABLE TRIGGER USER;
@@ -77,32 +77,32 @@ BEGIN
   INSERT INTO plan_revenue_charges (id, plan_id, name, rate, product_kinds, account_id)
     SELECT DISTINCT ON (m.operations_id, m.account_id) gen_random_uuid(), m.operations_id, 'Scholarships', 0.02,
         '["program"]', m.account_id
-      FROM cyc0053_moves m
+      FROM cyc0057_moves m
       WHERE m.scholarship AND m.operations_id IS NOT NULL AND NOT EXISTS (
         SELECT 1 FROM plan_revenue_charges c WHERE c.plan_id = m.operations_id AND c.account_id = m.account_id
       );
   UPDATE plan_revenue_charges c SET rate = 0.02, product_kinds = '["program"]'
-    FROM cyc0053_moves m
+    FROM cyc0057_moves m
     WHERE m.scholarship AND c.plan_id = m.operations_id AND c.account_id = m.account_id;
-  DELETE FROM plan_budget_lines b USING cyc0053_moves m
+  DELETE FROM plan_budget_lines b USING cyc0057_moves m
     WHERE m.id = b.id AND m.scholarship AND m.operations_id IS NOT NULL;
 
   UPDATE plan_budget_lines b SET cost_center_type = 'fundraising', cost_center_id = NULL
-    FROM cyc0053_moves m WHERE m.id = b.id AND m.kind = 'budget' AND NOT m.scholarship AND m.fundraising;
+    FROM cyc0057_moves m WHERE m.id = b.id AND m.kind = 'budget' AND NOT m.scholarship AND m.fundraising;
   UPDATE plan_budget_lines b SET cost_center_type = 'pool', cost_center_id = m.pool_id
-    FROM cyc0053_moves m
+    FROM cyc0057_moves m
     WHERE m.id = b.id AND m.kind = 'budget' AND NOT m.scholarship AND NOT m.fundraising AND m.pool_id IS NOT NULL;
   UPDATE plan_labor_lines b SET cost_center_type = 'fundraising', cost_center_id = NULL
-    FROM cyc0053_moves m WHERE m.id = b.id AND m.kind = 'labor' AND m.fundraising;
+    FROM cyc0057_moves m WHERE m.id = b.id AND m.kind = 'labor' AND m.fundraising;
   UPDATE plan_labor_lines b SET cost_center_type = 'pool', cost_center_id = m.pool_id
-    FROM cyc0053_moves m WHERE m.id = b.id AND m.kind = 'labor' AND NOT m.fundraising AND m.pool_id IS NOT NULL;
+    FROM cyc0057_moves m WHERE m.id = b.id AND m.kind = 'labor' AND NOT m.fundraising AND m.pool_id IS NOT NULL;
 
   ALTER TABLE plan_revenue_charges ENABLE TRIGGER USER;
   ALTER TABLE plan_labor_lines ENABLE TRIGGER USER;
   ALTER TABLE plan_budget_lines ENABLE TRIGGER USER;
 
   -- The results trigger lets a draft's results go while the hook's flag is on.
-  SELECT array_agg(DISTINCT financial_plan_id) INTO drafts FROM cyc0053_moves;
+  SELECT array_agg(DISTINCT financial_plan_id) INTO drafts FROM cyc0057_moves;
   PERFORM set_config('cyc.writing_results', 'on', true);
   FOREACH t IN ARRAY ARRAY[${RESULTS.map(literal).join(", ")}] LOOP
     IF to_regclass(t) IS NOT NULL THEN

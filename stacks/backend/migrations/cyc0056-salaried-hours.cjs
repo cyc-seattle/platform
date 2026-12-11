@@ -53,8 +53,8 @@ BEGIN
     ADD COLUMN pool_id uuid CONSTRAINT plan_salaried_bookings_pool_id_foreign REFERENCES plan_pools (id);
 
   -- Each position's hours on programs, and the pool its management and general hours go to.
-  DROP TABLE IF EXISTS cyc0052_positions;
-  CREATE TEMP TABLE cyc0052_positions ON COMMIT DROP AS
+  DROP TABLE IF EXISTS cyc0056_positions;
+  CREATE TEMP TABLE cyc0056_positions ON COMMIT DROP AS
     SELECT s.id, s.plan_id, s.annual_salary_cents, s.paid_hours_per_year, coalesce(s.ga_share, 0) AS ga_share, s.remainder_pool_id,
         coalesce(
           s.remainder_pool_id,
@@ -76,7 +76,7 @@ BEGIN
           WHEN program_hours > 0 AND ga_share < 1 THEN round(program_hours * ga_share / (1 - ga_share), 1)
           ELSE coalesce(nullif(paid_hours_per_year, 0), 1)
         END
-      FROM cyc0052_positions
+      FROM cyc0056_positions
       WHERE pool_id IS NOT NULL AND (
         (program_hours > 0 AND ga_share > 0)
         OR (program_hours <= 0 AND coalesce(annual_salary_cents, 0) <> 0)
@@ -100,7 +100,7 @@ BEGIN
 
   -- The results trigger lets a draft's results go while the hook's flag is on.
   SELECT array_agg(DISTINCT p.financial_plan_id) INTO drafts
-    FROM cyc0052_positions s JOIN plans p ON p.id = s.plan_id
+    FROM cyc0056_positions s JOIN plans p ON p.id = s.plan_id
     JOIN financial_plans f ON f.id = p.financial_plan_id AND f.status = 'draft';
   PERFORM set_config('cyc.writing_results', 'on', true);
   FOREACH t IN ARRAY ARRAY[${RESULTS.map(literal).join(", ")}] LOOP

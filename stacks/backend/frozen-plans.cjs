@@ -1308,7 +1308,7 @@ async function copyParent(config, db, setId) {
         // Next year's planned session and term aren't this year's catalog session and term.
         if (table === PLAN_SESSIONS && parent.fiscal_year !== set.fiscal_year) copy.session_id = null;
         if (table === PLAN_TERMS && parent.fiscal_year !== set.fiscal_year) copy.term_id = null;
-        // A cost on the whole club, from before the triggers refused one, goes where cyc0053 moved a draft's.
+        // A cost on the whole club, from before the triggers refused one, goes where cyc0057 moved a draft's.
         const where = offTheClub(table, row);
         if (where) Object.assign(copy, { cost_center_type: where.type, cost_center_id: where.id });
         copyOf.set(row.id, copy.id);
@@ -1350,7 +1350,7 @@ async function copyParent(config, db, setId) {
           .map((row) => ({ table, row })),
       );
     }
-    // Scholarships are a share of programs' revenue, as cyc0053 made a draft's.
+    // Scholarships are a share of programs' revenue, as cyc0057 made a draft's.
     const plan = copyOf.get(offTheClub.operations);
     for (const account of plan === undefined ? [] : scholarships) {
       const charge = { rate: 0.02, product_kinds: JSON.stringify(["program"]) };

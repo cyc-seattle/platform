@@ -1,6 +1,6 @@
 import { PGlite } from "@electric-sql/pglite";
 import { describe, expect, it } from "vitest";
-import { RESULTS, up } from "../stacks/backend/migrations/cyc0053-costs-off-the-club.cjs";
+import { RESULTS, up } from "../stacks/backend/migrations/cyc0057-costs-off-the-club.cjs";
 
 // Each draft's costs on the whole club move to where a program, a pool or Fundraising bears them, in a real Postgres
 // (PGlite), with triggers like the frozen-plans hook's that refuse every write to a plan's rows, and to results while
