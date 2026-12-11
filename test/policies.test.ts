@@ -660,7 +660,7 @@ describe("a person's login", () => {
     expect(held.filter((rule) => rule.collection === "directus_users" && rule.action !== "read")).toEqual([]);
   });
 
-  it("leaves every other field of a person to a CRM Writer, but who's in a household: an adult's through its companion", () => {
+  it("leaves every other field of a person to a CRM Writer, but who's in a household and an email: an adult's through its companion", () => {
     const update = named("CRM Writer").rules.find((rule) => rule.collection === "people" && rule.action === "update");
     expect([...(update?.fields ?? []), "logins", "household_id", ...MINOR_RED_FIELDS["people"]!].sort()).toEqual(
       fieldsOf("people").sort(),
@@ -668,7 +668,8 @@ describe("a person's login", () => {
     const adults = companionPolicies(schemas)
       .find(({ name }) => name === "CRM Writer: adults")!
       .rules.find((rule) => rule.collection === "people" && rule.action === "update");
-    expect([...(adults?.fields ?? []), "logins", "household_id"].sort()).toEqual(fieldsOf("people").sort());
+    // Only an admin or a sync changes an email: the group-policies hook links a new login by it.
+    expect([...(adults?.fields ?? []), "logins", "household_id", "email"].sort()).toEqual(fieldsOf("people").sort());
   });
 });
 

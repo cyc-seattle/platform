@@ -51,6 +51,7 @@ export function extensionDirs(extensions: DirectusExtensions): ExtensionDir[] {
     hook("frozen-plans", "frozen-plans.cjs", extensions.frozenPlans, extensions.engine),
     hook("catalog-rules", "catalog-rules.cjs", { form990Lines: FORM_990_LINES }),
     hook("school-choice", "school-choice.cjs", {}),
+    hook("crew-adults", "crew-adults.cjs", {}),
     hook("link-preview", "link-preview.cjs", {}),
     hook("website-publish", "website-publish.cjs", extensions.websitePublish),
     extension("cents-as-dollars", "display", "cents-display.mjs"),

@@ -18,6 +18,10 @@ Feature: Crew
   The Crew policies show anyone's name, so a Crew Writer can pick someone for Crew, and an adult's
   email, but never a child's. crm.feature says who counts as an adult.
 
+  Someone on Crew counts as an adult, even with no date of birth on file, so a Crew Writer puts
+  someone on Crew only if their date of birth on file shows they're 18 or over. An admin adds anyone
+  else.
+
   A group gives each of these, and an admin adds its members by hand. A committee, such as the
   Finance Committee, is a group too. Being on Crew or holding a position gives no access, and puts
   no one in a group.
@@ -68,6 +72,14 @@ Feature: Crew
     Example: Only an admin changes groups
       Given a user with the Crew Writer policy
       Then they can't add, see, edit, or delete groups
+
+  Rule: Only an admin puts someone on Crew without a date of birth on file that shows they're an adult
+
+    Example: A Crew Writer can't put a child on Crew
+      Given a user with the Crew Writer policy
+      And an adult and a child, each with their details and a Clubspot sign-up form
+      When they put the child, or someone with no date of birth on file, on Crew
+      Then the CRM doesn't allow it
 
   Rule: The Crew policies show an adult's email, but not a child's
 

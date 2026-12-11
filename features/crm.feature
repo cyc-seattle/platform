@@ -22,7 +22,8 @@ Feature: The CRM
   sailors' answers to the sign-up questions, which can hold anything, or a registration's discount,
   which is financial aid. A parent sees their child's details, and so does someone in their
   household, so a CRM Writer doesn't list who's a sailor's parent or who's in a household: the
-  Clubspot sync and admins do.
+  Clubspot sync and admins do. Signing in for the first time links a login to the person with its
+  email, so only admins and the syncs change an email.
   - Medical Reader: can see sailors' medical information, but can't change it.
   - Medical Writer: can change sailors' medical information.
 
@@ -148,16 +149,20 @@ Feature: The CRM
       When they look up the child's emergency contact by name through the link
       Then they don't see who the child's emergency contacts are
 
-  Rule: A CRM Writer can change an adult's private details, but not a child's, and can't move a child's to someone else
+  Rule: A CRM Writer can change an adult's address and phone, but not a child's, and can't move a child's details to someone else
 
     Background:
       Given a user with the CRM Writer policy
       And an adult and a child, each with their details and a Clubspot sign-up form
 
-    Example: A CRM Writer can change an adult's email, but not a child's
+    Example: A CRM Writer can't change a child's email
       When they change the child's email
       Then the CRM doesn't allow it
-      But they can change the adult's email
+
+    Example: A CRM Writer can't change a parent's email
+      Given the child's parent, with no date of birth on file
+      When they change the parent's email
+      Then the CRM doesn't allow it
 
     Example: A CRM Writer can't change a child's extra email
       When they change the child's extra email

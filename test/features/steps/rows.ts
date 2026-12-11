@@ -378,7 +378,9 @@ export const builders: Record<string, (fixed: Row) => Promise<Row>> = {
   // A person is on Crew once, so each crew member gets a person of its own.
   crew_members: async () => ({
     id: randomUUID(),
-    person_id: (await adminCreate("people", await newRow("people", { first_name: "Casey" }))).id,
+    person_id: (
+      await adminCreate("people", await newRow("people", { first_name: "Casey", date_of_birth: "1980-01-01" }))
+    ).id,
   }),
   crew_positions: async () => ({ id: randomUUID(), name: `Position ${key("position")}` }),
   crew_terms: async () => ({

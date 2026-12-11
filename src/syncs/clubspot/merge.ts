@@ -143,8 +143,6 @@ export interface MergeRelatedData {
   crewMembers: readonly MergePersonReference[];
   /** `directus_users` rows, each a login of someone in the group. */
   logins: readonly MergePersonReference[];
-  /** `group_members` rows: the groups whose policies a member's logins get. */
-  groupMembers: readonly MergePersonReference[];
 }
 
 export interface MergeUpdateStep {
@@ -469,30 +467,17 @@ function mergedCountsAsAdult(people: readonly MergePerson[], related: MergeRelat
   return people.some((person) => countsAsAdult(person, related, asOf));
 }
 
-/**
- * Whether a merge would hand someone's login a family or groups it hasn't got: a member has a login, and another member
- * has one too, is someone's guardian, or is in a group. A login's person decides what it sees (docs/access.md), and a
- * CRM Writer can rename their own person to anyone's name and approve the finding, so an admin merges these by hand.
- */
-function accessWouldMove(people: readonly MergePerson[], related: MergeRelatedData): boolean {
-  const grants = (person: MergePerson) =>
-    related.logins.some((login) => login.person_id === person.id) ||
-    related.contacts.some((contact) => contact.contact_id === person.id && contact.relationship_type === "guardian") ||
-    related.groupMembers.some((member) => member.person_id === person.id);
-  return people.some(
-    (withLogin) =>
-      related.logins.some((login) => login.person_id === withLogin.id) &&
-      people.some((other) => other.id !== withLogin.id && grants(other)),
-  );
-}
-
-export type MergeRefusal = "dates_of_birth_differ" | "minor_into_adult" | "child_made_adult" | "access_would_move";
+export type MergeRefusal =
+  "dates_of_birth_differ" | "minor_into_adult" | "child_made_adult" | "member_has_login" | "crew_needs_adult_birthday";
 
 /**
  * Why a group mustn't merge, or null. A merge puts every member's details on the keeper, so merging a minor into an
  * adult would show the minor's details to everyone who sees an adult's (cyc-seattle/platform#526). Once the dates of
  * birth agree, the keeper takes a minor's, so it's the keeper that counts as an adult with none that's caught here.
  * Nor may a member who isn't counted as an adult become one, by taking a date of birth, guardian link or crew row.
+ * A login sees its own person, so a merge would show it every other member's details, and a CRM Writer can give their
+ * own person anyone's name: a member with a login never merges, and an admin merges them by hand. A place on Crew
+ * needs an adult date of birth (the crew-adults hook), so it moves only to a keeper with one.
  */
 export function mergeRefusal(
   keeper: MergePerson,
@@ -509,7 +494,12 @@ export function mergeRefusal(
   if (minorDuplicate && countsAsAdult(keeper, related, asOf)) return "minor_into_adult";
   const childMember = people.some((person) => !countsAsAdult(person, related, asOf));
   if (childMember && mergedCountsAsAdult(people, related, asOf)) return "child_made_adult";
-  return accessWouldMove(people, related) ? "access_would_move" : null;
+  if (people.some((person) => related.logins.some((login) => login.person_id === person.id))) return "member_has_login";
+  const crewMoves = duplicates.some((duplicate) =>
+    related.crewMembers.some((member) => member.person_id === duplicate.id),
+  );
+  const adultKeeper = keeper.date_of_birth !== null && !isMinorByDateOfBirth(keeper, asOf);
+  return crewMoves && !adultKeeper ? "crew_needs_adult_birthday" : null;
 }
 
 /**

@@ -156,9 +156,26 @@ Step("they change the child's email", () => {
   });
 });
 
-Step("they can change the adult's email", async () => {
-  const { status, body } = await changeEmail(thePeople().adult.personId);
-  expect(status, JSON.stringify(body)).toBe(200);
+Step("they change the parent's email", () => {
+  expectRefusal(async () => {
+    const { status, body } = await changeEmail(parent ?? expect.fail("No Given has made the parent."));
+    expect(status, JSON.stringify(body)).toBe(403);
+  });
+});
+
+Step("they put the child, or someone with no date of birth on file, on Crew", () => {
+  expectRefusal(async () => {
+    const { adult, child } = thePeople();
+    const nobody = (await adminCreate("people", { first_name: "Nobody", last_name: `Test ${runId}` })).id;
+    for (const personId of [child.personId, nobody]) {
+      await refusedWrite("POST", "/items/crew_members", { person_id: personId });
+    }
+    // Nor by moving an adult's place on Crew to the child.
+    const place = await adminCreate("crew_members", { person_id: adult.personId });
+    await refusedWrite("PATCH", itemPath("crew_members", place.id), { person_id: child.personId });
+    const kept = await (await admin()).ok("GET", `${itemPath("crew_members", place.id)}?fields=person_id`);
+    expect(kept.person_id).toBe(adult.personId);
+  });
 });
 
 async function withoutBirthday(name: string) {

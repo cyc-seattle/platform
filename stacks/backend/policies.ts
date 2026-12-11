@@ -71,6 +71,13 @@ export function fieldsIn(schemas: LoadedSchema[], collection: string): string[] 
  */
 const ADMIN_ONLY: Record<string, string[]> = { people: ["logins", "household_id"], households: ["members"] };
 
+/**
+ * Fields only an admin or a sync changes, though a writer sets them on a new row. The group-policies hook links a new
+ * login to the one person with its email, so a writer who changed a parent's email to their own would get the parent's
+ * family.
+ */
+const ADMIN_CHANGED: Record<string, string[]> = { people: ["email"] };
+
 /** Catalog collections only an admin changes: the IRS's Form 990 lines, which the catalog-rules hook fills. */
 export const ADMIN_CATALOG = ["form_990_lines"];
 
@@ -621,7 +628,10 @@ function adultRules(schemas: LoadedSchema[], actions: readonly ("read" | "update
       fields: fieldsIn(schemas, collection).filter(
         (field) =>
           !alwaysRed(schemas, collection).includes(field) &&
-          !(action === "update" && (ADMIN_ONLY[collection] ?? []).includes(field)),
+          !(
+            action === "update" &&
+            [...(ADMIN_ONLY[collection] ?? []), ...(ADMIN_CHANGED[collection] ?? [])].includes(field)
+          ),
       ),
     })),
   );
@@ -652,7 +662,8 @@ export function companionPolicies(schemas: LoadedSchema[]): PolicyData[] {
       key: "crm-writer-adults",
       name: "CRM Writer: adults",
       icon: "person_edit",
-      description: "Given with CRM Writer: sees and changes an adult's date of birth and contact details.",
+      description:
+        "Given with CRM Writer: sees an adult's date of birth and contact details, and changes them but for their email.",
       // Clubspot's forms stay read-only.
       rules: adultRules(schemas, ["read", "update"]).filter(
         (rule) => rule.action === "read" || rule.collection !== PARTICIPANTS,

@@ -40,7 +40,6 @@ function related(overrides: Partial<MergeRelatedData> = {}): MergeRelatedData {
     googleGroupMemberships: [],
     logins: [],
     crewMembers: [],
-    groupMembers: [],
     ...overrides,
   };
 }

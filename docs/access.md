@@ -135,8 +135,8 @@ but never changes one. The directory, `schemas/directory.yaml`, is the organizat
 One field is held back: no policy a person can hold sets a login's person,
 `directus_users.person_id`, or the list of a person's logins, `people.logins`, because a login's
 person decides whose family and groups' policies it gets. Only an admin or the group hook sets it.
-The Clubspot sync's own policy moves a linked login, since a merge moves a duplicate's logins onto
-the person it keeps.
+The Clubspot sync's own policy can move a linked login, as a merge's plan does, but the sync never
+merges a group with a login in it.
 
 To add a policy, add a `PolicyData` to `groupPolicies`, or to the list a role gets. `declarePolicy` in
 `stacks/backend/index.ts` declares it once, with its rules, and attaches it to each role it's given
@@ -190,19 +190,25 @@ sign-up form, contact details included, onto whoever it's linked to. A CRM Write
 `unlinked_participant` asks an admin to link it. The Clubspot sync won't merge a group whose
 dates of birth differ, that would put a minor's details on someone who counts as an adult, or that would
 make someone who doesn't count as an adult one, by a date of birth, guardian link or place on Crew they
-take from the others. Nor will it merge a group where someone has a login and someone else has a login,
-is someone's guardian or is in a group: the merge would give a login another person's family or groups,
-and a CRM Writer can rename their own person to anyone's name. It reopens the finding instead, and an
-admin merges those by hand.
+take from the others. A login sees its own person, so a merge would show it every other member's details,
+and a CRM Writer can give their own person anyone's name: a group where anyone has a login never merges.
+Nor does a duplicate's place on Crew move to a keeper without an adult date of birth. The sync reopens
+the finding instead, and an admin merges those by hand.
+
+Only admins and the syncs change a person's email. A CRM Writer sets one on a new person,
+but never changes one: the group-policies hook links a new login to the one person with its email, so
+a CRM Writer who changed a parent's email to their own could sign in as that parent.
+
+Someone on Crew counts as an adult with no date of birth on file, so the `crew-adults` hook lets anyone
+but an admin put a person on Crew, or move a place on Crew to them, only if their date of birth on file
+shows they're 18 or over.
 
 The query guard refuses a filter, sort, group or aggregate on a private field to a CRM or Crew user
 who isn't on the Crew or Staff role, an adult's included, and a relational filter or sort through
 `contacts`, which they read only in part, such as people filtered by their emergency contacts.
 
-Two more risks are known and accepted. A Crew Writer can make a child with
-no date of birth an adult, by adding them to Crew. And a junior instructor under 18 on Crew with no date of birth on file counts as an
-adult. CRM and Crew Writers are people an admin trusts, the change log is the check, and a date of
-birth on file settles it.
+One more risk is known and accepted: a junior instructor under 18 whom an admin put on Crew with no
+date of birth on file counts as an adult. A date of birth on file settles it.
 
 ## Link previews
 
