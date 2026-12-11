@@ -251,7 +251,7 @@ describeAccessFeature("clubspot.feature", {
         source: "clubspot-sync",
         kind: "duplicate_person",
         subject: keeperId,
-        detail: `Merge Sailor ${runId}: ${[keeperId, duplicateId].map((id) => `${id} (dob unknown)`).join(", ")}`,
+        detail: `2 people: ${keeperId}, ${duplicateId}`,
         status: "approved",
         fingerprint: key("fingerprint"),
       });

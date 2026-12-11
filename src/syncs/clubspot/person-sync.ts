@@ -57,6 +57,7 @@ const CANDIDATE_LIMIT = 50;
 /** `truncated` is true when some underlying search hit `CANDIDATE_LIMIT`, even after a union hides it behind a larger total. */
 interface CandidateSearchResult<T> {
   candidates: T[];
+  /** Which fields the search matched on, never their values, since it's logged (cyc-seattle/platform#509). */
   filterDescription: string;
   truncated: boolean;
 }
@@ -449,8 +450,7 @@ export class PersonSync {
       // was itself capped with no match - a short last name (or a common email domain) can still
       // silently create a duplicate person.
       winston.warn(
-        `Candidate search for ${fields.first_name} ${fields.last_name} hit the ${CANDIDATE_LIMIT}-row limit with no match (${filterDescription}); a match may exist beyond it`,
-        { firstName: fields.first_name, lastName: fields.last_name, email: fields.email },
+        `A candidate search on ${filterDescription} hit the ${CANDIDATE_LIMIT}-row limit with no match; a match may exist beyond it`,
       );
     }
 
@@ -579,7 +579,7 @@ export class PersonSync {
       });
       return {
         candidates,
-        filterDescription: `last_name _icontains "${lastName}"`,
+        filterDescription: "last_name",
         truncated: candidates.length === CANDIDATE_LIMIT,
       };
     }
@@ -641,7 +641,7 @@ export class PersonSync {
 
     return {
       candidates: [...byId.values()],
-      filterDescription: `email _icontains "${email}" or contact_points.normalized _eq "${normalized ?? email}"`,
+      filterDescription: "email or contact_points.normalized",
       truncated:
         people.length === CANDIDATE_LIMIT || contactPoints.length === CANDIDATE_LIMIT || secondaryPeopleTruncated,
     };
@@ -674,10 +674,9 @@ export class PersonSync {
       }
     }
 
-    const descriptions = [
-      emailResult?.filterDescription,
-      lastName ? `last_name _icontains "${lastName}"` : undefined,
-    ].filter((description): description is string => description !== undefined);
+    const descriptions = [emailResult?.filterDescription, lastName ? "last_name" : undefined].filter(
+      (description): description is string => description !== undefined,
+    );
     return {
       candidates: [...byId.values()],
       filterDescription: descriptions.length > 0 ? descriptions.join(" or ") : "no email or last name",
@@ -698,10 +697,10 @@ export class PersonSync {
     const filter: Record<string, { _eq: string } | { _icontains: string }> = {
       date_of_birth: { _eq: dateOfBirth },
     };
-    let filterDescription = `date_of_birth _eq "${dateOfBirth}"`;
+    let filterDescription = "date_of_birth";
     if (lastName) {
       filter["last_name"] = { _icontains: lastName };
-      filterDescription += ` and last_name _icontains "${lastName}"`;
+      filterDescription += " and last_name";
     }
     const candidates = await this.directus.readItems<PersonRow>("people", { filter, limit: CANDIDATE_LIMIT });
     return { candidates, filterDescription, truncated: candidates.length === CANDIDATE_LIMIT };
