@@ -40,6 +40,7 @@ import {
   findUnexpectedMembers,
   type GsuiteAuditFinding,
   isTeamGroup,
+  personIdsByEmail,
   plannedGroupMembers,
 } from "./audit.ts";
 import { findSettingsDrift, type SettingsReader } from "./audit-settings.ts";
@@ -156,6 +157,7 @@ export async function runAudit(options: RunAuditOptions): Promise<void> {
   // active-camp plan for every group's check.
   const candidatePeople = candidateMemberPeople(tables, now);
   const secondaryEmails = findSecondaryEmailAddresses(candidatePeople, tables.contactPoints);
+  const known = personIdsByEmail(tables.people, tables.contactPoints);
 
   const [accessGroups, accessGroupMembers] = await readAccessGroups(directus);
   // Someone in a group that fills a Google Group is skipped there if their email isn't usable, too.
@@ -208,14 +210,14 @@ export async function runAudit(options: RunAuditOptions): Promise<void> {
         group.email,
         directory,
       );
-      if (plan.massRemoval) findings.push(findMassRemoval(group, `The group ${accessGroup.name}`, plan.remove));
+      if (plan.massRemoval) findings.push(findMassRemoval(group, `The group ${accessGroup.name}`, plan.remove.length));
     }
 
     if (isTeamGroup(group, tables.raceTeams)) {
       const liveMembers = await directory.listMembers(group.email);
       const planned = plannedGroupMembers(group, tables, now, groupOwners);
-      findings.push(...findUnexpectedMembers(group, planned.all, liveMembers, secondaryEmails));
-      findings.push(...findStaleMembers(group, planned.current, planned.all, liveMembers));
+      findings.push(...findUnexpectedMembers(group, planned.all, liveMembers, secondaryEmails, known));
+      findings.push(...findStaleMembers(group, planned.current, planned.all, liveMembers, known));
       // A contested Google Group is filled from no source, so it takes no one out either.
       if (!contested.has(group.id as string)) {
         const sharing = tables.raceTeams.flatMap((team) =>
@@ -231,7 +233,7 @@ export async function runAudit(options: RunAuditOptions): Promise<void> {
         );
         if (removals.massRemoval) {
           const names = sharing.map((id) => raceTeamName(id, tables.raceTeams, tables.programGroups)).join(", ");
-          findings.push(findMassRemoval(group, `Ended Crew terms for ${names}`, removals.remove));
+          findings.push(findMassRemoval(group, `Ended Crew terms for ${names}`, removals.remove.length));
         }
       }
     }

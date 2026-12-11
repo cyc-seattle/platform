@@ -120,7 +120,7 @@ Feature: Plans
   charter more of a class it doesn't own.
 
   A planner is also warned about each Program Plan line that moves a cost off the area's programs:
-  a line charged to an indirect cost pool or to the organization. A Plan Admin looks over these before they make a
+  a line charged to an indirect cost pool or to Fundraising. A Plan Admin looks over these before they make a
   plan active. Lines in the Operations Plan never get these warnings, because only a Plan Admin
   changes the Operations Plan.
 
@@ -133,8 +133,8 @@ Feature: Plans
   one by mistake.
 
   Plans include wages and bonus rates. Wages are what each staff level in the catalog is paid per
-  hour, $0 for a volunteer, and what each salaried position is paid per year, for the hours a year
-  they're expected to work. A salaried coach can also be paid by the hour for
+  hour, $0 for a volunteer, and what each salaried position is paid per year. A salaried coach can
+  also be paid by the hour for
   coaching, on top of their salary, at their own hourly rate. Bonus rates set the bonus a director
   earns on each program they run: a share of its bonus base, the money it makes after its direct
   costs and its shared costs. Its shared costs are its shared cost rate, set for the year, on its MTDC,
@@ -144,7 +144,8 @@ Feature: Plans
   The Operations Plan also lists the payroll taxes the organization pays on its staff, each the way
   it's collected, and each its own line on the P&L. Most are a share of wages, such as Social
   Security, Medicare, and Washington's unemployment tax. L&I, Washington's workers' comp, is an amount
-  for each hour worked: each hour a coach is paid for, and each of a salaried person's hours a year.
+  for each hour worked: each hour a coach is paid for, and each hour a salaried person's salary is
+  shared by.
   Volunteers are paid nothing, so their hours cost no L&I, and a bonus pays for no hours, so it costs
   none either. A tax on wages is charged on every wage, with no yearly cap on each person's wages,
   such as Social Security's.
@@ -387,10 +388,10 @@ Feature: Plans
       Examples:
         | that                              |
         | charged to an indirect cost pool  |
-        | charged to the organization       |
+        | charged to Fundraising            |
 
     Example: The same line in the Operations Plan
-      Given a draft Financial Plan whose Operations Plan has a line charged to the organization
+      Given a draft Financial Plan whose Operations Plan has a line charged to an indirect cost pool
       When a planner calculates the P&L
       Then the planner isn't warned about the line
 
@@ -575,6 +576,17 @@ Feature: Plans
       When they add a powerboat to the Operations Plan as a budget line
       Then they're told that it goes in the capital list
 
+  Rule: Every cost is borne by a program, a program area, a pool or Fundraising, never the whole club
+
+    No program bears a cost on the whole club, so the club holds only revenue no program earns, such as donations.
+    Fundraising bears what the club spends to raise money, which is never charged to programs.
+
+    Example: A cost can't be charged to the whole club
+      Given a user with the Admin role
+      And a draft Financial Plan
+      When they add storage to the Operations Plan, charged to the whole club
+      Then they're told that a cost goes on a program, a program area, a pool or Fundraising
+
   Rule: The organization's totals show revenue, expenses and the change in net assets, then capital purchases and the net change in cash
 
     Example: A capital purchase comes out of the change in net assets
@@ -708,14 +720,14 @@ Feature: Plans
       When a planner calculates the P&L
       Then the offering pays no L&I
 
-  Rule: A salaried person's hours a year cost L&I where their salary is charged
+  Rule: A salaried person's hours cost L&I where their salary is charged
 
-    Example: An offering pays L&I on all the hours of the salaried coach it shares no one with
+    Example: An offering pays L&I on the hours its salaried coach coaches it
       Given L&I of $0.50 for each hour worked
-      And a salaried director on a $20,000 salary, for 500 hours a year
+      And a salaried director on a $30,000 salary
       And an offering with 10 practices of 3 hours, each in a block the director coaches
       When a planner calculates the P&L
-      Then the offering pays $250.00 of L&I
+      Then the offering pays $15.00 of L&I
 
   Rule: The P&L costs only the staff and boats each block is given
 
@@ -745,10 +757,10 @@ Feature: Plans
 
     Example: A salaried coach and an hourly coach on one block
       Given Guppies have a coach for every 5 sailors
-      And a salaried director on a $20,000 salary, for 500 hours a year
+      And a salaried director on a $30,000 salary
       And a Guppies offering for up to 10 sailors that expects 5, with a practice from 9am to noon, in a block the director coaches with a coach paid $20 an hour
       When a planner calculates the P&L
-      Then the offering pays $20,000 of the director's salary
+      Then the offering pays $30,000 of the director's salary
       And the offering pays $60 of coaches' wages
 
   Rule: A block's boats, its own and chartered, cost what it's given, however many sailors are expected
@@ -843,45 +855,45 @@ Feature: Plans
       When a planner calculates the P&L
       Then the offering pays $12 of boat upkeep
 
-  Rule: A salaried person's salary is shared by the programs they work on, by their share of the hours
+  Rule: A salaried person's salary is shared by what their hours go to, by their share of the hours
 
-    A salaried person is paid a salary, not by the hour, so the programs they work on share all of
-    it, however many hours that is. Their share for management and general comes off the top, and
-    stays with the organization.
+    A salaried person is paid a salary, not by the hour, so what their hours go to shares all of it,
+    however many hours that is: the offerings they coach, and the programs, program areas and pools
+    their hours are booked to. Their hours for management and general are booked to its pool.
 
-    Example: Two offerings share their salaried coach's salary by the hours they're coached
-      Given a salaried director on a $20,000 salary, for 500 hours a year, with 25% on management and general
+    Example: Two offerings and management and general share a salaried coach's salary by their hours
+      Given a salaried director on a $30,000 salary
       And an offering with 10 practices of 3 hours, each in a block the director coaches
       And a second offering with 10 practices of 2 hours, each in a block the director coaches
+      And 50 of the director's hours booked to management and general
       When a planner calculates the P&L
       Then the offering pays $9,000 of the director's salary
       And the second offering pays $6,000 of the director's salary
-      And $5,000 of the director's salary stays with the organization
+      And $15,000 of the director's salary goes to management and general
 
-    Example: A salaried person booked for more than their hours a year is still paid only their salary
-      Given a salaried director on a $20,000 salary, for 100 hours a year, with 25% on management and general
-      And an offering with 30 practices of 3 hours, each in a block the director coaches
+    Example: A salary with no hours to share it stays with the organization, and the planner is told
+      Given a salaried director on a $30,000 salary
       When a planner calculates the P&L
-      Then the offering pays $15,000 of the director's salary
-      And the planner is warned that the director is booked for 115 hours, more than their 100 hours a year
+      Then $30,000 of the director's salary stays with the organization
+      And the planner is warned that the director's salary isn't allocated to anything
 
   Rule: A salaried coach can be paid by the hour for coaching, at their own hourly rate, on top of their salary
 
     Example: A director is paid by the hour for the blocks they coach
-      Given a director on a $20,000 salary, who's paid $30 an hour to coach
+      Given a director on a $30,000 salary, who's paid $30 an hour to coach
       And an offering with 10 practices of 3 hours, each in a block the director coaches by the hour
       When a planner calculates the P&L
       Then the offering pays $900 of coaches' wages
       And the offering pays none of the director's salary
 
     Example: The block's other coaches are paid their staff level's rate
-      Given a director on a $20,000 salary, who's paid $40 an hour to coach
+      Given a director on a $30,000 salary, who's paid $40 an hour to coach
       And an offering with 10 practices of 3 hours, each in a block the director coaches by the hour with a coach paid $30 an hour
       When a planner calculates the P&L
       Then the offering pays $2,100 of coaches' wages
 
     Example: A director with no hourly rate of their own is paid nothing for those hours
-      Given a director on a $20,000 salary, with no hourly rate to coach
+      Given a director on a $30,000 salary, with no hourly rate to coach
       And an offering with 10 practices of 3 hours, each in a block the director coaches by the hour
       When a planner calculates the P&L
       Then the offering pays no coaches' wages
@@ -890,16 +902,16 @@ Feature: Plans
   Rule: A salaried person's pay for the year adds up their salary, their hourly coaching, and their bonus
 
     Example: A director's pay for the year
-      Given a director on a $20,000 salary, who's paid $30 an hour to coach
+      Given a director on a $30,000 salary, who's paid $30 an hour to coach
       And an offering with 10 practices of 3 hours, each in a block the director coaches by the hour
       And a bonus for the director that comes to $5,000
       When a planner calculates the P&L
       Then the director's pay for the year is:
         | pay             | amount  |
-        | salary          | $20,000 |
+        | salary          | $30,000 |
         | hourly coaching | $900    |
         | bonus           | $5,000  |
-        | total           | $25,900 |
+        | total           | $35,900 |
 
   Rule: A salaried coach can't coach two blocks at the same time
 

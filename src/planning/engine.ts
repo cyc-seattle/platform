@@ -338,8 +338,8 @@ function summarizePositions(
         : null;
     const hourlyCents = hourlyTerm === null ? 0 : termCents(hourlyTerm);
     const total = position.annual_salary_cents + hourlyCents + bonus;
-    // The hours behind its pay: its paid hours, and those it coaches by the hour at a rate of its own.
-    const paidHours = (position.paid_hours_per_year ?? 0) + (hourlyCents > 0 ? hourlyHours : 0);
+    // The hours behind its pay: those its salary is allocated to, and those it coaches by the hour at a rate of its own.
+    const paidHours = (charges?.allocated_hours ?? 0) + (hourlyCents > 0 ? hourlyHours : 0);
     return {
       position_id: position.id,
       name: position.name,
@@ -362,7 +362,7 @@ function summarizePositions(
 
 /**
  * How a position's total pay is calculated: its salary, hourly coaching and bonus, then where its salary goes, its
- * coaching and bookings at the salary's hourly equivalent and the rest to its pool.
+ * coaching and each booking by its share of the hours allocated.
  */
 function totalPaySteps(
   salary: number,
@@ -377,12 +377,7 @@ function totalPaySteps(
       : [{ cents: charges.coaching_cents, label: "coaching" }]),
     ...(charges?.bookings ?? []).map((b) => ({ cents: b.cents, label: b.name })),
   ];
-  const rest = salary - parts.reduce((t, p) => t + p.cents, 0);
-  const pool = charges?.remainder_pool;
-  const split =
-    parts.length === 0
-      ? []
-      : [...parts, { cents: rest, label: pool == null ? "rest of salary" : `rest of salary in ${pool}` }];
+  const split = parts.length > 1 ? parts : [];
   const salarySteps = [
     ...(charges?.coaching_cents ? charges.coaching_steps : []),
     ...(charges?.bookings ?? []).flatMap((b) => b.steps),

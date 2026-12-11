@@ -975,8 +975,8 @@ export interface PlanBudgetLines {
   /** A capital purchase, on an asset account, goes in the capital list instead. */
   account_id: string | Accounts;
   function: "program" | "management" | "fundraising" | null;
-  cost_center_type: "offering" | "product" | "program_area" | "pool" | "org";
-  /** Who the cost is charged to: the ID of an offering, a pool, a product or a program area, from the end of its page's web address. Leave it empty for the whole organization. */
+  cost_center_type: "offering" | "product" | "program_area" | "pool" | "fundraising" | "org";
+  /** Who the cost is charged to: the ID of an offering, a pool, a product or a program area, from the end of its page's web address. Leave it empty for Fundraising or the whole organization. */
   cost_center_id: string | null;
   /** In cents: 12500 is $125.00. */
   amount_cents: number;
@@ -1020,8 +1020,8 @@ export interface PlanLaborLines {
   /** The plan this row belongs to. */
   plan_id: string | Plans;
   name: string;
-  cost_center_type: "offering" | "product" | "program_area" | "pool" | "org";
-  /** Who the cost is charged to: the ID of an offering, a pool, a product or a program area, from the end of its page's web address. Leave it empty for the whole organization. */
+  cost_center_type: "offering" | "product" | "program_area" | "pool" | "fundraising";
+  /** Who the cost is charged to: the ID of an offering, a pool, a product or a program area, from the end of its page's web address. Leave it empty for Fundraising. */
   cost_center_id: string | null;
   /** Who does the work. */
   staff_level_id: string | StaffLevels | null;
@@ -1161,7 +1161,7 @@ export interface PlanResultCapital {
 /** Each cost and revenue line in a Financial Plan's P&L. A draft's are worked out again a moment after each change to it, and a frozen one's when it's frozen, and then never change. */
 export interface PlanResultLines {
   id: string;
-  cost_center_type: "offering" | "product" | "program_area" | "pool" | "org";
+  cost_center_type: "offering" | "product" | "program_area" | "pool" | "fundraising" | "org";
   cost_center_id: string | null;
   cost_center_name: string;
   account_id: string | Accounts;
@@ -1313,20 +1313,22 @@ export interface PlanRevenueCharges {
   note: string | null;
 }
 
-/** Hours of a salaried position booked to a product. */
+/** Hours of a salaried position's year, booked to a product, a program area, or an indirect cost pool such as Management and general. Its salary is split over these hours and the hours it coaches on salary. */
 export interface PlanSalariedBookings {
   id: string;
   /** The plan this row belongs to. */
   plan_id: string | Plans;
   position_id: string | PlanSalariedPositions;
-  /** The product the hours are for. Set this or the program area, not both. */
+  /** The product the hours are for. Set one of the product, the program area and the pool. */
   product_id: string | Products | null;
-  /** The program area the hours are for, shared among its offerings. Set this or the product, not both. */
+  /** The program area the hours are for, shared among its offerings. Set one of the product, the program area and the pool. */
   program_area_id: string | ProgramAreas | null;
+  /** The indirect cost pool the hours are for, such as Management and general. Set one of the product, the program area and the pool. */
+  pool_id: string | PlanPools | null;
   hours: string;
 }
 
-/** A salaried position, and where the part of its salary not charged to programs goes. */
+/** A salaried position. Its salary is split over the hours booked to it in Salaried bookings, and the hours it coaches on salary. */
 export interface PlanSalariedPositions {
   id: string;
   /** The plan this row belongs to. */
@@ -1334,11 +1336,6 @@ export interface PlanSalariedPositions {
   name: string;
   /** In cents: 12500 is $125.00. */
   annual_salary_cents: number;
-  paid_hours_per_year: number | null;
-  /** The share of its salary that is management and general. 0.2 means 20%. */
-  ga_share: string | null;
-  /** The pool that takes the salary its hours don't charge to programs. */
-  remainder_pool_id: string | PlanPools | null;
   /** What this position is paid an hour to coach an offering that pays its salaried coach by the hour, instead of the offering's coach level. Leave empty to use the level. In cents: 12500 is $125.00. */
   hourly_coaching_rate_cents: number | null;
   /** The person in the position, if it's filled. */

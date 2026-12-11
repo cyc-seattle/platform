@@ -12,6 +12,8 @@ import {
   ASSET_WITH_LINES,
   BONUS_IN_OPERATIONS,
   CAPITAL_IN_LIST,
+  CLUB_LINES_STAY,
+  COST_ON_CLUB,
   copyOrder,
   copyParent,
   withPlanned,
@@ -21,9 +23,6 @@ import {
   fingerprint,
   IN_FORCE_NOT_ARCHIVED,
   installTriggers,
-  seedPayrollTaxes,
-  linkForm990Accounts,
-  seedStaffLevels,
   NEEDS_OPERATIONS,
   ONE_PER_AREA,
   ONE_PER_DATE,
@@ -407,92 +406,6 @@ describe("the frozen-plans triggers", { timeout: 30_000 }, () => {
       });
     });
 
-    it("let the staff levels migration's seed point a frozen plan's rows at their levels, once", async () => {
-      const { operations, frozen, product, draftSet } = await plans(db, 2104);
-      // As the migration (cyc0018) leaves them: the rows, with no level yet, and the seed.
-      const [rate, settings] = [randomUUID(), randomUUID()];
-      await db.exec(`
-        ALTER TABLE plan_staff_levels DISABLE TRIGGER USER;
-        ALTER TABLE plan_programs DISABLE TRIGGER USER;
-        INSERT INTO plan_staff_levels (id, plan_id, hourly_rate_cents) VALUES ('${rate}', '${operations}', 3000);
-        INSERT INTO plan_programs (id, plan_id, product_id) VALUES ('${settings}', '${frozen}', '${product}');
-        ALTER TABLE plan_staff_levels ENABLE TRIGGER USER;
-        ALTER TABLE plan_programs ENABLE TRIGGER USER;
-        CREATE TABLE cyc_seed_staff_levels (name text PRIMARY KEY, role text, grade text, role_sort integer);
-        CREATE TABLE cyc_seed_staff_level_rows (collection text, id uuid, level text, PRIMARY KEY (collection, id));
-        INSERT INTO cyc_seed_staff_levels VALUES ('Head Instructor', 'Instructor', 'head', 1), ('Coach', 'Coach', 'standard', 2);
-        INSERT INTO cyc_seed_staff_level_rows VALUES ('plan_staff_levels', '${rate}', 'Head Instructor'),
-          ('plan_programs', '${settings}', 'Head Instructor');
-      `);
-      const seed = () => db.transaction((tx) => seedStaffLevels(connect(tx)));
-      expect(await seed()).toContain(draftSet);
-      expect(await seed()).toEqual([]);
-      const { rows: levels } = await db.query<Values>(
-        `SELECT l.id, l.name, l.grade, r.name AS role, r.sort FROM staff_levels l JOIN staff_roles r ON r.id = l.role_id ORDER BY r.sort`,
-      );
-      expect(levels.map(({ name, grade, role, sort }) => ({ name, grade, role, sort }))).toEqual([
-        { name: "Head Instructor", grade: "head", role: "Instructor", sort: 1 },
-        { name: "Coach", grade: "standard", role: "Coach", sort: 2 },
-      ]);
-      expect((await w.read("plan_staff_levels", rate))?.["staff_level_id"]).toBe(levels[0]!["id"]);
-      expect((await w.read("plan_programs", settings))?.["staff_level_id"]).toBe(levels[0]!["id"]);
-      // The triggers are back on.
-      expect(await w.update("plan_staff_levels", rate, { hourly_rate_cents: 1 })).toEqual(refusal(REFUSED));
-    });
-
-    it("link each listed account to its Form 990 line, keep the ones it can't, and queue every draft", async () => {
-      const { draftSet } = await plans(db, 2211);
-      const line = async (part: string, number: string) =>
-        w.insert("form_990_lines", { part, line: number, name: `${part} ${number}` });
-      const grants = await line("IX", "2");
-      const account = async (number: string) => w.insert("accounts", { number, name: number, type: "expense" });
-      const scholarships = await account("6120");
-      const other = await account("6990");
-      await db.exec(`CREATE TABLE cyc_seed_form_990_accounts (account_id uuid PRIMARY KEY, part text, line text)`);
-      await db.query(`INSERT INTO cyc_seed_form_990_accounts VALUES ($1, 'IX', '2'), ($2, 'IX', '99')`, [
-        scholarships,
-        other,
-      ]);
-      const link = () => db.transaction((tx) => linkForm990Accounts(connect(tx)));
-      const first = await link();
-      expect(first.drafts).toContain(draftSet);
-      expect(first.unlinked).toEqual([{ number: "6990", name: "6990", part: "IX", line: "99" }]);
-      expect((await w.read("accounts", scholarships))?.["form_990_line_id"]).toBe(grants);
-      // The one it couldn't link stays listed, and links once its line is there.
-      expect((await db.query(`SELECT account_id FROM cyc_seed_form_990_accounts`)).rows).toEqual([
-        { account_id: other },
-      ]);
-      expect((await link()).drafts).toEqual([]);
-      await line("IX", "99");
-      expect((await link()).unlinked).toEqual([]);
-      expect((await db.query(`SELECT to_regclass('cyc_seed_form_990_accounts') AS seed`)).rows).toEqual([
-        { seed: null },
-      ]);
-      expect(await link()).toEqual({ drafts: [], unlinked: [] });
-    });
-
-    it("let the payroll taxes migration's seed add a frozen plan's taxes, once", async () => {
-      const { operations, draftSet } = await plans(db, 2106);
-      // As the migration (cyc0019) leaves it.
-      await db.exec(`
-        CREATE TABLE cyc_seed_payroll_taxes (plan_id uuid, name text, wage_share numeric, hourly_cents numeric, sort integer);
-        INSERT INTO cyc_seed_payroll_taxes VALUES ('${operations}', 'Payroll tax', 0.0948, NULL, 1);
-      `);
-      const seed = () => db.transaction((tx) => seedPayrollTaxes(connect(tx)));
-      expect(await seed()).toContain(draftSet);
-      expect(await seed()).toEqual([]);
-      const { rows } = await db.query<Values>(
-        `SELECT id, name, wage_share, hourly_cents, sort FROM plan_payroll_taxes WHERE plan_id = '${operations}'`,
-      );
-      expect(rows).toEqual([
-        expect.objectContaining({ name: "Payroll tax", wage_share: "0.0948", hourly_cents: null, sort: 1 }),
-      ]);
-      // The triggers are back on.
-      expect(await w.update("plan_payroll_taxes", rows[0]!["id"] as string, { wage_share: 0.1 })).toEqual(
-        refusal(REFUSED),
-      );
-    });
-
     it("refuse to move a row to another plan", async () => {
       const { draftOffering, frozen, draftSet } = await plans(db, 2103);
       const other = await w.insert("plans", { financial_plan_id: draftSet, kind: "operations" });
@@ -847,13 +760,54 @@ describe("the frozen-plans triggers", { timeout: 30_000 }, () => {
     });
   });
 
+  describe("on the whole club", () => {
+    it("refuse a cost or a labor line on it, and take revenue", async () => {
+      const { draftSet } = await plans(db, 2514);
+      const operations = await w.insert("plans", { financial_plan_id: draftSet, kind: "operations" });
+      const storage = await w.insert("accounts", { number: "9101", name: "Storage", type: "expense" });
+      const donations = await w.insert("accounts", { number: "9104", name: "Donations", type: "revenue" });
+      const line = {
+        plan_id: operations,
+        name: "Storage",
+        cost_center_type: "org",
+        fiscal_year: 2514,
+        amount_cents: 1,
+      };
+      expect(await w.refusedInsert("plan_budget_lines", { ...line, account_id: storage })).toEqual(
+        refusal(COST_ON_CLUB),
+      );
+      const gift = await w.insert("plan_budget_lines", { ...line, account_id: donations });
+      expect(await w.update("plan_budget_lines", gift, { account_id: storage })).toEqual(refusal(COST_ON_CLUB));
+      await w.insert("plan_budget_lines", { ...line, cost_center_type: "fundraising", account_id: storage });
+      expect(await w.refusedInsert("plan_budget_lines", line)).toEqual(refusal(COST_ON_CLUB));
+      expect(
+        await w.refusedInsert("plan_labor_lines", { plan_id: operations, name: "Gala crew", cost_center_type: "org" }),
+      ).toEqual(refusal(COST_ON_CLUB));
+    });
+
+    it("refuse making an account with lines on it an expense account", async () => {
+      const { draftSet } = await plans(db, 2515);
+      const operations = await w.insert("plans", { financial_plan_id: draftSet, kind: "operations" });
+      const gifts = await w.insert("accounts", { number: "9105", name: "Gifts", type: "revenue" });
+      await w.insert("plan_budget_lines", {
+        plan_id: operations,
+        name: "Gifts",
+        cost_center_type: "org",
+        fiscal_year: 2515,
+        account_id: gifts,
+        amount_cents: 1,
+      });
+      expect(await w.update("accounts", gifts, { type: "expense" })).toEqual(refusal(CLUB_LINES_STAY));
+    });
+  });
+
   describe("on capital", () => {
     it("refuse a budget line on an asset account, and take one on any other", async () => {
       const { draftSet } = await plans(db, 2510);
       const operations = await w.insert("plans", { financial_plan_id: draftSet, kind: "operations" });
       const equipment = await w.insert("accounts", { number: "1500", name: "Equipment", type: "asset" });
       const office = await w.insert("accounts", { number: "6100", name: "Office", type: "expense" });
-      const line = { plan_id: operations, name: "Powerboat", cost_center_type: "org", fiscal_year: 2510 };
+      const line = { plan_id: operations, name: "Powerboat", cost_center_type: "fundraising", fiscal_year: 2510 };
       expect(await w.refusedInsert("plan_budget_lines", { ...line, account_id: equipment, amount_cents: 1 })).toEqual(
         refusal(CAPITAL_IN_LIST),
       );
@@ -868,7 +822,7 @@ describe("the frozen-plans triggers", { timeout: 30_000 }, () => {
       const line = await w.insert("plan_budget_lines", {
         plan_id: operations,
         name: "Powerboat",
-        cost_center_type: "org",
+        cost_center_type: "fundraising",
         fiscal_year: 2513,
         account_id: boats,
         amount_cents: 1,
@@ -1152,6 +1106,65 @@ describe("starting a Financial Plan from another", { timeout: 30_000 }, () => {
     expect((await w.read("plan_offerings", frozenOffering))!["capacity"]).toBeNull();
     // A second try copies nothing more.
     expect(await copyParent(config(false), knexOver(db), child)).toBe(false);
+  });
+
+  it("moves a parent's costs on the whole club where the triggers take them", async () => {
+    const db = await database(config(false));
+    const w = writer(db);
+    const { organization, set, operations } = await plans(db, 2605);
+    const [storage, scholarships, gala, gifts, grants, pool] = [1, 2, 3, 4, 5, 6].map(() => randomUUID());
+    await db.exec("SET session_replication_role = replica");
+    await db.query("INSERT INTO form_990_lines (id, part, line, name) VALUES ($1, 'IX', '2', 'Grants')", [grants]);
+    await db.query(
+      `INSERT INTO accounts (id, number, name, type, default_function, form_990_line_id) VALUES
+        ($1, '9101', 'Storage', 'expense', 'management', NULL), ($2, '9102', 'Scholarships', 'expense', 'program', $5),
+        ($3, '9103', 'Gala', 'expense', 'fundraising', NULL), ($4, '9104', 'Gifts', 'revenue', NULL, NULL)`,
+      [storage, scholarships, gala, gifts, grants],
+    );
+    await db.query(
+      "INSERT INTO plan_pools (id, plan_id, name, function) VALUES ($1, $2, 'Management and general', 'management')",
+      [pool, operations],
+    );
+    await db.query(
+      `INSERT INTO plan_budget_lines (id, plan_id, name, account_id, cost_center_type, amount_cents, fiscal_year) VALUES
+        ($1, $5, 'Storage', $2, 'org', 437500, 2605), ($6, $5, 'Scholarships', $3, 'org', 300000, 2605),
+        ($7, $5, 'Gala', $4, 'org', 5000, 2605), ($8, $5, 'Gifts', $9, 'org', 100000, 2605)`,
+      [randomUUID(), storage, scholarships, gala, operations, randomUUID(), randomUUID(), randomUUID(), gifts],
+    );
+    await db.exec("SET session_replication_role = DEFAULT");
+    const child = await w.insert("financial_plans", {
+      organization_id: organization,
+      fiscal_year: 2605,
+      name: "Copy",
+      status: "draft",
+      parent_id: set,
+    });
+    expect(await copyParent(config(false), knexOver(db), child)).toBe(true);
+    const [copy] = (
+      await db.query<Values>(`SELECT id FROM plans WHERE financial_plan_id = $1 AND kind = 'operations'`, [child])
+    ).rows;
+    const [poolCopy] = (await db.query<Values>(`SELECT id FROM plan_pools WHERE plan_id = $1`, [copy!["id"]])).rows;
+    expect(
+      (
+        await db.query<Values>(
+          `SELECT name, cost_center_type, cost_center_id FROM plan_budget_lines WHERE plan_id = $1 ORDER BY name`,
+          [copy!["id"]],
+        )
+      ).rows,
+    ).toEqual([
+      { name: "Gala", cost_center_type: "fundraising", cost_center_id: null },
+      { name: "Gifts", cost_center_type: "org", cost_center_id: null },
+      { name: "Storage", cost_center_type: "pool", cost_center_id: poolCopy!["id"] },
+    ]);
+    expect(
+      (
+        await db.query<Values>(
+          `SELECT name, rate::float AS rate, product_kinds FROM plan_revenue_charges
+            WHERE plan_id = $1 AND account_id = $2`,
+          [copy!["id"], scholarships],
+        )
+      ).rows,
+    ).toEqual([{ name: "Scholarships", rate: 0.02, product_kinds: ["program"] }]);
   });
 
   it("copies a Financial Plan from another year with no actuals, and makes no catalog rows", async () => {

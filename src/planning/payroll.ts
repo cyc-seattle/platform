@@ -24,7 +24,6 @@ export function payrollTaxTerm(tax: PlanPayrollTax, wages: number, hours: number
 export function bookPayrollTax(ctx: Context): void {
   const taxes = ctx.payrollTaxes;
   if (taxes.length === 0) return;
-  warnUnpaidHours(ctx, taxes);
   const wages = new Map<
     string,
     Pick<Entry, "cost_center_type" | "cost_center_id" | "function"> & { amount: number; hours: number }
@@ -55,18 +54,4 @@ export function bookPayrollTax(ctx: Context): void {
     }
   }
   ctx.settle();
-}
-
-/** A salary with no paid hours has none for a tax by the hour to be charged on. */
-function warnUnpaidHours(ctx: Context, taxes: PlanPayrollTax[]): void {
-  const hourly = taxes.find((t) => t.hourly_cents != null);
-  if (hourly === undefined) return;
-  for (const position of ctx.data.plan_salaried_positions) {
-    if (position.annual_salary_cents <= 0 || (position.paid_hours_per_year ?? 0) > 0) continue;
-    ctx.warn(
-      "no_paid_hours_for_tax",
-      `${position.name} has no paid hours a year, so no ${hourly.name} on its salary.`,
-      position.id,
-    );
-  }
 }

@@ -11,8 +11,9 @@ export interface MemberAdder {
  * on the Google side of a `--dry-run` run, logging the write instead of making it. */
 export function dryRunMemberAdder(): MemberAdder {
   return {
-    async addMember(groupKey, email, role) {
-      winston.info("Dry run: skipping add group member", { groupKey, email, role });
+    // Not the address: job output goes to Cloud Logging (cyc-seattle/platform#509).
+    async addMember(groupKey, _email, role) {
+      winston.info("Dry run: skipping add group member", { groupKey, role });
       return "added";
     },
   };
@@ -26,8 +27,8 @@ export interface MemberRemover {
 /** Logs the removal instead of making it, for a `--dry-run` run. */
 export function dryRunMemberRemover(): MemberRemover {
   return {
-    async removeMember(groupKey, email) {
-      winston.info("Dry run: skipping remove group member", { groupKey, email });
+    async removeMember(groupKey) {
+      winston.info("Dry run: skipping remove group member", { groupKey });
       return "removed";
     },
   };

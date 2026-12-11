@@ -45,6 +45,14 @@ const sets: Record<string, Target[]> = {
   // A person's details, as crm.feature defines them. Medical information is granted apart.
   "people and their details": plain("people", "contacts", "contact_points"),
   "medical information": plain("medical_profiles"),
+  "the medical answers on sailors' Clubspot sign-up forms": [
+    {
+      collection: "clubspot_participants",
+      rows: ["clubspot_participants"],
+      fields:
+        "id,medical_conditions,medical_allergies,medical_medications,medical_last_tetanus,medical_physician_name,medical_physician_phone,medical_weight",
+    },
+  ],
   "the list of schools": plain("schools"),
   "the rosters": plain(
     "programs",

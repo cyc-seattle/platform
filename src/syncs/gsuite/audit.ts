@@ -82,29 +82,68 @@ function isAudited(member: GroupMember): boolean {
 }
 
 /**
- * Every non-primary email address `contact_points` (kind `email`) knows for a planned person - a
- * person's primary (`people.email`) has its own `contact_points` row too (see
+ * Every non-primary email address `contact_points` (kind `email`) knows for a planned person, and
+ * whose it is - a person's primary (`people.email`) has its own `contact_points` row too (see
  * `seedContactPoints`), so only a row whose normalized value differs from that primary counts.
  * `people` is narrowed to id and email since that's all this needs.
  */
 export function findSecondaryEmailAddresses(
   people: readonly Pick<PersonRow, "id" | "email">[],
   contactPoints: readonly Pick<ContactPointRow, "person_id" | "kind" | "normalized">[],
-): Set<string> {
+): Map<string, string> {
   const primaryByPersonId = new Map(
     people.filter((person) => person.id).map((person) => [person.id as string, normalizeEmail(person.email ?? "")]),
   );
-  const secondary = new Set<string>();
+  const secondary = new Map<string, string>();
   for (const contactPoint of contactPoints) {
     if (contactPoint.kind !== "email") {
       continue;
     }
     const primary = primaryByPersonId.get(contactPoint.person_id);
     if (primary !== undefined && primary !== contactPoint.normalized) {
-      secondary.add(contactPoint.normalized);
+      secondary.set(contactPoint.normalized, contactPoint.person_id);
     }
   }
   return secondary;
+}
+
+/** Each email address the CRM has, a person's primary or another, and whose it is. */
+export function personIdsByEmail(
+  people: readonly Pick<PersonRow, "id" | "email">[],
+  contactPoints: readonly Pick<ContactPointRow, "person_id" | "kind" | "normalized">[],
+): Map<string, string> {
+  const ids = new Map<string, string>();
+  for (const person of people) {
+    if (person.id && person.email) ids.set(normalizeEmail(person.email), person.id);
+  }
+  for (const contactPoint of contactPoints) {
+    if (contactPoint.kind === "email" && !ids.has(contactPoint.normalized)) {
+      ids.set(contactPoint.normalized, contactPoint.person_id);
+    }
+  }
+  return ids;
+}
+
+/**
+ * Names each member the CRM knows by their person's id, and counts the rest, since a finding never
+ * holds a person's address or name (cyc-seattle/platform#509).
+ */
+function membersByPerson(
+  emails: readonly string[],
+  known: ReadonlyMap<string, string>,
+): { personIds: string[]; unknown: number } {
+  const personIds = new Set<string>();
+  let unknown = 0;
+  for (const email of emails) {
+    const personId = known.get(email);
+    if (personId === undefined) unknown += 1;
+    else personIds.add(personId);
+  }
+  return { personIds: [...personIds].sort(), unknown };
+}
+
+function members(count: number): string {
+  return count === 1 ? "1 member" : `${count} members`;
 }
 
 /**
@@ -119,60 +158,94 @@ export function findSecondaryEmailAddresses(
  * A member whose address is in `secondaryEmails` - a known non-primary email of some planned
  * person, from `findSecondaryEmailAddresses` - raises `secondary_email_member` instead: what a
  * primary-email change leaves behind in a group, not an unexplained addition.
+ *
+ * `known` is `personIdsByEmail`: a member the CRM knows gets a finding of their own, by person id,
+ * and the rest share one that counts them.
  */
 export function findUnexpectedMembers(
   group: Pick<GoogleGroupRow, "email">,
   plannedEmails: readonly string[],
   liveMembers: readonly GroupMember[],
-  secondaryEmails: ReadonlySet<string>,
+  secondaryEmails: ReadonlyMap<string, string>,
+  known: ReadonlyMap<string, string>,
 ): GsuiteAuditFinding[] {
   const planned = new Set(plannedEmails.map(normalizeEmail));
-  return liveMembers
+  const unplanned = liveMembers
     .filter((member) => isAudited(member) && !planned.has(normalizeEmail(member.email)))
-    .map((member) => {
-      const email = normalizeEmail(member.email);
-      if (secondaryEmails.has(email)) {
-        return {
-          source: GSUITE_SYNC_SOURCE,
-          kind: "secondary_email_member" as const,
-          subject: group.email,
-          detail: `${email} is a member of ${group.email} but is a known secondary address, not a primary one`,
-        };
-      }
-      return {
-        source: GSUITE_SYNC_SOURCE,
-        kind: "unexpected_member" as const,
-        subject: group.email,
-        detail: `${email} is a member of ${group.email} but isn't in the plan for it`,
-      };
-    });
+    .map((member) => normalizeEmail(member.email));
+  const secondary = membersByPerson(
+    unplanned.filter((email) => secondaryEmails.has(email)),
+    secondaryEmails,
+  );
+  const { personIds, unknown } = membersByPerson(
+    unplanned.filter((email) => !secondaryEmails.has(email)),
+    known,
+  );
+  return [
+    ...secondary.personIds.map((personId) => ({
+      source: GSUITE_SYNC_SOURCE,
+      kind: "secondary_email_member" as const,
+      subject: group.email,
+      detail: `Person ${personId} is a member of ${group.email} by a secondary address, not their primary one`,
+    })),
+    ...personIds.map((personId) => ({
+      source: GSUITE_SYNC_SOURCE,
+      kind: "unexpected_member" as const,
+      subject: group.email,
+      detail: `Person ${personId} is a member of ${group.email} but isn't in the plan for it`,
+    })),
+    ...(unknown > 0
+      ? [
+          {
+            source: GSUITE_SYNC_SOURCE,
+            kind: "unexpected_member" as const,
+            subject: group.email,
+            detail: `${members(unknown)} of ${group.email} at an address no one in the CRM has, so not in the plan for it`,
+          },
+        ]
+      : []),
+  ];
 }
 
 /**
  * `stale_member` findings: a live member of `group` who is in the `all` plan but not the `current`
  * one - a real registration, but only for a camp that has ended or been archived (cyc-seattle/isthmia#265). Add-only
  * means they were added legitimately and are never removed automatically; this is what keeps them
- * from being misreported as `unexpected_member`.
+ * from being misreported as `unexpected_member`. Like `findUnexpectedMembers`, it names a member by
+ * person id from `known`, and counts the rest.
  */
 export function findStaleMembers(
   group: Pick<GoogleGroupRow, "email">,
   currentEmails: readonly string[],
   allEmails: readonly string[],
   liveMembers: readonly GroupMember[],
+  known: ReadonlyMap<string, string>,
 ): GsuiteAuditFinding[] {
   const current = new Set(currentEmails.map(normalizeEmail));
   const all = new Set(allEmails.map(normalizeEmail));
-  return liveMembers
-    .filter((member) => {
-      const email = normalizeEmail(member.email);
-      return isAudited(member) && all.has(email) && !current.has(email);
-    })
-    .map((member) => ({
+  const stale = liveMembers
+    .map((member) => ({ member, email: normalizeEmail(member.email) }))
+    .filter(({ member, email }) => isAudited(member) && all.has(email) && !current.has(email))
+    .map(({ email }) => email);
+  const { personIds, unknown } = membersByPerson(stale, known);
+  return [
+    ...personIds.map((personId) => ({
       source: GSUITE_SYNC_SOURCE,
       kind: "stale_member" as const,
       subject: group.email,
-      detail: `${normalizeEmail(member.email)} is a member of ${group.email} from a past season, with no current or upcoming camp`,
-    }));
+      detail: `Person ${personId} is a member of ${group.email} from a past season, with no current or upcoming camp`,
+    })),
+    ...(unknown > 0
+      ? [
+          {
+            source: GSUITE_SYNC_SOURCE,
+            kind: "stale_member" as const,
+            subject: group.email,
+            detail: `${members(unknown)} of ${group.email} at an address no one in the CRM has ${unknown === 1 ? "is" : "are"} from a past season, with no current or upcoming camp`,
+          },
+        ]
+      : []),
+  ];
 }
 
 /** `missing_group` finding for a `google_groups` row whose address Workspace has no group for. */
@@ -305,13 +378,13 @@ export function findMassRemoval(
   group: Pick<GoogleGroupRow, "email">,
   /** What would take them out, such as "The group Board of Directors". */
   cause: string,
-  remove: readonly string[],
+  count: number,
 ): GsuiteAuditFinding {
   return {
     source: GSUITE_SYNC_SOURCE,
     kind: "google_group_mass_removal",
     subject: group.email,
-    detail: `${cause} would take ${remove.length} out of ${group.email} (${remove.join(", ")}), so the Google sync waits for someone to allow it`,
+    detail: `${cause} would take ${count} out of ${group.email}, so the Google sync waits for someone to allow it`,
   };
 }
 
@@ -322,16 +395,14 @@ export function findMassRemoval(
  * Fix it in Directus: clubspot-sync only fills empty `people` fields (cyc-seattle/isthmia#137), so a Clubspot-only
  * correction never lands.
  */
-export function findInvalidEmails(
-  people: readonly Pick<PersonRow, "id" | "first_name" | "last_name" | "email">[],
-): GsuiteAuditFinding[] {
+export function findInvalidEmails(people: readonly Pick<PersonRow, "id" | "email">[]): GsuiteAuditFinding[] {
   return people
     .filter((person) => person.id && person.email && person.email.trim() !== "" && !isValidEmail(person.email))
     .map((person) => ({
       source: CLUBSPOT_SYNC_SOURCE,
       kind: "invalid_email" as const,
       subject: person.id as string,
-      detail: `${[person.first_name, person.last_name].filter(Boolean).join(" ") || "(no name)"} has an unusable email: "${person.email}"`,
+      detail: `Person ${person.id} has an email that isn't a usable address`,
     }));
 }
 

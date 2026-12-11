@@ -2210,7 +2210,7 @@ describe("runSync", () => {
 
       let findings = tables.get("audit_findings") as unknown as AuditFindingRow[];
       expect(findings).toMatchObject([{ kind: "duplicate_person", subject: "person-1", status: "open" }]);
-      expect(findings[0]!.detail).toBe("Jane Doe: person-1 (dob 2010-01-01), person-2 (dob 2011-02-02)");
+      expect(findings[0]!.detail).toBe("2 people: person-1, person-2");
       expect(findings[0]!.detail).not.toMatch(/@/);
       const firstFindingId = findings[0]!.id;
 
@@ -2224,7 +2224,7 @@ describe("runSync", () => {
 
     it("resolves a duplicate_person finding, rather than deleting it, once the group no longer duplicates", async () => {
       const now = new Date("2026-01-15T12:00:00Z");
-      const staleDetail = "Jane Doe: person-1 (dob 2010-01-01), person-2 (dob 2011-02-02)";
+      const staleDetail = "2 people: person-1, person-2";
       const { fetchMock, tables } = makeDirectusStore({
         people: [duplicatePeople()[0]!], // only one of the two remains - the group no longer exists
         audit_findings: [
@@ -2260,7 +2260,7 @@ describe("runSync", () => {
     // this test means to check.
     it("never touches an approved finding, whether or not its condition still reproduces", async () => {
       const now = new Date("2026-01-15T12:00:00Z");
-      const staleDetail = "participant-1 (Jane Doe)";
+      const staleDetail = "participant-1";
       const { fetchMock, tables } = makeDirectusStore({
         audit_findings: [
           {
@@ -2326,7 +2326,7 @@ describe("runSync", () => {
       expect(result).toMatchObject({ auditFindingsRaised: 1 });
       const findings = tables.get("audit_findings") as unknown as AuditFindingRow[];
       expect(findings).toMatchObject([
-        { kind: "unlinked_participant", subject: "participant-1", detail: "participant-1 (Jane Doe)" },
+        { kind: "unlinked_participant", subject: "participant-1", detail: "participant-1" },
       ]);
     });
   });
@@ -2337,7 +2337,7 @@ describe("runSync", () => {
   describe("its approved person merges", () => {
     it("reopens an approved finding whose group can't be merged, without failing the run", async () => {
       const now = new Date("2026-01-15T12:00:00Z");
-      const detail = "Jane Doe: person-1 (dob 2010-01-01), person-2 (dob 2011-02-02)";
+      const detail = "2 people: person-1, person-2";
       const person = (id: string, dateOfBirth: string) => ({
         id,
         first_name: "Jane",

@@ -158,8 +158,8 @@ describe("planTeamMembers", () => {
         participants: [linkedParticipant("r1", "participant")],
         people: [
           person("participant", "participant@example.com"),
-          person("guardian", "206-965-5407"),
-          person("other-guardian", "aimeekimball.gmail.com"),
+          person("guardian", "206-555-0164"),
+          person("other-guardian", "sailor.two.example.com"),
         ],
         contacts: [
           contact("c1", "participant", "guardian", "guardian"),

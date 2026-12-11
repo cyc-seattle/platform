@@ -85,9 +85,13 @@ export class CostCenterBooker {
   }
 }
 
+/** The cost centers that are one of their kind, so a line on one names no row. */
+const withoutId = (type: CostCenterType) => type === "org" || type === "fundraising";
+
 function checkCostCenter(ctx: Context, type: CostCenterType, key: Id | null, line: string): boolean {
   const known =
     type === "org" ||
+    type === "fundraising" ||
     (type === "offering" && key != null && ctx.offeringsById.has(key)) ||
     (type === "product" && key != null && ctx.products.has(key)) ||
     (type === "program_area" && key != null && ctx.areas.has(key)) ||
@@ -100,13 +104,28 @@ function checkCostCenter(ctx: Context, type: CostCenterType, key: Id | null, lin
 /**
  * Warns about a Program Plan line that moves a cost off its area's programs, for a Plan Admin to
  * look over before making the plan active (cyc-seattle/platform#251). Only a Plan Admin changes the
- * Operations Plan, so its lines never get these.
+ * Operations Plan, so its lines never get these. An expense on the organization has a warning of its own.
  */
-function warnCostShift(ctx: Context, line: Pick<PlanBudgetLine, "plan_id" | "id" | "name" | "cost_center_type">): void {
+function warnCostShift(
+  ctx: Context,
+  line: Pick<PlanBudgetLine, "plan_id" | "id" | "name" | "cost_center_type">,
+  expense: boolean,
+): void {
+  if (expense && line.cost_center_type === "org") {
+    ctx.warn(
+      "expense_on_organization",
+      `${line.name} is charged to ${ctx.data.organization.name}, so no program pays it. Charge it to a program, ` +
+        `a program area, a pool, or Fundraising.`,
+      line.id,
+      { plan_id: line.plan_id },
+    );
+    return;
+  }
   if (ctx.planOf.get(line.plan_id)?.kind !== "program_area") return;
   const warn = (message: string) => ctx.warn("cost_off_programs", message, line.id, { plan_id: line.plan_id });
   if (line.cost_center_type === "org") warn(`${line.name} is charged to ${ctx.data.organization.name}.`);
   else if (line.cost_center_type === "pool") warn(`${line.name} is charged to an indirect cost pool.`);
+  else if (line.cost_center_type === "fundraising") warn(`${line.name} is charged to Fundraising.`);
 }
 
 /**
@@ -126,10 +145,10 @@ export function bookBudgetLines(ctx: Context, booker: CostCenterBooker): void {
       continue;
     }
     if (!checkCostCenter(ctx, line.cost_center_type, line.cost_center_id, line.id)) continue;
-    warnCostShift(ctx, line);
+    warnCostShift(ctx, line, ctx.accountType(line.account_id) === "expense");
     booker.add({
       cost_center_type: line.cost_center_type,
-      cost_center_id: line.cost_center_type === "org" ? null : line.cost_center_id,
+      cost_center_id: withoutId(line.cost_center_type) ? null : line.cost_center_id,
       account_id: line.account_id,
       function: ctx.functionFor(line.account_id, line.function, line.cost_center_type),
       line_key: `budget:${line.id}`,
@@ -145,7 +164,7 @@ export function bookLaborLines(ctx: Context, booker: CostCenterBooker): void {
   const names = new Map(ctx.data.staff_levels.map((l) => [l.id, l.name]));
   for (const line of ctx.data.plan_labor_lines) {
     if (!checkCostCenter(ctx, line.cost_center_type, line.cost_center_id, line.id)) continue;
-    warnCostShift(ctx, line);
+    warnCostShift(ctx, line, true);
     const level = line.staff_level_id;
     const rate = level == null ? undefined : rates.get(level);
     if (level == null || rate === undefined) {
@@ -154,7 +173,7 @@ export function bookLaborLines(ctx: Context, booker: CostCenterBooker): void {
     }
     booker.add({
       cost_center_type: line.cost_center_type,
-      cost_center_id: line.cost_center_type === "org" ? null : line.cost_center_id,
+      cost_center_id: withoutId(line.cost_center_type) ? null : line.cost_center_id,
       account_id: line.account_id,
       function: ctx.functionFor(line.account_id, line.function, line.cost_center_type),
       line_key: `labor:${line.id}`,
