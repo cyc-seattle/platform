@@ -26,7 +26,10 @@ async function before() {
     CREATE TABLE plan_activity_boats (id uuid PRIMARY KEY, plan_id uuid NOT NULL REFERENCES plans (id),
       activity_id uuid NOT NULL, boat_class_id uuid NOT NULL, count integer NOT NULL DEFAULT 0,
       sailor_owned integer, chartered integer);
+    CREATE TABLE directus_collections (collection varchar(64) PRIMARY KEY, hidden boolean NOT NULL DEFAULT false);
     CREATE TABLE directus_fields (id serial PRIMARY KEY, collection varchar(255), field varchar(255));
+    CREATE TABLE directus_relations (id serial PRIMARY KEY, many_collection varchar(64), many_field varchar(64),
+      one_collection varchar(64), one_field varchar(64));
     INSERT INTO directus_fields (collection, field) VALUES ('plan_activity_boats', 'count'),
       ('plan_activity_boats', 'chartered'), ('plan_activity_boats', 'sailor_owned'),
       ('plan_boat_rates', 'charter_per_day_cents'), ('plan_boat_rates', 'fuel_per_hour_cents');
@@ -149,12 +152,62 @@ describe("the boat providers migration", { timeout: 30_000 }, () => {
       "plan_boat_rates.maintenance_per_boat_hour_cents",
       "plan_boat_rates.fuel_per_hour_cents",
     ]);
-    expect(await rows(db, `SELECT collection, field FROM directus_fields ORDER BY id`)).toEqual([
+    const fields = await rows(db, `SELECT collection, field FROM directus_fields ORDER BY id`);
+    expect(fields.slice(0, 2)).toEqual([
       { collection: "plan_activity_boats", field: "count" },
       { collection: "plan_boat_rates", field: "fuel_per_hour_cents" },
     ]);
     await expect(db.exec(`DELETE FROM plan_activity_boats`)).rejects.toThrow("refused");
     await expect(db.exec(`DELETE FROM plan_results`)).rejects.toThrow("refused");
+  });
+
+  it("records the new tables, columns and links for Directus's schema apply to fill in", async () => {
+    const db = await before();
+    await migrate(db);
+    expect(await rows(db, `SELECT collection FROM directus_collections ORDER BY collection`)).toEqual([
+      { collection: "plan_boat_provider_rates" },
+      { collection: "plan_boat_providers" },
+    ]);
+    const fields = await rows(db, `SELECT collection || '.' || field AS f FROM directus_fields ORDER BY id`);
+    expect(fields.map((r) => (r as { f: string }).f).slice(2)).toEqual([
+      "plan_boat_providers.id",
+      "plan_boat_providers.plan_id",
+      "plan_boat_providers.name",
+      "plan_boat_providers.owned_by_organization",
+      "plan_boat_provider_rates.id",
+      "plan_boat_provider_rates.plan_id",
+      "plan_boat_provider_rates.provider_id",
+      "plan_boat_provider_rates.boat_class_id",
+      "plan_boat_provider_rates.per_day_cents",
+      "plan_activity_boats.provider_id",
+    ]);
+    expect(
+      await rows(
+        db,
+        `SELECT many_collection, many_field, one_collection, one_field FROM directus_relations ORDER BY id`,
+      ),
+    ).toEqual([
+      { many_collection: "plan_boat_providers", many_field: "plan_id", one_collection: "plans", one_field: null },
+      { many_collection: "plan_boat_provider_rates", many_field: "plan_id", one_collection: "plans", one_field: null },
+      {
+        many_collection: "plan_boat_provider_rates",
+        many_field: "provider_id",
+        one_collection: "plan_boat_providers",
+        one_field: "rates",
+      },
+      {
+        many_collection: "plan_boat_provider_rates",
+        many_field: "boat_class_id",
+        one_collection: "boat_classes",
+        one_field: null,
+      },
+      {
+        many_collection: "plan_activity_boats",
+        many_field: "provider_id",
+        one_collection: "plan_boat_providers",
+        one_field: null,
+      },
+    ]);
   });
 
   it("does nothing when run again", async () => {

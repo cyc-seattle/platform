@@ -3,8 +3,8 @@
 //
 // A boat row says who provides its boats (cyc-seattle/platform#532). The Operations Plan lists the providers, each
 // with a cost a day by boat class, and a boat row is a class, a provider and a count. This makes the two tables and
-// plan_activity_boats.provider_id, which the schema apply, run after it, then describes. In every Financial Plan,
-// frozen ones included, so every plan's numbers stay the same:
+// plan_activity_boats.provider_id, and moves the rows, in every Financial Plan, frozen ones included, so every plan's
+// numbers stay the same:
 // - A Financial Plan with boats and no Operations Plan gets one.
 // - Every Operations Plan gets a provider of the organization's own boats, named for the organization. One whose
 //   Financial Plan charters boats, or has a charter rate, gets "Charter", with each class's charter rate. One whose
@@ -137,10 +137,25 @@ BEGIN
   ALTER TABLE plan_activity_boats ENABLE TRIGGER USER;
   ALTER TABLE plans ENABLE TRIGGER USER;
 
-  IF to_regclass('directus_fields') IS NOT NULL THEN
+  -- Directus's apply leaves out a table, column or foreign key it has no record of, then fails making it again, so
+  -- each gets a bare record, which the apply fills in.
+  IF to_regclass('directus_collections') IS NOT NULL THEN
+    INSERT INTO directus_collections (collection) VALUES ('plan_boat_providers'), ('plan_boat_provider_rates');
     DELETE FROM directus_fields
       WHERE (collection = 'plan_activity_boats' AND field IN ('chartered', 'sailor_owned'))
         OR (collection = 'plan_boat_rates' AND field = 'charter_per_day_cents');
+    INSERT INTO directus_fields (collection, field) VALUES
+      ('plan_boat_providers', 'id'), ('plan_boat_providers', 'plan_id'), ('plan_boat_providers', 'name'),
+      ('plan_boat_providers', 'owned_by_organization'), ('plan_boat_provider_rates', 'id'),
+      ('plan_boat_provider_rates', 'plan_id'), ('plan_boat_provider_rates', 'provider_id'),
+      ('plan_boat_provider_rates', 'boat_class_id'), ('plan_boat_provider_rates', 'per_day_cents'),
+      ('plan_activity_boats', 'provider_id');
+    INSERT INTO directus_relations (many_collection, many_field, one_collection, one_field) VALUES
+      ('plan_boat_providers', 'plan_id', 'plans', NULL),
+      ('plan_boat_provider_rates', 'plan_id', 'plans', NULL),
+      ('plan_boat_provider_rates', 'provider_id', 'plan_boat_providers', 'rates'),
+      ('plan_boat_provider_rates', 'boat_class_id', 'boat_classes', NULL),
+      ('plan_activity_boats', 'provider_id', 'plan_boat_providers', NULL);
   END IF;
 
   -- The results trigger lets a draft's results go while the hook's flag is on.
