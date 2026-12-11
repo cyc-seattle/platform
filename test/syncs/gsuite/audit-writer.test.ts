@@ -295,7 +295,8 @@ describe("runAudit", () => {
   });
 
   it("does not re-raise a finding whose fingerprint is already dismissed", async () => {
-    const detail = "extra@example.com is a member of class@cyccommunitysailing.org but isn't in the plan for it";
+    const detail =
+      "1 member of class@cyccommunitysailing.org at an address no one in the CRM has, so not in the plan for it";
     const dismissedFingerprint = fingerprintFinding({
       source: "gsuite-sync",
       kind: "unexpected_member",
@@ -332,7 +333,8 @@ describe("runAudit", () => {
   });
 
   it("marks an open finding resolved, rather than deleting it, when its condition no longer reproduces", async () => {
-    const staleDetail = "extra@example.com is a member of class@cyccommunitysailing.org but isn't in the plan for it";
+    const staleDetail =
+      "1 member of class@cyccommunitysailing.org at an address no one in the CRM has, so not in the plan for it";
     const { fetchMock, tables } = makeDirectusStore({
       google_groups: [{ id: "group-1", email: "class@cyccommunitysailing.org" }],
       audit_findings: [
@@ -368,7 +370,8 @@ describe("runAudit", () => {
   });
 
   it("reopens a resolved finding whose condition recurs with the same fingerprint", async () => {
-    const detail = "extra@example.com is a member of class@cyccommunitysailing.org but isn't in the plan for it";
+    const detail =
+      "1 member of class@cyccommunitysailing.org at an address no one in the CRM has, so not in the plan for it";
     const fingerprint = fingerprintFinding({
       source: "gsuite-sync",
       kind: "unexpected_member",

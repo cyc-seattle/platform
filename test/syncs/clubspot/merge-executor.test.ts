@@ -167,7 +167,7 @@ function duplicatePersonFinding(overrides: Partial<AuditFindingRow> & { subject:
   };
 }
 
-const GROUP_DETAIL = "Jane Doe: person-1 (dob 2010-01-01), person-2 (dob 2011-02-02)";
+const GROUP_DETAIL = "2 people: person-1, person-2";
 
 describe("runApprovedPersonMerges", () => {
   it("merges an approved finding end to end: relinks, folds medical and contacts, dedupes, deletes the duplicate, resolves", async () => {
@@ -445,7 +445,7 @@ describe("runApprovedPersonMerges", () => {
         duplicatePersonFinding({
           id: "finding-b",
           subject: "person-3",
-          detail: "John Smith: person-3 (dob unknown), person-4 (dob unknown)",
+          detail: "2 people: person-3, person-4",
         }),
       ],
     });

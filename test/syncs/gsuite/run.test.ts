@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
+import winston from "winston";
 import { withCrew } from "./crew-seed.ts";
 import { DirectusClient, SyncQueue } from "../../../src/syncs/runtime/index.ts";
 import {
@@ -570,6 +571,7 @@ describe("runGroupSync", () => {
       return { adder, remover, tables };
     };
 
+    const logged = (["info", "warn", "error"] as const).map((level) => vi.spyOn(winston, level).mockReturnThis());
     const held = await run(false);
     expect(held.adder.calls).toEqual([["board@cyccommunitysailing.org", "new@example.com", "MEMBER"]]);
     expect(held.remover.calls).toEqual([]);
@@ -578,6 +580,13 @@ describe("runGroupSync", () => {
         expect.objectContaining({ kind: "google_group_mass_removal", subject: "board@cyccommunitysailing.org" }),
       ]),
     );
+    // Job output goes to Cloud Logging, so neither it nor a finding names a member (cyc-seattle/platform#509).
+    const written = JSON.stringify([held.tables.get("audit_findings"), logged.map((spy) => spy.mock.calls)]);
+    expect(written).toContain("Planned removals");
+    for (const email of ["old1@example.com", "old2@example.com", "new@example.com"]) {
+      expect(written).not.toContain(email);
+    }
+    for (const spy of logged) spy.mockRestore();
 
     const allowed = await run(true);
     expect(allowed.remover.calls).toEqual([

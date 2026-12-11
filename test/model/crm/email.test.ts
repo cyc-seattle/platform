@@ -9,7 +9,7 @@ describe("isValidEmail", () => {
     },
   );
 
-  it.each(["206-965-5407", "Bauer", "the foghorns@gmail.com", "375784022qq.com", "a..b@example.com", "N/A"])(
+  it.each(["206-555-0164", "Lastname", "the sailors@example.com", "123456789qq.com", "a..b@example.com", "N/A"])(
     "rejects %s",
     (email: string) => {
       expect(isValidEmail(email)).toBe(false);

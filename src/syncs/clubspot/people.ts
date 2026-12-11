@@ -46,7 +46,7 @@ export function normalizePhone(value: string | null | undefined): string | null 
 const PHONE_ONLY = /^[\d\s()+.-]+$/;
 
 /**
- * A phone in E.164 (`+12065551234`), the form the club's apps save, so a family's edit and Clubspot's
+ * A phone in E.164 (`+12065550123`), the form the club's apps save, so a family's edit and Clubspot's
  * bare digits for the same number compare equal. A number without a country code is taken as US. One
  * that isn't a valid number, or carries an extension or a note E.164 can't hold, is kept as typed,
  * trimmed, rather than lost.

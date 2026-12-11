@@ -12,6 +12,7 @@ import {
   groupPolicies,
   groupPoliciesConfig,
   OPERATIONS_ONLY,
+  participantHealthFields,
   queryGuardConfig,
   sailTeamPolicy,
   frozenPlansConfig,
@@ -84,7 +85,7 @@ describe("the policies a group can give", () => {
     expect(options.enableCreate).toBe(false);
   });
 
-  it("are coarse: no row filters but the planners' by kind of plan and Crew's photos, and no field lists but a person's writable fields, CRM Writer's hand-set one and product names, Crew's, and the catalog fields the sync keeps", () => {
+  it("are coarse: no row filters but the planners' by kind of plan and Crew's photos, and no field lists but a person's writable fields, CRM participants' fields that aren't medical, CRM Writer's hand-set one and product names, Crew's, and the catalog fields the sync keeps", () => {
     const planners = ["Plan Writer", "Plan Admin"];
     for (const { name, rules } of policies.filter(({ name }) => !planners.includes(name))) {
       for (const rule of rules) {
@@ -95,10 +96,12 @@ describe("the policies a group can give", () => {
     const fielded = named("CRM Writer").rules.filter(
       (rule) => rule.fields && rule.collection !== "people" && !rule.collection.startsWith("crew_"),
     );
-    expect(fielded.map(({ collection, fields }) => `${collection}.${fields}`)).toEqual([
-      "clubspot_participants.person_id",
-      "products.id,name",
+    expect(fielded.map(({ collection, action }) => `${collection}.${action}`)).toEqual([
+      "clubspot_participants.read",
+      "clubspot_participants.update",
+      "products.read",
     ]);
+    expect(fielded.find(({ action }) => action === "update")!.fields).toEqual(["person_id"]);
     const catalogFielded = named("Catalog Writer").rules.filter((rule) => rule.fields);
     expect(catalogFielded.map(({ collection, action }) => `${collection}.${action}`)).toEqual([
       "offerings.create",
@@ -112,6 +115,16 @@ describe("the policies a group can give", () => {
       expect(collections(name, "read").has("medical_profiles")).toBe(false);
     }
     expect([...collections("Medical Reader", "read")]).toEqual(["medical_profiles"]);
+    expect(participantHealthFields(schemas)).toContain("medical_allergies");
+    for (const name of ["CRM Reader", "CRM Writer"]) {
+      const [participants, ...more] = named(name).rules.filter(
+        (rule) => rule.collection === "clubspot_participants" && rule.action === "read",
+      );
+      expect(more).toEqual([]);
+      expect(participants!.fields).toContain("person_id");
+      expect(participants!.fields).not.toEqual(expect.arrayContaining(["medical_allergies"]));
+      for (const field of participants!.fields!) expect(field, name).not.toMatch(/^medical_/);
+    }
     expect([...collections("Medical Writer", "delete")]).toEqual(["medical_profiles"]);
   });
 
@@ -498,8 +511,7 @@ describe("frozenPlansConfig", () => {
       plan_activity_staff: { activity_id: "plan_activities", position_id: "plan_salaried_positions" },
       plan_activity_boats: { activity_id: "plan_activities" },
       plan_activity_costs: { activity_id: "plan_activities", rate_id: "plan_rates" },
-      plan_salaried_positions: { remainder_pool_id: "plan_pools" },
-      plan_salaried_bookings: { position_id: "plan_salaried_positions" },
+      plan_salaried_bookings: { position_id: "plan_salaried_positions", pool_id: "plan_pools" },
       plan_bonus_owner_products: { bonus_owner_id: "plan_bonus_owners" },
     });
   });

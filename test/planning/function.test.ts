@@ -63,9 +63,20 @@ describe("function", () => {
   it("gives every line in a pool its pool's function, which its shares keep", () => {
     const { o, data } = oneOffering();
     const admin = pool({ name: "Program admin", function: "program" });
-    const director = position({ name: "Director", annual_salary_cents: 60_000, remainder_pool_id: admin.id });
+    const director = position({ name: "Director", annual_salary_cents: 60_000 });
     data.plan_pools = [admin];
     data.plan_salaried_positions = [director];
+    data.plan_salaried_bookings = [
+      {
+        id: "b",
+        plan_id: "v1",
+        position_id: director.id,
+        product_id: null,
+        program_area_id: null,
+        pool_id: admin.id,
+        hours: 100,
+      },
+    ];
     data.plan_budget_lines = [
       budgetLine({ account_id: A.travel, cost_center_type: "offering", cost_center_id: o.id, amount_cents: 1000 }),
       // Its account and its own function say management, but it's in program admin.
@@ -73,7 +84,7 @@ describe("function", () => {
     ];
     const lines = computePlan(data).lines.filter((l) => l.pool_id === admin.id);
     expect(new Set(lines.map((l) => l.cost_center_type))).toEqual(new Set(["offering"]));
-    expect(new Set(lines.map((l) => l.line_name))).toEqual(new Set(["A line", "Director: rest of salary"]));
+    expect(new Set(lines.map((l) => l.line_name))).toEqual(new Set(["A line", "Director: Program admin"]));
     expect(lines.every((l) => l.function === "program")).toBe(true);
   });
 

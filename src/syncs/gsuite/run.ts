@@ -190,7 +190,7 @@ async function syncRaceTeamMembers(
     // The audit raises `google_group_mass_removal` for it.
     winston.warn("Not taking so many out of a race team's Google Group without --allow-mass-removal", {
       group: group.email,
-      remove: removals.remove,
+      count: removals.remove.length,
     });
   } else {
     for (const email of removals.remove) {
@@ -279,11 +279,12 @@ export async function enqueueRaceTeamGroups(now: Date, directus: DirectusClient,
 }
 
 /**
- * One line per Google Group with who a run would take out, so a `--dry-run` lists them by group
- * before a change, such as moving Crew terms onto race teams, takes anyone out for real.
+ * One line per Google Group with how many a run would take out, so a `--dry-run` shows them by group
+ * before a change, such as moving Crew terms onto race teams, takes anyone out for real. It counts
+ * them rather than naming them, since job output goes to Cloud Logging (cyc-seattle/platform#509).
  */
 function logPlannedRemovals(group: string, remove: readonly string[], heldBack: boolean): void {
-  if (remove.length > 0) winston.info("Planned removals", { group, remove, heldBack });
+  if (remove.length > 0) winston.info("Planned removals", { group, count: remove.length, heldBack });
 }
 
 /** Makes a CRM group's Google Group hold exactly its members, taking out only plain members. */
@@ -318,7 +319,7 @@ async function syncAccessGroupMembers(
     // The audit raises `google_group_mass_removal` for it. Adding is still safe.
     winston.warn("Not taking so many out of a Google Group without --allow-mass-removal", {
       group: googleGroup.email,
-      remove: plan.remove,
+      count: plan.remove.length,
     });
   } else {
     for (const email of plan.remove) {

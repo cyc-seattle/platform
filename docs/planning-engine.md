@@ -365,6 +365,9 @@ Data warnings about staff and boats:
 - A labor line costs its hours × its staff level's rate, and is a wage. A volunteer's rate is $0.
 - A cost on a product, or on a program area, is divided among its offerings that year by MTDC. If it
   has no offerings that year, the cost stays where it is and the engine shows a warning.
+- A line on Fundraising is the fundraising function, whatever its own or its account's, and is never spread to
+  programs. A cost on the organization, which the database refuses but can be left from before it did, is booked
+  where it is, with a warning (`expense_on_organization`).
 - A budget line is never capital: the database refuses one on an asset account, and refuses making
   an account with budget lines an asset. Capital goes in `plan_capital_items`. A line on an asset
   account from before then is left out, with a warning (`capital_budget_line`).
@@ -391,25 +394,29 @@ The engine warns about:
 - an offering in an area plan whose product is in another area, and an offering in the Operations
   Plan whose product is in an area
 - a line in a Program Plan that moves a cost off the area's programs (`cost_off_programs`): one charged to an
-  indirect cost pool or to the organization. A Plan Admin looks these over
+  indirect cost pool, to Fundraising, or revenue on the organization. A Plan Admin looks these over
   before making a plan active (cyc-seattle/platform#251). The Operations Plan's lines never get
   one, and the engine costs the line as it's given.
 
 ### Salaried positions
 
 - A position costs its `annual_salary_cents`. A salary is never priced by the hour.
-- First, the `ga_share` part of the salary goes to management and general.
-- The rest is split among what its hours on programs served, by their share of those hours:
-  salary × (1 − `ga_share`) × hours on it ÷ hours on all programs. Its hours on programs are the hours it
-  spends coaching on a block out of its salary, and its `plan_salaried_bookings` hours. The programs
-  get all of that part, however many or few hours they have. Its coaching share is then split among
-  the offerings it coached by their hours. A booking names a product or a program area, whose
-  offerings share it by MTDC. A booking that names both, or neither, is left out with a warning.
-- The `ga_share` part, or the whole salary when it has no hours on programs, goes to the position's
-  `remainder_pool_id` pool, or to the organization if it has none.
-- `paid_hours_per_year` is the hours a year the person is expected to work. The engine warns
-  (`position_over_hours_a_year`) when its hours on programs, plus `ga_share` of those hours a year,
-  are more than them. It's a check on the workload, not a cap: the salary is split the same way.
+- Its salary is split over the hours allocated to it, by their own total:
+
+  ```text
+  allocated_hours    = salaried_coaching_hours + booked_hours
+  cost_of_allocation = annual_salary * hours_of_allocation / allocated_hours
+  ```
+
+  Its coaching hours are the hours it spends coaching on a block out of its salary, and its booked hours its
+  `plan_salaried_bookings` hours. The allocations get all of the salary, however many or few hours they have. Its
+  coaching share is then split among the offerings it coached by their hours.
+
+- A booking names one of a product, a program area or a pool. A product's or an area's offerings share it by MTDC,
+  as they share any cost on it (see [Budget and labor lines](#budget-and-labor-lines)). Hours for management and general are booked to its pool. A booking
+  that names none, or more than one, is left out with a warning (`booking_cost_center`).
+- A position with no hours allocated has nothing to split by. Its salary stays on the organization, with an error
+  (`salary_not_allocated`).
 
 `positions` gives each position's year:
 
@@ -420,8 +427,8 @@ The engine warns about:
 - the bonuses that name it in `position_id`
 - its total pay: salary, hourly wages and bonus, with its `total_pay_explanation`, which also says where its salary
   goes
-- the year's payroll taxes: each tax on wages on that total, and each tax by the hour on its paid hours
-  per year and its hours coached by the hour
+- the year's payroll taxes: each tax on wages on that total, and each tax by the hour on its allocated
+  hours and its hours coached by the hour
 - its double-booked hours: the hours another coach would need while it's on two or more blocks at
   once. At each moment it's on n blocks, it counts n − 1, so three blocks at once for 3 hours count 6.
   It uses each block's start-to-end time, without setup or put-away. A block with no times adds no
@@ -435,9 +442,8 @@ Each is booked as its own line, named for it, wherever the wage is:
 
 - A tax on wages is its `wage_share` × every wage: hourly coaches, labor lines, salaries and bonuses.
 - A tax by the hour, such as Washington's L&I, is its `hourly_cents` × every paid hour: each hour
-  of an hourly coach or a labor line paid more than $0, and a salaried position's
-  `paid_hours_per_year`, split like its salary. A volunteer's hours and a bonus carry none. The
-  engine warns about a salaried position with no paid hours, since none is charged on its salary.
+  of an hourly coach or a labor line paid more than $0, and each hour a salaried position's salary is
+  allocated to, where that hour's share of the salary goes. A volunteer's hours and a bonus carry none.
 - A tax that sets both, or neither, is left out, with a warning.
 - No tax stops at a yearly cap on each person's wages, such as Social Security's. The engine charges
   one L&I rate for every hour, as for one risk class.
@@ -536,6 +542,8 @@ other program's MTDC, so no other program's year changes a director's bonus.
   a line on an account linked to Form 990 Part IX line 2, grants and other assistance to domestic individuals. The
   program's own net still shows them. `mtdc_before_bonus` is its offerings' MTDC (see [MTDC](#mtdc)), each below zero
   counted as zero.
+- Neither `direct_costs` nor `mtdc_before_bonus` counts the salary of the position the bonus pays (its `position_id`),
+  or the payroll taxes on it, so a bonus never pays for its own salary.
 - Every base is calculated before any bonus is booked, so no bonus counts in a base, its own or another's.
 - A bonus and its tax on wages count in MTDC, so they take their share of the indirect costs when the pools are
   allocated. They never feed back into a base.

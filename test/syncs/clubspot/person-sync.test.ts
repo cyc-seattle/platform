@@ -200,7 +200,7 @@ describe("PersonSync.syncParticipant - creating and matching", () => {
       first_name: "Maria",
       last_name: "Garcia",
       email: null,
-      phone: "2065551234",
+      phone: "2065550123",
       date_of_birth: null,
       gender: null,
       street: null,
@@ -217,7 +217,7 @@ describe("PersonSync.syncParticipant - creating and matching", () => {
       lastName: "Garcia",
       parentGuardianName: "Maria Garcia",
       parentGuardianEmail: "maria@example.com",
-      parentGuardianMobile: "2065551234",
+      parentGuardianMobile: "2065550123",
     };
     await sync.syncParticipant(participant(data), options({ mirrorFields: mirrorFieldsFor(data) }));
 
@@ -235,7 +235,7 @@ describe("PersonSync.syncParticipant - creating and matching", () => {
       first_name: "Maria",
       last_name: "Garcia",
       email: null,
-      phone: "2065551234",
+      phone: "2065550123",
       date_of_birth: null,
       gender: null,
       street: null,
@@ -252,7 +252,7 @@ describe("PersonSync.syncParticipant - creating and matching", () => {
       lastName: "Garcia",
       parentGuardianName: "Maria Garcia",
       parentGuardianEmail: "maria@example.com",
-      parentGuardianMobile: "2065559999",
+      parentGuardianMobile: "2065550198",
     };
     await sync.syncParticipant(participant(data), options({ mirrorFields: mirrorFieldsFor(data) }));
 
@@ -365,17 +365,17 @@ describe("PersonSync.syncParticipant - creating and matching", () => {
     ]);
   });
 
-  // Regression test for the Felix Lenz / Shea Nicholas / Max McCredy duplicates: the same child
+  // Regression test for duplicate children in the CRM: the same child
   // registered by a different parent has a different email, but matchParticipant matches on name
   // and DOB once a DOB is known - the candidate fetch has to find the row without email's help.
   it("finds a stored person with the same name and date of birth registered under a different email", async () => {
     const existingPerson = {
       id: "person-1",
-      first_name: "Felix",
-      last_name: "Lenz",
+      first_name: "Sailor",
+      last_name: "One",
       email: "parent-a@example.com",
       phone: null,
-      date_of_birth: "2010-05-03",
+      date_of_birth: "2012-01-01",
       gender: null,
       street: null,
       city: null,
@@ -387,18 +387,18 @@ describe("PersonSync.syncParticipant - creating and matching", () => {
     const sync = new PersonSync(new DirectusClient(baseUrl, token));
 
     const data = {
-      firstName: "Felix",
-      lastName: "Lenz",
+      firstName: "Sailor",
+      lastName: "One",
       email: "parent-b@example.com",
-      mobile: "2065559999",
-      DOB: new Date("2010-05-03T00:00:00Z"),
+      mobile: "2065550198",
+      DOB: new Date("2012-01-01T00:00:00Z"),
     };
     const resolved = await sync.syncParticipant(participant(data), options({ mirrorFields: mirrorFieldsFor(data) }));
 
     expect(resolved).toMatchObject({ id: "person-1", created: false });
     // Phone was the only gap on the matched row; the new email is left alone rather than
     // overwriting the family's stored contact.
-    expect(tables.get("people")![0]).toMatchObject({ phone: "+12065559999", email: "parent-a@example.com" });
+    expect(tables.get("people")![0]).toMatchObject({ phone: "+12065550198", email: "parent-a@example.com" });
   });
 
   // The regression test for the merge-durability rule: a contacts row already exists for this
@@ -523,7 +523,9 @@ describe("PersonSync.syncParticipant - creating and matching", () => {
 
       expect(resolved.created).toBe(true);
       expect(tables.get("people")).toHaveLength(51);
-      expect(warn).toHaveBeenCalledWith(expect.stringContaining("Le"), expect.anything());
+      expect(warn).toHaveBeenCalledWith(
+        "A candidate search on last_name hit the 50-row limit with no match; a match may exist beyond it",
+      );
     } finally {
       warn.mockRestore();
     }
@@ -590,7 +592,8 @@ describe("PersonSync.syncParticipant - creating and matching", () => {
       };
       await sync.syncParticipant(participant(data), options({ mirrorFields: mirrorFieldsFor(data) }));
 
-      expect(warn).toHaveBeenCalledWith(expect.stringContaining("Pat Lee"), expect.anything());
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining("last_name hit the 50-row limit"));
+      expect(JSON.stringify(warn.mock.calls)).not.toMatch(/Pat|Lee|Rivera|guardian@example\.com/);
     } finally {
       warn.mockRestore();
     }
@@ -1001,7 +1004,7 @@ describe("PersonSync.syncParticipant - the one CRM field rule (cyc-seattle/isthm
 
   it("keeps a household's phone in E.164 when Clubspot sends the same number as bare digits", async () => {
     const { fetchMock, tables } = makeDirectusStore({
-      people: [seedPerson({ phone: "+12065559999" })],
+      people: [seedPerson({ phone: "+12065550198" })],
       clubspot_participants: [{ id: "participant-1", person_id: "person-1" }],
     });
     vi.stubGlobal("fetch", fetchMock);
@@ -1021,7 +1024,7 @@ describe("PersonSync.syncParticipant - the one CRM field rule (cyc-seattle/isthm
     );
 
     expect(resolved.fieldsWritten).toBe(0);
-    expect(tables.get("people")![0]).toMatchObject({ phone: "+12065559999" });
+    expect(tables.get("people")![0]).toMatchObject({ phone: "+12065550198" });
   });
 
   it("counts no staff edit replaced when a phone on file as bare digits matches Clubspot's last answer", async () => {
@@ -1039,7 +1042,7 @@ describe("PersonSync.syncParticipant - the one CRM field rule (cyc-seattle/isthm
       last_name: "Rivera",
       phone: "2065550100",
     });
-    const data = { firstName: "Alex", lastName: "Rivera", mobile: "2065559999" };
+    const data = { firstName: "Alex", lastName: "Rivera", mobile: "2065550198" };
     const resolved = await sync.syncParticipant(
       participant(data, "participant-1"),
       options({ existingPersonId: "person-1", priorMirror, mirrorFields: mirrorFieldsFor(data, "participant-1") }),
@@ -1047,7 +1050,7 @@ describe("PersonSync.syncParticipant - the one CRM field rule (cyc-seattle/isthm
 
     expect(resolved.fieldsWritten).toBe(1);
     expect(resolved.fieldsReplacedStaffEdits).toBe(0);
-    expect(tables.get("people")![0]).toMatchObject({ phone: "+12065559999" });
+    expect(tables.get("people")![0]).toMatchObject({ phone: "+12065550198" });
   });
 
   // The regression test for finding 4: a new season's registration is a brand-new participant, so
@@ -1076,7 +1079,7 @@ describe("PersonSync.syncParticipant - the one CRM field rule (cyc-seattle/isthm
 
     // No priorMirror: participant-2026 has never been synced before - this is its first mirror
     // write, exactly like a new season's registration.
-    const data = { firstName: "Alex", lastName: "Rivera", mobile: "2065559999" };
+    const data = { firstName: "Alex", lastName: "Rivera", mobile: "2065550198" };
     const resolved = await sync.syncParticipant(
       participant(data, "participant-2026"),
       options({
@@ -1087,7 +1090,7 @@ describe("PersonSync.syncParticipant - the one CRM field rule (cyc-seattle/isthm
     );
 
     expect(resolved.fieldsWritten).toBe(1);
-    expect(tables.get("people")![0]).toMatchObject({ phone: "+12065559999" });
+    expect(tables.get("people")![0]).toMatchObject({ phone: "+12065550198" });
   });
 
   // The mirror keeps Clubspot's last non-blank answer for every field (`sync-run.ts`'s

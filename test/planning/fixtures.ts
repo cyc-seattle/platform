@@ -495,9 +495,6 @@ export function position(overrides: Partial<PlanSalariedPosition> = {}): PlanSal
     ...versioned("position"),
     name: "Director",
     annual_salary_cents: 1_200_000,
-    paid_hours_per_year: 2000,
-    ga_share: null,
-    remainder_pool_id: null,
     ...overrides,
   };
 }

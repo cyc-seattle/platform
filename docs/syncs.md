@@ -214,6 +214,11 @@ pass fails, its open findings are left alone (`src/syncs/clubspot/offerings.ts`)
 `block_date_mismatch` for a live catalog activity block with a live activity on another day, which Directus can't
 refuse (`findBlockDateMismatches` in `src/syncs/clubspot/audit.ts`).
 
+**A Clubspot finding and the job's output never name a person.** A `duplicate_person` finding lists its members by
+their person's id, and an `unlinked_participant` finding gives only the participant's id, which the Data Studio looks
+up. A warning about a capped candidate search names the fields it searched, not their values
+(cyc-seattle/platform#509).
+
 **Every run works out when each camp and class takes registrations, and each class's price in each session**, whatever the camp's backoff
 (cyc-seattle/platform#430, `src/syncs/clubspot/registration-windows.ts`). A camp's registration in Clubspot is open,
 closed, or scheduled; a camp from before Clubspot had the setting has only `registration_closed`. A scheduled camp takes
@@ -458,6 +463,11 @@ instead, and count by the day in Seattle.
 **The audit pass reports, it never prunes.** It compares live membership and settings against the
 plan and writes `audit_findings` rows for the differences, including members the sync didn't add.
 Resolving a finding is a human decision, not something a later run does automatically.
+
+**A finding and the job's output never name a person.** A finding names a member by their person's id,
+which the Data Studio looks up, and counts the members at addresses no one in the CRM has, which the
+group's member list in the Google Admin console shows. The logs count the members a run would add or
+take out (cyc-seattle/platform#509).
 
 **A member from a past season is `stale_member`, not `unexpected_member`.** The audit computes two
 plans: `current`, from active camps, and `all`, which also counts camps that have ended or been

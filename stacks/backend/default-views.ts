@@ -293,12 +293,12 @@ export const defaultViews: DefaultView[] = [
   {
     collection: "plan_salaried_positions",
     sort: ["plan_id.financial_plan_id.name", "name"],
-    fields: ["name", "plan_id", "annual_salary_cents", "paid_hours_per_year"],
+    fields: ["name", "plan_id", "annual_salary_cents", "hourly_coaching_rate_cents"],
   },
   {
     collection: "plan_salaried_bookings",
-    sort: ["position_id.name", "program_area_id.name", "product_id.name"],
-    fields: ["position_id", "program_area_id", "product_id", "hours", "plan_id"],
+    sort: ["position_id.name", "program_area_id.name", "product_id.name", "pool_id.name"],
+    fields: ["position_id", "program_area_id", "product_id", "pool_id", "hours", "plan_id"],
   },
   {
     collection: "plan_boat_rates",
