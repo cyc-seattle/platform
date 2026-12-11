@@ -1195,21 +1195,18 @@ Step(
 Step(
   "the planner is warned that July 13 has {count} {boats} out, but the organization has {count}",
   (_, out: string, _boats: string, have: string) => {
-    const found = p.out.warnings.filter((w) => w.code === "over_inventory_boats");
-    expect(found.length).toBeGreaterThan(0);
-    for (const w of found) {
-      expect(w).toMatchObject({ category: "allocation", date: JULY_13 });
-      // Each block's own, and the other blocks' together, make the count out.
-      const [, own, others] =
-        w.message.match(/^.+ has (\d+) .+ out(?:, and other blocks (\d+) more)?\. .+ has (\d+)\.$/) ?? [];
-      expect(Number(own) + Number(others ?? 0)).toBe(Number(out));
-      expect(w.message).toMatch(new RegExp(`has ${have}\\.$`));
-    }
+    // One a day for each class, so another class out that day has its own.
+    const said = new RegExp(`^Tue July 13, .+: ${out} .+ out at once\\. .+ has ${have}\\.$`);
+    const found = p.out.warnings.filter((w) => w.code === "over_inventory_boats" && said.test(w.message));
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatchObject({ category: "allocation", date: JULY_13 });
   },
 );
-Step("the warning is on each block, with its own {boats}", () => {
+Step("the warning names no block", () => {
   const found = p.out.warnings.filter((w) => w.code === "over_inventory_boats");
-  expect(found.map((w) => w.subject_id).sort()).toEqual([...blocksNamed.values()].sort());
+  expect(found).toHaveLength(1);
+  expect([...blocksNamed.values()]).not.toContain(found[0]!.subject_id);
+  for (const name of blocksNamed.keys()) expect(found[0]!.message).not.toContain(name);
 });
 Step("the planner isn't warned about {boats}", () => {
   expect(p.warned("over_inventory_boats")).toBe(false);
@@ -1324,25 +1321,27 @@ Step(
   },
 );
 Step(
-  "the planner is warned that on July 13 {program} needs {count} {boats} when it's full, but the organization has {count}",
-  (_, _program: string, needs: string, _boats: string, have: string) => {
+  "the planner is warned that on July 13 the organization needs {count} {boats} if every program fills, but has {count}",
+  (_, needs: string, _boats: string, have: string) => {
     const found = warning("short_of_boats");
     expect(found).toMatchObject({ category: "allocation", date: JULY_13 });
     expect(found?.severity).toBe("warning");
     expect(found?.message).toMatch(
       new RegExp(
         // Each test's boat class has a name of its own, such as "Sailqubes boat-1".
-        `^.+ needs ${needs} .+ when full\\. .+ has ${have}\\.$`,
+        `^Tue July 13, .+: ${needs} .+ needed if every program fills\\. .+ has ${have}\\.$`,
       ),
     );
   },
 );
 Step(
-  "the planner is shown an error that on July 13 {program} needs {count} {boats} for the sailors expected, but the organization has {count}",
-  (_, _program: string, needs: string, _boats: string, have: string) => {
+  "the planner is shown an error that on July 13 the organization needs {count} {boats} for the sailors expected, but has {count}",
+  (_, needs: string, _boats: string, have: string) => {
     const found = warning("short_of_boats");
     expect(found).toMatchObject({ category: "allocation", date: JULY_13, severity: "error" });
-    expect(found?.message).toMatch(new RegExp(`^.+ needs ${needs} (?![^.]* when full)[^.]+\\. .+ has ${have}\\.$`));
+    expect(found?.message).toMatch(
+      new RegExp(`^Tue July 13, .+: ${needs} .+ needed for the sailors expected\\. .+ has ${have}\\.$`),
+    );
   },
 );
 Step("the planner isn't warned that the organization hasn't enough {boats}", () => {
@@ -1446,16 +1445,16 @@ Step(
   },
 );
 Step(
-  "the planner is warned on the block that on {string} it needs {count} powerboats when it's full, but the organization has {count}",
+  "the planner is warned that on {string} the organization needs {count} powerboats if every program fills, but has {count}",
   (_, when: string, needed: string, have: string) => {
     expect(warning("short_of_powerboats")).toMatchObject({
       category: "allocation",
       severity: "warning",
       date: JULY_13,
-      subject_id: blocksNamed.get("A block"),
+      subject_id: "powerboats",
     });
     expect(warning("short_of_powerboats")?.message).toMatch(
-      new RegExp(`^${when}: A block needs ${needed} powerboats when full\\. .+ has ${have}\\.$`),
+      new RegExp(`^${when}: ${needed} powerboats needed if every program fills\\. .+ has ${have}\\.$`),
     );
   },
 );
@@ -1483,10 +1482,10 @@ for (const [text, name] of [
         subject_id: blocksNamed.get(block!),
       }),
     ]);
-    // It says what each class of sailboats needs, such as "6 Optis at 3 a powerboat (2)".
+    // It says what each class of sailboats needs, such as "6 Optis at 3 per powerboat (2)".
     expect(found[0]!.message).toMatch(
       new RegExp(
-        `^${when}: ${block} needs ${needed} powerboats and has ${given}: \\d+ .+ at \\d+ a powerboat \\(.+\\)\\.$`,
+        `^${when}: ${block} needs ${needed} powerboats and has ${given}: \\d+ .+ at \\d+ per powerboat \\(.+\\)\\.$`,
       ),
     );
   });

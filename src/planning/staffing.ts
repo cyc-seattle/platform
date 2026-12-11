@@ -621,9 +621,10 @@ export class Staffing {
    * short. A sailboat class that runs short
    * is covered by spare boats of the other classes a program in the block can sail, and, when it's short
    * of boats needed, only for that program's sailors (cyc-seattle/platform#313). Other providers' boats don't count. A
-   * class it has none of that day comes only from other providers, and more can.
+   * class it has none of that day comes only from other providers, and more can. Each warning is the organization's,
+   * one a day for each class, naming no block. Returns the dates with more powerboats given than it has.
    */
-  private checkInventory(blocks: Block[]): void {
+  private checkInventory(blocks: Block[]): Set<string> {
     const { ctx } = this;
     const dates = groupBy(blocks, (b) => b.date);
     const classes = new Map(ctx.data.boat_classes.map((c) => [c.id, c]));
@@ -679,6 +680,9 @@ export class Staffing {
     // Boats given stand in boat for boat; boats needed, only for the sailors who can sail the class.
     const full = (o: OfferingInPlan) => ctx.capacity.get(o.id) ?? 0;
     const enrolled = (o: OfferingInPlan) => ctx.enrollment.get(o.id) ?? 0;
+    const over: Shortage[] = [];
+    const tooFew: Shortage[] = [];
+    const powerboatsOver = new Set<string>();
     for (const [date, list] of dates) {
       const has = (a: Asset) => hasOn(a, date);
       const peakOf = (used: (b: Block) => number) =>
@@ -724,9 +728,15 @@ export class Staffing {
       };
       const given = (b: Block, kind: string) =>
         sum(b.boats.filter((x) => kindOf(x.boat_class_id) === kind).map((x) => x.ours));
-      // A warning on one block, which names it, and whose plan it's in.
-      const warn = (code: string, block: Block, message: string, severity: WarningSeverity = "warning") =>
-        ctx.warn(code, message, block.group, { plan_id: block.plan_id, date: date as DateString, severity });
+      // One for the organization, about what's short, at the moment the most are out, in each plan out then.
+      const shortage = (kind: string, at: { block: Block }[], detail: string, severity: WarningSeverity) => ({
+        date: date as DateString,
+        subject: kind,
+        times: togetherOf(at),
+        detail: `${detail} ${organization} has ${haveOf(kind)}.`,
+        severity,
+        plans: new Set(at.map((o) => o.block.plan_id)),
+      });
       const kinds = new Set(
         list.flatMap((b) => [...b.boats.map((x) => kindOf(x.boat_class_id)), ...atMax.get(b)!.keys()]),
       );
@@ -734,16 +744,8 @@ export class Staffing {
         const have = haveOf(kind);
         const out = peakOf((b) => given(b, kind));
         if (out.total > have && !covered(kind, out.total - have, out.at, given, "given", () => Infinity)) {
-          for (const own of byBlock(out.at)) {
-            const others = out.total - own.n;
-            warn(
-              "over_inventory_boats",
-              own.block,
-              others === 0
-                ? `${own.block.name} has ${countIn(own.n, kind)} out. ${organization} has ${have}.`
-                : `${own.block.name} has ${countIn(own.n, kind)} out, and other blocks ${others} more. ${organization} has ${have}.`,
-            );
-          }
+          over.push(shortage(kind, out.at, `${countIn(out.total, kind)} out at once.`, "warning"));
+          if (kind === POWERBOATS) powerboatsOver.add(date);
           continue;
         }
         if (have === 0) continue;
@@ -758,22 +760,16 @@ export class Staffing {
           if (peak.total <= have) return false;
           if (covered(kind, peak.total - have, peak.at, (b, id) => need.get(b)!.get(id) ?? 0, check, most))
             return false;
-          for (const own of byBlock(peak.at)) {
-            const others = peak.total - own.n;
-            warn(
-              "short_of_boats",
-              own.block,
-              others === 0
-                ? `${own.block.name} needs ${countIn(own.n, kind)}${when}. ${organization} has ${have}.`
-                : `${own.block.name} needs ${countIn(own.n, kind)}${when}, and other blocks ${others} more. ${organization} has ${have}.`,
-              severity,
-            );
-          }
+          tooFew.push(shortage(kind, peak.at, `${countIn(peak.total, kind)} needed ${when}.`, severity));
           return true;
         };
-        if (!short(expected, "", "error", "expected", enrolled)) short(atMax, " when full", "warning", "max", full);
+        if (!short(expected, "for the sailors expected", "error", "expected", enrolled))
+          short(atMax, "if every program fills", "warning", "max", full);
       }
     }
+    warnEachDay(ctx, "over_inventory_boats", over);
+    warnEachDay(ctx, "short_of_boats", tooFew);
+    return powerboatsOver;
   }
 
   /**
@@ -850,10 +846,11 @@ export class Staffing {
    * water then need, together, Σ (each one's sailboats ÷ its strictest program's `sailboats_per_powerboat`), rounded
    * up, and it's short when that's more than the powerboats it's given: an error, for the sailboats the participants
    * expected need. Powerboats given grow with enrollment, as staff do, so with every offering full, every block out
-   * at once is checked together only against the powerboats the organization has: a warning on each. A program with
-   * no ratio needs none, with a data warning.
+   * at once is checked together only against the powerboats the organization has: one warning for the organization,
+   * unless `over` already has the date for powerboats given beyond it. A program with no ratio needs none, with a data
+   * warning.
    */
-  private checkPowerboats(blocks: Block[], programs: Map<Id, PlanProgram>): void {
+  private checkPowerboats(blocks: Block[], programs: Map<Id, PlanProgram>, over: Set<string>): void {
     const { ctx } = this;
     const classes = new Map(ctx.data.boat_classes.map((c) => [c.id, c]));
     const isPowerboat = (id: Id) => classes.get(id)?.max_capacity === 0;
@@ -865,6 +862,7 @@ export class Staffing {
     const groups = groupBy(blocks, (b) => b.group);
     const organization = ctx.data.organization.name;
     const found: Shortage[] = [];
+    const short: Shortage[] = [];
     for (const [date, list] of groupBy(blocks, (b) => b.date)) {
       const have = powerboats.filter((a) => hasOn(a, date)).length;
       const on = list.flatMap((block) => {
@@ -925,7 +923,7 @@ export class Staffing {
         ];
       });
       type On = (typeof on)[number];
-      // Each class's sailboats at a ratio, and the powerboats they need: "10 SailQubes at 8 a powerboat (1.25)".
+      // Each class's sailboats at a ratio, and the powerboats they need: "10 SailQubes at 8 per powerboat (1.25)".
       const terms = (at: On[]) => {
         const shares = new Map<string, { id: Id; n: number; ratio: number }>();
         for (const b of at) {
@@ -937,8 +935,8 @@ export class Staffing {
           }
         }
         return [...shares.values()].map(
-          ({ id, n, ratio }, i) =>
-            `${countOf(n, classes.get(id)?.name ?? id)} at ${ratio}${i === 0 ? " a powerboat" : ""} (${round2(n / ratio)})`,
+          ({ id, n, ratio }) =>
+            `${countOf(n, classes.get(id)?.name ?? id)} at ${ratio} per powerboat (${round2(n / ratio)})`,
         );
       };
       const powerboatsIn = (n: number) => `${n} powerboat${n === 1 ? "" : "s"}`;
@@ -960,7 +958,8 @@ export class Staffing {
           });
         }
       }
-      if (have === 0) continue;
+      // Already more out than the organization has, which says it's short.
+      if (have === 0 || over.has(date)) continue;
       const fleet = shortRanges(
         on,
         (at) => sum(at.map((b) => b.full)),
@@ -969,25 +968,18 @@ export class Staffing {
       for (const r of fleet) {
         const more = r.given - have;
         const has = `${organization} has ${have}${more > 0 ? `, and ${more} more ${more === 1 ? "is" : "are"} given` : ""}.`;
-        for (const own of groupBy(r.peak, (b) => b.block.group).values()) {
-          const first = own[0]!.block;
-          const needs = Math.ceil(sum(own.map((b) => b.full)) - 1e-9);
-          const others = r.needed - needs;
-          found.push({
-            date,
-            subject: first.group,
-            times: timesOf(r.start, r.end),
-            detail:
-              others > 0
-                ? `${first.name} needs ${powerboatsIn(needs)} when full, and other blocks ${others} more. ${has}`
-                : `${first.name} needs ${powerboatsIn(r.needed)} when full. ${has}`,
-            severity: "warning",
-            plans: new Set(own.map((b) => b.block.plan_id)),
-          });
-        }
+        short.push({
+          date,
+          subject: "powerboats",
+          times: timesOf(r.start, r.end),
+          detail: `${powerboatsIn(r.needed)} needed if every program fills. ${has}`,
+          severity: "warning",
+          plans: new Set(r.at.map((b) => b.block.plan_id)),
+        });
       }
     }
     warnByDays(ctx, "short_of_powerboats", found);
+    warnEachDay(ctx, "short_of_powerboats", short);
   }
 
   /**
@@ -1050,9 +1042,9 @@ export class Staffing {
     for (const list of groupBy(byDate(blocks), (b) => b.group).values()) this.checkCapacity(list, allocated);
     if (checks) {
       this.checkSeats(byDate(blocks));
-      this.checkInventory(byDate(blocks));
+      const powerboatsOver = this.checkInventory(byDate(blocks));
       this.checkStaff(byDate(blocks), programs);
-      this.checkPowerboats(byDate(blocks), programs);
+      this.checkPowerboats(byDate(blocks), programs, powerboatsOver);
     }
     const doubleBooked = checks ? this.checkDoubleBooked([...blocks.values()]) : new Map<Id, DoubleBooked>();
 
@@ -1261,13 +1253,13 @@ const aroundOnly = (b: Block) => b.activity.kind === "setup" || b.activity.kind 
 
 const byDate = (blocks: Map<Id, Block>) => [...blocks.values()].sort((x, y) => x.date.localeCompare(y.date));
 
-/** A date's shortage: what it's short, and when, for `warnByDays` to merge. */
+/** A date's shortage: what it's short, and when. */
 interface Shortage {
   date: DateString;
   /** The block it's about: its id, or a lone activity's; or what's short, for a shortage of the whole fleet. */
   subject: string;
   times: string;
-  /** What's short, such as "7 powerboats needed. CSC has 6." */
+  /** What's short, such as "Summer Camp needs 2 staff. It has 1." */
   detail: string;
   severity: WarningSeverity;
   plans: Set<Id>;
@@ -1275,7 +1267,7 @@ interface Shortage {
 
 /**
  * Warns about each run of consecutive days short the same way at the same times, once, naming them:
- * "Mon-Fri July 5-9, 9:00 am-4:00 pm: 7 powerboats needed. CSC has 6."
+ * "Mon-Fri July 5-9, 9:00 am-4:00 pm: Summer Camp needs 2 staff. It has 1."
  */
 function warnByDays(ctx: Context, code: string, found: Shortage[]): void {
   const runs: { first: Shortage; last: DateString; plans: Set<Id> }[] = [];
@@ -1296,6 +1288,15 @@ function warnByDays(ctx: Context, code: string, found: Shortage[]): void {
     const message = `${daysOf(first.date, last)}, ${first.times}: ${first.detail}`;
     for (const plan of plans)
       ctx.warn(code, message, first.subject, { plan_id: plan, date: first.date, severity: first.severity });
+  }
+}
+
+/** Warns about each day short, on its own, so it shows beside its date: "Tue June 22, 9:00 am-4:00 pm: …". */
+function warnEachDay(ctx: Context, code: string, found: Shortage[]): void {
+  for (const s of found) {
+    const message = `${daysOf(s.date, s.date)}, ${s.times}: ${s.detail}`;
+    for (const plan of s.plans)
+      ctx.warn(code, message, s.subject, { plan_id: plan, date: s.date, severity: s.severity });
   }
 }
 
@@ -1369,15 +1370,11 @@ function mostAtOnce(out: { block: Block; n: number }[]): { total: number; at: { 
   return best;
 }
 
-/** What each block has out of something, its activities' together, in the order they're out. */
-function byBlock(at: { block: Block; n: number }[]): { block: Block; n: number }[] {
-  const result = new Map<Id, { block: Block; n: number }>();
-  for (const { block, n } of at) {
-    const own = result.get(block.group) ?? { block, n: 0 };
-    own.n += n;
-    result.set(block.group, own);
-  }
-  return [...result.values()];
+/** When every one of them is out: from the last start to the first end. One with no times is out all day. */
+function togetherOf(at: { block: Block }[]): string {
+  const timed = at.filter((o) => o.block.start !== null && o.block.end !== null);
+  if (timed.length === 0) return timesOf(null, null);
+  return timesOf(Math.max(...timed.map((o) => o.block.start!)), Math.min(...timed.map((o) => o.block.end!)));
 }
 
 /** Whether `x` is out at the moment `y` starts. */

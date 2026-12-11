@@ -239,15 +239,18 @@ a closed day; the rest are `data`, a row that's missing or wrong. The engine sti
 given.
 
 A message gives only the detail, in a few plain words, since the warning already gives its plan and
-date, and Sail Team names each code: "Doublehanded Practice needs 12 FJs when full. CSC has 10.", or "Summer Camp
-has 9 Sailqubes out. CSC has 8.".
+date, and Sail Team names each code: "Tue June 22, 9:00 am-4:00 pm: Summer Camp needs 2 staff. It has 1.", or "Tue
+June 22, 9:30 am-3:30 pm: 8 powerboats out at once. CSC has 6.".
 
-A warning about a block's staff, boats or powerboats (`over_inventory_boats`, `short_of_boats`, `boats_seat_too_few`,
-`short_of_staff` and `short_of_powerboats`) is about one block on one date. It names the block, never a list of
+A warning about a block's staff, boats or powerboats (`boats_seat_too_few`, `short_of_staff` and the
+`short_of_powerboats` error) is about one block on one date. It names the block, never a list of
 offerings, and gives the block's id in `subject_id`, so Sail Team shows it on the block. An activity in no block is a
 block of its own: the warning names its offering and gives the activity's id. One that counts the organization's
-boats, which every block out at once shares, is on each block out then, with that block's part and the other blocks'
-together: "Summer Camp needs 7 powerboats when full, and other blocks 1 more. CSC has 6."
+boats, which every block out at once shares (`over_inventory_boats`, `short_of_boats` and the `short_of_powerboats`
+warning), is the organization's, one for each date and class, and names no block or offering: "Tue June 22, 9:00
+am-4:00 pm: 8 powerboats needed if every program fills. CSC has 6." Its `subject_id` is what's short: the boat
+class's id, or `powerboats`. Sail Team shows it beside the date, where the blocks out that day are. A message never
+joins a list of names that can grow.
 
 A message names an offering by its full name: its term, its program, and its session where the
 program has more than one offering in that term, such as "2026 Summer Guppies · Week 4", "2026 Fall J Pod", or "2026
@@ -267,7 +270,9 @@ Allocation warnings:
   already standing in. Each seats its own `max_capacity`, an activity lends out no more seats than its own
   boats of the class take, and it still pays for the class it's given. Other providers' boats
   don't count. Activities are out
-  from their start to their end; one with no times is out all day.
+  from their start to their end; one with no times is out all day. The message gives the most out at once, and
+  when: from the last of those blocks to start to the first to end. "Tue June 22, 9:30 am-3:30 pm: 8 powerboats
+  out at once. CSC has 6."
 - Results frozen before boats were counted by class may also have `over_inventory_resource`, for
   RIBs and other equipment.
 - Results worked out before cyc-seattle/platform#313 may have `unallocated_activity`, for an activity
@@ -295,7 +300,9 @@ Allocation warnings:
   more than the participants of the programs that can sail it, less the seats of it the block is given: a
   block's K Pod can take C420s that its L Pod can't sail. A class it has none of
   that day isn't checked, since another provider can supply more. Powerboats have a check of their own,
-  `short_of_powerboats`. Qualifications aren't checked (#208).
+  `short_of_powerboats`. Qualifications aren't checked (#208). The message gives the most needed at once, and
+  when, as for `over_inventory_boats`: "Tue July 13, 9:00 am-12:00 pm: 12 Sailqubes needed if every program fills.
+  CSC has 11.", or for the error, "… 8 Sailqubes needed for the sailors expected. CSC has 6."
 
 - `boats_seat_too_few`, an error: a block's boats seat fewer than its participants expected on the water, though
   the organization may have more. The other boat checks assume a block gets more of the boats it's given, but
@@ -322,23 +329,28 @@ Allocation warnings:
   - for the warning, with every offering at its capacity, every sailboat it's given, every provider's,
     and more as `short_of_boats` adds. The organization's powerboats given grow
     with enrollment, as staff do, so every block out at once is counted together, and it's short only when
-    they need more than the powerboats the organization has that day and other providers' given.
+    they need more than the powerboats the organization has that day and other providers' given. A date
+    with more of the organization's powerboats given than it has gets `over_inventory_boats` instead, which
+    already says it's short.
 
   The powerboats given still set what the activities pay. A program with no `sailboats_per_powerboat`
   needs none, with a `no_sailboats_per_powerboat` data warning.
 
-  Each warning about staff or powerboats names the day and the times of day that are short, the block,
-  and what's short. The error lists each class of sailboats at each number a powerboat, and the powerboats
-  they need, at the moment the most are needed: "Mon March 1, 4:00 pm-6:30 pm: Opti Practice needs 3
-  powerboats and has 2: 10 SailQubes at 8 a powerboat (1.25) and 8 Optis at 10 (0.8)." The warning gives
-  how many the organization has, and other providers' powerboats given: "Summer Camp needs 4 powerboats
-  when full. CSC has 2, and 1 more is given." A span of a day is the time the block is short, joined
-  while it's short without a break, with the most needed in it. One about staff: "Tue July 13, 9:00 am-12:00
-  pm: Summer Camp needs 2 staff. It has 1."
+  Each warning about staff or powerboats names the day and the times of day that are short, and what's
+  short. The error names the block, and lists each class of its sailboats at each number per powerboat, and
+  the powerboats they need, at the moment the most are needed: "Mon March 1, 4:00 pm-6:30 pm: Opti Practice
+  needs 3 powerboats and has 2: 10 SailQubes at 8 per powerboat (1.25) and 8 Optis at 10 per powerboat (0.8)."
+  The warning is the organization's, and gives how many it has, and other providers' powerboats given: "4
+  powerboats needed if every program fills. CSC has 2, and 1 more is given." A span of a day is the time
+  that's short, joined while it's short without a break, with the most needed in it. One about staff: "Tue
+  July 13, 9:00 am-12:00 pm: Summer Camp needs 2 staff. It has 1."
 
 - Results worked out before cyc-seattle/platform#535 name no block in `subject_id`, but "boats", "staff",
   "powerboats" or a boat class. Their `short_of_powerboats` counts every block's powerboats on the water at once,
-  and a run of days short the same way is one warning, dated its first day.
+  and a run of days short the same way is one warning, dated its first day. Results worked out from #535 until
+  cyc-seattle/platform#537 give `over_inventory_boats`, `short_of_boats` and the `short_of_powerboats` warning on
+  each block out, with its part and the other blocks' together: "Summer Camp needs 7 powerboats when full, and
+  other blocks 1 more. CSC has 6."
 - Results worked out before `short_of_powerboats` may have a `short_of_boats` about powerboats,
   which needed one for each coach. Results worked out before cyc-seattle/platform#471 may have a
   `short_of_staff` warning "when full", and a `short_of_powerboats` warning "when full" against the

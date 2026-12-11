@@ -117,9 +117,11 @@ Feature: Plans
   another club. Within a block, a powerboat can watch any of its programs' sailboats, so Guppies'
   coaches can sail with them while the block's other powerboats watch over them. Any of the
   organization's powerboats, of any class, counts, and a boat of another class a program can sail can stand in for
-  one it's given, if it's spare that day. A warning about staff, boats or powerboats is about one
-  block on one day: it names the block, never a list of offerings, and the times of day that are short,
-  so it shows on that block in the calendar.
+  one it's given, if it's spare that day. A warning about one block's staff, boats or powerboats is
+  about that block on one day: it names the block, never a list of offerings, and the times of day that
+  are short, so it shows on that block in the calendar. A warning about the organization's boats, which
+  every block out at once shares, is about the organization on one day: it names no block, and shows
+  beside the day's date in the calendar, where the blocks out that day are.
 
   Too few staff or boats for the participants expected is an error, since the plan can't run as it
   is. Too few of the organization's boats if every offering fills is a warning, since a planner can
@@ -1002,7 +1004,7 @@ Feature: Plans
       And two blocks on the morning of July 13, with 4 RIBs and 3 RIBs
       When a planner calculates the P&L
       Then the planner is warned that July 13 has 7 RIBs out, but the organization has 6
-      And the warning is on each block, with its own RIBs
+      And the warning names no block
 
     Example: A class a program can sail stands in for the one it's given
       Given Guppies can sail Sailqubes and FJs
@@ -1042,7 +1044,7 @@ Feature: Plans
       And the organization has 6 Sailqubes
       And a Guppies offering for up to 16 sailors that expects 10, in a block with 5 Sailqubes on the morning of July 13
       When a planner calculates the P&L
-      Then the planner is warned that on July 13 Guppies needs 8 Sailqubes when it's full, but the organization has 6
+      Then the planner is warned that on July 13 the organization needs 8 Sailqubes if every program fills, but has 6
 
     Example: Boats that sailors bring count
       Given Sailqubes take 2 sailors each
@@ -1064,7 +1066,7 @@ Feature: Plans
       And the organization has 4 Sailqubes
       And a Guppies offering for up to 16 sailors that expects 10, in a block with 4 Sailqubes on the morning of July 13
       When a planner calculates the P&L
-      Then the planner is shown an error that on July 13 Guppies needs 5 Sailqubes for the sailors expected, but the organization has 4
+      Then the planner is shown an error that on July 13 the organization needs 5 Sailqubes for the sailors expected, but has 4
 
   Rule: A planner is shown an error when there are too few staff for the participants expected
 
@@ -1109,7 +1111,15 @@ Feature: Plans
       And the organization has 2 RIBs
       And a Guppies offering for up to 9 sailors that expects 3, in a block with 9 Optis and 2 RIBs on the morning of July 13
       When a planner calculates the P&L
-      Then the planner is warned on the block that on "Tue July 13, 9:00 am-12:00 pm" it needs 3 powerboats when it's full, but the organization has 2
+      Then the planner is warned that on "Tue July 13, 9:00 am-12:00 pm" the organization needs 3 powerboats if every program fills, but has 2
+
+    Example: More powerboats out than the organization has is the only powerboat warning
+      Given Guppies have a powerboat for every 3 sailboats
+      And the organization has 2 RIBs
+      And a Guppies offering for up to 9 sailors that expects 3, in a block with 9 Optis and 3 RIBs on the morning of July 13
+      When a planner calculates the P&L
+      Then the planner is warned that July 13 has 3 RIBs out, but the organization has 2
+      And the planner isn't warned about powerboats
 
     Example: A program with no number of sailboats for each powerboat needs none
       Given the organization has 6 RIBs
