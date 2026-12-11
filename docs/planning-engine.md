@@ -348,9 +348,9 @@ Allocation warnings:
 - Results worked out before cyc-seattle/platform#535 name no block in `subject_id`, but "boats", "staff",
   "powerboats" or a boat class. Their `short_of_powerboats` counts every block's powerboats on the water at once,
   and a run of days short the same way is one warning, dated its first day. Results worked out from #535 until
-  the fleet warnings were the organization's give `over_inventory_boats`, `short_of_boats` and the
-  `short_of_powerboats` warning on each block out, with its part and the other blocks' together: "Summer Camp
-  needs 7 powerboats when full, and other blocks 1 more. CSC has 6."
+  cyc-seattle/platform#537 give `over_inventory_boats`, `short_of_boats` and the `short_of_powerboats` warning on
+  each block out, with its part and the other blocks' together: "Summer Camp needs 7 powerboats when full, and
+  other blocks 1 more. CSC has 6."
 - Results worked out before `short_of_powerboats` may have a `short_of_boats` about powerboats,
   which needed one for each coach. Results worked out before cyc-seattle/platform#471 may have a
   `short_of_staff` warning "when full", and a `short_of_powerboats` warning "when full" against the
