@@ -11,8 +11,8 @@ loads the rows, calls `computePlan`, and shows the answer. The `frozen-plans` ho
 deployed with `backend` and stores each Financial Plan's results
 ([docs/planning-schema.md](planning-schema.md#a-financial-plans-results)): a draft's again after
 each change to it, and a frozen one's when it's frozen. Each records which version of the engine
-calculated it, and a new engine leaves a draft's as they were until it changes or someone asks for
-them again. So an app reads a Financial Plan's P&L from its results, and needn't run the engine itself.
+calculated it. When Directus starts with a new engine, it works out every draft's again, and leaves
+the frozen ones as they were. So an app reads a Financial Plan's P&L from its results, and needn't run the engine itself.
 
 ```ts
 import { computePlan, perDay, perSailorDay } from "@cyc-seattle/platform/planning";

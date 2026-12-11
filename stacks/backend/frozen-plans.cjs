@@ -10,7 +10,7 @@
 // becoming an asset while budget lines are on it, and a cost on the whole club, which goes on a program, a pool or
 // Fundraising instead, and rank a capital item added with no rank after its plan's others.
 // It also copies a new Financial Plan's parent into it, and works out its results: a draft's again
-// after each change to what they're worked out from, and a frozen one's once, when it's frozen.
+// after each change to what they're worked out from, the engine included, and a frozen one's once, when it's frozen.
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- Directus loads this file as CommonJS.
 const crypto = require("node:crypto");
@@ -1182,13 +1182,14 @@ function draftQueue(run, delayMs, maxWaitMs) {
 }
 
 /**
- * Marks for `drafts` every draft with no results, such as those from before drafts had any, or a migration cleared.
- * Answers how many.
+ * Marks for `drafts` every draft with no results, such as those from before drafts had any, or a migration cleared, and
+ * every draft whose results another engine worked out, such as before a deploy. Answers how many.
  */
-async function markMissing(db, drafts) {
+async function markStale(config, db, drafts) {
   const { rows } = await db.raw(
-    `SELECT id FROM ${SETS} WHERE status = 'draft'` +
-      ` AND NOT EXISTS (SELECT 1 FROM ${RESULTS} WHERE ${RESULTS}.financial_plan_id = ${SETS}.id)`,
+    `SELECT id FROM ${SETS} WHERE status = 'draft' AND NOT EXISTS (SELECT 1 FROM ${RESULTS}` +
+      ` WHERE ${RESULTS}.financial_plan_id = ${SETS}.id AND ${RESULTS}.platform_version = ?)`,
+    [config.platformVersion],
   );
   drafts.mark(rows.map((set) => set.id));
   return rows.length;
@@ -1450,7 +1451,7 @@ async function clubCosts(trx, parentId, planIds) {
 const SCHEMA_EVENTS = ["collections", "fields", "relations"].flatMap((scope) =>
   ["create", "update", "delete"].map((event) => `${scope}.${event}`),
 );
-// Coalesces the burst of events one schema apply emits into one install, and one look for drafts with no results.
+// Coalesces the burst of events one schema apply emits into one install, and one look for drafts to work out again.
 const DEBOUNCE_MS = 1000;
 // Coalesces a burst of writes to a draft, such as an agent's over MCP, into one run of the engine.
 const DRAFT_DELAY_MS = 1000;
@@ -1519,8 +1520,10 @@ function register({ filter, action, init }, { services, env, database, getSchema
   onSchema({ action, init }, async () => {
     await install();
     try {
-      const count = await markMissing(database, drafts);
-      if (count > 0) logger.info(`frozen-plans: working out the results of ${count} drafts that have none`);
+      const count = await markStale(config, database, drafts);
+      if (count > 0) {
+        logger.info(`frozen-plans: working out the results of ${count} drafts that have none from this engine`);
+      }
     } catch (error) {
       logger.error(error, "frozen-plans: couldn't list the drafts to work out their results");
     }
@@ -1717,7 +1720,7 @@ module.exports.writeDraftResults = writeDraftResults;
 module.exports.workOutAgain = workOutAgain;
 module.exports.draftsChangedBy = draftsChangedBy;
 module.exports.draftQueue = draftQueue;
-module.exports.markMissing = markMissing;
+module.exports.markStale = markStale;
 module.exports.onSchema = onSchema;
 module.exports.engineWorker = engineWorker;
 module.exports.copyParent = copyParent;
