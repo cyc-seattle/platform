@@ -1,6 +1,19 @@
 import { describe, expect, it } from "vitest";
 import { type PlanBonusOwner } from "../../src/planning/index.ts";
-import { A, area, budgetLine, emptyPlan, offering, pnlOf, pool, product, total, computePlan } from "./fixtures.ts";
+import {
+  A,
+  area,
+  budgetLine,
+  emptyPlan,
+  offering,
+  payrollTax,
+  pnlOf,
+  pool,
+  position,
+  product,
+  total,
+  computePlan,
+} from "./fixtures.ts";
 
 function owner(overrides: Partial<PlanBonusOwner> = {}): PlanBonusOwner {
   return {
@@ -46,13 +59,42 @@ describe("bonus owners", () => {
     expect(total(computePlan(data), { line: "bonus" })).toBe(0);
   });
 
-  it("goes to the owned offerings by revenue", () => {
-    const { g, l, data } = twoProducts(1000);
+  it("charges only the programs with a bonus base above zero", () => {
+    // Bases: 100000 and 1000 − 21000 = −20000. The bonus is 10% of 80000, all on g.
+    const { g, l, data } = twoProducts(21_000);
     const out = computePlan(data);
-    // 10% of 100000: 100/101 of it to g.
-    expect(Math.abs(total(out, { line: "bonus", cost_center_id: g.id }) - 9901)).toBeLessThanOrEqual(1);
-    expect(total(out, { line: "bonus" })).toBe(10_000);
-    expect(total(out, { line: "bonus", cost_center_id: l.id })).toBeGreaterThan(0);
+    expect(total(out, { line: "bonus", cost_center_id: g.id })).toBe(8000);
+    expect(total(out, { line: "bonus", cost_center_id: l.id })).toBe(0);
+  });
+
+  it("charges the programs above zero by their bases, and says so in two steps", () => {
+    // Bases: 100000 and 1000 − 400 = 600, so 10% of 100600 is 10060, 600/100600 of it on l.
+    const { g, l, data } = twoProducts(400);
+    data.products[0]!.name = "Gain";
+    data.products[1]!.name = "Loss";
+    const out = computePlan(data);
+    expect(total(out, { line: "bonus", cost_center_id: g.id })).toBe(10_000);
+    expect(total(out, { line: "bonus", cost_center_id: l.id })).toBe(60);
+    expect(out.lines.find((x) => x.line_key === "bonus:owner" && x.cost_center_id === g.id)?.explanation).toBe(
+      [
+        "$100.00 = $100.60 bonus × $1,000.00 Gain bonus base ÷ $1,006.00 bonus bases above zero",
+        "$100.60 = 10% × $1,006.00 bonus base",
+      ].join("\n"),
+    );
+    expect(out.lines.find((x) => x.line_key === "bonus:owner" && x.cost_center_id === l.id)?.explanation).toContain(
+      "× $6.00 Loss bonus base ÷ $1,006.00 bonus bases above zero",
+    );
+  });
+
+  it("charges a program's share to its offerings by revenue", () => {
+    const { g, data } = twoProducts(400);
+    const g2 = offering(g.product_id, { target_enrollment: 10, price_cents: 30_000 });
+    data.plan_offerings.push(g2);
+    const out = computePlan(data);
+    // Bases: 400000 and 600; 10% is 40060, 400000/400600 of it, 40000, on g and g2 by revenue, 1 to 3.
+    expect(total(out, { line: "bonus", cost_center_id: g.id })).toBe(10_000);
+    expect(total(out, { line: "bonus", cost_center_id: g2.id })).toBe(30_000);
+    expect(total(out, { line: "bonus" })).toBe(40_060);
   });
 
   it("never takes the indirect costs, which go to the programs by MTDC share", () => {
@@ -68,6 +110,35 @@ describe("bonus owners", () => {
     );
     // 0.1 × (100000 + 1000 − 1200).
     expect(total(computePlan(data), { line: "bonus" })).toBe(9980);
+  });
+
+  it("leaves the salary of the position it pays, and its taxes, out of its base", () => {
+    const { g, data } = twoProducts(21_000);
+    data.plan_bonus_owner_products = data.plan_bonus_owner_products.map((r) => ({ ...r, shared_cost_rate: 0.2 }));
+    data.plan_payroll_taxes = [payrollTax({ wage_share: 0.1 }), payrollTax({ name: "L&I", hourly_cents: 50 })];
+    const without = total(computePlan(data), { line: "bonus", account_id: A.bonus });
+    const director = position({ annual_salary_cents: 30_000 });
+    data.plan_salaried_positions = [director];
+    data.plan_salaried_bookings = [
+      { id: "b", plan_id: "v1", position_id: director.id, product_id: g.product_id, program_area_id: null, hours: 100 },
+    ];
+    expect(total(computePlan(data), { line: "bonus", account_id: A.bonus })).toBeLessThan(without);
+    data.plan_bonus_owners = [owner({ position_id: director.id })];
+    expect(total(computePlan(data), { line: "bonus", account_id: A.bonus })).toBe(without);
+  });
+
+  it("keeps its base in whole cents when its own salary's taxes come to a fraction of one", () => {
+    const { g, data } = twoProducts(21_000);
+    data.plan_payroll_taxes = [payrollTax({ wage_share: 0.0765 })];
+    const director = position({ annual_salary_cents: 30_001 });
+    data.plan_salaried_positions = [director];
+    data.plan_salaried_bookings = [
+      { id: "b", plan_id: "v1", position_id: director.id, product_id: g.product_id, program_area_id: null, hours: 100 },
+    ];
+    data.plan_bonus_owners = [owner({ position_id: director.id })];
+    const bonuses = computePlan(data).bonuses;
+    expect(bonuses.length).toBeGreaterThan(0);
+    for (const b of bonuses) expect(Number.isInteger(b.net_cents), String(b.net_cents)).toBe(true);
   });
 });
 

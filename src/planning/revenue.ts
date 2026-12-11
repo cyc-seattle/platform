@@ -3,14 +3,25 @@ import type { Context } from "./context.ts";
 import { count, money, percent, type Formula } from "./explain.ts";
 import type { ComputedActivity } from "./types.ts";
 
-/** Counts each offering's days: the dates it has an activity other than travel, setup or clean up. */
+/**
+ * Counts each offering's days, the dates it has an activity other than travel, setup or clean up, and its minutes on
+ * the water in those activities and in the ones its blocks' offerings share.
+ */
 export function countDays(ctx: Context, activities: ComputedActivity[]): void {
   const dates = new Map<string, Set<string>>();
+  const blocks = new Map<string, Set<string>>();
   for (const a of activities) {
-    if (a.offering_id === null || AROUND.has(a.kind)) continue;
+    if (a.offering_id === null) continue;
+    if (a.block_id !== null) blocks.set(a.block_id, (blocks.get(a.block_id) ?? new Set()).add(a.offering_id));
+    if (AROUND.has(a.kind)) continue;
     dates.set(a.offering_id, (dates.get(a.offering_id) ?? new Set()).add(a.date));
   }
   for (const [key, set] of dates) ctx.days.set(key, set.size);
+  for (const a of activities) {
+    if (AROUND.has(a.kind) || a.on_water_minutes === 0) continue;
+    const offerings = a.offering_id !== null ? [a.offering_id] : [...(blocks.get(a.block_id ?? "") ?? [])];
+    for (const key of offerings) ctx.onWaterMinutes.set(key, (ctx.onWaterMinutes.get(key) ?? 0) + a.on_water_minutes);
+  }
 }
 
 /**

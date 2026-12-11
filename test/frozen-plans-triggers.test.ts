@@ -12,6 +12,8 @@ import {
   ASSET_WITH_LINES,
   BONUS_IN_OPERATIONS,
   CAPITAL_IN_LIST,
+  CLUB_LINES_STAY,
+  COST_ON_CLUB,
   copyOrder,
   copyParent,
   withPlanned,
@@ -758,13 +760,54 @@ describe("the frozen-plans triggers", { timeout: 30_000 }, () => {
     });
   });
 
+  describe("on the whole club", () => {
+    it("refuse a cost or a labor line on it, and take revenue", async () => {
+      const { draftSet } = await plans(db, 2514);
+      const operations = await w.insert("plans", { financial_plan_id: draftSet, kind: "operations" });
+      const storage = await w.insert("accounts", { number: "9101", name: "Storage", type: "expense" });
+      const donations = await w.insert("accounts", { number: "9104", name: "Donations", type: "revenue" });
+      const line = {
+        plan_id: operations,
+        name: "Storage",
+        cost_center_type: "org",
+        fiscal_year: 2514,
+        amount_cents: 1,
+      };
+      expect(await w.refusedInsert("plan_budget_lines", { ...line, account_id: storage })).toEqual(
+        refusal(COST_ON_CLUB),
+      );
+      const gift = await w.insert("plan_budget_lines", { ...line, account_id: donations });
+      expect(await w.update("plan_budget_lines", gift, { account_id: storage })).toEqual(refusal(COST_ON_CLUB));
+      await w.insert("plan_budget_lines", { ...line, cost_center_type: "fundraising", account_id: storage });
+      expect(await w.refusedInsert("plan_budget_lines", line)).toEqual(refusal(COST_ON_CLUB));
+      expect(
+        await w.refusedInsert("plan_labor_lines", { plan_id: operations, name: "Gala crew", cost_center_type: "org" }),
+      ).toEqual(refusal(COST_ON_CLUB));
+    });
+
+    it("refuse making an account with lines on it an expense account", async () => {
+      const { draftSet } = await plans(db, 2515);
+      const operations = await w.insert("plans", { financial_plan_id: draftSet, kind: "operations" });
+      const gifts = await w.insert("accounts", { number: "9105", name: "Gifts", type: "revenue" });
+      await w.insert("plan_budget_lines", {
+        plan_id: operations,
+        name: "Gifts",
+        cost_center_type: "org",
+        fiscal_year: 2515,
+        account_id: gifts,
+        amount_cents: 1,
+      });
+      expect(await w.update("accounts", gifts, { type: "expense" })).toEqual(refusal(CLUB_LINES_STAY));
+    });
+  });
+
   describe("on capital", () => {
     it("refuse a budget line on an asset account, and take one on any other", async () => {
       const { draftSet } = await plans(db, 2510);
       const operations = await w.insert("plans", { financial_plan_id: draftSet, kind: "operations" });
       const equipment = await w.insert("accounts", { number: "1500", name: "Equipment", type: "asset" });
       const office = await w.insert("accounts", { number: "6100", name: "Office", type: "expense" });
-      const line = { plan_id: operations, name: "Powerboat", cost_center_type: "org", fiscal_year: 2510 };
+      const line = { plan_id: operations, name: "Powerboat", cost_center_type: "fundraising", fiscal_year: 2510 };
       expect(await w.refusedInsert("plan_budget_lines", { ...line, account_id: equipment, amount_cents: 1 })).toEqual(
         refusal(CAPITAL_IN_LIST),
       );
@@ -779,7 +822,7 @@ describe("the frozen-plans triggers", { timeout: 30_000 }, () => {
       const line = await w.insert("plan_budget_lines", {
         plan_id: operations,
         name: "Powerboat",
-        cost_center_type: "org",
+        cost_center_type: "fundraising",
         fiscal_year: 2513,
         account_id: boats,
         amount_cents: 1,
@@ -1063,6 +1106,65 @@ describe("starting a Financial Plan from another", { timeout: 30_000 }, () => {
     expect((await w.read("plan_offerings", frozenOffering))!["capacity"]).toBeNull();
     // A second try copies nothing more.
     expect(await copyParent(config(false), knexOver(db), child)).toBe(false);
+  });
+
+  it("moves a parent's costs on the whole club where the triggers take them", async () => {
+    const db = await database(config(false));
+    const w = writer(db);
+    const { organization, set, operations } = await plans(db, 2605);
+    const [storage, scholarships, gala, gifts, grants, pool] = [1, 2, 3, 4, 5, 6].map(() => randomUUID());
+    await db.exec("SET session_replication_role = replica");
+    await db.query("INSERT INTO form_990_lines (id, part, line, name) VALUES ($1, 'IX', '2', 'Grants')", [grants]);
+    await db.query(
+      `INSERT INTO accounts (id, number, name, type, default_function, form_990_line_id) VALUES
+        ($1, '9101', 'Storage', 'expense', 'management', NULL), ($2, '9102', 'Scholarships', 'expense', 'program', $5),
+        ($3, '9103', 'Gala', 'expense', 'fundraising', NULL), ($4, '9104', 'Gifts', 'revenue', NULL, NULL)`,
+      [storage, scholarships, gala, gifts, grants],
+    );
+    await db.query(
+      "INSERT INTO plan_pools (id, plan_id, name, function) VALUES ($1, $2, 'Management and general', 'management')",
+      [pool, operations],
+    );
+    await db.query(
+      `INSERT INTO plan_budget_lines (id, plan_id, name, account_id, cost_center_type, amount_cents, fiscal_year) VALUES
+        ($1, $5, 'Storage', $2, 'org', 437500, 2605), ($6, $5, 'Scholarships', $3, 'org', 300000, 2605),
+        ($7, $5, 'Gala', $4, 'org', 5000, 2605), ($8, $5, 'Gifts', $9, 'org', 100000, 2605)`,
+      [randomUUID(), storage, scholarships, gala, operations, randomUUID(), randomUUID(), randomUUID(), gifts],
+    );
+    await db.exec("SET session_replication_role = DEFAULT");
+    const child = await w.insert("financial_plans", {
+      organization_id: organization,
+      fiscal_year: 2605,
+      name: "Copy",
+      status: "draft",
+      parent_id: set,
+    });
+    expect(await copyParent(config(false), knexOver(db), child)).toBe(true);
+    const [copy] = (
+      await db.query<Values>(`SELECT id FROM plans WHERE financial_plan_id = $1 AND kind = 'operations'`, [child])
+    ).rows;
+    const [poolCopy] = (await db.query<Values>(`SELECT id FROM plan_pools WHERE plan_id = $1`, [copy!["id"]])).rows;
+    expect(
+      (
+        await db.query<Values>(
+          `SELECT name, cost_center_type, cost_center_id FROM plan_budget_lines WHERE plan_id = $1 ORDER BY name`,
+          [copy!["id"]],
+        )
+      ).rows,
+    ).toEqual([
+      { name: "Gala", cost_center_type: "fundraising", cost_center_id: null },
+      { name: "Gifts", cost_center_type: "org", cost_center_id: null },
+      { name: "Storage", cost_center_type: "pool", cost_center_id: poolCopy!["id"] },
+    ]);
+    expect(
+      (
+        await db.query<Values>(
+          `SELECT name, rate::float AS rate, product_kinds FROM plan_revenue_charges
+            WHERE plan_id = $1 AND account_id = $2`,
+          [copy!["id"], scholarships],
+        )
+      ).rows,
+    ).toEqual([{ name: "Scholarships", rate: 0.02, product_kinds: ["program"] }]);
   });
 
   it("copies a Financial Plan from another year with no actuals, and makes no catalog rows", async () => {

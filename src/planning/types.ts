@@ -14,7 +14,7 @@ export interface PlanRow {
   plan_id: Id;
 }
 
-export type CostCenterType = "offering" | "product" | "program_area" | "pool" | "org";
+export type CostCenterType = "offering" | "product" | "program_area" | "pool" | "fundraising" | "org";
 export type AccountFunction = "program" | "management" | "fundraising";
 
 // `core` catalog
@@ -339,19 +339,16 @@ export interface PlanStaffLevel extends PlanRow {
 export interface PlanSalariedPosition extends PlanRow {
   name: string;
   annual_salary_cents: number;
-  paid_hours_per_year: number | null;
-  ga_share: number | null;
-  /** The pool that takes the salary its hours don't charge to programs. */
-  remainder_pool_id: Id | null;
   /** What it's paid an hour to coach an offering that pays it by the hour, instead of the offering's level. */
   hourly_coaching_rate_cents?: number | null;
 }
 
-/** Hours charged to a product, or to a program area and shared among its offerings: one of the two. */
+/** Hours charged to a product, to a program area and shared among its offerings, or to a pool: one of the three. */
 export interface PlanSalariedBooking extends PlanRow {
   position_id: Id;
   product_id: Id | null;
   program_area_id: Id | null;
+  pool_id?: Id | null;
   hours: number;
 }
 
@@ -529,6 +526,11 @@ export interface Pnl extends Totals {
   days: number;
   /** Enrollment × days. */
   sailor_days: number;
+  /**
+   * Time on the water in its activities other than travel, setup and clean up, and in those its blocks' offerings
+   * share, in hours to the hundredth.
+   */
+  on_water_hours: number;
   /** The most enrollments an offering takes: its `capacity`, or else its target enrollment. Null for a product or area. */
   capacity: number | null;
   /**

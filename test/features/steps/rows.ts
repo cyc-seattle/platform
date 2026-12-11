@@ -519,7 +519,7 @@ export const builders: Record<string, (fixed: Row) => Promise<Row>> = {
   plan_labor_lines: async (fixed) =>
     inPlan(fixed, {
       name: `Training ${key("labor")}`,
-      cost_center_type: "org",
+      cost_center_type: "fundraising",
       staff_level_id: row["staff_levels"],
       hours: 10,
       account_id: row["accounts"],
@@ -528,7 +528,7 @@ export const builders: Record<string, (fixed: Row) => Promise<Row>> = {
     inPlan(fixed, {
       name: `Insurance ${key("budget")}`,
       account_id: row["accounts"],
-      cost_center_type: "org",
+      cost_center_type: "fundraising",
       amount_cents: 10_000,
       fiscal_year: 2027,
     }),
@@ -558,12 +558,11 @@ export const builders: Record<string, (fixed: Row) => Promise<Row>> = {
     inPlan(fixed, {
       name: `Position ${key("position")}`,
       annual_salary_cents: 5_000_000,
-      remainder_pool_id: samePlanId("plan_pools", fixed),
     }),
   plan_salaried_bookings: async (fixed) =>
     inPlan(fixed, {
       position_id: samePlanId("plan_salaried_positions", fixed),
-      product_id: row["products"],
+      pool_id: samePlanId("plan_pools", fixed),
       hours: 40,
     }),
   plan_boat_rates: async (fixed) =>

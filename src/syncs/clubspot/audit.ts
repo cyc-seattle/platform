@@ -1,6 +1,6 @@
 import { type ParticipantRow } from "../../model/clubspot/index.ts";
 import { type AuditFindingInput } from "../runtime/index.ts";
-import { type DuplicatePersonGroup, type MergePerson } from "./merge.ts";
+import { type DuplicatePersonGroup } from "./merge.ts";
 
 /** The kinds this run-level detection pass raises (design doc "Merge, unmerge, and review",
  * cyc-seattle/isthmia#133, and cyc-seattle/platform#332). Scopes `planAuditFindingWrites` to the rows it owns, so it never resolves a finding some
@@ -32,57 +32,48 @@ const SOURCE = "clubspot-sync";
 
 /**
  * `duplicate_person` findings: one per `findDuplicatePeople` group, `subject` set to its proposed
- * keeper so an approved merge resolves the same finding it was raised from. `detail` carries the
- * keeper's name and each member's id and date of birth only - no email or phone - and is stable
+ * keeper so an approved merge resolves the same finding it was raised from. `detail` lists each
+ * member by id, keeper included, and nothing else of them (cyc-seattle/platform#509). It's stable
  * across runs since `group.members` is already sorted by id.
  */
-export function findDuplicatePersonFindings(
-  groups: readonly DuplicatePersonGroup[],
-  people: readonly Pick<MergePerson, "id" | "first_name" | "last_name">[],
-): ClubspotSyncAuditFinding[] {
-  const nameById = new Map(
-    people.map((person) => [person.id, `${person.first_name} ${person.last_name ?? ""}`.trim()]),
-  );
-  return groups.map((group) => {
-    const name = nameById.get(group.keeperId) ?? group.keeperId;
-    const members = group.members.map((member) => `${member.id} (dob ${member.date_of_birth ?? "unknown"})`);
-    return {
-      source: SOURCE,
-      kind: "duplicate_person" as const,
-      subject: group.keeperId,
-      detail: `${name}: ${members.join(", ")}`,
-    };
-  });
+export function findDuplicatePersonFindings(groups: readonly DuplicatePersonGroup[]): ClubspotSyncAuditFinding[] {
+  return groups.map((group) => ({
+    source: SOURCE,
+    kind: "duplicate_person" as const,
+    subject: group.keeperId,
+    detail: `${group.members.length} people: ${group.members.map((member) => member.id).join(", ")}`,
+  }));
 }
 
 /**
  * The inverse of `findDuplicatePersonFindings`'s `detail` format: every member id it listed,
  * keeper included. The merge executor uses this to re-read a group's rows from an approved
  * finding, since `detail` - not a structured field - is the only place the group's membership
- * is recorded.
+ * is recorded. It also reads the old format, `<name>: <id> (dob <date>), ...`, which an approved
+ * finding raised before cyc-seattle/platform#509 still has.
  */
 export function parseDuplicatePersonFindingMemberIds(detail: string): string[] {
-  return [...detail.matchAll(/(\S+) \(dob [^)]*\)/g)].map((match) => match[1]!);
+  const old = [...detail.matchAll(/(\S+) \(dob [^)]*\)/g)].map((match) => match[1]!);
+  if (old.length > 0) return old;
+  const listed = /^\d+ people: (.*)$/.exec(detail)?.[1];
+  return listed === undefined ? [] : listed.split(", ").filter((id) => id.length > 0);
 }
 
 /**
  * `unlinked_participant` findings: a `clubspot_participants` row `person-sync.ts`'s matcher never linked
- * to a person. `detail` carries only the participant's id and name.
+ * to a person. `detail` carries only the participant's id, which the Data Studio looks up.
  */
 export function findUnlinkedParticipantFindings(
-  participants: readonly Pick<ParticipantRow, "id" | "person_id" | "first_name" | "last_name">[],
+  participants: readonly Pick<ParticipantRow, "id" | "person_id">[],
 ): ClubspotSyncAuditFinding[] {
   return participants
     .filter((participant) => participant.person_id === null)
-    .map((participant) => {
-      const name = `${participant.first_name ?? ""} ${participant.last_name ?? ""}`.trim();
-      return {
-        source: SOURCE,
-        kind: "unlinked_participant" as const,
-        subject: participant.id,
-        detail: name.length > 0 ? `${participant.id} (${name})` : participant.id,
-      };
-    });
+    .map((participant) => ({
+      source: SOURCE,
+      kind: "unlinked_participant" as const,
+      subject: participant.id,
+      detail: participant.id,
+    }));
 }
 
 /**

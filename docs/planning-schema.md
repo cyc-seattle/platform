@@ -17,7 +17,7 @@ A Financial Plan holds what planners enter, and the results the [planning engine
 - **Offering:** a product sold for a period, such as J-Pod Fall 2027 or Guppies summer week 3. A program offering is one Clubspot session × class, the unit Clubspot caps enrollment on.
 - **Activity:** one dated, timed event that uses coaches, boats or other resources, such as a practice, a regatta day or a travel day. The planner, or a scheduling tool, enters each one.
 - **Activity block:** offerings whose activities share coaches and boats on certain days, set up by the planner. For example, J-Pod and K-Pod on Wednesdays.
-- **Cost center:** what a money line is charged to: an offering, a product or a program area (each divided among its offerings), an indirect cost pool (Management and general, program admin), or the organization. [The glossary](glossary.md) names the rest.
+- **Cost center:** what a money line is charged to: an offering, a product or a program area (each divided among its offerings), an indirect cost pool (Management and general, program admin), Fundraising, or the organization. Fundraising bears what the organization spends to raise money, which is never charged to programs. The organization bears no cost: it holds only revenue no program earns, such as donations, so the database refuses a cost on it. [The glossary](glossary.md) names the rest.
 - **Bonus owner:** a role, such as a program area's director. It earns a bonus on each of a set of programs, at a bonus rate and a shared cost rate set for each one. Every bonus is in the Operations Plan.
 - **Catalog offering:** what CSC sells, kept in the catalog: one program in one session, such as Guppies week 3 of summer 2027, with its price and how many sailors it takes. Its session gives its name, dates and Clubspot camp. A plan offering's actual is a catalog offering, which Sync from plan makes once the plan is frozen ([cyc-seattle/platform#430](https://github.com/cyc-seattle/platform/issues/430)). Clubspot's camps are built from the catalog offerings.
 - **Session:** what a family signs up for, with its dates, such as Week 8, Fall or Weekends only. It's one to one with a Clubspot session, choices of days included, and is sold in one Clubspot camp, the one its Clubspot session is in once it's linked. A session planned before its camp exists has none until staff move it in. Each offering is one program in one session ([cyc-seattle/platform#430](https://github.com/cyc-seattle/platform/issues/430)).
@@ -33,7 +33,7 @@ Every row of a plan also has an `id` and a `plan_id`. A row names another row by
 
 Arrays are shown as `json`.
 
-A cost center names an offering, a pool, a product or a program area by its `id`, with `cost_center_type` saying which, so it isn't a database foreign key.
+A cost center names an offering, a pool, a product or a program area by its `id`, with `cost_center_type` saying which, so it isn't a database foreign key. Fundraising and the organization name no row.
 
 ### `core` catalog
 
@@ -436,7 +436,7 @@ erDiagram
     }
     plan_labor_lines {
         string name
-        string cost_center_type "offering|product|program_area|pool|org"
+        string cost_center_type "offering|product|program_area|pool|fundraising|org"
         uuid cost_center_id
         uuid staff_level_id FK
         decimal hours
@@ -448,7 +448,7 @@ erDiagram
         string name
         uuid account_id FK "not an asset account"
         string function
-        string cost_center_type "offering|product|program_area|pool|org"
+        string cost_center_type "offering|product|program_area|pool|fundraising|org"
         uuid cost_center_id
         int amount_cents
         int fiscal_year
@@ -496,12 +496,12 @@ erDiagram
     plans ||--o{ plan_capital_items : contains
     accounts ||--o{ plan_capital_items : "booked to"
     boat_classes ||--o{ plan_boat_rates : "rate for"
-    plan_salaried_positions ||--o{ plan_salaried_bookings : "management hours"
+    plan_salaried_positions ||--o{ plan_salaried_bookings : "hours"
     products |o--o{ plan_salaried_bookings : "booked to"
     program_areas |o--o{ plan_salaried_bookings : "booked to"
+    plan_pools |o--o{ plan_salaried_bookings : "booked to"
     plans ||--o{ plan_revenue_charges : contains
     accounts ||--o{ plan_revenue_charges : "booked to"
-    plan_salaried_positions }o--o| plan_pools : "rest of salary to"
     people |o--o{ plan_salaried_positions : "in the position"
     plan_bonus_owners ||--o{ plan_bonus_owner_products : owns
     plan_salaried_positions |o--o{ plan_bonus_owners : "paid by"
@@ -526,16 +526,14 @@ erDiagram
     plan_salaried_positions {
         string name
         int annual_salary_cents
-        int paid_hours_per_year
-        decimal ga_share
-        uuid remainder_pool_id FK
         int hourly_coaching_rate_cents "its own rate, when paid by the hour"
         uuid person_id FK "the person in it"
     }
     plan_salaried_bookings {
         uuid position_id FK
-        uuid product_id FK "or the area"
-        uuid program_area_id FK "or the product"
+        uuid product_id FK "or the area or the pool"
+        uuid program_area_id FK "or the product or the pool"
+        uuid pool_id FK "or the product or the area"
         decimal hours
     }
     plan_boat_rates {
@@ -673,6 +671,7 @@ erDiagram
         int enrollment
         int days
         int sailor_days
+        decimal on_water_hours "null in results frozen before it"
         int allocated_capacity
         int breakeven_enrollment
         text revenue_explanation

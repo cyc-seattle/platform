@@ -1,0 +1,33 @@
+# Values that may appear in tests, fixtures, features and migrations on purpose. Say why for each.
+
+# Google Groups, role addresses and made-up group names in the gsuite sync's tests, at the org's own domain,
+# which the sync matches on. Never add a person's own address here.
+a@cyccommunitysailing.org
+back@cyccommunitysailing.org
+b@cyccommunitysailing.org
+board@cyccommunitysailing.org
+class@cyccommunitysailing.org
+coaches@cyccommunitysailing.org
+doublehanded@cyccommunitysailing.org
+gone@cyccommunitysailing.org
+group-1@cyccommunitysailing.org
+group@cyccommunitysailing.org
+info@cyccommunitysailing.org
+j-pod@cyccommunitysailing.org
+live@cyccommunitysailing.org
+master@cyccommunitysailing.org
+member@cyccommunitysailing.org
+nested@cyccommunitysailing.org
+offseason@cyccommunitysailing.org
+old@cyccommunitysailing.org
+one@cyccommunitysailing.org
+orphan@cyccommunitysailing.org
+other@cyccommunitysailing.org
+pods@cyccommunitysailing.org
+program-1@cyccommunitysailing.org
+program@cyccommunitysailing.org
+shared@cyccommunitysailing.org
+staff@cyccommunitysailing.org
+team@cyccommunitysailing.org
+two@cyccommunitysailing.org
+unrelated@cyccommunitysailing.org

@@ -27,7 +27,7 @@ describe("selectMatchingDuplicateFindings", () => {
     const group = finding({
       id: "finding-1",
       subject: "person-1",
-      detail: "Jane Doe: person-1 (dob 2010-01-01), person-2 (dob 2010-01-01)",
+      detail: "2 people: person-1, person-2",
     });
 
     const { toApprove, leftOpen } = selectMatchingDuplicateFindings([group], people);
@@ -44,7 +44,7 @@ describe("selectMatchingDuplicateFindings", () => {
     const group = finding({
       id: "finding-2",
       subject: "person-1",
-      detail: "Jane Doe: person-1 (dob 2010-01-01), person-2 (dob unknown)",
+      detail: "2 people: person-1, person-2",
     });
 
     const { toApprove, leftOpen } = selectMatchingDuplicateFindings([group], people);
@@ -61,7 +61,7 @@ describe("selectMatchingDuplicateFindings", () => {
     const group = finding({
       id: "finding-3",
       subject: "person-1",
-      detail: "Jane Doe: person-1 (dob 2010-01-01), person-2 (dob 2011-02-02)",
+      detail: "2 people: person-1, person-2",
     });
 
     const { toApprove, leftOpen } = selectMatchingDuplicateFindings([group], people);
@@ -79,13 +79,13 @@ describe("selectMatchingDuplicateFindings", () => {
       id: "finding-4",
       subject: "person-1",
       status: "approved",
-      detail: "Jane Doe: person-1 (dob 2010-01-01), person-2 (dob 2010-01-01)",
+      detail: "2 people: person-1, person-2",
     });
     const dismissed = finding({
       id: "finding-5",
       subject: "person-1",
       status: "dismissed",
-      detail: "Jane Doe: person-1 (dob 2010-01-01), person-2 (dob 2010-01-01)",
+      detail: "2 people: person-1, person-2",
     });
 
     const { toApprove, leftOpen } = selectMatchingDuplicateFindings([approvedAlready, dismissed], people);
@@ -99,7 +99,7 @@ describe("selectMatchingDuplicateFindings", () => {
     const group = finding({
       id: "finding-6",
       subject: "person-1",
-      detail: "Jane Doe: person-1 (dob 2010-01-01), person-2 (dob 2010-01-01)",
+      detail: "2 people: person-1, person-2",
     });
 
     const { toApprove, leftOpen } = selectMatchingDuplicateFindings([group], people);

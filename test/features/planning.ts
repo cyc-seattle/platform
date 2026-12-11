@@ -194,14 +194,12 @@ Step(
       plan_id: plan,
       name: "Director",
       annual_salary_cents: cents(money),
-      paid_hours_per_year: 2080,
     });
     await adminCreate("plan_salaried_bookings", {
       id: randomUUID(),
       plan_id: plan,
       position_id: position.id,
       program_area_id: p.areas[0],
-      kind: "management",
       hours: Number(hours),
     });
   },
@@ -335,6 +333,20 @@ Step("they add a powerboat to the Operations Plan as a budget line", async () =>
   });
 });
 Step("they're told that it goes in the capital list", () => expectTold(CAPITAL_IN_LIST));
+Step("they add storage to the Operations Plan, charged to the whole club", async () => {
+  await theyWrite("POST", "/items/plan_budget_lines", {
+    id: randomUUID(),
+    plan_id: await p.operationsPlan(),
+    name: "Storage",
+    account_id: await p.account("storage"),
+    cost_center_type: "org",
+    amount_cents: 100_000,
+    fiscal_year: PLAN_YEAR,
+  });
+});
+Step("they're told that a cost goes on a program, a program area, a pool or Fundraising", () =>
+  expectTold(COST_ON_CLUB),
+);
 
 Step("programs that take in {money} and cost {money}", async (_, revenue: string, costs: string) => {
   const area = await p.area();
@@ -343,7 +355,7 @@ Step("programs that take in {money} and cost {money}", async (_, revenue: string
 Step("donations of {money}, which cost {money} to raise", async (_, raised: string, cost: string) => {
   const plan = await p.operationsPlan();
   await p.line(plan, "donations", { cost_center_type: "org" }, cents(raised));
-  await p.line(plan, "costs", { cost_center_type: "org" }, cents(cost), { function: "fundraising" });
+  await p.line(plan, "costs", { cost_center_type: "fundraising" }, cents(cost));
 });
 Step("the organization's totals are:", (_, table: { line: string; amount: string }[]) => {
   const totals = p.out.organization;
@@ -429,6 +441,31 @@ Step(
     await byNet(second, cents(more));
   },
 );
+/** The programs a scenario gives the director, in order. */
+let bonusPrograms: Item[] = [];
+onEachScenario(() => {
+  bonusPrograms = [];
+});
+Step(
+  "its programs make {money} and {money}, and a third loses {money}",
+  async (_, first: string, second: string, lost: string) => {
+    bonusPrograms = [
+      await bonusProgram(cents(first), 0),
+      await bonusProgram(cents(second), 0),
+      await bonusProgram(0, cents(lost)),
+    ];
+  },
+);
+Step("each program carries this much of the bonus:", (_, table: { program: string; bonus: string }[]) => {
+  const order = ["first", "second", "third"];
+  expect(
+    table.map((r) => {
+      const offering = bonusPrograms[order.indexOf(r.program)]!.id;
+      const bonus = p.total((l) => l.line_key.startsWith("bonus:") && l.cost_center_id === offering);
+      return { program: r.program, bonus };
+    }),
+  ).toEqual(table.map((r) => ({ program: r.program, bonus: cents(r.bonus) })));
+});
 Step("the director's bonus for each term is:", (_, table: { term: string; net: string; bonus: string }[]) => {
   const mine = p.out.bonuses.filter((b) => b.program_area_id === earner!.area);
   expect(mine.map((b) => ({ term: termNamed(b.term_id), net: b.net_cents, bonus: b.bonus_cents }))).toEqual(
@@ -495,22 +532,20 @@ Step("a director's bonus, with its payroll tax, on the first offering only", asy
 });
 
 /** A salaried director in the Operations Plan. */
-async function salaried(name: string, salary: number, hours: number, gaShare: number | null = null): Promise<void> {
-  position = await p.operationsRow("plan_salaried_positions", {
-    name,
-    annual_salary_cents: salary,
-    paid_hours_per_year: hours,
-    ga_share: gaShare,
-  });
+async function salaried(name: string, salary: number): Promise<void> {
+  position = await p.operationsRow("plan_salaried_positions", { name, annual_salary_cents: salary });
 }
-Step("a salaried director on a {money} salary, for {count} hours a year", (_, money: string, hours: string) =>
-  salaried("Director", cents(money), Number(hours)),
-);
-Step(
-  "a salaried director on a {money} salary, for {count} hours a year, with {percent} on management and general",
-  (_, money: string, hours: string, percent: string) =>
-    salaried("Director", cents(money), Number(hours), share(percent)),
-);
+Step("a salaried director on a {money} salary", (_, money: string) => salaried("Director", cents(money)));
+/** The Management and general pool the director's hours are booked to. */
+let managementPool: string | undefined;
+Step("{count} of the director's hours booked to management and general", async (_, hours: string) => {
+  managementPool = await p.operationsRow("plan_pools", { name: "Management and general", function: "management" });
+  await p.operationsRow("plan_salaried_bookings", {
+    position_id: position,
+    pool_id: managementPool,
+    hours: Number(hours),
+  });
+});
 const coachingOf = async (offering: unknown) => {
   const salaries = await p.account("salaries");
   return p.total((l) => onOffering(offering, salaries)(l) && l.line_key.endsWith(":coaching"));
@@ -523,17 +558,15 @@ Step("the second offering pays {money} of the director's salary", async (_, mone
 });
 Step("{money} of the director's salary stays with the organization", async (_, money: string) => {
   const salaries = await p.account("salaries");
-  expect(
-    p.total((l) => l.cost_center_type === "org" && l.account_id === salaries && l.line_key.endsWith(":remainder")),
-  ).toBe(cents(money));
+  expect(p.total((l) => l.cost_center_type === "org" && l.account_id === salaries)).toBe(cents(money));
 });
-Step(
-  "the planner is warned that the director is booked for {count} hours, more than their {count} hours a year",
-  (_, booked: string, hoursAYear: string) => {
-    const warning = p.out.warnings.find((w) => w.code === "position_over_hours_a_year");
-    expect(warning?.message).toContain(`is booked for ${booked} hours, more than their ${hoursAYear} hours a year.`);
-  },
-);
+Step("{money} of the director's salary goes to management and general", async (_, money: string) => {
+  const salaries = await p.account("salaries");
+  expect(p.total((l) => l.pool_id === managementPool && l.account_id === salaries)).toBe(cents(money));
+});
+Step("the planner is warned that the director's salary isn't allocated to anything", () => {
+  expect(p.warned("salary_not_allocated")).toBe(true);
+});
 Step("the offering pays {money} of coaches' wages", async (_, money: string) => {
   expect(p.total(onOffering(first(), await p.account("coachWages")))).toBe(cents(money));
 });
@@ -578,7 +611,6 @@ Step("a director on a {money} salary, who's paid {money} an hour to coach", asyn
   position = await p.operationsRow("plan_salaried_positions", {
     name: "Director",
     annual_salary_cents: cents(salary),
-    paid_hours_per_year: 2000,
     hourly_coaching_rate_cents: cents(rate),
   });
 });
@@ -1026,7 +1058,6 @@ Step("a director on a {money} salary, with no hourly rate to coach", async (_, s
   position = await p.operationsRow("plan_salaried_positions", {
     name: "Director",
     annual_salary_cents: cents(salary),
-    paid_hours_per_year: 2000,
   });
 });
 Step("the planner is warned that the director has no hourly rate to coach", () => {
@@ -1036,7 +1067,7 @@ Step("the planner is warned that the director has no hourly rate to coach", () =
 /** Offerings the salaried director coaches, each in blocks of its own. */
 let groups: Item[] = [];
 async function directorsBlocks(count: number): Promise<void> {
-  await salaried("Director", 6_000_000, 2000);
+  await salaried("Director", 6_000_000);
   groups = [];
   for (let i = 0; i < count; i++) groups.push(await offeringOf(undefined, 1));
 }
@@ -2234,6 +2265,7 @@ const ONE_PER_DATE = "Another Financial Plan for the year is already active from
 const IN_FORCE_NOT_ARCHIVED = "The plan in force can't be archived";
 const BONUS_IN_OPERATIONS = "A bonus goes in the Operations Plan.";
 const CAPITAL_IN_LIST = "A purchase on an asset account goes in the capital list";
+const COST_ON_CLUB = "A cost goes on a program, a program area, a pool, or Fundraising, not the whole club.";
 const MONTHS = [
   "January",
   "February",
@@ -2427,7 +2459,7 @@ Step("they're told that bonuses go in the Operations Plan", () => expectTold(BON
 // A Program Plan line that moves a cost off the area's programs, for a Plan Admin to look over.
 const SHIFTS: Record<string, (area: string) => Promise<Row>> = {
   "charged to an indirect cost pool": async () => ({ cost_center_type: "pool", cost_center_id: await p.pool() }),
-  "charged to the organization": async () => ({ cost_center_type: "org", cost_center_id: null }),
+  "charged to Fundraising": async () => ({ cost_center_type: "fundraising", cost_center_id: null }),
 };
 parameter("shift", Object.keys(SHIFTS));
 Step("a draft Financial Plan whose Program Plan has a line {shift}", async (_, shift: string) => {
@@ -2437,9 +2469,14 @@ Step("a draft Financial Plan whose Program Plan has a line {shift}", async (_, s
 Step("the planner is warned that the line moves a cost off the area's programs", () => {
   expect(p.warned("cost_off_programs")).toBe(true);
 });
-Step("a draft Financial Plan whose Operations Plan has a line charged to the organization", async () => {
+Step("a draft Financial Plan whose Operations Plan has a line charged to an indirect cost pool", async () => {
   await p.area();
-  await p.line(await p.operationsPlan(), "storage", { cost_center_type: "org", cost_center_id: null }, 100_000);
+  await p.line(
+    await p.operationsPlan(),
+    "storage",
+    { cost_center_type: "pool", cost_center_id: await p.pool() },
+    100_000,
+  );
 });
 Step("the planner isn't warned about the line", () => {
   expect(p.warned("cost_off_programs")).toBe(false);

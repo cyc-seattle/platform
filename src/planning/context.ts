@@ -136,6 +136,8 @@ export class Context {
   readonly capacity = new Map<Id, number>();
   /** Days per offering id: the dates it has an activity other than travel. */
   readonly days = new Map<Id, number>();
+  /** Minutes on the water per offering id, in its own activities and those its blocks share. */
+  readonly onWaterMinutes = new Map<Id, number>();
   /** The year's payroll taxes, each with a share of wages or an amount an hour. */
   readonly payrollTaxes: PlanPayrollTax[];
   private readonly costAccounts: Map<CostType, Id>;
@@ -287,6 +289,7 @@ export class Context {
   ): AccountFunction | null {
     const account = this.accounts.get(accountId);
     if (account?.type !== "expense" || this.isCogs(accountId)) return null;
+    if (costCenter === "fundraising") return "fundraising";
     if (explicit != null) return explicit;
     if (costCenter === "offering" || costCenter === "product" || costCenter === "program_area") return "program";
     return account?.default_function ?? "management";

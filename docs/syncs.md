@@ -214,6 +214,11 @@ pass fails, its open findings are left alone (`src/syncs/clubspot/offerings.ts`)
 `block_date_mismatch` for a live catalog activity block with a live activity on another day, which Directus can't
 refuse (`findBlockDateMismatches` in `src/syncs/clubspot/audit.ts`).
 
+**A Clubspot finding and the job's output never name a person.** A `duplicate_person` finding lists its members by
+their person's id, and an `unlinked_participant` finding gives only the participant's id, which the Data Studio looks
+up. A warning about a capped candidate search names the fields it searched, not their values
+(cyc-seattle/platform#509).
+
 **Every run works out when each camp and class takes registrations, and each class's price in each session**, whatever the camp's backoff
 (cyc-seattle/platform#430, `src/syncs/clubspot/registration-windows.ts`). A camp's registration in Clubspot is open,
 closed, or scheduled; a camp from before Clubspot had the setting has only `registration_closed`. A scheduled camp takes

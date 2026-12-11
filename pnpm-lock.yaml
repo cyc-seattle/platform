@@ -34,8 +34,8 @@ importers:
         specifier: ^1.2.0
         version: 1.2.0
       '@cyc-seattle/ts-config':
-        specifier: ^0.1.2
-        version: 0.1.2(@types/node@22.20.5)(eslint@9.39.5)(prettier@3.10.1)(typescript@5.9.3)(vitest@5.1.1(@opentelemetry/api@1.9.1)(@types/node@22.20.5)(vite@8.3.8(@types/node@22.20.5)(esbuild@0.28.2)(yaml@2.9.1)))
+        specifier: ^0.2.0
+        version: 0.2.0(@types/node@22.20.5)(eslint@9.39.5)(prettier@3.10.1)(typescript@5.9.3)(vitest@5.1.1(@opentelemetry/api@1.9.1)(@types/node@22.20.5)(vite@8.3.8(@types/node@22.20.5)(esbuild@0.28.2)(yaml@2.9.1)))
       '@electric-sql/pglite':
         specifier: 0.6.0
         version: 0.6.0
@@ -464,9 +464,10 @@ packages:
     resolution: {integrity: sha512-tjh5iMd9uiJvLix8hV03lupYK5X4xFsK6+ugXdXmY//XhX4FHoP9xHQoUP2kBcRrKaX2KQmFgohLD6RnAKOoBQ==}
     engines: {node: '>=22'}
 
-  '@cyc-seattle/ts-config@0.1.2':
-    resolution: {integrity: sha512-2iihagdSERKnk9XiF5Wd/GVeGLMWvgeuODRyST1twTHMBpL8FygchF4Gz+YayvyuBGllIGyRrM6RL9bfnRdjqQ==}
+  '@cyc-seattle/ts-config@0.2.0':
+    resolution: {integrity: sha512-C47LHM+FEs6ByGwFeyyHjwcElAIkhIU1gEG3Ojs3jVo3PtdgEtgsu4SkZUN8mmw/mjZT2QhnxyvQC8wyhjniWw==}
     engines: {node: '>=22'}
+    hasBin: true
     peerDependencies:
       '@types/node': ^22.0.0
       eslint: ^9.39.0
@@ -4507,7 +4508,7 @@ snapshots:
       - encoding
       - supports-color
 
-  '@cyc-seattle/ts-config@0.1.2(@types/node@22.20.5)(eslint@9.39.5)(prettier@3.10.1)(typescript@5.9.3)(vitest@5.1.1(@opentelemetry/api@1.9.1)(@types/node@22.20.5)(vite@8.3.8(@types/node@22.20.5)(esbuild@0.28.2)(yaml@2.9.1)))':
+  '@cyc-seattle/ts-config@0.2.0(@types/node@22.20.5)(eslint@9.39.5)(prettier@3.10.1)(typescript@5.9.3)(vitest@5.1.1(@opentelemetry/api@1.9.1)(@types/node@22.20.5)(vite@8.3.8(@types/node@22.20.5)(esbuild@0.28.2)(yaml@2.9.1)))':
     dependencies:
       '@eslint/js': 9.39.5
       '@tsconfig/node22': 22.0.6
@@ -5726,7 +5727,7 @@ snapshots:
       '@typescript-eslint/visitor-keys': 8.72.1
       debug: 4.4.3
       minimatch: 10.2.6
-      semver: 7.8.5
+      semver: 7.8.6
       tinyglobby: 0.2.17
       ts-api-utils: 2.5.0(typescript@5.9.3)
       typescript: 5.9.3
@@ -8305,8 +8306,7 @@ snapshots:
 
   semver@7.8.5: {}
 
-  semver@7.8.6:
-    optional: true
+  semver@7.8.6: {}
 
   sharp@0.35.5(@types/node@22.20.5):
     dependencies:

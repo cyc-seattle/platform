@@ -7,7 +7,8 @@
 // Financial Plan. Directus skips filters on some paths, such as a flow's data steps, so the
 // database triggers it installs refuse the same writes on every path.
 // The same triggers refuse a budget line on an asset account, which goes in the capital list instead, or an account
-// becoming an asset while budget lines are on it, and rank a capital item added with no rank after its plan's others.
+// becoming an asset while budget lines are on it, and a cost on the whole club, which goes on a program, a pool or
+// Fundraising instead, and rank a capital item added with no rank after its plan's others.
 // It also copies a new Financial Plan's parent into it, and works out its results: a draft's again
 // after each change to what they're worked out from, and a frozen one's once, when it's frozen.
 
@@ -30,7 +31,10 @@ const PLAN_SESSIONS = "plan_sessions";
 const PLAN_TERMS = "plan_terms";
 const ACCOUNTS = "accounts";
 const BUDGET_LINES = "plan_budget_lines";
+const LABOR_LINES = "plan_labor_lines";
 const CAPITAL_ITEMS = "plan_capital_items";
+const REVENUE_CHARGES = "plan_revenue_charges";
+const POOLS = "plan_pools";
 
 const REFUSED = "A frozen plan can't be changed. Start a new Financial Plan from the one it's in.";
 const NOT_EDITOR = "Only someone who can edit this Financial Plan can do this.";
@@ -58,6 +62,10 @@ const CAPITAL_IN_LIST =
   "A purchase on an asset account goes in the capital list, where it has a rank. Add it there, not as a budget line.";
 const ASSET_WITH_LINES =
   "An account with budget lines can't become an asset account. Move its lines to the capital list first.";
+const COST_ON_CLUB =
+  "A cost goes on a program, a program area, a pool, or Fundraising, not the whole club. Charge it to where it belongs.";
+const CLUB_LINES_STAY =
+  "An account with budget lines on the whole club can't become an expense account. Move those lines first.";
 const ONE_TERM_NAME =
   "An Operations Plan has each term name once, and one term with no name, which covers the whole year.";
 const NEEDS_PRODUCT = "A planned offering needs a program or product, or a catalog offering to take one from.";
@@ -103,6 +111,8 @@ const REASONS = {
   [SHORT_NOTES]: 400,
   [CAPITAL_IN_LIST]: 400,
   [ASSET_WITH_LINES]: 400,
+  [COST_ON_CLUB]: 400,
+  [CLUB_LINES_STAY]: 400,
   [ONE_TERM_NAME]: 400,
 };
 /** The SQLSTATE every trigger raises, so the hook can tell its refusals from other errors. */
@@ -329,7 +339,11 @@ const literal = (text) => `'${text.replaceAll("'", "''")}'`;
 const raise = (reason) => `RAISE EXCEPTION USING ERRCODE = '${SQLSTATE}', MESSAGE = ${literal(reason)}`;
 
 /** The columns the row trigger reads beyond a row's links, by table. */
-const ROW_COLUMNS = { [BUDGET_LINES]: ["account_id"], [CAPITAL_ITEMS]: ["sort"] };
+const ROW_COLUMNS = {
+  [BUDGET_LINES]: ["account_id", "cost_center_type"],
+  [LABOR_LINES]: ["cost_center_type"],
+  [CAPITAL_ITEMS]: ["sort"],
+};
 
 /** The columns each trigger reads, by table. The triggers wait until every one exists. */
 function columnsNeeded(config) {
@@ -416,6 +430,12 @@ BEGIN
     SELECT 1 FROM accounts a WHERE a.id = (to_jsonb(NEW) ->> 'account_id')::uuid AND a.type = 'asset'
   ) THEN
     ${raise(CAPITAL_IN_LIST)};
+  END IF;
+  -- No program bears a cost on the whole club, so it may hold only revenue.
+  IF (TG_TABLE_NAME = ${literal(BUDGET_LINES)} AND to_jsonb(NEW) ->> 'cost_center_type' = 'org' AND NOT EXISTS (
+    SELECT 1 FROM accounts a WHERE a.id = (to_jsonb(NEW) ->> 'account_id')::uuid AND a.type <> 'expense'
+  )) OR (TG_TABLE_NAME = ${literal(LABOR_LINES)} AND to_jsonb(NEW) ->> 'cost_center_type' = 'org') THEN
+    ${raise(COST_ON_CLUB)};
   END IF;
   -- Every capital item has a rank: one left empty goes last.
   IF TG_TABLE_NAME = ${literal(CAPITAL_ITEMS)} AND to_jsonb(NEW) ->> 'sort' IS NULL THEN
@@ -620,6 +640,11 @@ BEGIN
   IF NEW.type = 'asset' AND OLD.type IS DISTINCT FROM 'asset'
     AND EXISTS (SELECT 1 FROM ${BUDGET_LINES} b WHERE b.account_id = NEW.id) THEN
     ${raise(ASSET_WITH_LINES)};
+  END IF;
+  IF NEW.type = 'expense' AND OLD.type IS DISTINCT FROM 'expense' AND EXISTS (
+    SELECT 1 FROM ${BUDGET_LINES} b WHERE b.account_id = NEW.id AND b.cost_center_type = 'org'
+  ) THEN
+    ${raise(CLUB_LINES_STAY)};
   END IF;
   RETURN NEW;
 END
@@ -849,6 +874,7 @@ function resultRows(data, out, operations) {
       enrollment: p.enrollment,
       days: p.days,
       sailor_days: p.sailor_days,
+      on_water_hours: p.on_water_hours,
       allocated_capacity: p.allocated_capacity,
       breakeven_enrollment: p.breakeven_enrollment,
       revenue_explanation: p.revenue_explanation ?? null,
@@ -1263,19 +1289,29 @@ async function copyParent(config, db, setId) {
     }
     const ids = [...copyOf.keys()];
     const copied = [];
+    const offTheClub = await clubCosts(trx, set.parent_id, ids);
+    const scholarships = new Set();
     const parent = await trx(SETS).where("id", set.parent_id).first();
     const years = set.fiscal_year - parent.fiscal_year;
     for (const table of copyOrder(config)) {
       const links = Object.entries(config.links[table] ?? {});
       const rows = ids.length === 0 ? [] : await trx(table).whereIn("plan_id", ids).select("*");
       const self = links.filter(([, linked]) => linked === table);
-      const copies = rows.map((row) => {
+      const kept = rows.filter((row) => {
+        const where = offTheClub(table, row);
+        if (where?.scholarship) scholarships.add(row.account_id);
+        return !where?.scholarship;
+      });
+      const copies = kept.map((row) => {
         const copy = { ...asWritten(row), id: crypto.randomUUID(), plan_id: copyOf.get(row.plan_id) };
         // So Sync from plan finds the same planned row in each of a year's Financial Plans (cyc-seattle/platform#430).
         if ("copied_from_id" in row) copy.copied_from_id = row.id;
         // Next year's planned session and term aren't this year's catalog session and term.
         if (table === PLAN_SESSIONS && parent.fiscal_year !== set.fiscal_year) copy.session_id = null;
         if (table === PLAN_TERMS && parent.fiscal_year !== set.fiscal_year) copy.term_id = null;
+        // A cost on the whole club, from before the triggers refused one, goes where cyc0057 moved a draft's.
+        const where = offTheClub(table, row);
+        if (where) Object.assign(copy, { cost_center_type: where.type, cost_center_id: where.id });
         copyOf.set(row.id, copy.id);
         return copy;
       });
@@ -1302,13 +1338,34 @@ async function copyParent(config, db, setId) {
       }
       for (let i = 0; i < copies.length; i += 500) await trx(table).insert(copies.slice(i, i + 500));
       for (const [field] of self) {
-        for (const row of rows.filter((r) => r[field] != null)) {
+        for (const row of kept.filter((r) => r[field] != null)) {
           await trx(table)
             .where("id", copyOf.get(row.id))
             .update({ [field]: copyOf.get(row[field]) });
         }
       }
-      copied.push(...rows.filter((r) => r.cost_center_id != null).map((row) => ({ table, row })));
+      copied.push(
+        ...kept
+          .map((row) => ({ ...row, cost_center_id: offTheClub(table, row)?.id ?? row.cost_center_id }))
+          .filter((r) => r.cost_center_id != null)
+          .map((row) => ({ table, row })),
+      );
+    }
+    // Scholarships are a share of programs' revenue, as cyc0057 made a draft's.
+    const plan = copyOf.get(offTheClub.operations);
+    for (const account of plan === undefined ? [] : scholarships) {
+      const charge = { rate: 0.02, product_kinds: JSON.stringify(["program"]) };
+      const found = await trx(REVENUE_CHARGES).where("plan_id", plan).where("account_id", account).first();
+      if (found) await trx(REVENUE_CHARGES).where("id", found.id).update(charge);
+      else {
+        await trx(REVENUE_CHARGES).insert({
+          id: crypto.randomUUID(),
+          plan_id: plan,
+          name: "Scholarships",
+          account_id: account,
+          ...charge,
+        });
+      }
     }
     // A cost center names an offering or a pool by its row's id, or a catalog row, whose id stays.
     for (const { table, row } of copied) {
@@ -1317,6 +1374,48 @@ async function copyParent(config, db, setId) {
     }
     return true;
   });
+}
+
+/**
+ * Where a parent's cost on the whole club goes in its copy, since the triggers refuse one there: a scholarship to its
+ * Operations Plan's charge, fundraising to Fundraising, anything else to its management pool. Null for any other row.
+ */
+async function clubCosts(trx, parentId, planIds) {
+  const plans = await trx(PLANS).where("financial_plan_id", parentId).select("id", "kind");
+  const none = Object.assign(() => null, { operations: plans.find((p) => p.kind === "operations")?.id });
+  const lines = [];
+  for (const table of [BUDGET_LINES, LABOR_LINES]) {
+    const rows = await trx(table).whereIn("plan_id", planIds).where("cost_center_type", "org").select("*");
+    lines.push(...rows.map((row) => ({ ...row, labor: table === LABOR_LINES })));
+  }
+  if (lines.length === 0) return none;
+  const accountIds = [...new Set(lines.map((l) => l.account_id).filter((id) => id != null))];
+  const accounts = new Map(
+    (accountIds.length === 0 ? [] : await trx(ACCOUNTS).whereIn("id", accountIds).select("*")).map((a) => [a.id, a]),
+  );
+  const scholarshipLines = new Set(
+    (await trx("form_990_lines").where("part", "IX").where("line", "2").select("id")).map((l) => l.id),
+  );
+  const pools = (await trx(POOLS).whereIn("plan_id", planIds).select("*"))
+    .filter((p) => p.function === "management")
+    .sort((a, b) => Number(a.name !== "Management and general") - Number(b.name !== "Management and general"));
+  const pool = pools[0]?.id ?? null;
+  const where = new Map();
+  for (const line of lines) {
+    const account = accounts.get(line.account_id);
+    const { labor } = line;
+    if (!labor && account !== undefined && account.type !== "expense") continue;
+    if (!labor && scholarshipLines.has(account?.form_990_line_id)) where.set(line.id, { scholarship: true });
+    else if ((line.function ?? account?.default_function) === "fundraising") {
+      where.set(line.id, { type: "fundraising", id: null });
+    } else if (pool !== null) where.set(line.id, { type: "pool", id: pool });
+  }
+  return Object.assign(
+    (table, row) => ((table === BUDGET_LINES || table === LABOR_LINES) && where.get(row.id)) || null,
+    {
+      operations: none.operations,
+    },
+  );
 }
 
 // Applying a schema emits these once it commits. A changed table may need its trigger again.
@@ -1628,4 +1727,6 @@ module.exports.BONUS_IN_OPERATIONS = BONUS_IN_OPERATIONS;
 module.exports.SHORT_NOTES = SHORT_NOTES;
 module.exports.CAPITAL_IN_LIST = CAPITAL_IN_LIST;
 module.exports.ASSET_WITH_LINES = ASSET_WITH_LINES;
+module.exports.COST_ON_CLUB = COST_ON_CLUB;
+module.exports.CLUB_LINES_STAY = CLUB_LINES_STAY;
 module.exports.holdsPolicy = holdsPolicy;

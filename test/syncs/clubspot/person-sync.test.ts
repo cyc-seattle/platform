@@ -523,7 +523,9 @@ describe("PersonSync.syncParticipant - creating and matching", () => {
 
       expect(resolved.created).toBe(true);
       expect(tables.get("people")).toHaveLength(51);
-      expect(warn).toHaveBeenCalledWith(expect.stringContaining("Le"), expect.anything());
+      expect(warn).toHaveBeenCalledWith(
+        "A candidate search on last_name hit the 50-row limit with no match; a match may exist beyond it",
+      );
     } finally {
       warn.mockRestore();
     }
@@ -590,7 +592,8 @@ describe("PersonSync.syncParticipant - creating and matching", () => {
       };
       await sync.syncParticipant(participant(data), options({ mirrorFields: mirrorFieldsFor(data) }));
 
-      expect(warn).toHaveBeenCalledWith(expect.stringContaining("Pat Lee"), expect.anything());
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining("last_name hit the 50-row limit"));
+      expect(JSON.stringify(warn.mock.calls)).not.toMatch(/Pat|Lee|Rivera|guardian@example\.com/);
     } finally {
       warn.mockRestore();
     }
