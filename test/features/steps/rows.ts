@@ -506,8 +506,8 @@ export const builders: Record<string, (fixed: Row) => Promise<Row>> = {
     inPlan(fixed, {
       activity_id: samePlanId("plan_activities", fixed),
       boat_class_id: row["boat_classes"],
+      provider_id: samePlanId("plan_boat_providers", fixed),
       count: 4,
-      sailor_owned: 1,
     }),
   plan_activity_costs: async (fixed) =>
     inPlan(fixed, {
@@ -567,6 +567,14 @@ export const builders: Record<string, (fixed: Row) => Promise<Row>> = {
     }),
   plan_boat_rates: async (fixed) =>
     inPlan(fixed, { boat_class_id: row["boat_classes"], maintenance_per_boat_hour_cents: 100 }),
+  plan_boat_providers: async (fixed) =>
+    inPlan(fixed, { name: `Provider ${key("provider")}`, owned_by_organization: true }),
+  plan_boat_provider_rates: async (fixed) =>
+    inPlan(fixed, {
+      provider_id: samePlanId("plan_boat_providers", fixed),
+      boat_class_id: row["boat_classes"],
+      per_day_cents: 15_000,
+    }),
   plan_bonus_owners: async (fixed) =>
     inPlan(fixed, { role_name: `Director ${key("bonus")}`, account_id: row["accounts"] }),
   plan_bonus_owner_products: async (fixed) =>
@@ -688,6 +696,8 @@ export const changes: Record<string, () => Row> = {
   plan_salaried_positions: () => ({ annual_salary_cents: 5_100_000 }),
   plan_salaried_bookings: () => ({ hours: 45 }),
   plan_boat_rates: () => ({ maintenance_per_boat_hour_cents: 110 }),
+  plan_boat_providers: () => ({ name: `Provider ${key("provider")}` }),
+  plan_boat_provider_rates: () => ({ per_day_cents: 16_000 }),
   plan_bonus_owners: () => ({ role_name: `Director ${key("bonus")}` }),
   plan_bonus_owner_products: () => ({ product_id: row["products"] }),
 };
@@ -808,6 +818,7 @@ export const PLAN_ROWS = [
   "plan_pools",
   "plan_staff_levels",
   "plan_terms",
+  "plan_boat_providers",
   "plan_offerings",
   "plan_programs",
   "plan_activity_blocks",
@@ -824,6 +835,7 @@ export const PLAN_ROWS = [
   "plan_salaried_positions",
   "plan_salaried_bookings",
   "plan_boat_rates",
+  "plan_boat_provider_rates",
   "plan_bonus_owners",
   "plan_bonus_owner_products",
 ];
@@ -836,6 +848,7 @@ export const OPERATIONS_PLAN_ROWS = [
   "plan_pools",
   "plan_staff_levels",
   "plan_terms",
+  "plan_boat_providers",
   "plan_capital_items",
   "plan_rates",
   "plan_payroll_taxes",
@@ -843,6 +856,7 @@ export const OPERATIONS_PLAN_ROWS = [
   "plan_salaried_positions",
   "plan_salaried_bookings",
   "plan_boat_rates",
+  "plan_boat_provider_rates",
   "plan_bonus_owners",
   "plan_bonus_owner_products",
 ];

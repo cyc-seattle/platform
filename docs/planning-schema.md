@@ -362,6 +362,7 @@ erDiagram
     accounts |o--o{ plan_activity_costs : "booked to, with no rate"
     plan_rates |o--o{ plan_activity_costs : "priced at, in the Operations Plan"
     boat_classes ||--o{ plan_activity_boats : "boat class"
+    plan_boat_providers ||--o{ plan_activity_boats : "provides, in the Operations Plan"
     staff_levels |o--o{ plan_programs : coaches
     staff_levels |o--o{ plan_activity_staff : "staff at"
     plan_salaried_positions |o--o{ plan_activity_staff : "position at, in the Operations Plan"
@@ -422,9 +423,8 @@ erDiagram
     plan_activity_boats {
         uuid activity_id FK
         uuid boat_class_id FK
-        int count "the organization's"
-        int chartered "costs the charter rate a day"
-        int sailor_owned "participants bring"
+        uuid provider_id FK "in the Operations Plan"
+        int count
     }
     plan_activity_costs {
         uuid activity_id FK
@@ -468,7 +468,7 @@ Each activity is a dated row. The planner enters them, or a tool such as a sched
 
 Each program has one `plan_programs` row in its area's Program Plan: the staff level that coaches it, how many sailors one coach at that level can take, how many of its sailboats one powerboat can watch (US Sailing's number differs by the sailors' experience), and its `notes`. Like a plan's own `notes`, a program's are the planner's short notes for their AI, and the engine never reads them ([cyc-seattle/platform#149](https://github.com/cyc-seattle/platform/issues/149)). Being in a plan, they're copied with it, so two drafts can try different settings. Directus can't make a pair of columns unique, so nothing stops a second row for a program, and the engine then uses whichever it reads last.
 
-Each activity's rows say what it's given: `plan_activity_staff`, a number at a staff level or one salaried position, paid out of the salary or by the hour; `plan_activity_boats`, its boats of a class, sailboats or powerboats such as RIBs: the organization's own, the ones it charters, and the ones participants bring; and `plan_activity_costs`, its other costs, such as airfare, lodging, miles, an entry fee or food: a quantity at one of the year's rates, or else the whole amount on one account, which the planner works out. Trips are gone ([cyc-seattle/platform#477](https://github.com/cyc-seattle/platform/issues/477)). The planner, or their AI, writes them. Nothing derives them, and nothing records which rule made them.
+Each activity's rows say what it's given: `plan_activity_staff`, a number at a staff level or one salaried position, paid out of the salary or by the hour; `plan_activity_boats`, its boats of a class, sailboats or powerboats such as RIBs, and the provider that supplies them; and `plan_activity_costs`, its other costs, such as airfare, lodging, miles, an entry fee or food: a quantity at one of the year's rates, or else the whole amount on one account, which the planner works out. Trips are gone ([cyc-seattle/platform#477](https://github.com/cyc-seattle/platform/issues/477)). The planner, or their AI, writes them. Nothing derives them, and nothing records which rule made them.
 
 A block, in `plan_activity_blocks`, is the activities on one date whose offerings share the costs of the ones with no offering, such as Summer Camp on July 13: its setup, its clean up, and a shared activity holding the powerboats every camp uses, beside each camp's own activity with its own staff and sailboats. Each activity is in at most one block, through `block_id`. An activity with no offering belongs to its block. Every foreign key restricts delete, so an activity's rows go before the activity, and its `block_id` before the block.
 
@@ -496,6 +496,9 @@ erDiagram
     plans ||--o{ plan_capital_items : contains
     accounts ||--o{ plan_capital_items : "booked to"
     boat_classes ||--o{ plan_boat_rates : "rate for"
+    plans ||--o{ plan_boat_providers : contains
+    plan_boat_providers ||--o{ plan_boat_provider_rates : charges
+    boat_classes ||--o{ plan_boat_provider_rates : "rate for"
     plan_salaried_positions ||--o{ plan_salaried_bookings : "hours"
     products |o--o{ plan_salaried_bookings : "booked to"
     program_areas |o--o{ plan_salaried_bookings : "booked to"
@@ -540,7 +543,15 @@ erDiagram
         uuid boat_class_id FK
         int fuel_per_hour_cents "each hour one of its boats is on the water"
         int maintenance_per_boat_hour_cents "upkeep, each hour on the water"
-        int charter_per_day_cents "each day one is chartered"
+    }
+    plan_boat_providers {
+        string name "such as CSC, Participants or Regatta host"
+        boolean owned_by_organization "its boats are the organization's"
+    }
+    plan_boat_provider_rates {
+        uuid provider_id FK
+        uuid boat_class_id FK
+        int per_day_cents "each day one of its boats is out"
     }
     plan_pools {
         string name
@@ -585,9 +596,11 @@ erDiagram
     }
 ```
 
-`plan_rates` lists the year's standard prices, such as lodging a night or mileage a mile, each with its unit as it reads after a number, such as nights, and booked to an account; an activity's cost can be a quantity at one. `plan_payroll_taxes` lists each payroll tax, its own line on the P&L: a share of wages, such as Social Security, or an amount for each paid hour, such as L&I. A row sets one of the two. Plan Admins edit them in the Data Studio. Each staff level, salaried position and boat class also has one rate for the year, so each has a single row. The staff levels themselves are in the [catalog](hr-schema.md): a `plan_staff_levels` row is one level's hourly rate, $0 for a volunteer, and a Program Plan's program, activity staff, or labor line picks its level from the catalog. The engine prices it at the rate in the same Financial Plan's Operations Plan, and warns when there's none. A boat class's rates are its fuel and upkeep for each hour one of the organization's boats is on the water, and what one costs to charter for a day.
+`plan_rates` lists the year's standard prices, such as lodging a night or mileage a mile, each with its unit as it reads after a number, such as nights, and booked to an account; an activity's cost can be a quantity at one. `plan_payroll_taxes` lists each payroll tax, its own line on the P&L: a share of wages, such as Social Security, or an amount for each paid hour, such as L&I. A row sets one of the two. Plan Admins edit them in the Data Studio. Each staff level, salaried position and boat class also has one rate for the year, so each has a single row. The staff levels themselves are in the [catalog](hr-schema.md): a `plan_staff_levels` row is one level's hourly rate, $0 for a volunteer, and a Program Plan's program, activity staff, or labor line picks its level from the catalog. The engine prices it at the rate in the same Financial Plan's Operations Plan, and warns when there's none. A boat class's rates are its fuel and upkeep for each hour one of the organization's boats is on the water.
 
-The plans don't say how many boats the organization has: the [asset list](#core-catalog) does, the same for every plan. The engine warns when the activities give out more of the organization's boats of a class at once than it has that day; chartered boats don't count.
+`plan_boat_providers` lists who supplies an activity's boats, such as CSC, a charter company, participants or a regatta host (cyc-seattle/platform#532). A provider whose boats are `owned_by_organization` is the organization itself: its boats count against the asset list and cost upkeep. Each of `plan_boat_provider_rates` is what one of a provider's boats of a class costs a day; a class it has no rate for is free. An activity's boat row names its provider, in the same Financial Plan's Operations Plan. Directus can't make a pair of columns unique, so nothing stops two rates for one provider and class, and the engine uses whichever it reads last.
+
+The plans don't say how many boats the organization has: the [asset list](#core-catalog) does, the same for every plan. The engine warns when the activities give out more of the organization's boats of a class at once than it has that day; other providers' boats don't count.
 
 `plan_revenue_charges` lists the charges set as a share of revenue, such as scholarships, the program buffer, B&O tax, and card fees. Each applies to every offering of the product kinds it names, at its rate × the offering's revenue. A charge on a revenue account adds revenue, such as the card fees families pay; on an expense account, it adds a cost. Its account says whether it counts in MTDC: scholarships, the program buffer and B&O tax are on accounts excluded from it.
 

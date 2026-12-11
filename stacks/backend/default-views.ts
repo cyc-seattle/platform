@@ -248,7 +248,7 @@ export const defaultViews: DefaultView[] = [
   {
     collection: "plan_activity_boats",
     sort: ["activity_id.date", "activity_id.start_time"],
-    fields: ["activity_id", "boat_class_id", "count", "chartered", "sailor_owned", "plan_id"],
+    fields: ["activity_id", "boat_class_id", "provider_id", "count", "plan_id"],
   },
   {
     collection: "plan_activity_costs",
@@ -303,13 +303,17 @@ export const defaultViews: DefaultView[] = [
   {
     collection: "plan_boat_rates",
     sort: ["plan_id.financial_plan_id.name", "boat_class_id.name"],
-    fields: [
-      "boat_class_id",
-      "plan_id",
-      "fuel_per_hour_cents",
-      "maintenance_per_boat_hour_cents",
-      "charter_per_day_cents",
-    ],
+    fields: ["boat_class_id", "plan_id", "fuel_per_hour_cents", "maintenance_per_boat_hour_cents"],
+  },
+  {
+    collection: "plan_boat_providers",
+    sort: ["plan_id.financial_plan_id.name", "name"],
+    fields: ["name", "owned_by_organization", "plan_id"],
+  },
+  {
+    collection: "plan_boat_provider_rates",
+    sort: ["plan_id.financial_plan_id.name", "provider_id.name", "boat_class_id.name"],
+    fields: ["provider_id", "boat_class_id", "per_day_cents", "plan_id"],
   },
   {
     collection: "plan_pools",

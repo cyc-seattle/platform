@@ -66,11 +66,21 @@ interface Block {
   on_water_minutes: number;
   uses_boats: boolean;
   staff: PlanActivityStaff[];
-  boats: PlanActivityBoats[];
+  /** Its boats of each class: the organization's own, and every other provider's. */
+  boats: BoatsGiven[];
+  /** Its boat rows, each with its provider. */
+  boatRows: PlanActivityBoats[];
   /** The activities that pay for it, each with its share of its costs, by its offering's participants. */
   shares: Map<ScheduledActivity, number>;
   /** The activities in `shares`. */
   members: ScheduledActivity[];
+}
+
+/** An activity's boats of one class, the organization's own and every other provider's. */
+interface BoatsGiven {
+  boat_class_id: Id;
+  ours: number;
+  others: number;
 }
 
 function sum(values: Iterable<number>): number {
@@ -195,7 +205,8 @@ export class Staffing {
         on_water_minutes: a.on_water_minutes,
         uses_boats: a.uses_boats,
         staff: staff.get(a.stored.id) ?? [],
-        boats: boats.get(a.stored.id) ?? [],
+        boats: this.byClass(boats.get(a.stored.id) ?? []),
+        boatRows: boats.get(a.stored.id) ?? [],
         shares,
         members: [...shares.keys()],
       });
@@ -203,12 +214,25 @@ export class Staffing {
     return result;
   }
 
+  /** Boat rows by class, split into the organization's own and every other provider's. */
+  private byClass(rows: PlanActivityBoats[]): BoatsGiven[] {
+    const owned = new Set(this.ctx.data.plan_boat_providers.filter((p) => p.owned_by_organization).map((p) => p.id));
+    const result = new Map<Id, BoatsGiven>();
+    for (const r of rows) {
+      const given = result.get(r.boat_class_id) ?? { boat_class_id: r.boat_class_id, ours: 0, others: 0 };
+      if (owned.has(r.provider_id)) given.ours += r.count;
+      else given.others += r.count;
+      result.set(r.boat_class_id, given);
+    }
+    return [...result.values()];
+  }
+
   /** Each program's settings, by its product. */
   private programs(): Map<Id, PlanProgram> {
     return new Map(this.ctx.data.plan_programs.map((p) => [p.product_id, p]));
   }
 
-  /** The seats an activity's boats give, the ones participants bring included, or 0 when it uses none. */
+  /** The seats an activity's boats give, every provider's, or 0 when it uses none. */
   private seatsOf(block: Block, warn = false): number {
     if (!block.uses_boats) return 0;
     const classes = new Map(this.ctx.data.boat_classes.map((c) => [c.id, c]));
@@ -227,7 +251,7 @@ export class Staffing {
         }
         continue;
       }
-      seats += (b.count + (b.chartered ?? 0) + (b.sailor_owned ?? 0)) * perBoat;
+      seats += (b.ours + b.others) * perBoat;
     }
     return seats;
   }
@@ -335,20 +359,18 @@ export class Staffing {
   /**
    * The boats of each class an activity that uses boats would need of the organization's own for `most`
    * of the participants it seats (`participantsFor`): every offering full, or the participants expected.
-   * Its sailboats are what it's given, and more of one class if their seats, with the boats participants
-   * bring, are too few, unless a shared activity in its block has sailboats to seat them. Charters stay as
-   * given. Powerboats are checked by `checkPowerboats`.
+   * Its sailboats are what it's given, and more of one class if their seats, with other providers' boats,
+   * are too few, unless a shared activity in its block has sailboats to seat them. Other providers' boats stay
+   * as given. Powerboats are checked by `checkPowerboats`.
    */
   private ownedFor(block: Block, list: Block[], most: (o: OfferingInPlan) => number): Map<Id, number> {
     const result = new Map<Id, number>();
     if (!block.uses_boats) return result;
     const { ctx } = this;
     const capacity = new Map(ctx.data.boat_classes.map((c) => [c.id, c.max_capacity]));
-    const given = (b: PlanActivityBoats) => b.count + (b.chartered ?? 0);
+    const given = (b: BoatsGiven) => b.ours + b.others;
     const sailboats = block.boats.filter((b) => (capacity.get(b.boat_class_id) ?? 0) > 0);
-    const seats = (n: (b: PlanActivityBoats) => number) =>
-      sum(sailboats.map((b) => n(b) * capacity.get(b.boat_class_id)!));
-    for (const b of sailboats) result.set(b.boat_class_id, (result.get(b.boat_class_id) ?? 0) + b.count);
+    for (const b of sailboats) result.set(b.boat_class_id, b.ours);
     const sharedSeats = list.some(
       (x) =>
         x.activity.offering === null && x.uses_boats && x.boats.some((b) => (capacity.get(b.boat_class_id) ?? 0) > 0),
@@ -357,18 +379,19 @@ export class Staffing {
     // The seats it's short, in whatever classes it's given, come in the fewest more boats: of the class
     // that seats the most, of those, the one it's given most of (cyc-seattle/platform#313), then the
     // one the organization has most of that day. The class's id settles the rest, so the rows' order can't.
-    const short = this.participantsFor(block, list, most) - seats((b) => b.sailor_owned ?? 0) - seats(given);
-    const perBoat = (b: PlanActivityBoats) => capacity.get(b.boat_class_id)!;
+    const short =
+      this.participantsFor(block, list, most) - sum(sailboats.map((b) => given(b) * capacity.get(b.boat_class_id)!));
+    const perBoat = (b: BoatsGiven) => capacity.get(b.boat_class_id)!;
     const owned = this.ownedOn(block.date);
-    const rank = (b: PlanActivityBoats) => [perBoat(b), given(b), owned.get(b.boat_class_id) ?? 0];
-    const before = (x: PlanActivityBoats, b: PlanActivityBoats) => {
+    const rank = (b: BoatsGiven) => [perBoat(b), given(b), owned.get(b.boat_class_id) ?? 0];
+    const before = (x: BoatsGiven, b: BoatsGiven) => {
       const [rx, rb] = [rank(x), rank(b)];
       const i = rx.findIndex((n, j) => n !== rb[j]);
       return i >= 0 ? rx[i]! > rb[i]! : x.boat_class_id <= b.boat_class_id;
     };
     const roomiest = sailboats
       .filter((b) => given(b) > 0)
-      .reduce<PlanActivityBoats | undefined>((x, b) => (x && before(x, b) ? x : b), undefined);
+      .reduce<BoatsGiven | undefined>((x, b) => (x && before(x, b) ? x : b), undefined);
     if (short > 0 && roomiest !== undefined) {
       const id = roomiest.boat_class_id;
       result.set(id, result.get(id)! + Math.ceil(short / perBoat(roomiest) - 1e-9));
@@ -465,63 +488,54 @@ export class Staffing {
   }
 
   /**
-   * Charges each boat class's charter rate once a day, for the most of its boats chartered at once
-   * that day, shared among the activities that charter them by how many each does. A charter is a rental,
-   * so it's left out of MTDC (2 CFR 200.1).
+   * Charges each provider's day rate for a boat class once a day, for the most of its boats of the class out at
+   * once that day, shared among the activities that use them by how many each does. A class it has no rate for
+   * is free. The cost is a rental, so it's left out of MTDC (2 CFR 200.1).
    */
-  private bookCharters(blocks: Block[]): void {
+  private bookProviderDays(blocks: Block[]): void {
     const { ctx } = this;
-    const rates = new Map(ctx.data.plan_boat_rates.map((r) => [r.boat_class_id, r]));
+    const providers = new Map(ctx.data.plan_boat_providers.map((p) => [p.id, p]));
+    const rates = new Map(ctx.data.plan_boat_provider_rates.map((r) => [`${r.provider_id}:${r.boat_class_id}`, r]));
     const classes = new Map(ctx.data.boat_classes.map((c) => [c.id, c]));
     for (const list of groupBy(blocks, (b) => b.date).values()) {
-      const chartered = list.flatMap((block) =>
-        block.boats.flatMap((b) => ((b.chartered ?? 0) > 0 ? [{ block, id: b.boat_class_id, n: b.chartered! }] : [])),
+      const used = list.flatMap((block) =>
+        block.boatRows.flatMap((b) => {
+          const key = `${b.provider_id}:${b.boat_class_id}`;
+          return b.count > 0 && rates.has(key) ? [{ block, key, n: b.count }] : [];
+        }),
       );
-      for (const [id, uses] of groupBy(chartered, (c) => c.id)) {
-        const name = classes.get(id)?.name ?? id;
-        const rate = rates.get(id)?.charter_per_day_cents;
-        if (rate == null) {
-          for (const { block } of uses) {
-            this.warnOnce(
-              "no_charter_rate",
-              `${block.name} charters ${pluralOf(name)}, which have no charter rate. They cost nothing.`,
-              id,
-              { plan_id: block.plan_id, date: block.date },
-            );
-          }
-          continue;
-        }
+      for (const [key, uses] of groupBy(used, (u) => u.key)) {
+        const rate = rates.get(key)!;
+        const name = classes.get(rate.boat_class_id)?.name ?? rate.boat_class_id;
+        const line = `boat_days:${key}`;
+        const lineName = `Boats from ${providers.get(rate.provider_id)?.name ?? "another provider"}: ${name}`;
         const most = mostAtOnce(uses).total;
         const day: Term = {
-          key: `charters:${id}`,
-          formula: { times: [count(most, `${name} charter days`), money(rate)] },
+          key: line,
+          formula: { times: [count(most, `${name} days`), money(rate.per_day_cents)] },
           adds: 0,
         };
         const total = sum(uses.map((u) => u.n));
         const account = ctx.costAccount("resources");
         if (uses.length === 1) {
-          this.book(uses[0]!.block, account, [day], `charters:${id}`, `Boat charters: ${name}`, {
-            excludedFromMtdc: true,
-          });
+          this.book(uses[0]!.block, account, [day], line, lineName, { excludedFromMtdc: true });
           continue;
         }
-        // Activities chartering the class that day share its cost by how many each charters.
+        // Activities using the provider's boats of the class that day share their cost by how many each uses.
         const dayCents = termCents(day);
         const shares = splitTerms(
           dayCents,
           uses.map(({ n }) => ({
-            key: `charters:${id}:${list[0]!.date}`,
+            key: `${line}:${list[0]!.date}`,
             formula: {
-              times: [money(dayCents, "charters that day"), count(n, pluralOf(name))],
-              per: [count(total, `${pluralOf(name)} chartered`)],
+              times: [money(dayCents, "boats that day"), count(n, pluralOf(name))],
+              per: [count(total, `${pluralOf(name)} out`)],
             },
             detail: termSteps(day, dayCents),
           })),
         );
         uses.forEach(({ block }, i) =>
-          this.book(block, account, [shares[i]!], `charters:${id}`, `Boat charters: ${name}`, {
-            excludedFromMtdc: true,
-          }),
+          this.book(block, account, [shares[i]!], line, lineName, { excludedFromMtdc: true }),
         );
       }
     }
@@ -535,8 +549,8 @@ export class Staffing {
    * boat can stand in for another, so they're counted together; only `checkPowerboats` finds them
    * short. A sailboat class that runs short
    * is covered by spare boats of the other classes a program in the block can sail, and, when it's short
-   * of boats needed, only for that program's sailors (cyc-seattle/platform#313). Boats it charters, or sailors bring, don't count. A class it has
-   * none of that day is only chartered, and more can be.
+   * of boats needed, only for that program's sailors (cyc-seattle/platform#313). Other providers' boats don't count. A
+   * class it has none of that day comes only from other providers, and more can.
    */
   private checkInventory(blocks: Block[]): void {
     const { ctx } = this;
@@ -586,7 +600,7 @@ export class Staffing {
           const taken = sum(
             block.boats
               .filter((b) => b.boat_class_id === id)
-              .map((b) => (b.count + (b.chartered ?? 0) + (b.sailor_owned ?? 0)) * classes.get(id)!.max_capacity!),
+              .map((b) => (b.ours + b.others) * classes.get(id)!.max_capacity!),
           );
           return { id, room: sailors - taken };
         });
@@ -638,7 +652,7 @@ export class Staffing {
         return true;
       };
       const given = (b: Block, kind: string) =>
-        sum(b.boats.filter((x) => kindOf(x.boat_class_id) === kind).map((x) => x.count));
+        sum(b.boats.filter((x) => kindOf(x.boat_class_id) === kind).map((x) => x.ours));
       const warn = (
         code: string,
         what: string,
@@ -701,19 +715,21 @@ export class Staffing {
   }
 
   /**
-   * The sailboats an activity that uses boats has on the water for `participants`: the boats they bring
-   * first, then the roomiest classes it's given, until they seat them. With `every`, all it's given.
+   * The sailboats an activity that uses boats has on the water for `participants`: other providers' boats
+   * first, then the roomiest classes of the organization's it's given, until they seat them. With `every`, all it's given.
    * Either way, if they seat too few, more of the roomiest class it's given, as `ownedFor` adds.
    */
   private sailboatsFor(block: Block, participants: number, every: boolean): number {
     if (!block.uses_boats) return 0;
     const capacity = new Map(this.ctx.data.boat_classes.map((c) => [c.id, c.max_capacity ?? 0]));
     const rows = block.boats.filter((b) => (capacity.get(b.boat_class_id) ?? 0) > 0);
-    const given = rows
-      .map((b) => ({ id: b.boat_class_id, perBoat: capacity.get(b.boat_class_id)!, n: b.count + (b.chartered ?? 0) }))
-      .filter((g) => g.n > 0)
-      .sort((x, y) => y.perBoat - x.perBoat || y.n - x.n || x.id.localeCompare(y.id));
-    const brought = rows.map((b) => ({ perBoat: capacity.get(b.boat_class_id)!, n: b.sailor_owned ?? 0 }));
+    const roomiest = (n: (b: BoatsGiven) => number) =>
+      rows
+        .map((b) => ({ id: b.boat_class_id, perBoat: capacity.get(b.boat_class_id)!, n: n(b) }))
+        .filter((g) => g.n > 0)
+        .sort((x, y) => y.perBoat - x.perBoat || y.n - x.n || x.id.localeCompare(y.id));
+    const given = roomiest((b) => b.ours);
+    const brought = roomiest((b) => b.others);
     let left = participants;
     let boats = 0;
     for (const g of [...brought, ...given]) {
@@ -721,7 +737,8 @@ export class Staffing {
       boats += n;
       left -= n * g.perBoat;
     }
-    if (left > 0 && given[0] !== undefined) boats += Math.ceil(left / given[0].perBoat - 1e-9);
+    const more = given[0] ?? brought[0];
+    if (left > 0 && more !== undefined) boats += Math.ceil(left / more.perBoat - 1e-9);
     return boats;
   }
 
@@ -799,9 +816,8 @@ export class Staffing {
           this.participantsFor(block, group, (o) => ctx.capacity.get(o.id) ?? 0),
           true,
         );
-        const given = sum(
-          block.boats.filter((b) => isPowerboat(b.boat_class_id)).map((b) => b.count + (b.chartered ?? 0)),
-        );
+        const powered = block.boats.filter((b) => isPowerboat(b.boat_class_id));
+        const given = sum(powered.map((b) => b.ours + b.others));
         if (full === 0 && given === 0) return [];
         const ratios = offerings.flatMap((o) => {
           const ratio = programs.get(o.product_id)?.sailboats_per_powerboat;
@@ -829,6 +845,8 @@ export class Staffing {
             ...block,
             block,
             given,
+            // Other providers' powerboats stay as given when every offering fills, as their sailboats do.
+            lent: sum(powered.map((b) => b.others)),
             expected: ratio === null ? 0 : expected / ratio,
             full: ratio === null ? 0 : full / ratio,
           },
@@ -863,7 +881,7 @@ export class Staffing {
       if (!expected && have > 0)
         check(
           (b) => b.full,
-          () => have,
+          (at) => have + sum(at.map((b) => b.lent)),
           "warning",
           " when full",
         );
@@ -1027,7 +1045,7 @@ export class Staffing {
 
       for (const b of block.boats) {
         const rate = boatRates.get(b.boat_class_id);
-        if (rate === undefined || b.count <= 0 || waterHours <= 0) continue;
+        if (rate === undefined || b.ours <= 0 || waterHours <= 0) continue;
         const boatClass = boatClasses.get(b.boat_class_id);
         const upkeep = rate.maintenance_per_boat_hour_cents + (rate.fuel_per_hour_cents ?? 0);
         if (upkeep === 0) continue;
@@ -1039,7 +1057,7 @@ export class Staffing {
               key: `boats:${b.boat_class_id}`,
               formula: {
                 times: [
-                  count(b.count * waterHours, `${boatClass?.name ?? "boat"} hours`),
+                  count(b.ours * waterHours, `${boatClass?.name ?? "boat"} hours`),
                   money(upkeep, "fuel and upkeep"),
                 ],
               },
@@ -1052,14 +1070,14 @@ export class Staffing {
       }
 
       const coaches = sum(block.staff.map((s) => s.count));
-      const boats = sum(block.boats.map((b) => b.count + (b.chartered ?? 0)));
+      const boats = sum(block.boats.map((b) => b.ours + b.others));
       for (const [a, share] of block.shares) {
         const was = given.get(a) ?? { coaches: 0, boats: 0 };
         given.set(a, { coaches: was.coaches + coaches * share, boats: was.boats + boats * share });
       }
     }
 
-    this.bookCharters(byDate(blocks));
+    this.bookProviderDays(byDate(blocks));
 
     this.bookCosts(blocks);
     this.bookShared();

@@ -87,6 +87,8 @@ const PLAN_ROWS = [
   "plan_salaried_positions",
   "plan_salaried_bookings",
   "plan_boat_rates",
+  "plan_boat_providers",
+  "plan_boat_provider_rates",
   "plan_pools",
   "plan_bonus_owners",
   "plan_bonus_owner_products",
@@ -172,6 +174,7 @@ export class PnlPlan {
   /** The organization's boats and equipment this scenario added to the asset list. */
   readonly assets: string[] = [];
   private poolId: string | undefined;
+  private readonly providers = new Map<string, string>();
   output: EngineOutput | undefined;
 
   async account(name: AccountName): Promise<string> {
@@ -373,6 +376,20 @@ export class PnlPlan {
     return row["id"] as string;
   }
 
+  /** The Operations Plan's boat provider named `name`, made the first time it's named. Returns its id. */
+  async provider(name: string, owned = false): Promise<string> {
+    const made = this.providers.get(name);
+    if (made !== undefined) return made;
+    const id = await this.operationsRow("plan_boat_providers", { name, owned_by_organization: owned });
+    this.providers.set(name, id);
+    return id;
+  }
+
+  /** The provider of the organization's own boats. */
+  ownBoats(): Promise<string> {
+    return this.provider("The club", true);
+  }
+
   /** A bonus owner in `plan` earning `rate` of each of `products`' bonus base. Returns its id. */
   async bonus(plan: string, rate: number, products: string[], extra: Row = {}): Promise<string> {
     const owner = await adminCreate("plan_bonus_owners", {
@@ -452,10 +469,14 @@ export class PnlPlan {
     activity: string,
     fields: Row,
   ): Promise<void> {
+    // A boat row names no provider when the boats are the organization's own.
+    const provider =
+      collection === "plan_activity_boats" && !("provider_id" in fields) ? { provider_id: await this.ownBoats() } : {};
     await adminCreate(collection, {
       id: randomUUID(),
       plan_id: plan,
       activity_id: activity,
+      ...provider,
       ...fields,
     });
   }

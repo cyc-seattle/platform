@@ -53,6 +53,8 @@ export interface Schema {
   plan_activity_boats: PlanActivityBoats[];
   plan_activity_costs: PlanActivityCosts[];
   plan_activity_staff: PlanActivityStaff[];
+  plan_boat_provider_rates: PlanBoatProviderRates[];
+  plan_boat_providers: PlanBoatProviders[];
   plan_boat_rates: PlanBoatRates[];
   plan_bonus_owner_products: PlanBonusOwnerProducts[];
   plan_bonus_owners: PlanBonusOwners[];
@@ -877,19 +879,17 @@ export interface PlanActivityBlocks {
   name: string;
 }
 
-/** Boats of one class an activity uses: the organization's, the ones it charters, and the ones participants bring. */
+/** Boats of one class an activity uses, and who supplies them. */
 export interface PlanActivityBoats {
   id: string;
   /** The plan this row belongs to. */
   plan_id: string | Plans;
   activity_id: string | PlanActivities;
   boat_class_id: string | BoatClasses;
-  /** How many of the organization's boats. */
+  /** How many boats of the class the provider supplies. */
   count: number;
-  /** How many boats participants bring. They cost nothing and don't count against the organization's. */
-  sailor_owned: number | null;
-  /** How many boats of the class the activity charters. They cost the class's charter rate for each day, and don't count against the organization's. */
-  chartered: number | null;
+  /** Who supplies these boats, from the Operations Plan's boat providers. */
+  provider_id: string | PlanBoatProviders;
 }
 
 /** A cost of an activity, such as airfare, lodging, miles, an entry fee or food: the whole amount. */
@@ -926,7 +926,31 @@ export interface PlanActivityStaff {
   pay: "salary" | "hourly" | null;
 }
 
-/** What an hour of sailing costs in maintenance, for each boat class. */
+/** What one of a provider's boats of a class costs a day. A class with no rate is free. */
+export interface PlanBoatProviderRates {
+  id: string;
+  /** The plan this row belongs to. */
+  plan_id: string | Plans;
+  provider_id: string | PlanBoatProviders;
+  boat_class_id: string | BoatClasses;
+  /** What one boat of the class costs for each day it's out. In cents: 12500 is $125.00. */
+  per_day_cents: number;
+}
+
+/** Who supplies an activity's boats, such as CSC, a charter company, participants or a regatta host. */
+export interface PlanBoatProviders {
+  id: string;
+  /** The plan this row belongs to. */
+  plan_id: string | Plans;
+  /** Such as CSC, Participants or Regatta host. */
+  name: string;
+  /** Its boats are CSC's: they count against CSC's boats on the asset list, and cost upkeep and fuel each hour on the water. */
+  owned_by_organization: boolean;
+  /** What one of its boats of each class costs a day. A class with no rate is free. */
+  rates: (string | PlanBoatProviderRates)[];
+}
+
+/** What an hour on the water costs in upkeep and fuel, for each class of CSC's own boats. */
 export interface PlanBoatRates {
   id: string;
   /** The plan this row belongs to. */
@@ -936,8 +960,6 @@ export interface PlanBoatRates {
   maintenance_per_boat_hour_cents: number;
   /** Fuel for each hour one of CSC's boats of the class is on the water. In cents: 12500 is $125.00. */
   fuel_per_hour_cents: number | null;
-  /** What one boat of the class costs to charter for a day. In cents: 12500 is $125.00. */
-  charter_per_day_cents: number | null;
 }
 
 /** The programs a bonus owner earns a bonus on, with the owner's rates for each. */

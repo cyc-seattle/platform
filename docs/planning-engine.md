@@ -63,7 +63,7 @@ It returns:
 - `organization`: the organization's year. See [The organization's totals](#the-organizations-totals).
 - `perDay(p)` and `perSailorDay(p)`: an offering's, product's or area's P&L for one day it runs, and
   for one sailor on one day.
-- `activities`: each activity, with its block, its staff and boats, the organization's and chartered, and its share of
+- `activities`: each activity, with its block, its staff and boats, every provider's, and its share of
   those on its block's activities with no offering.
 - `positions`: each salaried position's year. See [Salaried positions](#salaried-positions).
 - `capital`: the planned purchases in rank order. See [Capital](#capital).
@@ -117,7 +117,7 @@ Plan policy can read them.
   late December of one plan and a block in January of the next aren't checked against each other.
 - Each staff level, salaried position and boat class has one rate for the year.
 - Each cost the engine calculates (coach wages, salaries, payroll tax, powerboats, boat maintenance,
-  boat charters (`resources`) and COGS) is recorded in the account set for it in
+  boat charters (`resources`), what other providers charge for their boats, and COGS) is recorded in the account set for it in
   `organization_cost_accounts`. If no account is set, the engine leaves that cost out and shows a
   warning.
 
@@ -169,15 +169,16 @@ such as Summer Camp's setup, clean up and powerboats on July 13.
   salary by its hours there (see [Salaried positions](#salaried-positions)). With `hourly`, it's paid
   by the hour, on top of the salary, at its own `hourly_coaching_rate_cents`. With no rate of its own,
   those hours cost nothing, and the engine warns.
+- A boat row's provider, one of the Operations Plan's `plan_boat_providers`, says who supplies its boats
+  (cyc-seattle/platform#532). The organization's boats are those whose provider is `owned_by_organization`; every
+  other provider's, such as a charter company's, the participants' own, or a regatta host's, are another provider's.
 - The organization's boats cost `count` × time on the water × their class's
   (`fuel_per_hour_cents` + `maintenance_per_boat_hour_cents`), booked to the class's `account_id`,
-  such as the Powerboats account for RIBs, or else to boat maintenance. Boats sailors bring (`sailor_owned`)
-  cost nothing.
-- Chartered boats cost their class's `charter_per_day_cents` once a day: for the most of the class
-  chartered at once that day, shared among the activities that
-  charter them by how many each does. A RIB chartered for a morning activity and an afternoon one is
-  one day. A charter is a rental, so it's left out of MTDC, and it's booked to boat charters
-  (`resources`). With no charter rate, it costs nothing, and the engine warns (`no_charter_rate`).
+  such as the Powerboats account for RIBs, or else to boat maintenance. Another provider's boats cost no upkeep.
+- A provider's boats of a class with a rate in `plan_boat_provider_rates` cost its `per_day_cents` once a day: for
+  the most of them out at once that day, shared among the activities that use them by how many each does. A
+  RIB from a charter company for a morning activity and an afternoon one is one day. It's a rental, so it's left out
+  of MTDC, and it's booked to boat charters (`resources`). A class the provider has no rate for costs nothing.
 - An activity's costs (`plan_activity_costs`), such as airfare, lodging, miles, an entry fee or food, are each a
   line named for it: its `quantity` at one of the year's rates (`plan_rates`), booked to the rate's account, such
   as "$900.00 = 6 nights × $150.00 Lodging, a night", or else the whole `amount_cents` the planner enters, on its own
@@ -192,7 +193,7 @@ such as Summer Camp's setup, clean up and powerboats on July 13.
 ### A full program
 
 - An offering's `allocated_capacity` is the most participants its activities' boats can seat. An
-  activity's seats are Σ (boats, the organization's, chartered and the participants' own, × the
+  activity's seats are Σ (boats, every provider's, × the
   class's `max_capacity`), if it uses boats; a powerboat's class takes 0. In each block, or alone
   for an activity in none, where an activity uses boats: the most seats of the offering's own
   activities, plus what the most seats of an activity with no offering leave once every other
@@ -246,7 +247,7 @@ Allocation warnings:
   boats of another class that a program in the block can sail, its catalog program's `boat_classes`:
   those the organization has that day, less the most of them out at once that day, and less those
   already standing in. Each seats its own `max_capacity`, an activity lends out no more seats than its own
-  boats of the class take, and it still pays for the class it's given. Boats it charters, or participants bring,
+  boats of the class take, and it still pays for the class it's given. Other providers' boats
   don't count. Activities are out
   from their start to their end; one with no times is out all day.
 - Results frozen before boats were counted by class may also have `over_inventory_resource`, for
@@ -259,7 +260,7 @@ Allocation warnings:
   offering's enrollment in place of its max. For each activity that uses boats, with every
   offering at its capacity:
   - Its sailboats, the classes with a `max_capacity` above 0, are the organization's it's given. If
-    their seats, with the chartered ones and the boats participants bring, are fewer than the
+    their seats, with other providers' boats, are fewer than the
     participants it seats (its offering's, or for one with no offering, those its block's own
     activities don't), the
     seats it's short come in the fewest more boats: of the class it's given that seats the most, of
@@ -267,20 +268,19 @@ Allocation warnings:
     count across classes, so an activity with a Harpoon and a Venture that's 4 short needs 1 more
     Harpoon, not 1 more of each (cyc-seattle/platform#313). An offering's own activity isn't scaled
     when an activity with no offering in its block has sailboats to seat the rest.
-  - Charters stay as given, so the organization's own boats make up the rest.
+  - Other providers' boats stay as given, so the organization's own boats make up the rest.
 
   The most of a class the activities need at once on a date, counted as for `over_inventory_boats`, is
   checked against the boats of that class the organization has that day. Spare boats of a class its programs can sail
   stand in, as for `over_inventory_boats`, counted against the most of them needed at once, but each seats no
   more than the participants of the programs that can sail it, less the seats of it the block is given: a
   block's K Pod can take C420s that its L Pod can't sail. A class it has none of
-  that day isn't checked, since it can charter more. Powerboats have a check of their own,
+  that day isn't checked, since another provider can supply more. Powerboats have a check of their own,
   `short_of_powerboats`. Qualifications aren't checked (#208).
 
 - `boats_seat_too_few`, an error: a block's boats seat fewer than its participants expected, though
   the organization may have more. The other boat checks assume a block gets more of the boats it's given, but
-  the P&L costs only those. Seats count the organization's boats, chartered ones and the boats participants
-  bring, × the class's `max_capacity`. An offering's own activities seat only its participants, so one team's
+  the P&L costs only those. Seats count every provider's boats × the class's `max_capacity`. An offering's own activities seat only its participants, so one team's
   boats, or the boats its sailors bring, never seat another's. When the block has a shared activity with
   sailboats, its seats take any offering's participants its own activities don't, and the error names the
   block: "Doublehanded Practice's boats seat 24 of the 39 sailors expected." Otherwise it names each offering
@@ -296,14 +296,13 @@ Allocation warnings:
   at each moment, the activities out then need Σ (each one's sailboats ÷ its programs'
   `sailboats_per_powerboat`), rounded up. An activity with more than one program, one with no
   offering, uses the lowest number of them. An activity's sailboats are:
-  - for the error, the fewest it's given that seat the participants expected: the boats
-    participants bring first, then the class that seats the most, and more of that class if
-    they're still too few. It's short when they need more than the powerboats given, the
-    organization's and chartered;
-  - for the warning, with every offering at its capacity, every sailboat it's given, the organization's,
-    chartered and the participants' own, and more as `short_of_boats` adds. Powerboats given grow
+  - for the error, the fewest it's given that seat the participants expected: other providers'
+    boats first, then the organization's class that seats the most, and more of that class if
+    they're still too few. It's short when they need more than the powerboats given, every provider's;
+  - for the warning, with every offering at its capacity, every sailboat it's given, every provider's,
+    and more as `short_of_boats` adds. The organization's powerboats given grow
     with enrollment, as staff do, so it's short only when they need more than the powerboats the
-    organization has that day.
+    organization has that day and other providers' given.
 
   The powerboats given still set what the activities pay. A program with no `sailboats_per_powerboat`
   needs none, with a `no_sailboats_per_powerboat` data warning.
@@ -338,9 +337,9 @@ Data warnings about staff and boats:
   aren't scaled.
 - `no_sailboats_per_powerboat`: a program with an activity that uses boats and no `sailboats_per_powerboat`.
   It needs no powerboats.
-- `no_charter_rate`: an activity's chartered boats, whose class has no `charter_per_day_cents`.
-  Results frozen before it was renamed call it `no_sailors_per_boat`, and may also have
-  `no_fleet_quantity`, which the engine no longer gives.
+- Results worked out before boat providers (cyc-seattle/platform#532) may have `no_charter_rate`, for chartered
+  boats whose class had no charter rate. A class a provider has no rate for is now free. Older results call it
+  `no_sailors_per_boat`, and may also have `no_fleet_quantity`, which the engine no longer gives.
 - `unknown_staff_level`: an activity's staff, or a labor line, at a staff level with no rate in the
   Operations Plan. They cost nothing.
 - `no_hourly_rate`, `cost_without_offerings`, `unknown_block`,
@@ -601,8 +600,9 @@ named Program admin and `management` for the rest, but its results keep what the
 Each line's `line_name` says what it is:
 
 - revenue is "Revenue", COGS "Cost of goods sold", and a revenue charge its own name
-- coaches' wages are "Coach wages", the organization's boats "Boats: <boat class>", and charters
-  "Boat charters: <boat class>"
+- coaches' wages are "Coach wages", the organization's boats "Boats: <boat class>", and another provider's
+  "Boats from <provider>: <boat class>", such as "Boats from Charter: J/22". Results worked out before
+  cyc-seattle/platform#532 call a charter "Boat charters: <boat class>".
 - an activity's cost, a budget line or a labor line has its own name, as a trip did before costs were on
   activities
 - a salaried position's hours are "<position>: coaching" or "<position>: management", and the rest

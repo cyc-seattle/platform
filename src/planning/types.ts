@@ -243,13 +243,13 @@ export interface PlanActivityStaff extends PlanRow {
   pay: "salary" | "hourly" | null;
 }
 
-/** Boats of one class on an activity: the organization's, the ones it charters, and the ones participants bring. */
+/** Boats of one class on an activity, and who supplies them. */
 export interface PlanActivityBoats extends PlanRow {
   activity_id: Id;
   boat_class_id: Id;
+  /** In the Operations Plan's `plan_boat_providers`. */
+  provider_id: Id;
   count: number;
-  sailor_owned: number | null;
-  chartered?: number | null;
 }
 
 /**
@@ -359,8 +359,20 @@ export interface PlanBoatRate extends PlanRow {
   maintenance_per_boat_hour_cents: number;
   /** Fuel for each hour one is on the water. */
   fuel_per_hour_cents?: number | null;
-  /** What one costs to charter for a day. */
-  charter_per_day_cents?: number | null;
+}
+
+/** Who supplies boats, such as the organization, a charter company, participants or a regatta host. */
+export interface PlanBoatProvider extends PlanRow {
+  name: string;
+  /** Its boats are the organization's: they count against the asset list, and cost upkeep and fuel. */
+  owned_by_organization: boolean;
+}
+
+/** What one of a provider's boats of a class costs a day. A class with no rate is free. */
+export interface PlanBoatProviderRate extends PlanRow {
+  provider_id: Id;
+  boat_class_id: Id;
+  per_day_cents: number;
 }
 
 /** An indirect cost pool, such as Management and general, which is allocated to the programs by MTDC share. */
@@ -473,6 +485,8 @@ export interface PlanData {
   plan_salaried_positions: PlanSalariedPosition[];
   plan_salaried_bookings: PlanSalariedBooking[];
   plan_boat_rates: PlanBoatRate[];
+  plan_boat_providers: PlanBoatProvider[];
+  plan_boat_provider_rates: PlanBoatProviderRate[];
   plan_pools: PlanPool[];
   plan_bonus_owners: PlanBonusOwner[];
   plan_bonus_owner_products: PlanBonusOwnerProduct[];
@@ -563,7 +577,7 @@ export interface ComputedActivity {
   paid_minutes: number;
   on_water_minutes: number;
   uses_boats: boolean;
-  /** Its staff and boats, the organization's and chartered, with its share of those its block's offerings share. */
+  /** Its staff and boats, every provider's, with its share of those its block's offerings share. */
   coaches: number;
   boats: number;
   block_id: Id | null;

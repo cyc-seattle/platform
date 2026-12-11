@@ -431,6 +431,8 @@ export const OPERATIONS_ONLY = [
   "plan_salaried_positions",
   "plan_salaried_bookings",
   "plan_boat_rates",
+  "plan_boat_providers",
+  "plan_boat_provider_rates",
   "plan_pools",
   "plan_revenue_charges",
   "plan_bonus_owners",
