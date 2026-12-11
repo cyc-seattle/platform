@@ -52,10 +52,14 @@ async function checkCrewMember(payload, accountability, birthdayOf, now = new Da
 }
 
 function register({ filter }, { database }) {
-  const birthdayOf = async (id) =>
-    (await database("people").select("date_of_birth").where("id", id).first())?.date_of_birth;
   for (const event of ["crew_members.items.create", "crew_members.items.update"]) {
-    filter(event, (payload, _meta, context) => checkCrewMember(payload, context.accountability, birthdayOf));
+    filter(event, (payload, _meta, context) => {
+      // The request's own transaction, so a person written in the same request is read as it now stands.
+      const knex = context.database ?? database;
+      const birthdayOf = async (id) =>
+        (await knex("people").select("date_of_birth").where("id", id).first())?.date_of_birth;
+      return checkCrewMember(payload, context.accountability, birthdayOf);
+    });
   }
 }
 

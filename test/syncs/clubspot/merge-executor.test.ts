@@ -368,65 +368,68 @@ describe("runApprovedPersonMerges", () => {
     expect(tables.get("crew_members")).toEqual([expect.objectContaining({ id: "crew-1", person_id: "person-1" })]);
   });
 
-  // A login sees its own person, and a CRM Writer can give their own person anyone's name (cyc-seattle/platform#526).
-  it.each([
-    ["the person with the login is kept", "person-1"],
-    ["the person with the login is the duplicate", "person-2"],
-  ])("reopens the finding, without moving a login, when a member has one: %s", async (_, keeper) => {
-    const { fetchMock, tables } = makeDirectusStore({
-      people: [person("person-1"), person("person-2", { date_of_birth: "2015-05-01" })],
-      directus_users: [{ id: "u-1", person_id: "person-1" }],
-      medical_profiles: [{ id: "mp-2", person_id: "person-2" }],
-      audit_findings: [duplicatePersonFinding({ subject: keeper, detail: GROUP_DETAIL })],
-    });
-    vi.stubGlobal("fetch", fetchMock);
-    const directus = new DirectusClient(baseUrl, token);
-
-    expect(await runApprovedPersonMerges(directus)).toEqual({ mergesApplied: 0, mergesSkipped: 1 });
-    expect(tables.get("directus_users")).toEqual([{ id: "u-1", person_id: "person-1" }]);
-    expect(tables.get("medical_profiles")).toEqual([expect.objectContaining({ id: "mp-2", person_id: "person-2" })]);
-    expect(tables.get("people")).toHaveLength(2);
-    const findings = tables.get("audit_findings") as unknown as AuditFindingRow[];
-    expect(findings).toEqual([expect.objectContaining({ id: "finding-1", status: "open" })]);
-  });
-
-  // A CRM Writer can rename their own person to a parent's name and approve the finding (cyc-seattle/platform#526).
-  it.each([
-    ["the person with the login is kept", "person-1"],
-    ["the parent is kept", "person-2"],
-  ])(
-    "reopens the finding, without writing anything, when a login would reach a parent's family: %s",
-    async (_, keeper) => {
-      const { fetchMock, tables } = makeDirectusStore({
-        people: [person("person-1"), person("person-2"), person("child-x", { date_of_birth: "2015-05-01" })],
-        directus_users: [{ id: "u-1", person_id: "person-1" }],
-        contacts: [{ id: "c-1", subject_id: "child-x", contact_id: "person-2", relationship_type: "guardian" }],
-        audit_findings: [duplicatePersonFinding({ subject: keeper, detail: GROUP_DETAIL })],
-      });
-      vi.stubGlobal("fetch", fetchMock);
-      const directus = new DirectusClient(baseUrl, token);
-
-      expect(await runApprovedPersonMerges(directus)).toEqual({ mergesApplied: 0, mergesSkipped: 1 });
-      expect(tables.get("people")).toHaveLength(3);
-      expect(tables.get("directus_users")).toEqual([{ id: "u-1", person_id: "person-1" }]);
-      expect(tables.get("contacts")).toEqual([expect.objectContaining({ id: "c-1", contact_id: "person-2" })]);
-      const findings = tables.get("audit_findings") as unknown as AuditFindingRow[];
-      expect(findings).toEqual([expect.objectContaining({ id: "finding-1", status: "open" })]);
-    },
-  );
-
-  it("reopens the finding when one person has a login, even if the other only is in a group", async () => {
+  it("moves every login from the duplicate onto the keeper, which keeps its own", async () => {
     const { fetchMock, tables } = makeDirectusStore({
       people: [person("person-1"), person("person-2")],
-      directus_users: [{ id: "u-1", person_id: "person-1" }],
-      group_members: [{ id: "gm-2", person_id: "person-2" }],
+      directus_users: [
+        { id: "u-1", person_id: "person-1" },
+        { id: "u-2a", person_id: "person-2" },
+        { id: "u-2b", person_id: "person-2" },
+        { id: "u-other", person_id: "person-9" },
+      ],
       audit_findings: [duplicatePersonFinding({ subject: "person-1", detail: GROUP_DETAIL })],
     });
     vi.stubGlobal("fetch", fetchMock);
     const directus = new DirectusClient(baseUrl, token);
 
-    expect(await runApprovedPersonMerges(directus)).toEqual({ mergesApplied: 0, mergesSkipped: 1 });
-    expect(tables.get("directus_users")).toEqual([{ id: "u-1", person_id: "person-1" }]);
+    const result = await runApprovedPersonMerges(directus);
+
+    expect(result).toEqual({ mergesApplied: 1, mergesSkipped: 0 });
+    expect(tables.get("directus_users")).toEqual([
+      { id: "u-1", person_id: "person-1" },
+      { id: "u-2a", person_id: "person-1" },
+      { id: "u-2b", person_id: "person-1" },
+      { id: "u-other", person_id: "person-9" },
+    ]);
+    expect(tables.get("people")).toEqual([expect.objectContaining({ id: "person-1" })]);
+  });
+
+  it("keeps the duplicate, and the finding approved, until every login has moved", async () => {
+    const { fetchMock, tables } = makeDirectusStore({
+      people: [person("person-1"), person("person-2")],
+      directus_users: [
+        { id: "u-2a", person_id: "person-2" },
+        { id: "u-2b", person_id: "person-2" },
+      ],
+      audit_findings: [duplicatePersonFinding({ subject: "person-1", detail: GROUP_DETAIL })],
+    });
+    let crashed = false;
+    const crashingFetch = vi.fn(async (url: string, init?: FetchInit) => {
+      if (init?.method === "PATCH" && new URL(url).pathname === "/users/u-2b" && !crashed) {
+        crashed = true;
+        throw new Error("simulated crash mid-merge");
+      }
+      return fetchMock(url, init);
+    });
+    vi.stubGlobal("fetch", crashingFetch);
+    const directus = new DirectusClient(baseUrl, token);
+
+    await expect(runApprovedPersonMerges(directus)).rejects.toThrow("simulated crash mid-merge");
+
+    expect(tables.get("people")?.map((row) => row["id"])).toEqual(["person-1", "person-2"]);
+    let findings = tables.get("audit_findings") as unknown as AuditFindingRow[];
+    expect(findings).toEqual([expect.objectContaining({ id: "finding-1", status: "approved" })]);
+
+    const result = await runApprovedPersonMerges(directus);
+
+    expect(result).toEqual({ mergesApplied: 1, mergesSkipped: 0 });
+    expect(tables.get("directus_users")).toEqual([
+      { id: "u-2a", person_id: "person-1" },
+      { id: "u-2b", person_id: "person-1" },
+    ]);
+    expect(tables.get("people")?.map((row) => row["id"])).toEqual(["person-1"]);
+    findings = tables.get("audit_findings") as unknown as AuditFindingRow[];
+    expect(findings).toEqual([expect.objectContaining({ id: "finding-1", status: "resolved" })]);
   });
 
   it("keeps the duplicate, and the finding approved, until every step has applied", async () => {

@@ -271,9 +271,6 @@ export interface PermissionRuleInput {
   /** A Directus permission filter (row-level rule), e.g. a $CURRENT_USER-scoped relational filter.
    * Omit for unrestricted access to the allowed fields. Requires a license on Directus 12+. */
   permissions?: Record<string, unknown>;
-  /** A filter every create or update payload must match. Directus checks a create only against this, never
-   * `permissions`, and ANDs it across every policy a user has. */
-  validation?: Record<string, unknown>;
   /** Defaults to every field. */
   fields?: string[];
 }
@@ -291,7 +288,6 @@ export async function grantPermission(
     collection: rule.collection,
     action: rule.action,
     permissions: rule.permissions ?? {},
-    validation: rule.validation ?? null,
     fields: rule.fields ?? ["*"],
   });
   return String(res.data.id);
@@ -344,7 +340,7 @@ export async function findPermission(
   return res.data[0] !== undefined ? String(res.data[0].id) : null;
 }
 
-/** Overwrites a permission row's `permissions` and `validation` filters and `fields` list to match `rule`. */
+/** Overwrites a permission row's `permissions` filter and `fields` list to match `rule`. */
 export async function patchPermission(
   baseUrl: string,
   token: string,
@@ -353,7 +349,6 @@ export async function patchPermission(
 ): Promise<void> {
   await directusRequest(baseUrl, token, "PATCH", `/permissions/${permissionId}`, {
     permissions: rule.permissions ?? {},
-    validation: rule.validation ?? null,
     fields: rule.fields ?? ["*"],
   });
 }

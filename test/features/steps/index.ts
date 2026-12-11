@@ -374,14 +374,6 @@ export async function canSet(collection: string, field: string): Promise<void> {
   expect(status, JSON.stringify(body)).toBe(200);
 }
 
-export async function cantSet(collection: string, field: string): Promise<void> {
-  await runRows();
-  const { status, body } = await (
-    await session()
-  ).request("PATCH", itemPath(collection, row[collection]), { [field]: fixture[collection]?.[field] });
-  expect(status, JSON.stringify(body)).toBe(403);
-}
-
 Step("they can open the Data Studio", async () => {
   const globals = await (await session()).ok("GET", "/policies/me/globals");
   expect(globals.app_access).toBe(true);

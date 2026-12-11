@@ -83,9 +83,6 @@ The merge refuses a group whose dates of birth differ, or whose keeper counts as
 duplicate's date of birth says they're a minor ([access.md](../../../docs/access.md#a-childs-private-details)), and reopens its finding.
 Fix the data first, or merge such a group by hand.
 
-Only an admin links a Clubspot sailor to a person (`clubspot_participants.person_id`), since the sync
-copies the sailor's form onto that person. Propose a re-link as a row for an admin to make.
-
 A group where every member has the same non-null date of birth is safe to approve without a
 second look. `selectMatchingDuplicateFindings`
 (`src/syncs/clubspot/approve-matching-duplicates.ts`) applies the same rule.

@@ -87,26 +87,26 @@ permissions, plus any shared policies it's given:
 Groups give the rest. `groupPolicies` in `stacks/backend/policies.ts` declares the policies a group
 can give, attached to no role:
 
-| Policy              | Gives                                                                                                                                                             |
-| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| CRM Reader          | Reads every CRM collection but medical information, a child's private details, sign-up answers and discounts, and each product's name                             |
-| CRM Writer          | Changes every CRM collection but medical information and a child's private details. Clubspot's records and programs stay read-only. Reads each product's name     |
-| Medical Reader      | Reads every sailor's medical information                                                                                                                          |
-| Medical Writer      | Changes every sailor's medical information                                                                                                                        |
-| Calendar Reader     | Reads the calendars and their events ([calendar-schema.md](calendar-schema.md)), and the organizations, venues, boat classes and program group names they link to |
-| Calendar Writer     | Changes the calendars and their events, and reads what Calendar Reader does beside them                                                                           |
-| Catalog Reader      | Reads the catalog: every collection in `schemas/core.yaml`, programs included, and the directory                                                                  |
-| Catalog Writer      | Changes the catalog, and reads the directory                                                                                                                      |
-| Plan Reader         | Reads every plan, wages and bonus rates included, the catalog, and users' names                                                                                   |
-| Plan Writer         | Starts and deletes a draft Financial Plan, and changes any Program Plan in a draft. Reads what Plan Reader does                                                   |
-| Plan Admin          | Changes the Operations Plan in a draft, and a Financial Plan's plans; freezes, dates, and archives one. Reads the same. Given with Catalog Writer                 |
-| Crew Reader         | Reads Crew, but a term's pay ([crew-schema.md](crew-schema.md)), and people's names and adults' emails                                                            |
-| Crew Writer         | Changes Crew, pay included, picks the crew each program group's page shows, and adds a crew member's photo to the Website folder                                  |
-| Link Writer         | Changes Sail Team's links, but not their previews                                                                                                                 |
-| Announcement Writer | Changes Sail Team's announcements                                                                                                                                 |
-| FreeScout Agent     | Signs in to FreeScout, the shared inbox. Nothing in Directus                                                                                                      |
-| Listmonk Write      | Signs in to Listmonk with its Write role: writes and tests newsletters, and manages subscribers. Nothing in Directus                                              |
-| Listmonk Send       | Signs in to Listmonk with its Send role: Listmonk Write's, and sends newsletters. Nothing in Directus                                                             |
+| Policy              | Gives                                                                                                                                                                                                                                  |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| CRM Reader          | Reads every CRM collection but medical information, a child's private details, sign-up answers and discounts, and each product's name                                                                                                  |
+| CRM Writer          | Changes every CRM collection but medical information and a child's private details. Clubspot's records and programs stay read-only. Reads sign-up answers, but not discounts, and each product's name. Trusted: only an admin gives it |
+| Medical Reader      | Reads every sailor's medical information                                                                                                                                                                                               |
+| Medical Writer      | Changes every sailor's medical information                                                                                                                                                                                             |
+| Calendar Reader     | Reads the calendars and their events ([calendar-schema.md](calendar-schema.md)), and the organizations, venues, boat classes and program group names they link to                                                                      |
+| Calendar Writer     | Changes the calendars and their events, and reads what Calendar Reader does beside them                                                                                                                                                |
+| Catalog Reader      | Reads the catalog: every collection in `schemas/core.yaml`, programs included, and the directory                                                                                                                                       |
+| Catalog Writer      | Changes the catalog, and reads the directory                                                                                                                                                                                           |
+| Plan Reader         | Reads every plan, wages and bonus rates included, the catalog, and users' names                                                                                                                                                        |
+| Plan Writer         | Starts and deletes a draft Financial Plan, and changes any Program Plan in a draft. Reads what Plan Reader does                                                                                                                        |
+| Plan Admin          | Changes the Operations Plan in a draft, and a Financial Plan's plans; freezes, dates, and archives one. Reads the same. Given with Catalog Writer                                                                                      |
+| Crew Reader         | Reads Crew, but a term's pay ([crew-schema.md](crew-schema.md)), and people's names and adults' emails                                                                                                                                 |
+| Crew Writer         | Changes Crew, pay included, picks the crew each program group's page shows, and adds a crew member's photo to the Website folder                                                                                                       |
+| Link Writer         | Changes Sail Team's links, but not their previews                                                                                                                                                                                      |
+| Announcement Writer | Changes Sail Team's announcements                                                                                                                                                                                                      |
+| FreeScout Agent     | Signs in to FreeScout, the shared inbox. Nothing in Directus                                                                                                                                                                           |
+| Listmonk Write      | Signs in to Listmonk with its Write role: writes and tests newsletters, and manages subscribers. Nothing in Directus                                                                                                                   |
+| Listmonk Send       | Signs in to Listmonk with its Send role: Listmonk Write's, and sends newsletters. Nothing in Directus                                                                                                                                  |
 
 They're coarse: whole collections, with no row filters and no hidden fields, but for users, people,
 link previews, Crew, and a child's private details (below): a Plan policy reads only each user's and person's first and last name, so a
@@ -135,7 +135,8 @@ but never changes one. The directory, `schemas/directory.yaml`, is the organizat
 One field is held back: no policy a person can hold sets a login's person,
 `directus_users.person_id`, or the list of a person's logins, `people.logins`, because a login's
 person decides whose family and groups' policies it gets. Only an admin or the group hook sets it.
-The Clubspot sync only reads logins: it never merges a group with a login in it.
+The Clubspot sync's own policy moves a linked login, since a merge moves a duplicate's logins onto
+the person it keeps.
 
 To add a policy, add a `PolicyData` to `groupPolicies`, or to the list a role gets. `declarePolicy` in
 `stacks/backend/index.ts` declares it once, with its rules, and attaches it to each role it's given
@@ -155,9 +156,9 @@ A child's date of birth, address, email and phone, and who their emergency conta
 
 Here an adult is someone 18 or over, or with no date of birth who is someone's guardian or is on Crew,
 since staff add crew by hand without one. A form with no date of birth counts as a child's, and so does
-an email, phone or membership with no person. No CRM policy reads a sign-up answer,
-`clubspot_custom_field_responses.value`, which can hold anything, or a registration's `discount`, which
-is financial aid.
+an email, phone or membership with no person. No CRM policy reads a registration's `discount`, which
+is financial aid, and only CRM Writer reads a sign-up answer, `clubspot_custom_field_responses.value`,
+which can hold anything.
 
 A CRM policy doesn't see a child's emergency contact links at all (`CONTACTS_SHOWN`): Directus joins a
 relation, such as a person's `contact_for` or a link's `contact_id.first_name`, on the raw column
@@ -172,31 +173,22 @@ hook gives it with the policy it goes with, and takes it away with it.
 
 A CRM Writer changes a child's other fields, and an admin changes the private ones. Only the companion
 changes whose an email, phone or membership is (`ROW_KEYS`), and only on an adult's row, so a CRM
-Writer can't move a child's to an adult to read it. They read only the links `CONTACTS_SHOWN` shows, and
-change or delete only an adult's emergency contacts (`CONTACTS_CHANGED`), so a CRM Writer who adds an emergency contact to a child doesn't see it once it's saved: the Data Studio
+Writer can't move a child's to an adult to read it. They change only the links `CONTACTS_SHOWN` shows,
+so a CRM Writer who adds an emergency contact to a child doesn't see it once it's saved: the Data Studio
 says it couldn't read the new link back, and only an admin sees it.
 
-Community shows a guardian their child's details and medical information, and everyone in a household
-each other's, so a CRM Writer never makes, changes or removes a guardian link (`NOT_GUARDIAN`), and never
-changes who's in a household (`people.household_id`, `households.members`). The Clubspot sync and admins do.
-Directus checks a create only against a rule's `validation`, never its row filter, and ANDs every
-policy's, so a Crew member who is also a CRM Writer can't add a guardian link by hand either.
+CRM Writer is a trusted role, and only an admin adds people to the groups that give it
+(cyc-seattle/platform#509). It can reach a child's details through what it changes: it changes who a
+sailor's parents are and who's in a household, which Community shows a child's details and medical
+information to, an adult's email, which the group-policies hook links a new login by, which person a
+Clubspot sailor is, and which duplicates the Clubspot sync merges.
 
 A merge moves every duplicate's details onto the person it keeps, so a CRM Writer only sets a sync's
-finding's status, and never adds one or changes what it lists. For the same reason only an admin links
-a Clubspot sailor to a person, `clubspot_participants.person_id`: the Clubspot sync copies the sailor's
-sign-up form, contact details included, onto whoever it's linked to. A CRM Writer who finds an
-`unlinked_participant` asks an admin to link it. The Clubspot sync won't merge a group whose
+finding's status, and never adds one or changes what it lists. The Clubspot sync won't merge a group whose
 dates of birth differ, that would put a minor's details on someone who counts as an adult, or that would
 make someone who doesn't count as an adult one, by a date of birth, guardian link or place on Crew they
-take from the others. A login sees its own person, so a merge would show it every other member's details,
-and a CRM Writer can give their own person anyone's name: a group where anyone has a login never merges.
-Nor does a duplicate's place on Crew move to a keeper without an adult date of birth. The sync reopens
-the finding instead, and an admin merges those by hand.
-
-Only admins and the syncs change a person's email. A CRM Writer sets one on a new person,
-but never changes one: the group-policies hook links a new login to the one person with its email, so
-a CRM Writer who changed a parent's email to their own could sign in as that parent.
+take from the others. Nor does a duplicate's place on Crew move to a keeper without an adult date of
+birth. The sync reopens the finding instead, and an admin merges those by hand.
 
 Someone on Crew counts as an adult with no date of birth on file, so the `crew-adults` hook lets anyone
 but an admin put a person on Crew, or move a place on Crew to them, only if their date of birth on file
@@ -206,8 +198,11 @@ The query guard refuses a filter, sort, group or aggregate on a private field to
 who isn't on the Crew or Staff role, an adult's included, and a relational filter or sort through
 `contacts`, which they read only in part, such as people filtered by their emergency contacts.
 
-One more risk is known and accepted: a junior instructor under 18 whom an admin put on Crew with no
-date of birth on file counts as an adult. A date of birth on file settles it.
+Two risks are known and accepted. A CRM Writer can make a duplicate of someone, such as a person with
+a parent's name and their own email, and approve its merge, to move a family's access to a login they
+hold. That comes with the role, so the check is who holds it, and the change log. And a junior
+instructor under 18 whom an admin put on Crew with no date of birth on file counts as an adult. A date
+of birth on file settles it.
 
 ## Link previews
 

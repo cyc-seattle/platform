@@ -66,17 +66,9 @@ export function fieldsIn(schemas: LoadedSchema[], collection: string): string[] 
 
 /**
  * Fields only an admin writes. A person's login decides whose groups' policies a user gets
- * (docs/access.md), so a writer who could set it could take someone else's. Community shows a household
- * its members' details, so a writer who could join a child's would see them.
+ * (docs/access.md), so a writer who could set it could take someone else's.
  */
-const ADMIN_ONLY: Record<string, string[]> = { people: ["logins", "household_id"], households: ["members"] };
-
-/**
- * Fields only an admin or a sync changes, though a writer sets them on a new row. The group-policies hook links a new
- * login to the one person with its email, so a writer who changed a parent's email to their own would get the parent's
- * family.
- */
-const ADMIN_CHANGED: Record<string, string[]> = { people: ["email"] };
+const ADMIN_ONLY: Record<string, string[]> = { people: ["logins"] };
 
 /** Catalog collections only an admin changes: the IRS's Form 990 lines, which the catalog-rules hook fills. */
 export const ADMIN_CATALOG = ["form_990_lines"];
@@ -467,8 +459,8 @@ export function isResultCollection(collection: string): boolean {
  * Full CRUD on every collection, except each one in `readOnlyCollections`, and `clubspot_promoted_fields`, which is
  * staff-authored config despite living in the clubspot schema. A sync's findings are only reviewed: the merge acts on
  * an approved one, so a writer who could write its members could merge a child's row into an adult's
- * (cyc-seattle/platform#526). For the same reason only an admin links a Clubspot sailor to a person. `fieldsOf` lists a
- * collection's fields, so a rule can leave out the ones only an admin writes.
+ * (cyc-seattle/platform#526). `participants.person_id` is set by hand, a participant's match to a person. `fieldsOf`
+ * lists a collection's fields, so a rule can leave out the ones only an admin writes.
  */
 export function writerRules(
   collections: string[],
@@ -496,6 +488,7 @@ export function writerRules(
       }
     }
   }
+  rules.push({ collection: "clubspot_participants", action: "update", fields: ["person_id"] });
   return rules;
 }
 
@@ -585,31 +578,20 @@ export const ADULT_ROWS: Record<string, Record<string, unknown>> = {
 export const CONTACTS_SHOWN = { _or: [{ relationship_type: { _eq: "guardian" } }, { subject_id: ADULT_PERSON }] };
 
 /**
- * Community shows a guardian their child's details, so a CRM policy never makes, changes or removes a guardian link:
- * the Clubspot sync and admins do. Linking a child to a made-up duplicate of themselves and merging it would get round
- * a check on whose the link is.
- */
-const NOT_GUARDIAN = { relationship_type: { _neq: "guardian" } };
-
-/** The links a CRM Writer changes and deletes: an adult's emergency contacts. */
-export const CONTACTS_CHANGED = { _and: [{ subject_id: ADULT_PERSON }, NOT_GUARDIAN] };
-
-/**
- * Narrows each read and update of a collection with red fields to the fields that aren't red on any row, and a
- * CRM policy's contacts to `CONTACTS_SHOWN`. The policy's companion (`companionPolicies`) gives back a minor-red
+ * Narrows each read and update of a collection with red fields to the fields that aren't red on any row, but those in
+ * `shown`, and a CRM policy's contacts to `CONTACTS_SHOWN`. The policy's companion (`companionPolicies`) gives back a minor-red
  * field on an adult's row: Directus shows a field on a row only through a rule that allows both.
  */
-function withoutRed(rules: PermissionRuleInput[], schemas: LoadedSchema[]): PermissionRuleInput[] {
+function withoutRed(
+  rules: PermissionRuleInput[],
+  schemas: LoadedSchema[],
+  shown: Record<string, string[]> = {},
+): PermissionRuleInput[] {
   return rules.map((rule) => {
-    if (rule.collection === "contacts") {
-      if (rule.action === "create") return { ...rule, validation: NOT_GUARDIAN };
-      if (rule.action === "update") return { ...rule, permissions: CONTACTS_CHANGED, validation: NOT_GUARDIAN };
-      if (rule.action === "delete") return { ...rule, permissions: CONTACTS_CHANGED };
-      return { ...rule, permissions: CONTACTS_SHOWN };
-    }
+    if (rule.collection === "contacts" && rule.action !== "create") return { ...rule, permissions: CONTACTS_SHOWN };
     const hidden = [
       ...(MINOR_RED_FIELDS[rule.collection] ?? []),
-      ...alwaysRed(schemas, rule.collection),
+      ...alwaysRed(schemas, rule.collection).filter((field) => !(shown[rule.collection] ?? []).includes(field)),
       ...(rule.action === "update" ? (ROW_KEYS[rule.collection] ?? []) : []),
     ];
     if (hidden.length === 0 || (rule.action !== "read" && rule.action !== "update")) return rule;
@@ -628,10 +610,7 @@ function adultRules(schemas: LoadedSchema[], actions: readonly ("read" | "update
       fields: fieldsIn(schemas, collection).filter(
         (field) =>
           !alwaysRed(schemas, collection).includes(field) &&
-          !(
-            action === "update" &&
-            [...(ADMIN_ONLY[collection] ?? []), ...(ADMIN_CHANGED[collection] ?? [])].includes(field)
-          ),
+          !(action === "update" && (ADMIN_ONLY[collection] ?? []).includes(field)),
       ),
     })),
   );
@@ -662,8 +641,7 @@ export function companionPolicies(schemas: LoadedSchema[]): PolicyData[] {
       key: "crm-writer-adults",
       name: "CRM Writer: adults",
       icon: "person_edit",
-      description:
-        "Given with CRM Writer: sees an adult's date of birth and contact details, and changes them but for their email.",
+      description: "Given with CRM Writer: sees and changes an adult's date of birth and contact details.",
       // Clubspot's forms stay read-only.
       rules: adultRules(schemas, ["read", "update"]).filter(
         (rule) => rule.action === "read" || rule.collection !== PARTICIPANTS,
@@ -776,6 +754,8 @@ export function groupPolicies(schemas: LoadedSchema[]): PolicyData[] {
             (collection) => fieldsIn(schemas, collection),
           ),
           schemas,
+          // A trusted role, which an admin gives (cyc-seattle/platform#509): it reads sign-up answers, though not a discount.
+          { clubspot_custom_field_responses: ["value"] },
         ),
         ...readPositionHolders,
         readProductNames,

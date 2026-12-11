@@ -1,8 +1,7 @@
 import { expect } from "vitest";
 import { runClubspotSync } from "../syncs.ts";
 import { clubspotRun, seedClass } from "./clubspot.ts";
-import { forget, userFor } from "./logins.ts";
-import { expectRefusal, onEachScenario, parameter, setThey, Step, theirSession, them } from "./index.ts";
+import { expectRefusal, onEachScenario, parameter, Step, theirSession } from "./index.ts";
 import { admin, adminCreate, created, email, itemPath, key, newRow, runId } from "./rows.ts";
 
 // A child's date of birth and contact details, which the CRM and Crew policies show only for an adult
@@ -156,11 +155,9 @@ Step("they change the child's email", () => {
   });
 });
 
-Step("they change the parent's email", () => {
-  expectRefusal(async () => {
-    const { status, body } = await changeEmail(parent ?? expect.fail("No Given has made the parent."));
-    expect(status, JSON.stringify(body)).toBe(403);
-  });
+Step("they can change the adult's email", async () => {
+  const { status, body } = await changeEmail(thePeople().adult.personId);
+  expect(status, JSON.stringify(body)).toBe(200);
 });
 
 Step("they put the child, or someone with no date of birth on file, on Crew", () => {
@@ -301,120 +298,11 @@ Step("they approve merging the child into the adult", () => {
   });
 });
 
-/** Their own person, which the Community policy shows its children's and household's details. */
-async function theirPerson(): Promise<string> {
-  const user = await (await admin()).ok("GET", `/users/${await them().userId()}?fields=person_id`);
-  return user.person_id ?? expect.fail("Their login has no person.");
-}
-
-/** Directus answers 400 to a payload that fails a rule's validation, and 403 to a field the rule doesn't allow. */
+/** Directus answers 400 to a payload a hook refuses, and 403 to a field the rule doesn't allow. */
 async function refusedWrite(method: string, path: string, data: Record<string, unknown>) {
   const { status, body } = await (await theirSession()).request(method, path, data);
   expect([400, 403], `${path}: ${JSON.stringify(body)}`).toContain(status);
 }
-
-Step("they list themselves as the child's parent", () => {
-  const { child } = thePeople();
-  expectRefusal(async () => {
-    const me = await theirPerson();
-    await refusedWrite("POST", "/items/contacts", {
-      subject_id: child.personId,
-      contact_id: me,
-      relationship_type: "guardian",
-    });
-    await refusedWrite("PATCH", itemPath("people", me), {
-      contact_for: { create: [{ subject_id: child.personId, relationship_type: "guardian" }] },
-    });
-    // An emergency contact they may change, for an adult, can't become a parent link either.
-    const { adult } = thePeople();
-    const link = await adminCreate("contacts", {
-      subject_id: adult.personId,
-      contact_id: me,
-      relationship_type: "emergency_contact",
-    });
-    await refusedWrite("PATCH", itemPath("contacts", link.id), {
-      subject_id: child.personId,
-      relationship_type: "guardian",
-    });
-    await refusedWrite("PATCH", itemPath("contacts", link.id), { relationship_type: "guardian" });
-    await refusedWrite("PATCH", itemPath("people", adult.personId), {
-      my_contacts: { update: [{ id: link.id, relationship_type: "guardian" }] },
-    });
-    const kept = await (await admin()).ok("GET", `${itemPath("contacts", link.id)}?fields=relationship_type`);
-    expect(kept.relationship_type).toBe("emergency_contact");
-  });
-});
-
-Step("they put themselves in the child's household", () => {
-  const { child } = thePeople();
-  expectRefusal(async () => {
-    const household = await adminCreate("households", {});
-    await (await admin()).ok("PATCH", itemPath("people", child.personId), { household_id: household.id });
-    const me = await theirPerson();
-    await refusedWrite("PATCH", itemPath("people", me), { household_id: household.id });
-    await refusedWrite("PATCH", itemPath("households", household.id), { members: [child.personId, me] });
-  });
-});
-
-let parent: string | undefined;
-let mine: string | undefined;
-onEachScenario(() => {
-  parent = undefined;
-  mine = undefined;
-});
-
-Step("the child's parent, with no date of birth on file", async () => {
-  parent = (await adminCreate("people", { first_name: "Parent", last_name: `Twin ${runId}` })).id;
-  await adminCreate("contacts", {
-    subject_id: thePeople().child.personId,
-    contact_id: parent,
-    relationship_type: "guardian",
-  });
-});
-
-Step("they give themselves the parent's name, and approve the finding that they're the parent twice", async () => {
-  const they = them();
-  mine = await theirPerson();
-  // They're an adult, so only who has the login tells them apart.
-  await (await admin()).ok("PATCH", itemPath("people", mine), { date_of_birth: "1980-01-01" });
-  // They keep this user, and later scenarios get a CRM Writer with their own name.
-  if (they.actor !== undefined) {
-    const user = await userFor(they.actor);
-    forget(they.actor);
-    setThey({ session: async () => user.session, userId: async () => user.userId });
-  }
-  const renamed = await (
-    await theirSession()
-  ).request("PATCH", itemPath("people", mine), { first_name: "Parent", last_name: `Twin ${runId}` });
-  expect(renamed.status, JSON.stringify(renamed.body)).toBe(200);
-  const theParent = parent ?? expect.fail("No Given has made the parent.");
-  // As the Clubspot sync raises it, keeping them.
-  findingId = (
-    await adminCreate("audit_findings", {
-      ...duplicateFinding(mine, [mine, theParent]),
-      status: "open",
-      fingerprint: key("parent-twin"),
-    })
-  ).id;
-  const approved = await (
-    await theirSession()
-  ).request("PATCH", itemPath("audit_findings", findingId), { status: "approved" });
-  expect(approved.status, JSON.stringify(approved.body)).toBe(200);
-});
-
-Step("they still aren't the child's parent", async () => {
-  const user = await (await admin()).ok("GET", `/users/${await them().userId()}?fields=person_id`);
-  expect(user.person_id).toBe(mine);
-  const links = await (
-    await admin()
-  ).ok(
-    "GET",
-    `/items/contacts?filter[subject_id][_eq]=${thePeople().child.personId}&filter[relationship_type][_eq]=guardian&fields=contact_id`,
-  );
-  expect(links).toEqual([{ contact_id: parent }]);
-  const child = await read("people", thePeople().child.personId, ["date_of_birth"]);
-  expect(child["date_of_birth"] ?? null).toBeNull();
-});
 
 let sailor: string | undefined;
 let twin: string | undefined;

@@ -550,7 +550,6 @@ describe("grantPermission", () => {
       collection: "people",
       action: "read",
       permissions: {},
-      validation: null,
       fields: ["*"],
     });
   });
@@ -717,7 +716,6 @@ describe("ensurePermission", () => {
       collection: "people",
       action: "read",
       permissions: { person_id: { _eq: "$CURRENT_USER" } },
-      validation: null,
       fields: ["id", "notes"],
     });
     expect(fetchMock).toHaveBeenNthCalledWith(

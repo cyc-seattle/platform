@@ -29,7 +29,7 @@ export const HANDLED_PEOPLE_FOREIGN_KEYS: readonly HandledPeopleForeignKey[] = [
   { collection: "registrations", field: "person_id" },
   { collection: "google_group_memberships", field: "person_id" },
   { collection: "clubspot_participants", field: "person_id" },
-  // Never repointed: `mergeRefusal` refuses a group with a login, which an admin merges by hand.
+  // A person's logins, which all move to the keeper.
   { collection: "directus_users", field: "person_id" },
   // Never repointed: a group gives access, so an admin moves a duplicate's memberships by hand, and
   // until then the merge stops on the final delete.
@@ -386,8 +386,8 @@ function planContactPointMerge(
   return steps;
 }
 
-/** These just repoint. A duplicate `google_group_memberships` row is left for gsuite-sync, which reads a removed row
- * first. */
+/** These just repoint. A duplicate `google_group_memberships` row is left for gsuite-sync, which reads a removed row first,
+ * and a person can have any number of logins, so a duplicate's join the keeper's. */
 function planSimpleRepoint(
   collection: string,
   keeperId: string,
@@ -468,16 +468,14 @@ function mergedCountsAsAdult(people: readonly MergePerson[], related: MergeRelat
 }
 
 export type MergeRefusal =
-  "dates_of_birth_differ" | "minor_into_adult" | "child_made_adult" | "member_has_login" | "crew_needs_adult_birthday";
+  "dates_of_birth_differ" | "minor_into_adult" | "child_made_adult" | "crew_needs_adult_birthday";
 
 /**
  * Why a group mustn't merge, or null. A merge puts every member's details on the keeper, so merging a minor into an
  * adult would show the minor's details to everyone who sees an adult's (cyc-seattle/platform#526). Once the dates of
  * birth agree, the keeper takes a minor's, so it's the keeper that counts as an adult with none that's caught here.
  * Nor may a member who isn't counted as an adult become one, by taking a date of birth, guardian link or crew row.
- * A login sees its own person, so a merge would show it every other member's details, and a CRM Writer can give their
- * own person anyone's name: a member with a login never merges, and an admin merges them by hand. A place on Crew
- * needs an adult date of birth (the crew-adults hook), so it moves only to a keeper with one.
+ * A place on Crew needs an adult date of birth (the crew-adults hook), so it moves only to a keeper with one.
  */
 export function mergeRefusal(
   keeper: MergePerson,
@@ -494,7 +492,6 @@ export function mergeRefusal(
   if (minorDuplicate && countsAsAdult(keeper, related, asOf)) return "minor_into_adult";
   const childMember = people.some((person) => !countsAsAdult(person, related, asOf));
   if (childMember && mergedCountsAsAdult(people, related, asOf)) return "child_made_adult";
-  if (people.some((person) => related.logins.some((login) => login.person_id === person.id))) return "member_has_login";
   const crewMoves = duplicates.some((duplicate) =>
     related.crewMembers.some((member) => member.person_id === duplicate.id),
   );
@@ -504,7 +501,7 @@ export function mergeRefusal(
 
 /**
  * An ordered, explicit plan for one approved `duplicate_person` finding, following the doc's merge
- * steps: relink participants, merge medical profiles, repoint every other FK but logins, which `mergeRefusal` keeps out,
+ * steps: relink participants, merge medical profiles, repoint every other FK and every login,
  * collapse the duplicates that repointing created, fill the keeper's null scalars, and delete the
  * duplicate people last so a rerun of a partial merge still completes.
  */
@@ -533,6 +530,7 @@ export function planPersonMerge(
   steps.push(...planContactPointMerge(keeper.id, duplicateIds, related.contactPoints));
   steps.push(...planSimpleRepoint("registrations", keeper.id, duplicateIds, related.registrations));
   steps.push(...planSimpleRepoint("google_group_memberships", keeper.id, duplicateIds, related.googleGroupMemberships));
+  steps.push(...planSimpleRepoint("directus_users", keeper.id, duplicateIds, related.logins));
   steps.push(...planCrewMemberMerge(keeper.id, duplicateIds, related.crewMembers));
 
   const personPatch = buildKeeperPersonPatch(keeper, duplicates);

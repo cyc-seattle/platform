@@ -85,7 +85,7 @@ const NOT_JOIN_TABLES: Record<string, string> = {
   race_teams: "A program group's race team details, which Crew terms link to, not a pairing of two tables.",
 };
 
-/** Fields a Clubspot sync copies but an admin sets by hand. */
+/** Fields a Clubspot sync copies but staff set by hand. Matches the writer rules in policies.ts. */
 const SET_BY_HAND = new Set(["clubspot_participants.person_id"]);
 
 /** Words in a field's key a staffer wouldn't know without a label or a note. */

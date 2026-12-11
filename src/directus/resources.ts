@@ -398,7 +398,6 @@ interface DirectusPermissionRuleInputs extends DirectusAuthProps {
   collection: string;
   action: PermissionAction;
   permissions?: Record<string, unknown>;
-  validation?: Record<string, unknown>;
   fields?: string[];
 }
 
@@ -460,7 +459,6 @@ export const directusPermissionRuleProvider: pulumi.dynamic.ResourceProvider = {
         replaces.length > 0 ||
         authChanged ||
         JSON.stringify(olds.permissions ?? {}) !== JSON.stringify(news.permissions ?? {}) ||
-        JSON.stringify(olds.validation ?? null) !== JSON.stringify(news.validation ?? null) ||
         JSON.stringify(olds.fields ?? ["*"]) !== JSON.stringify(news.fields ?? ["*"]);
       return { changes, replaces };
     },
@@ -472,7 +470,6 @@ export interface DirectusPermissionRuleArgs extends DirectusAuthArgs {
   collection: pulumi.Input<string>;
   action: pulumi.Input<PermissionAction>;
   permissions?: pulumi.Input<Record<string, unknown>>;
-  validation?: pulumi.Input<Record<string, unknown>>;
   fields?: pulumi.Input<string[]>;
 }
 
