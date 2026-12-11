@@ -60,6 +60,10 @@ Run `mise tasks` to list every task. `mise run ci` runs the checks and the tests
 - PR titles are conventional commits. A maintainer squashes a PR, or merges it with a merge commit to
   keep a branch's history (cyc-seattle/workplace#6). Either way, the PR title is the commit's title.
 - Never push to `main`.
+- `mise run check` and the pre-commit hook fail on a uuid, phone number or email that isn't made up,
+  added to a test, fixture, feature or migration (`cyc-check-public-data` from `@cyc-seattle/ts-config`).
+  A value that is public on purpose, such as a config id, goes in `.public-data-allow` with a comment
+  that says why.
 
 ## Branches and merges
 
