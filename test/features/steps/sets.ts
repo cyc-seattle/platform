@@ -1,4 +1,4 @@
-import { PLAN_ROWS, type Row } from "./rows.ts";
+import { guardianPersonId, PLAN_ROWS, row, type Row } from "./rows.ts";
 
 // The records a step names, in the features' own words, and the collections each covers. They're
 // the tests' own lists, not the stack's, so a mistake in a policy isn't copied into the test that
@@ -43,10 +43,15 @@ const CREW_AND_GROUPS = plain("crew_members", "google_group_memberships");
 
 const sets: Record<string, Target[]> = {
   // A person's details, as crm.feature defines them. Medical information is granted apart.
-  // A new parent link, which a CRM policy sees whoever the sailor is, unlike a child's emergency contact.
+  // A new emergency contact for the run's parent, an adult: a CRM policy doesn't see a child's, and only the
+  // Clubspot sync and admins add a parent link.
   "people and their details": [
     ...plain("people"),
-    { collection: "contacts", rows: ["contacts"], fixed: () => ({ relationship_type: "guardian" }) },
+    {
+      collection: "contacts",
+      rows: ["contacts"],
+      fixed: () => ({ subject_id: guardianPersonId, contact_id: row["people"], relationship_type: "emergency" }),
+    },
     ...plain("contact_points"),
   ],
   "medical information": plain("medical_profiles"),

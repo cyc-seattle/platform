@@ -322,13 +322,15 @@ Step("they put themselves in the child's household", () => {
 });
 
 let sailor: string | undefined;
+let twin: string | undefined;
 onEachScenario(() => {
   sailor = undefined;
+  twin = undefined;
 });
 const theSailor = () => sailor ?? expect.fail("No Given has made the sailor.");
 
 Step("a sailor with no date of birth on file", async () => {
-  sailor = (await adminCreate("people", { first_name: "Sailor", last_name: `Test ${runId}`, email: email("sailor") }))
+  sailor = (await adminCreate("people", { first_name: "Sailor", last_name: `Twin ${runId}`, email: email("sailor") }))
     .id;
 });
 
@@ -337,13 +339,14 @@ Step("they add someone with the sailor's name and an adult's date of birth", asy
     await theirSession()
   ).request("POST", "/items/people?fields=id", {
     first_name: "Sailor",
-    last_name: `Test ${runId}`,
+    last_name: `Twin ${runId}`,
     date_of_birth: "1980-01-01",
   });
   expect(status, JSON.stringify(body)).toBe(200);
-  created.push({ collection: "people", id: body.data.id });
+  twin = body.data.id as string;
+  created.push({ collection: "people", id: twin });
   // As the Clubspot sync raises it, keeping the sailor, who has the Clubspot sign-ups.
-  const finding = duplicateFinding(theSailor(), [theSailor(), body.data.id]);
+  const finding = duplicateFinding(theSailor(), [theSailor(), twin]);
   findingId = (await adminCreate("audit_findings", { ...finding, status: "open", fingerprint: key("twin") })).id;
 });
 
@@ -363,8 +366,8 @@ Step("the Clubspot sync runs", async () => {
 Step("the sailor still has no date of birth on file", async () => {
   const person = await (await admin()).ok("GET", `${itemPath("people", theSailor())}?fields=date_of_birth`);
   expect(person.date_of_birth).toBeNull();
-  const finding = await (await admin()).ok("GET", `${itemPath("audit_findings", theFinding())}?fields=status`);
-  expect(finding.status).toBe("open");
+  // Not merged: the run then resolves the made-up finding, and raises its own.
+  await (await admin()).ok("GET", itemPath("people", twin ?? expect.fail("No When has added the twin.")));
 });
 
 let findingId: string | undefined;
