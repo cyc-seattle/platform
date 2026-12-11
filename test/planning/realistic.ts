@@ -21,6 +21,7 @@ import {
   staffLevel,
   weekly,
   excludeFromMtdc,
+  PROVIDER,
 } from "./fixtures.ts";
 
 const v = (id: string) => ({ id, plan_id: "v1" });
@@ -143,16 +144,18 @@ export function realisticPlan(): PlanData {
 
   // What the planner, or their AI, gives each block: staff, powerboats, equipment and boats.
   const staff = (level: string, count: number) => ({ staff_level_id: level, count });
-  const boats = (boat_class_id: string, count: number, sailor_owned: number | null = null) => ({
-    boat_class_id,
-    count,
-    sailor_owned,
-  });
-  const ribs = (count: number, chartered: number | null = null) => ({ ...boats("rib", count), chartered });
+  const boats = (boat_class_id: string, count: number, sailorOwned = 0) => [
+    { boat_class_id, count },
+    ...(sailorOwned > 0 ? [{ boat_class_id, provider_id: PROVIDER.participants, count: sailorOwned }] : []),
+  ];
+  const ribs = (count: number, chartered = 0) => [
+    { boat_class_id: "rib", count },
+    ...(chartered > 0 ? [{ boat_class_id: "rib", provider_id: PROVIDER.charter, count: chartered }] : []),
+  ];
   // Each block is given what a full program would use, and costs what its expected sailors use.
   const fallGiven = {
     staff: [staff(instructor2.staff_level_id, 4)],
-    boats: [boats("opti", 12, 2), boats("420", 4, 1), ribs(2)],
+    boats: [...boats("opti", 12, 2), ...boats("420", 4, 1), ...ribs(2)],
   };
   const fallPractices = practice(fall, [2, 4], "16:00", "18:30", { on_water_minutes: 120 });
   const regattas = ["2026-10-17", "2026-10-18"].map((date) =>
@@ -185,7 +188,11 @@ export function realisticPlan(): PlanData {
   const allocations = blocks(
     ...fallPractices.map((a) => block([a], fallGiven, { name: "Fall racing" }, halfHours)),
     ...regattas.map((a) =>
-      block([a], { ...fallGiven, boats: [boats("opti", 12, 2), boats("420", 4, 1), ribs(1, 1)] }, { name: "Regatta" }),
+      block(
+        [a],
+        { ...fallGiven, boats: [...boats("opti", 12, 2), ...boats("420", 4, 1), ...ribs(1, 1)] },
+        { name: "Regatta" },
+      ),
     ),
     ...travelDays.map((a) =>
       block([a], { staff: [staff(instructor2.staff_level_id, 3)] }, { name: "Travel" }, { setup: 60 }),
@@ -196,7 +203,7 @@ export function realisticPlan(): PlanData {
         [a, devPractices.find((d) => d.date === a.date)!],
         {
           staff: [{ position_id: director.id, count: 1 }, staff(instructor2.staff_level_id, 3)],
-          boats: [boats("opti", 11, 2), boats("420", 3, 1), ribs(2)],
+          boats: [...boats("opti", 11, 2), ...boats("420", 3, 1), ...ribs(2)],
         },
         { name: "Spring youth" },
         halfHours,
@@ -205,7 +212,7 @@ export function realisticPlan(): PlanData {
     ...ltsPractices.map((a) =>
       block(
         [a],
-        { staff: [staff(instructor1.staff_level_id, 2)], boats: [boats("keelboat", 2), ribs(1)] },
+        { staff: [staff(instructor1.staff_level_id, 2)], boats: [...boats("keelboat", 2), ...ribs(1)] },
         { name: "Adult" },
         { setup: 15, clean_up: 15 },
       ),
@@ -213,7 +220,7 @@ export function realisticPlan(): PlanData {
     ...campDays.map((a) =>
       block(
         [a],
-        { staff: [staff(instructor1.staff_level_id, 4)], boats: [boats("opti", 30), ribs(4)] },
+        { staff: [staff(instructor1.staff_level_id, 4)], boats: [...boats("opti", 30), ...ribs(4)] },
         { name: "Camp" },
         halfHours,
       ),
@@ -325,8 +332,10 @@ export function realisticPlan(): PlanData {
         boat_class_id: "rib",
         maintenance_per_boat_hour_cents: 150,
         fuel_per_hour_cents: 600,
-        charter_per_day_cents: 30_000,
       },
+    ],
+    plan_boat_provider_rates: [
+      { ...v("day-rib"), provider_id: PROVIDER.charter, boat_class_id: "rib", per_day_cents: 30_000 },
     ],
     plan_labor_lines: [
       laborLine(instructor2.staff_level_id, {

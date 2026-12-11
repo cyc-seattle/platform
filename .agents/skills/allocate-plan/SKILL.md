@@ -39,7 +39,9 @@ From the Operations Plan:
 - `plan_staff_levels`: each level's `staff_level_id` and hourly rate, $0 for a volunteer. The
   levels' names are in the catalog's `staff_levels`, such as Senior Instructor.
 - `plan_salaried_positions`: each position's `id`, name and `hourly_coaching_rate_cents`.
-- `plan_boat_rates`: which boat classes have a charter rate, for boats the organization doesn't have.
+- `plan_boat_providers`: who supplies boats, each with its `id` and whether its boats are the
+  organization's own (`owned_by_organization`), such as a charter company, participants or a regatta host.
+  `plan_boat_provider_rates` says what a provider's boat of a class costs a day; a class with none is free.
 - `plan_rates`: the year's standard prices, such as Lodging, a night, each with its `id`, `amount_cents`, `unit` and account.
 - Each boat class's `max_capacity` from `boat_classes`. A class that takes 0 is a powerboat, whatever
   its name.
@@ -109,11 +111,13 @@ For each date, in the part of the plan you're allocating:
    once Σ (their sailboats ÷ their program's number) powerboats between them, rounded up, then apply
    the notes. A program with no number needs none.
 5. **Give boats**, in `plan_activity_boats` on each offering's own activity, or on the block's shared
-   one when the notes say the offerings share a fleet: the organization's boats of each class in
-   `count`, the ones it charters in `chartered`, and the boats participants bring in `sailor_owned`,
-   such as "about a third bring their own Optis". When the notes give an order of classes, such as
+   one when the notes say the offerings share a fleet: a row for each class and `provider_id`, with
+   its `count`. The organization's own boats come from its provider that's `owned_by_organization`;
+   boats participants bring, such as "about a third bring their own Optis", a charter company's, or a
+   regatta host's come from that provider. When the notes give an order of classes, such as
    "FJs first, then 420s for the rest", give the first class up to what the organization has that day
-   before the next. Charter only when the notes say so, or the organization has too few that day.
+   before the next. Use another provider only when the notes say so, or the organization has too few
+   that day. If the Operations Plan has no provider you need, say so in the summary instead of adding one.
    Enough seats means Σ (boats × the class's `max_capacity`) is at least the participants expected.
    An activity that doesn't use boats needs none.
 6. **Add costs the notes ask for**, in `plan_activity_costs` on the activity they belong to, each

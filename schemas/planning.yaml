@@ -353,7 +353,7 @@ collections:
       hidden: false
       icon: build
       item_duplication_fields: null
-      note: What an hour of sailing costs in maintenance, for each boat class.
+      note: What an hour on the water costs in upkeep and fuel, for each class of CSC's own boats.
       preview_url: null
       singleton: false
       sort: null
@@ -364,6 +364,58 @@ collections:
       versioning: false
     schema:
       name: plan_boat_rates
+  - collection: plan_boat_providers
+    meta:
+      accountability: all
+      archive_app_filter: true
+      archive_field: null
+      archive_value: null
+      autosave_revision_interval: null
+      collapse: open
+      collection: plan_boat_providers
+      color: null
+      display_template: "{{name}}"
+      group: Planning
+      hidden: false
+      icon: handshake
+      item_duplication_fields: null
+      note: Who supplies an activity's boats, such as CSC, a charter company, participants or a regatta host.
+      preview_url: null
+      singleton: false
+      sort: null
+      sort_field: null
+      status: active
+      translations: null
+      unarchive_value: null
+      versioning: false
+    schema:
+      name: plan_boat_providers
+  - collection: plan_boat_provider_rates
+    meta:
+      accountability: all
+      archive_app_filter: true
+      archive_field: null
+      archive_value: null
+      autosave_revision_interval: null
+      collapse: open
+      collection: plan_boat_provider_rates
+      color: null
+      display_template: "{{provider_id.name}}: {{boat_class_id.name}}"
+      group: Planning
+      hidden: false
+      icon: payments
+      item_duplication_fields: null
+      note: What one of a provider's boats of a class costs a day. A class with no rate is free.
+      preview_url: null
+      singleton: false
+      sort: null
+      sort_field: null
+      status: active
+      translations: null
+      unarchive_value: null
+      versioning: false
+    schema:
+      name: plan_boat_provider_rates
   - collection: plan_pools
     meta:
       accountability: all
@@ -816,12 +868,12 @@ collections:
       collapse: open
       collection: plan_activity_boats
       color: null
-      display_template: "{{activity_id.date}} {{activity_id.kind}}: {{count}} {{boat_class_id.name}}"
+      display_template: "{{activity_id.date}} {{activity_id.kind}}: {{count}} {{boat_class_id.name}} from {{provider_id.name}}"
       group: Planning
       hidden: false
       icon: sailing
       item_duplication_fields: null
-      note: "Boats of one class an activity uses: the organization's, the ones it charters, and the ones participants bring."
+      note: Boats of one class an activity uses, and who supplies them.
       preview_url: null
       singleton: false
       sort: null
@@ -4762,40 +4814,407 @@ fields:
       has_auto_increment: false
       foreign_key_table: null
       foreign_key_column: null
-  - collection: plan_boat_rates
-    field: charter_per_day_cents
-    type: integer
+  - collection: plan_boat_providers
+    field: id
+    type: uuid
     meta:
-      collection: plan_boat_rates
+      collection: plan_boat_providers
       conditions: null
-      display: cents-as-dollars
+      display: null
       display_options: null
-      field: charter_per_day_cents
+      field: id
       group: null
-      hidden: false
+      hidden: true
       interface: input
-      note: "What one boat of the class costs to charter for a day. In cents: 12500 is $125.00."
+      note: null
       options: null
-      readonly: false
+      readonly: true
       required: false
       searchable: true
-      sort: 7
-      special: null
-      translations:
-        - language: en-US
-          translation: Charter per day
+      sort: 1
+      special:
+        - uuid
+      translations: null
       validation: null
       validation_message: null
       width: full
     schema:
-      name: charter_per_day_cents
-      table: plan_boat_rates
+      name: id
+      table: plan_boat_providers
+      data_type: uuid
+      default_value: null
+      max_length: null
+      numeric_precision: null
+      numeric_scale: null
+      is_nullable: false
+      is_unique: true
+      is_indexed: false
+      is_primary_key: true
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: null
+      foreign_key_column: null
+  - collection: plan_boat_providers
+    field: plan_id
+    type: uuid
+    meta:
+      collection: plan_boat_providers
+      conditions: null
+      display: related-values
+      display_options:
+        template: "{{kind}} {{program_area_id.name}}"
+      field: plan_id
+      group: null
+      hidden: false
+      interface: select-dropdown-m2o
+      note: The plan this row belongs to.
+      options: null
+      readonly: false
+      required: true
+      searchable: true
+      sort: 2
+      special:
+        - m2o
+      translations:
+        - language: en-US
+          translation: Plan
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: plan_id
+      table: plan_boat_providers
+      data_type: uuid
+      default_value: null
+      max_length: null
+      numeric_precision: null
+      numeric_scale: null
+      is_nullable: false
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: plans
+      foreign_key_column: id
+  - collection: plan_boat_providers
+    field: name
+    type: string
+    meta:
+      collection: plan_boat_providers
+      conditions: null
+      display: null
+      display_options: null
+      field: name
+      group: null
+      hidden: false
+      interface: input
+      note: Such as CSC, Participants or Regatta host.
+      options: null
+      readonly: false
+      required: true
+      searchable: true
+      sort: 3
+      special: null
+      translations: null
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: name
+      table: plan_boat_providers
+      data_type: character varying
+      default_value: null
+      max_length: 255
+      numeric_precision: null
+      numeric_scale: null
+      is_nullable: false
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: null
+      foreign_key_column: null
+  - collection: plan_boat_providers
+    field: owned_by_organization
+    type: boolean
+    meta:
+      collection: plan_boat_providers
+      conditions: null
+      display: null
+      display_options: null
+      field: owned_by_organization
+      group: null
+      hidden: false
+      interface: boolean
+      note: "Its boats are CSC's: they count against CSC's boats on the asset list, and cost upkeep and fuel each hour on the water."
+      options: null
+      readonly: false
+      required: true
+      searchable: true
+      sort: 4
+      special: null
+      translations:
+        - language: en-US
+          translation: CSC's own boats
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: owned_by_organization
+      table: plan_boat_providers
+      data_type: boolean
+      default_value: false
+      max_length: null
+      numeric_precision: null
+      numeric_scale: null
+      is_nullable: false
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: null
+      foreign_key_column: null
+  - collection: plan_boat_providers
+    field: rates
+    type: alias
+    meta:
+      collection: plan_boat_providers
+      conditions: null
+      display: related-values
+      display_options:
+        template: "{{boat_class_id.name}}: {{per_day_cents}}"
+      field: rates
+      group: null
+      hidden: false
+      interface: list-o2m
+      note: What one of its boats of each class costs a day. A class with no rate is free.
+      options: null
+      readonly: false
+      required: false
+      searchable: true
+      sort: 5
+      special:
+        - o2m
+      translations:
+        - language: en-US
+          translation: Cost a day
+      validation: null
+      validation_message: null
+      width: full
+  - collection: plan_boat_provider_rates
+    field: id
+    type: uuid
+    meta:
+      collection: plan_boat_provider_rates
+      conditions: null
+      display: null
+      display_options: null
+      field: id
+      group: null
+      hidden: true
+      interface: input
+      note: null
+      options: null
+      readonly: true
+      required: false
+      searchable: true
+      sort: 1
+      special:
+        - uuid
+      translations: null
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: id
+      table: plan_boat_provider_rates
+      data_type: uuid
+      default_value: null
+      max_length: null
+      numeric_precision: null
+      numeric_scale: null
+      is_nullable: false
+      is_unique: true
+      is_indexed: false
+      is_primary_key: true
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: null
+      foreign_key_column: null
+  - collection: plan_boat_provider_rates
+    field: plan_id
+    type: uuid
+    meta:
+      collection: plan_boat_provider_rates
+      conditions: null
+      display: related-values
+      display_options:
+        template: "{{kind}} {{program_area_id.name}}"
+      field: plan_id
+      group: null
+      hidden: false
+      interface: select-dropdown-m2o
+      note: The plan this row belongs to.
+      options: null
+      readonly: false
+      required: true
+      searchable: true
+      sort: 2
+      special:
+        - m2o
+      translations:
+        - language: en-US
+          translation: Plan
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: plan_id
+      table: plan_boat_provider_rates
+      data_type: uuid
+      default_value: null
+      max_length: null
+      numeric_precision: null
+      numeric_scale: null
+      is_nullable: false
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: plans
+      foreign_key_column: id
+  - collection: plan_boat_provider_rates
+    field: provider_id
+    type: uuid
+    meta:
+      collection: plan_boat_provider_rates
+      conditions: null
+      display: related-values
+      display_options:
+        template: "{{name}}"
+      field: provider_id
+      group: null
+      hidden: false
+      interface: select-dropdown-m2o
+      note: null
+      options: null
+      readonly: false
+      required: true
+      searchable: true
+      sort: 3
+      special:
+        - m2o
+      translations:
+        - language: en-US
+          translation: Provider
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: provider_id
+      table: plan_boat_provider_rates
+      data_type: uuid
+      default_value: null
+      max_length: null
+      numeric_precision: null
+      numeric_scale: null
+      is_nullable: false
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: plan_boat_providers
+      foreign_key_column: id
+  - collection: plan_boat_provider_rates
+    field: boat_class_id
+    type: uuid
+    meta:
+      collection: plan_boat_provider_rates
+      conditions: null
+      display: related-values
+      display_options:
+        template: "{{name}}"
+      field: boat_class_id
+      group: null
+      hidden: false
+      interface: select-dropdown-m2o
+      note: null
+      options: null
+      readonly: false
+      required: true
+      searchable: true
+      sort: 4
+      special:
+        - m2o
+      translations:
+        - language: en-US
+          translation: Boat class
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: boat_class_id
+      table: plan_boat_provider_rates
+      data_type: uuid
+      default_value: null
+      max_length: null
+      numeric_precision: null
+      numeric_scale: null
+      is_nullable: false
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: boat_classes
+      foreign_key_column: id
+  - collection: plan_boat_provider_rates
+    field: per_day_cents
+    type: integer
+    meta:
+      collection: plan_boat_provider_rates
+      conditions: null
+      display: cents-as-dollars
+      display_options: null
+      field: per_day_cents
+      group: null
+      hidden: false
+      interface: input
+      note: "What one boat of the class costs for each day it's out. In cents: 12500 is $125.00."
+      options: null
+      readonly: false
+      required: true
+      searchable: true
+      sort: 5
+      special: null
+      translations:
+        - language: en-US
+          translation: Per day
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: per_day_cents
+      table: plan_boat_provider_rates
       data_type: integer
       default_value: null
       max_length: null
       numeric_precision: 32
       numeric_scale: 0
-      is_nullable: true
+      is_nullable: false
       is_unique: false
       is_indexed: false
       is_primary_key: false
@@ -11957,7 +12376,7 @@ fields:
       group: null
       hidden: false
       interface: input
-      note: How many of the organization's boats.
+      note: How many boats of the class the provider supplies.
       options: null
       readonly: false
       required: true
@@ -11986,85 +12405,49 @@ fields:
       foreign_key_table: null
       foreign_key_column: null
   - collection: plan_activity_boats
-    field: sailor_owned
-    type: integer
+    field: provider_id
+    type: uuid
     meta:
       collection: plan_activity_boats
       conditions: null
-      display: null
-      display_options: null
-      field: sailor_owned
+      display: related-values
+      display_options:
+        template: "{{name}}"
+      field: provider_id
       group: null
       hidden: false
-      interface: input
-      note: How many boats participants bring. They cost nothing and don't count against the organization's.
+      interface: select-dropdown-m2o
+      note: Who supplies these boats, from the Operations Plan's boat providers.
       options: null
       readonly: false
-      required: false
+      required: true
       searchable: true
       sort: 7
-      special: null
-      translations: null
+      special:
+        - m2o
+      translations:
+        - language: en-US
+          translation: Provider
       validation: null
       validation_message: null
       width: full
     schema:
-      name: sailor_owned
+      name: provider_id
       table: plan_activity_boats
-      data_type: integer
+      data_type: uuid
       default_value: null
       max_length: null
-      numeric_precision: 32
-      numeric_scale: 0
-      is_nullable: true
+      numeric_precision: null
+      numeric_scale: null
+      is_nullable: false
       is_unique: false
       is_indexed: false
       is_primary_key: false
       is_generated: false
       generation_expression: null
       has_auto_increment: false
-      foreign_key_table: null
-      foreign_key_column: null
-  - collection: plan_activity_boats
-    field: chartered
-    type: integer
-    meta:
-      collection: plan_activity_boats
-      conditions: null
-      display: null
-      display_options: null
-      field: chartered
-      group: null
-      hidden: false
-      interface: input
-      note: How many boats of the class the activity charters. They cost the class's charter rate for each day, and don't count against the organization's.
-      options: null
-      readonly: false
-      required: false
-      searchable: true
-      sort: 8
-      special: null
-      translations: null
-      validation: null
-      validation_message: null
-      width: full
-    schema:
-      name: chartered
-      table: plan_activity_boats
-      data_type: integer
-      default_value: null
-      max_length: null
-      numeric_precision: 32
-      numeric_scale: 0
-      is_nullable: true
-      is_unique: false
-      is_indexed: false
-      is_primary_key: false
-      is_generated: false
-      generation_expression: null
-      has_auto_increment: false
-      foreign_key_table: null
-      foreign_key_column: null
+      foreign_key_table: plan_boat_providers
+      foreign_key_column: id
   - collection: plan_activity_costs
     field: id
     type: uuid
@@ -13163,6 +13546,90 @@ relations:
       constraint_name: plan_boat_rates_boat_class_id_foreign
       on_update: NO ACTION
       on_delete: RESTRICT
+  - collection: plan_boat_providers
+    field: plan_id
+    related_collection: plans
+    meta:
+      junction_field: null
+      many_collection: plan_boat_providers
+      many_field: plan_id
+      one_allowed_collections: null
+      one_collection: plans
+      one_collection_field: null
+      one_deselect_action: nullify
+      one_field: null
+      sort_field: null
+    schema:
+      table: plan_boat_providers
+      column: plan_id
+      foreign_key_table: plans
+      foreign_key_column: id
+      constraint_name: plan_boat_providers_plan_id_foreign
+      on_update: NO ACTION
+      on_delete: CASCADE
+  - collection: plan_boat_provider_rates
+    field: plan_id
+    related_collection: plans
+    meta:
+      junction_field: null
+      many_collection: plan_boat_provider_rates
+      many_field: plan_id
+      one_allowed_collections: null
+      one_collection: plans
+      one_collection_field: null
+      one_deselect_action: nullify
+      one_field: null
+      sort_field: null
+    schema:
+      table: plan_boat_provider_rates
+      column: plan_id
+      foreign_key_table: plans
+      foreign_key_column: id
+      constraint_name: plan_boat_provider_rates_plan_id_foreign
+      on_update: NO ACTION
+      on_delete: CASCADE
+  - collection: plan_boat_provider_rates
+    field: provider_id
+    related_collection: plan_boat_providers
+    meta:
+      junction_field: null
+      many_collection: plan_boat_provider_rates
+      many_field: provider_id
+      one_allowed_collections: null
+      one_collection: plan_boat_providers
+      one_collection_field: null
+      one_deselect_action: nullify
+      one_field: rates
+      sort_field: null
+    schema:
+      table: plan_boat_provider_rates
+      column: provider_id
+      foreign_key_table: plan_boat_providers
+      foreign_key_column: id
+      constraint_name: plan_boat_provider_rates_provider_id_foreign
+      on_update: NO ACTION
+      on_delete: RESTRICT
+  - collection: plan_boat_provider_rates
+    field: boat_class_id
+    related_collection: boat_classes
+    meta:
+      junction_field: null
+      many_collection: plan_boat_provider_rates
+      many_field: boat_class_id
+      one_allowed_collections: null
+      one_collection: boat_classes
+      one_collection_field: null
+      one_deselect_action: nullify
+      one_field: null
+      sort_field: null
+    schema:
+      table: plan_boat_provider_rates
+      column: boat_class_id
+      foreign_key_table: boat_classes
+      foreign_key_column: id
+      constraint_name: plan_boat_provider_rates_boat_class_id_foreign
+      on_update: NO ACTION
+      on_delete: RESTRICT
   - collection: plan_pools
     field: plan_id
     related_collection: plans
@@ -13959,6 +14426,27 @@ relations:
       foreign_key_table: boat_classes
       foreign_key_column: id
       constraint_name: plan_activity_boats_boat_class_id_foreign
+      on_update: NO ACTION
+      on_delete: RESTRICT
+  - collection: plan_activity_boats
+    field: provider_id
+    related_collection: plan_boat_providers
+    meta:
+      junction_field: null
+      many_collection: plan_activity_boats
+      many_field: provider_id
+      one_allowed_collections: null
+      one_collection: plan_boat_providers
+      one_collection_field: null
+      one_deselect_action: nullify
+      one_field: null
+      sort_field: null
+    schema:
+      table: plan_activity_boats
+      column: provider_id
+      foreign_key_table: plan_boat_providers
+      foreign_key_column: id
+      constraint_name: plan_activity_boats_provider_id_foreign
       on_update: NO ACTION
       on_delete: RESTRICT
   - collection: plan_activity_costs

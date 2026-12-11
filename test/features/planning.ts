@@ -617,7 +617,17 @@ Step("a director on a {money} salary, who's paid {money} an hour to coach", asyn
 
 // Program settings, blocks, and what each block is given.
 parameter("program", ["Guppies", "Minnows"]);
-parameter("boats", ["Sailqubes", "Optis", "RIBs", "FJs", "Harpoons", "RS Ventures", "support boats", "support boat"]);
+parameter("boats", [
+  "Sailqubes",
+  "Optis",
+  "RIBs",
+  "RIB",
+  "FJs",
+  "Harpoons",
+  "RS Ventures",
+  "support boats",
+  "support boat",
+]);
 parameter("staff", ["one coach", "two coaches"]);
 parameter("day", ["July 1", "August 1"]);
 /** "4pm" or "noon" as `HH:MM`. */
@@ -678,16 +688,24 @@ async function level(name: string, rate = 2000): Promise<Item> {
   return levels[name];
 }
 /** A boat class by its plural name. RIBs are powerboats: they take no sailors, and book to powerboats. */
-const POWERBOATS = new Set(["RIBs", "support boat", "support boats"]);
+const POWERBOATS = new Set(["RIBs", "RIB", "support boat", "support boats"]);
+const SINGULAR: Record<string, string> = { RIB: "RIBs", "support boat": "support boats" };
 async function boatClass(name: string, sailors = name === "Optis" ? 1 : 2): Promise<string> {
   // A support boat is a powerboat of its own class, as RIBs are.
-  const key = name === "support boat" ? "support boats" : name;
+  const key = SINGULAR[name] ?? name;
   classes[key] ??= POWERBOATS.has(name)
     ? await p.boatClass(key, 0, { account_id: await p.account("powerboatUpkeep") })
     : await p.boatClass(key, sailors);
   return classes[key];
 }
 const kindOf = (boats: string) => (POWERBOATS.has(boats) ? "powerboat" : "sailboat");
+const [CHARTER, PARTICIPANTS, HOST] = ["A charter company", "Participants", "A regatta host"];
+/** A boat row of `count` boats of a class from another provider. */
+const from = async (provider: string, count: string, boats: string) => ({
+  boat_class_id: await boatClass(boats),
+  provider_id: await p.provider(provider),
+  count: Number(count),
+});
 /** A class's boat rate in the Operations Plan, with `fields` such as its fuel. */
 const boatRate = async (boats: string, fields: Row) =>
   p.operationsRow("plan_boat_rates", {
@@ -770,8 +788,12 @@ Step(
   (_, boats: string, fuel: string, upkeep: string) =>
     boatRate(boats, { fuel_per_hour_cents: cents(fuel), maintenance_per_boat_hour_cents: cents(upkeep) }),
 );
-Step("{boats} that charter for {money} a day", (_, boats: string, money: string) =>
-  boatRate(boats, { charter_per_day_cents: cents(money) }),
+Step("a charter company that charges {money} a day for each of its {boats}", async (_, money: string, boats: string) =>
+  p.operationsRow("plan_boat_provider_rates", {
+    provider_id: await p.provider(CHARTER),
+    boat_class_id: await boatClass(boats),
+    per_day_cents: cents(money),
+  }),
 );
 Step("the organization has {count} {boats}", async (_, count: string, boats: string) => {
   await p.boats(await boatClass(boats), Number(count), kindOf(boats));
@@ -834,7 +856,15 @@ Step(
   "an offering with a practice from {times}, in a block with {count} of the organization's {boats} and {count} {boats} that sailors bring",
   async (_, times: string, count: string, boats: string, owned: string) => {
     await blockOf([await offeringOf(undefined, 1)], times, {
-      boats: [{ boat_class_id: await boatClass(boats), count: Number(count), sailor_owned: Number(owned) }],
+      boats: [{ boat_class_id: await boatClass(boats), count: Number(count) }, await from(PARTICIPANTS, owned, boats)],
+    });
+  },
+);
+Step(
+  "an offering with a practice from {times}, in a block with {count} of the organization's {boats} and {count} {boats} from the regatta host",
+  async (_, times: string, count: string, boats: string, lent: string, theirs: string) => {
+    await blockOf([await offeringOf(undefined, 1)], times, {
+      boats: [{ boat_class_id: await boatClass(boats), count: Number(count) }, await from(HOST, lent, theirs)],
     });
   },
 );
@@ -999,11 +1029,9 @@ Step(
   },
 );
 Step(
-  "an offering for up to {count} sailors that expects {count}, with a practice from {times}, in a block with {count} chartered {boats}",
+  "an offering for up to {count} sailors that expects {count}, with a practice from {times}, in a block with {count} {boats} from the charter company",
   async (_, max: string, expected: string, times: string, count: string, boats: string) => {
-    await blockOf([await upTo(undefined, max, expected)], times, {
-      boats: [{ boat_class_id: await boatClass(boats), count: 0, chartered: Number(count) }],
-    });
+    await blockOf([await upTo(undefined, max, expected)], times, { boats: [await from(CHARTER, count, boats)] });
   },
 );
 Step("the first offering pays {money} of coaches' wages", async (_, money: string) => {
@@ -1151,7 +1179,10 @@ Step(
       [await offeringOf(undefined, 1)],
       MORNING,
       {
-        boats: [{ boat_class_id: await boatClass(boats), count: Number(count), sailor_owned: Number(owned) }],
+        boats: [
+          { boat_class_id: await boatClass(boats), count: Number(count) },
+          await from(PARTICIPANTS, owned, boats),
+        ],
       },
       JULY_13,
     );
@@ -1183,29 +1214,26 @@ Step(
   },
 );
 Step(
-  "a block on the morning of July 13 with {count} of the organization's {boats} and {count} chartered {boats}",
-  async (_, own: string, boats: string, chartered: string) => {
+  "a block on the morning of July 13 with {count} of the organization's {boats} and {count} {boats} from a charter company",
+  async (_, own: string, boats: string, chartered: string, theirs: string) => {
     await blockOf(
       [await offeringOf(undefined, 1)],
       MORNING,
-      { boats: [{ boat_class_id: await boatClass(boats), count: Number(own), chartered: Number(chartered) }] },
+      {
+        boats: [{ boat_class_id: await boatClass(boats), count: Number(own) }, await from(CHARTER, chartered, theirs)],
+      },
       JULY_13,
     );
   },
 );
 Step(
-  "a block with {count} chartered RIB on the morning of July 13, and another with {count} that afternoon",
+  "a block with {count} RIB from the charter company on the morning of July 13, and another with {count} that afternoon",
   async (_, morning: string, afternoon: string) => {
     for (const [times, n] of [
       [MORNING, morning],
       ["1pm to 4pm", afternoon],
     ] as const) {
-      await blockOf(
-        [await offeringOf(undefined, 1)],
-        times,
-        { boats: [{ boat_class_id: await boatClass("RIBs"), count: 0, chartered: Number(n) }] },
-        JULY_13,
-      );
+      await blockOf([await offeringOf(undefined, 1)], times, { boats: [await from(CHARTER, n, "RIBs")] }, JULY_13);
     }
   },
 );
@@ -1270,7 +1298,12 @@ Step(
     await blockOf(
       [await upTo(program, max, expected)],
       MORNING,
-      { boats: [{ boat_class_id: await boatClass(boats), count: Number(count), sailor_owned: Number(theirs) }] },
+      {
+        boats: [
+          { boat_class_id: await boatClass(boats), count: Number(count) },
+          await from(PARTICIPANTS, theirs, boats),
+        ],
+      },
       JULY_13,
     );
   },
@@ -1354,6 +1387,41 @@ Step(
         boats: [
           { boat_class_id: await boatClass(more), count: Number(m) },
           { boat_class_id: await boatClass(coach), count: Number(k) },
+        ],
+      },
+      JULY_13,
+    );
+  },
+);
+Step(
+  "a {program} block with {count} {boats}, and a {program} block with {count} {boats}, {count} {boats} and {count} {boats} from the regatta host, both on the morning of July 13",
+  async (
+    _,
+    one: string,
+    n: string,
+    boats: string,
+    other: string,
+    m: string,
+    more: string,
+    k: string,
+    coach: string,
+    lent: string,
+    theirs: string,
+  ) => {
+    await blockOf(
+      [await upTo(one, n)],
+      MORNING,
+      { boats: [{ boat_class_id: await boatClass(boats), count: Number(n) }] },
+      JULY_13,
+    );
+    await blockOf(
+      [await upTo(other, m)],
+      MORNING,
+      {
+        boats: [
+          { boat_class_id: await boatClass(more), count: Number(m) },
+          { boat_class_id: await boatClass(coach), count: Number(k) },
+          await from(HOST, lent, theirs),
         ],
       },
       JULY_13,

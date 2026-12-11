@@ -67,6 +67,9 @@ export const F990 = {
   grantsToIndividuals: "990-IX-2",
 } as const;
 
+/** The boat providers every plan starts with: the organization's own boats, participants', and a charter's. */
+export const PROVIDER = { ours: "provider-ours", participants: "provider-participants", charter: "provider-charter" };
+
 export const A = {
   programRevenue: "acct-program-revenue",
   charterRevenue: "acct-charter-revenue",
@@ -204,6 +207,12 @@ export function emptyPlan(overrides: Partial<PlanData> = {}): PlanData {
     plan_salaried_positions: [],
     plan_salaried_bookings: [],
     plan_boat_rates: [],
+    plan_boat_providers: [
+      { id: PROVIDER.ours, plan_id: "v1", name: "A club", owned_by_organization: true },
+      { id: PROVIDER.participants, plan_id: "v1", name: "Participants", owned_by_organization: false },
+      { id: PROVIDER.charter, plan_id: "v1", name: "Charter", owned_by_organization: false },
+    ],
+    plan_boat_provider_rates: [],
     plan_pools: [],
     plan_bonus_owners: [],
     plan_bonus_owner_products: [],
@@ -360,8 +369,8 @@ export function given(
       ...versioned("boats"),
       activity_id: activity.id,
       boat_class_id: "",
+      provider_id: PROVIDER.ours,
       count: 0,
-      sailor_owned: null,
       ...b,
     })),
   };

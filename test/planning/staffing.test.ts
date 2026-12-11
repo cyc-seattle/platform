@@ -21,6 +21,7 @@ import {
   total,
   type Given,
   computePlan,
+  PROVIDER,
 } from "./fixtures.ts";
 
 const codes = (data: PlanData) => computePlan(data).warnings.map((w) => w.code);
@@ -183,7 +184,12 @@ describe("staffing", () => {
 
   it("charges fuel and upkeep for the organization's boats, and nothing for boats sailors bring", () => {
     const { data, off } = onePractice(
-      { boats: [{ boat_class_id: "opti", count: 4, sailor_owned: 3 }] },
+      {
+        boats: [
+          { boat_class_id: "opti", count: 4 },
+          { boat_class_id: "opti", provider_id: PROVIDER.participants, count: 3 },
+        ],
+      },
       {
         boat_classes: [{ id: "opti", name: "Opti", max_capacity: 1, footprint_sq_ft: null }],
         plan_boat_rates: [boatRate("opti", { maintenance_per_boat_hour_cents: 50, fuel_per_hour_cents: 25 })],
@@ -194,7 +200,7 @@ describe("staffing", () => {
     expect(total(out, { line: "boats", account_id: A.boats })).toBe(600);
     expect(out.lines.find((l) => l.line_key.startsWith("boats"))?.line_name).toBe("Boats: Opti");
     expect(pnlOf(out, off.id).mtdc_cents).toBe(600);
-    expect(out.activities[0]?.boats).toBe(4);
+    expect(out.activities[0]?.boats).toBe(7);
   });
 
   it("books a class's fuel and upkeep to its own account, such as powerboats for RIBs", () => {
@@ -292,48 +298,61 @@ describe("staffing", () => {
     });
   });
 
-  describe("charters", () => {
+  describe("boats from other providers", () => {
     /** RIBs chartered by two blocks on July 13, `first` by the morning one and `second` by one at `times`. */
     function charters(first: number, second: number, times: [string, string], rate: number | null = 15_000) {
       const p = product();
       const [x, y] = [offering(p.id, { name: "Guppies" }), offering(p.id, { name: "Minnows" })];
       const ax = activity(x.id, { date: "2027-07-13", start_time: "09:00", end_time: "12:00" });
       const ay = activity(y.id, { date: "2027-07-13", start_time: times[0], end_time: times[1] });
-      const given = (n: number) => ({ boats: [{ boat_class_id: "rib", count: 0, chartered: n }] });
+      const given = (n: number) => ({ boats: [{ boat_class_id: "rib", provider_id: PROVIDER.charter, count: n }] });
       return emptyPlan({
         products: [p],
         plan_offerings: [x, y],
         plan_activities: [ax, ay],
         boat_classes: [{ id: "rib", name: "RIB", max_capacity: 0, footprint_sq_ft: null }],
-        plan_boat_rates: [boatRate("rib", { charter_per_day_cents: rate })],
+        plan_boat_rates: [boatRate("rib", { maintenance_per_boat_hour_cents: 1000 })],
+        plan_boat_provider_rates:
+          rate === null
+            ? []
+            : [
+                {
+                  id: "day-rib",
+                  plan_id: "v1",
+                  provider_id: PROVIDER.charter,
+                  boat_class_id: "rib",
+                  per_day_cents: rate,
+                },
+              ],
         ...blocks(block([ax], given(first)), block([ay], given(second))),
       });
     }
 
-    it("charges a class's charter rate once a day, for the most chartered at once", () => {
+    it("charges a provider's rate for a class once a day, for the most out at once, and no upkeep", () => {
       const out = computePlan(charters(1, 1, ["13:00", "16:00"]));
-      expect(total(out, { line: "charters", account_id: A.resources })).toBe(15_000);
-      expect(out.lines.find((l) => l.line_key.startsWith("charters"))?.line_name).toBe("Boat charters: RIB");
-      expect(total(computePlan(charters(1, 1, ["10:00", "13:00"])), { line: "charters" })).toBe(30_000);
+      expect(total(out, { line: "boat_days", account_id: A.resources })).toBe(15_000);
+      expect(out.lines.find((l) => l.line_key.startsWith("boat_days"))?.line_name).toBe("Boats from Charter: RIB");
+      expect(total(out, { line: "boats:" })).toBe(0);
+      expect(total(computePlan(charters(1, 1, ["10:00", "13:00"])), { line: "boat_days" })).toBe(30_000);
     });
 
-    it("shares a day's charters among the blocks by how many each charters", () => {
+    it("shares a day's cost among the blocks by how many each uses", () => {
       const data = charters(2, 1, ["10:00", "13:00"]);
       const out = computePlan(data);
       const [x, y] = data.plan_offerings;
-      expect(total(out, { line: "charters", cost_center_id: x!.id })).toBe(30_000);
-      expect(total(out, { line: "charters", cost_center_id: y!.id })).toBe(15_000);
+      expect(total(out, { line: "boat_days", cost_center_id: x!.id })).toBe(30_000);
+      expect(total(out, { line: "boat_days", cost_center_id: y!.id })).toBe(15_000);
     });
 
-    it("leaves charters out of MTDC", () => {
+    it("leaves their cost out of MTDC", () => {
       const data = charters(1, 0, ["13:00", "16:00"]);
       expect(pnlOf(computePlan(data), data.plan_offerings[0]!.id).mtdc_cents).toBe(0);
     });
 
-    it("warns about chartered boats whose class has no charter rate", () => {
+    it("costs nothing, without a warning, for a class the provider has no rate for", () => {
       const out = computePlan(charters(1, 0, ["13:00", "16:00"], null));
-      expect(total(out, { line: "charters" })).toBe(0);
-      expect(out.warnings.map((w) => w.code)).toContain("no_charter_rate");
+      expect(out.lines.filter((l) => l.amount_cents > 0)).toEqual([]);
+      expect(out.warnings.map((w) => w.code)).toEqual(["program_without_area"]);
     });
   });
 
@@ -585,9 +604,45 @@ describe("staffing", () => {
       ]);
     });
 
+    it("counts powerboats from any provider, such as a regatta host's, and charges them nothing without a rate", () => {
+      const boats = [
+        { boat_class_id: "opti", count: 6 },
+        { boat_class_id: "rib", count: 1 },
+        { boat_class_id: "rib", provider_id: PROVIDER.participants, count: 1 },
+      ];
+      const data = day([{ name: "Racers", sailors: 6, ratio: 3, boats }]);
+      expect(short(data)).toEqual([]);
+      expect(total(computePlan(data), { line: "boat_days" })).toBe(0);
+    });
+
+    it("counts another provider's powerboats with the organization's when every offering fills", () => {
+      // All 8 Sailqubes need 3 powerboats at 3 a powerboat: the organization's 2, and 1 a regatta host lends.
+      const boats = (lent: number) => [
+        { boat_class_id: "sailqube", count: 8 },
+        { boat_class_id: "rib", count: 2 },
+        { boat_class_id: "rib", provider_id: PROVIDER.participants, count: lent },
+      ];
+      const guppies = (lent: number): Group => ({
+        name: "Guppies",
+        sailors: 16,
+        expected: 10,
+        ratio: 3,
+        boats: boats(lent),
+      });
+      expect(short(day([guppies(1)], 2))).toEqual([]);
+      expect(short(day([guppies(0)], 2))).toEqual([
+        ["warning", "Tue July 13, 9:00 am-12:00 pm: 3 powerboats needed when full. A club has 2."],
+      ]);
+      // Too few even with the lent one: the warning counts it.
+      expect(short(day([guppies(1)], 1))).toEqual([
+        ["warning", "Tue July 13, 9:00 am-12:00 pm: 3 powerboats needed when full. A club has 1, and 1 more is given."],
+      ]);
+    });
+
     it("counts the boats sailors bring, and any class that seats no sailors as a powerboat", () => {
       const boats = [
-        { boat_class_id: "opti", count: 3, sailor_owned: 3 },
+        { boat_class_id: "opti", count: 3 },
+        { boat_class_id: "opti", provider_id: PROVIDER.participants, count: 3 },
         { boat_class_id: "rib", count: 1 },
         { boat_class_id: "support", count: 1 },
       ];
@@ -721,20 +776,48 @@ describe("staffing", () => {
 
     it("keeps the boats sailors bring as they are", () => {
       // 2 of theirs seat 4, so 5 of the organization's seating 10 need to seat 12: 6.
-      const given = { boats: [{ boat_class_id: "sailqube", count: 5, sailor_owned: 2 }] };
+      const given = {
+        boats: [
+          { boat_class_id: "sailqube", count: 5 },
+          { boat_class_id: "sailqube", provider_id: PROVIDER.participants, count: 2 },
+        ],
+      };
       expect(short(guppies(given, sailqubes(6)))).toEqual([]);
       expect(short(guppies(given, sailqubes(5)))[0]?.message).toMatch(/needs 6 Sailqubes/);
     });
 
+    it("scales the organization's own class, not a roomier one another provider brings", () => {
+      // 5 Sailqubes seat 10 and the participants' Harpoon 4, so 16 sailors need 1 more Sailqube.
+      const data = guppies(
+        {
+          boats: [
+            { boat_class_id: "sailqube", count: 5 },
+            { boat_class_id: "harpoon", provider_id: PROVIDER.participants, count: 1 },
+          ],
+        },
+        sailqubes(5),
+      );
+      data.boat_classes = [
+        ...data.boat_classes,
+        { id: "harpoon", name: "Harpoon", max_capacity: 4, footprint_sq_ft: null },
+      ];
+      expect(short(data)[0]?.message).toMatch(/needs 6 Sailqubes when full\. A club has 5\.$/);
+    });
+
     it("keeps charters as given, so the organization's own boats make up the rest", () => {
       // 5 seat 10, so 16 sailors need 8, and 2 are chartered.
-      const given = { boats: [{ boat_class_id: "sailqube", count: 3, chartered: 2 }] };
+      const given = {
+        boats: [
+          { boat_class_id: "sailqube", count: 3 },
+          { boat_class_id: "sailqube", provider_id: PROVIDER.charter, count: 2 },
+        ],
+      };
       expect(short(guppies(given, sailqubes(6)))).toEqual([]);
       expect(short(guppies(given, sailqubes(5)))[0]?.message).toMatch(/needs 6 Sailqubes when full\. A club has 5\.$/);
     });
 
     it("doesn't warn about a class the organization has none of, since more can be chartered", () => {
-      const data = guppies({ boats: [{ boat_class_id: "fj", count: 0, chartered: 5 }] }, sailqubes(6));
+      const data = guppies({ boats: [{ boat_class_id: "fj", provider_id: PROVIDER.charter, count: 5 }] }, sailqubes(6));
       expect(codes(data)).not.toContain("short_of_boats");
     });
 
@@ -943,11 +1026,16 @@ describe("staffing", () => {
 
     it("doesn't let one offering's own boats, or the boats its sailors bring, seat another's sailors", () => {
       const data = teams(
-        { boats: [{ boat_class_id: "opti", count: 0, sailor_owned: 18 }] },
+        { boats: [{ boat_class_id: "opti", provider_id: PROVIDER.participants, count: 18 }] },
         { boats: [{ boat_class_id: "sailqube", count: 2 }] },
       );
       expect(seats(data)).toHaveLength(1);
-      data.plan_activity_boats.find((b) => b.boat_class_id === "sailqube")!.sailor_owned = 8;
+      data.plan_activity_boats.push({
+        ...data.plan_activity_boats.find((b) => b.boat_class_id === "sailqube")!,
+        id: "theirs",
+        provider_id: PROVIDER.participants,
+        count: 8,
+      });
       expect(seats(data)).toEqual([]);
     });
 
@@ -1093,7 +1181,7 @@ describe("staffing", () => {
 
   describe("inventory", () => {
     /** Two blocks on July 13, with `first` and `second` Sailqubes, at the given times. */
-    function twoBlocks(first: number, second: number, times: [string, string][], sailorOwned = 0, chartered = 0) {
+    function twoBlocks(first: number, second: number, times: [string, string][], chartered = 0) {
       const [guppies, minnows] = [product({ name: "Guppies" }), product({ name: "Minnows" })];
       const [x, y] = [
         offering(guppies.id, { name: "Week 3", target_enrollment: 1 }),
@@ -1102,7 +1190,10 @@ describe("staffing", () => {
       const ax = activity(x.id, { date: "2027-07-13", start_time: times[0]![0], end_time: times[0]![1] });
       const ay = activity(y.id, { date: "2027-07-13", start_time: times[1]![0], end_time: times[1]![1] });
       const given = (n: number) => ({
-        boats: [{ boat_class_id: "sailqube", count: n, sailor_owned: sailorOwned, chartered }],
+        boats: [
+          { boat_class_id: "sailqube", count: n },
+          { boat_class_id: "sailqube", provider_id: PROVIDER.charter, count: chartered },
+        ],
       });
       return emptyPlan({
         products: [guppies, minnows],
@@ -1172,10 +1263,6 @@ describe("staffing", () => {
       ).not.toContain("over_inventory_boats");
     });
 
-    it("doesn't count boats sailors bring against the organization's", () => {
-      expect(codes(twoBlocks(6, 5, morning, 4))).not.toContain("over_inventory_boats");
-    });
-
     it("counts a boat from the day the organization gets it until the day it disposes of it", () => {
       const data = twoBlocks(9, 5, morning);
       const sailqubes = (boats: Parameters<typeof assetList>[0]) => Object.assign(data, assetList(boats));
@@ -1217,8 +1304,8 @@ describe("staffing", () => {
       );
     });
 
-    it("doesn't count chartered boats against the organization's", () => {
-      expect(codes(twoBlocks(6, 6, morning, 0, 4))).not.toContain("over_inventory_boats");
+    it("doesn't count other providers' boats against the organization's", () => {
+      expect(codes(twoBlocks(6, 6, morning, 4))).not.toContain("over_inventory_boats");
     });
 
     it("counts a block with no times as out all day", () => {
@@ -1409,7 +1496,7 @@ describe("a block costs what it's given", () => {
     expect(out.positions[0]?.salaried_coaching_hours).toBe(2);
   });
 
-  it("costs every boat it's given, own and chartered, however many sailors are expected", () => {
+  it("costs every boat it's given, the organization's and a charter's, however many sailors are expected", () => {
     const rate = (boat_class_id: string, fields: Partial<PlanBoatRate>): PlanBoatRate => ({
       id: boat_class_id,
       plan_id: "v1",
@@ -1423,7 +1510,8 @@ describe("a block costs what it's given", () => {
       {
         staff: [{ staff_level_id: coach.staff_level_id, count: 4 }],
         boats: [
-          { boat_class_id: "fj", count: 8, chartered: 4 },
+          { boat_class_id: "fj", count: 8 },
+          { boat_class_id: "fj", provider_id: PROVIDER.charter, count: 4 },
           { boat_class_id: "rib", count: 3 },
         ],
       },
@@ -1433,8 +1521,11 @@ describe("a block costs what it's given", () => {
           { id: "rib", name: "RIB", max_capacity: 0, footprint_sq_ft: null, account_id: A.powerboats },
         ],
         plan_boat_rates: [
-          rate("fj", { maintenance_per_boat_hour_cents: 100, charter_per_day_cents: 5000 }),
+          rate("fj", { maintenance_per_boat_hour_cents: 100 }),
           rate("rib", { fuel_per_hour_cents: 1000 }),
+        ],
+        plan_boat_provider_rates: [
+          { id: "day-fj", plan_id: "v1", provider_id: PROVIDER.charter, boat_class_id: "fj", per_day_cents: 5000 },
         ],
       },
     );
@@ -1444,7 +1535,7 @@ describe("a block costs what it's given", () => {
     // 3 RIBs × 2 h × 1000¢
     expect(total(out, { line: "boats", account_id: A.powerboats })).toBe(6000);
     // 4 chartered × 5000¢
-    expect(total(out, { line: "charters" })).toBe(20_000);
+    expect(total(out, { line: "boat_days" })).toBe(20_000);
     expect(out.activities[0]).toMatchObject({ boats: 15 });
   });
 

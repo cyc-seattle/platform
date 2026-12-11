@@ -66,8 +66,11 @@ Feature: Plans
   settings, and two drafts can try different ones. Each boat class says the most sailors one boat
   can safely take. The asset list says which boats the organization has on each day
   (assets.feature), so every plan counts the same boats. The Operations Plan sets each boat class's
-  rates for the year: fuel and upkeep for each hour one of the organization's boats is on the water,
-  and a charter rate for each day one is chartered.
+  rates for the year: fuel and upkeep for each hour one of the organization's boats is on the water.
+
+  The Operations Plan also lists who provides boats: the organization itself, a charter company,
+  the participants, or a regatta host. Each provider says whether its boats are the organization's
+  own, and what one of its boats of each class costs a day. A class with no price a day is free.
 
   Each plan can also hold the planner's notes: a list of short notes on what they want that the
   plan's numbers don't capture, for their AI to follow when it fills in the plan. Each note is one
@@ -78,8 +81,8 @@ Feature: Plans
   one powerboat ashore for repairs on summer weekdays". The P&L never reads the notes.
 
   The schedule is planned in activities. Each activity lists its staff (the people who work it) and
-  its boats of each class, sailboats and powerboats such as RIBs: the organization's own, the
-  ones it charters, and the ones participants bring. Its staff are paid from its start to its end.
+  its boats of each class, sailboats and powerboats such as RIBs, and who provides them. Its staff
+  are paid from its start to its end.
   Setup, clean up and travel are activities of their own, so they show on the calendar and are paid
   like any other.
   A block groups the activities on one date that share costs, such as Summer Camp on July 13. An
@@ -118,9 +121,9 @@ Feature: Plans
 
   Too few staff or boats for the participants expected is an error, since the plan can't run as it
   is. Too few of the organization's boats if every offering fills is a warning, since a planner can
-  give more as enrollment grows, but only up to what the organization has. The boats that
-  participants bring count, and so do the boats an activity charters, since the organization can
-  charter more of a class it doesn't own.
+  give more as enrollment grows, but only up to what the organization has. Boats from other
+  providers count too, such as the boats participants bring or a charter company's, since the
+  organization can get more of a class it doesn't own.
 
   A planner is also warned about each Program Plan line that moves a cost off the area's programs:
   a line charged to an indirect cost pool or to Fundraising. A Plan Admin looks over these before they make a
@@ -782,7 +785,7 @@ Feature: Plans
       Then the offering pays $30,000 of the director's salary
       And the offering pays $60 of coaches' wages
 
-  Rule: A block's boats, its own and chartered, cost what it's given, however many sailors are expected
+  Rule: A block's boats, from any provider, cost what it's given, however many sailors are expected
 
     Example: 8 FJs for 16 sailors, when 10 are expected
       Given FJs that cost $1 an hour on the water in upkeep
@@ -796,9 +799,9 @@ Feature: Plans
       When a planner calculates the P&L
       Then the offering pays $60 for powerboats
 
-    Example: 8 chartered FJs for 16 sailors, when 10 are expected
-      Given FJs that charter for $50 a day
-      And an offering for up to 16 sailors that expects 10, with a practice from 9am to noon, in a block with 8 chartered FJs
+    Example: 8 FJs from a charter company for 16 sailors, when 10 are expected
+      Given a charter company that charges $50 a day for each of its FJs
+      And an offering for up to 16 sailors that expects 10, with a practice from 9am to noon, in a block with 8 FJs from the charter company
       When a planner calculates the P&L
       Then the offering pays $400 for boat charters
 
@@ -858,21 +861,27 @@ Feature: Plans
       When a planner calculates the P&L
       Then the offering pays $60 for powerboats
 
-  Rule: A chartered boat costs its class's charter rate for each day it's chartered
+  Rule: A boat from another provider costs its price a day for each day it's out
 
-    Example: A RIB chartered for a morning and an afternoon costs one day
-      Given RIBs that charter for $150 a day
-      And a block with 1 chartered RIB on the morning of July 13, and another with 1 that afternoon
+    Example: A charter company's RIB for a morning and an afternoon costs one day
+      Given a charter company that charges $150 a day for each of its RIBs
+      And a block with 1 RIB from the charter company on the morning of July 13, and another with 1 that afternoon
       When a planner calculates the P&L
       Then the two offerings pay $150 for boat charters between them
 
-  Rule: The organization's boats cost upkeep for their time on the water, and boats that sailors bring cost nothing
+  Rule: Only the organization's boats cost upkeep, and another provider's boats with no price a day cost nothing
 
     Example: Four of the organization's Optis and three that sailors bring
       Given Optis that cost $1 an hour on the water in upkeep
       And an offering with a practice from 9am to noon, in a block with 4 of the organization's Optis and 3 Optis that sailors bring
       When a planner calculates the P&L
       Then the offering pays $12 of boat upkeep
+
+    Example: A regatta host lends a RIB
+      Given RIBs that cost $6 an hour in fuel and $4 an hour in upkeep
+      And an offering with a practice from 9am to noon, in a block with 2 of the organization's RIBs and 1 RIB from the regatta host
+      When a planner calculates the P&L
+      Then the offering pays $60 for powerboats
 
   Rule: A salaried person's salary is shared by what their hours go to, by their share of the hours
 
@@ -980,9 +989,9 @@ Feature: Plans
       When a planner calculates the P&L
       Then the planner isn't warned about Optis
 
-    Example: Chartered boats don't count against the organization's
+    Example: A charter company's boats don't count against the organization's
       Given the organization has 6 RIBs
-      And a block on the morning of July 13 with 6 of the organization's RIBs and 2 chartered RIBs
+      And a block on the morning of July 13 with 6 of the organization's RIBs and 2 RIBs from a charter company
       When a planner calculates the P&L
       Then the planner isn't warned about RIBs
 
@@ -1085,6 +1094,14 @@ Feature: Plans
       And a Guppies block with 6 Optis, and a Minnows block with 8 Optis and 2 RIBs, both on the morning of July 13
       When a planner calculates the P&L
       Then the planner is shown an error that on "Tue July 13, 9:00 am-12:00 pm" 3 powerboats are needed, but 2 are given
+
+    Example: A regatta host's RIB counts
+      Given Guppies have a powerboat for every 3 sailboats
+      And Minnows have a powerboat for every 8 sailboats
+      And the organization has 6 RIBs
+      And a Guppies block with 6 Optis, and a Minnows block with 8 Optis, 2 RIBs and 1 RIB from the regatta host, both on the morning of July 13
+      When a planner calculates the P&L
+      Then the planner isn't warned about powerboats
 
     Example: Too few of the organization's powerboats for every offering to fill is a warning
       Given Guppies have a powerboat for every 3 sailboats
