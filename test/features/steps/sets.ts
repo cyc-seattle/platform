@@ -43,7 +43,12 @@ const CREW_AND_GROUPS = plain("crew_members", "google_group_memberships");
 
 const sets: Record<string, Target[]> = {
   // A person's details, as crm.feature defines them. Medical information is granted apart.
-  "people and their details": plain("people", "contacts", "contact_points"),
+  // A new parent link, which a CRM policy sees whoever the sailor is, unlike a child's emergency contact.
+  "people and their details": [
+    ...plain("people"),
+    { collection: "contacts", rows: ["contacts"], fixed: () => ({ relationship_type: "guardian" }) },
+    ...plain("contact_points"),
+  ],
   "medical information": plain("medical_profiles"),
   "the medical answers on sailors' Clubspot sign-up forms": [
     {

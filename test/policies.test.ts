@@ -17,6 +17,8 @@ import {
   ADULT_PERSON,
   ADULT_ROWS,
   COMPANIONS,
+  CONTACTS_SHOWN,
+  ROW_KEYS,
   companionPolicies,
   MINOR_RED_FIELDS,
   sailTeamPolicy,
@@ -95,10 +97,16 @@ describe("the policies a group can give", () => {
     for (const { name, rules } of policies.filter(({ name }) => !planners.includes(name))) {
       for (const rule of rules) {
         if (name === "Crew Writer" && rule.collection === "directus_files") continue;
+        if (name.startsWith("CRM") && rule.collection === "contacts" && rule.action !== "create") continue;
         expect(rule.permissions).toBeUndefined();
       }
     }
-    const red = [...Object.keys(MINOR_RED_FIELDS), "clubspot_custom_field_responses", "clubspot_registration_billing"];
+    const red = [
+      ...Object.keys(MINOR_RED_FIELDS),
+      "contacts",
+      "clubspot_custom_field_responses",
+      "clubspot_registration_billing",
+    ];
     const fielded = named("CRM Writer").rules.filter(
       (rule) =>
         rule.fields &&
@@ -132,6 +140,24 @@ describe("the policies a group can give", () => {
         for (const field of hidden) expect(rule.fields, `${name} ${rule.collection}`).not.toContain(field);
       }
     }
+    for (const name of ["CRM Reader", "CRM Writer"]) {
+      const contacts = named(name).rules.filter(
+        ({ collection, action }) => collection === "contacts" && action !== "create",
+      );
+      expect(contacts.length).toBeGreaterThan(0);
+      for (const rule of contacts) {
+        expect(rule.permissions).toEqual(CONTACTS_SHOWN);
+        expect(rule.fields).toBeUndefined();
+      }
+    }
+    expect(CONTACTS_SHOWN).toEqual({ _or: [{ relationship_type: { _eq: "guardian" } }, { subject_id: ADULT_PERSON }] });
+    // A CRM Writer can't move a child's row to an adult to read it.
+    for (const [collection, keys] of Object.entries(ROW_KEYS)) {
+      const update = named("CRM Writer").rules.find(
+        (rule) => rule.collection === collection && rule.action === "update",
+      );
+      for (const key of keys) expect(update!.fields, collection).not.toContain(key);
+    }
     expect(MINOR_RED_FIELDS["clubspot_participants"]).toEqual(
       expect.arrayContaining(["date_of_birth", "guardian_1_email", "emergency_2_phone", "postal_code"]),
     );
@@ -163,16 +189,14 @@ describe("the policies a group can give", () => {
     expect(writes.map(({ collection }) => collection)).toEqual([
       "people",
       "contact_points",
-      "contacts",
       "google_group_memberships",
     ]);
+    expect(writes.find(({ collection }) => collection === "contact_points")!.fields).toContain("person_id");
     expect(writes.find(({ collection }) => collection === "people")!.fields).not.toContain("logins");
     // docs/access.md's adult, plus anyone on Crew with no date of birth.
     expect(JSON.stringify(ADULT_PERSON)).toContain('"$NOW(-18 years)"');
     expect(JSON.stringify(ADULT_PERSON)).toContain("crew_members");
-    expect(ADULT_ROWS["contacts"]).toEqual({
-      _or: [{ relationship_type: { _eq: "guardian" } }, { subject_id: ADULT_PERSON }],
-    });
+    expect(ADULT_ROWS["contacts"]).toBeUndefined();
   });
 
   it("keep medical information to the Medical policies", () => {

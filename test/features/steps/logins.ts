@@ -1,5 +1,6 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { expect } from "vitest";
+import { COMPANIONS } from "../../../stacks/backend/policies.ts";
 import { DirectusSession } from "../directus.ts";
 import { admin, adminCreate, created, email, guardianPersonId, itemPath, key, runRows } from "./rows.ts";
 import { onATeam } from "./teams.ts";
@@ -113,9 +114,10 @@ export async function policiesOf(userId: string): Promise<string[]> {
   return (user.policies ?? []).map((access: { policy: { name: string } }) => access.policy.name).sort();
 }
 
-/** Waits until the hook has given a user exactly `policies`. */
+/** Waits until the hook has given a user exactly `policies`, and the companions it gives with them. */
 export async function hasPolicies(userId: string, policies: string[]): Promise<void> {
-  await eventually(async () => expect(await policiesOf(userId)).toEqual([...new Set(policies)].sort()));
+  const given = [...new Set(policies.flatMap((policy) => [policy, ...(COMPANIONS[policy] ?? [])]))].sort();
+  await eventually(async () => expect(await policiesOf(userId)).toEqual(given));
 }
 
 /** A person in the CRM, with their own email, and a login if they have one. */

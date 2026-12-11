@@ -112,12 +112,66 @@ Feature: The CRM
       And someone on Crew with no date of birth on file
       Then they see their email and phone
 
-    Example: A CRM Writer can change an adult's email, but not a child's
+    Example: A Clubspot sign-up form with no date of birth counts as a child's
+      Given a user with the CRM Reader policy
+      And a Clubspot sign-up form with no date of birth
+      Then they don't see the form's email, phone, address, or guardian and emergency answers
+
+  Rule: A CRM user can't uncover a child's private details by searching, filtering, sorting, or looking through a related record
+
+    Background:
       Given a user with the CRM Writer policy
       And an adult and a child, each with their details and a Clubspot sign-up form
+
+    Example: Searching for a child's email doesn't find them
+      When they search people for the child's email
+      Then they don't find the child
+
+    Scenario Outline: A list that would reveal a child's private details isn't allowed
+      When they ask for <list>
+      Then the CRM doesn't allow it
+
+      Examples:
+        | list                                |
+        | people with the child's email       |
+        | people sorted by email              |
+        | people grouped by date of birth     |
+        | people with the child's extra email |
+
+    Example: Looking up the people an emergency contact is listed for doesn't find the child
+      When they look up who the child's emergency contact is a contact for
+      Then they don't find the child
+
+    Example: Looking at the child's emergency contact doesn't show who it is
+      When they look up the child's emergency contact by name through the link
+      Then they don't see who the child's emergency contacts are
+
+  Rule: A CRM Writer can change an adult's private details, but not a child's, and can't move a child's to someone else
+
+    Background:
+      Given a user with the CRM Writer policy
+      And an adult and a child, each with their details and a Clubspot sign-up form
+
+    Example: A CRM Writer can change an adult's email, but not a child's
       When they change the child's email
       Then the CRM doesn't allow it
       But they can change the adult's email
+
+    Example: A CRM Writer can't change a child's extra email
+      When they change the child's extra email
+      Then the CRM doesn't allow it
+
+    Example: A CRM Writer can't move a child's extra email to someone else
+      When they move the child's extra email to the adult
+      Then the CRM doesn't allow it
+
+    Example: A CRM Writer can't move a child's Google Group membership to someone else
+      When they move the child's Google Group membership to the adult
+      Then the CRM doesn't allow it
+
+    Example: A CRM Writer can't turn a child's emergency contact into a parent
+      When they change the child's emergency contact into a parent
+      Then the CRM doesn't allow it
 
   Rule: The CRM policies don't show sign-up answers or discounts
 

@@ -27,6 +27,11 @@ Feature: Roles and groups
   has gets everything the person does: their family, their role, and their groups' policies. A
   person's first login is linked to them by its email, and an admin links any other.
 
+  CRM Reader, CRM Writer, Crew Reader, and Crew Writer each come with a second policy, which shows an
+  adult's private details, such as their date of birth or phone (crm.feature). Whoever gets one of
+  them gets its second policy with it, and loses both together. No group gives a second policy by
+  itself.
+
   Groups only give policies to people. They never change anyone's role. The syncs sign in with
   accounts of their own, and the first admin account is the one the system was set up with. Groups
   never change what those accounts can do.
@@ -202,6 +207,12 @@ Feature: Roles and groups
       Given someone who has signed in with the Admin role, in no group
       When the access sync runs
       Then they can't sign in to Listmonk
+
+  Rule: A group gives only the policies a group can give
+
+    Example: A group can't give a policy that only comes with another
+      When an admin makes a group give the policy that comes with CRM Reader
+      Then the CRM doesn't allow it
 
   Rule: A policy comes only from a role or a group
 

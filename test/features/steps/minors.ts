@@ -1,5 +1,5 @@
 import { expect } from "vitest";
-import { expectRefusal, onEachScenario, Step, theirSession } from "./index.ts";
+import { expectRefusal, onEachScenario, parameter, Step, theirSession } from "./index.ts";
 import { adminCreate, email, itemPath, newRow, runId } from "./rows.ts";
 
 // A child's date of birth and contact details, which the CRM and Crew policies show only for an adult
@@ -13,7 +13,10 @@ interface Details {
   participantId: string;
   pointId: string;
   emergencyLinkId: string;
+  emergencyContactId: string;
   membershipId: string;
+  email: string;
+  pointValue: string;
 }
 
 let people: { adult: Details; child: Details } | undefined;
@@ -59,7 +62,10 @@ async function withDetails(name: string, dateOfBirth: string, groupId: string): 
     participantId: participant.id,
     pointId: point.id,
     emergencyLinkId: link.id,
+    emergencyContactId: neighbor.id,
     membershipId: membership.id,
+    email: contact.email,
+    pointValue: point["value"] as string,
   };
 }
 
@@ -115,10 +121,17 @@ Step("they see who the adult's emergency contacts are", async () => {
   expect(link["contact_id"]).toBeTruthy();
 });
 
+// A child's emergency contact links are held back whole, so the CRM answers as if there were none.
+async function hidden(path: string) {
+  const { status, body } = await (await theirSession()).request("GET", path);
+  if (status !== 403) {
+    expect(status, JSON.stringify(body)).toBe(200);
+    expect(body.data, JSON.stringify(body)).toBeNull();
+  }
+}
+
 Step("they don't see who the child's emergency contacts are", async () => {
-  const link = await read("contacts", thePeople().child.emergencyLinkId, ["contact_id", "relationship_detail"]);
-  expect(link["contact_id"] ?? null).toBeNull();
-  expect(link["relationship_detail"] ?? null).toBeNull();
+  await hidden(`${itemPath("contacts", thePeople().child.emergencyLinkId)}?fields=id,contact_id,relationship_detail`);
 });
 
 Step("they see the adult's email", async () => {
@@ -173,4 +186,110 @@ Step("they see their email and phone", async () => {
   const item = await read("people", lone.personId, ["email", "phone"]);
   expect(item["email"]).toBeTruthy();
   expect(item["phone"]).toBeTruthy();
+});
+
+/** The ids a list of people holds, or a refusal's status. */
+async function listPeople(query: string): Promise<{ status: number; ids: string[] }> {
+  const { status, body } = await (await theirSession()).request("GET", `/items/people?${query}`);
+  return { status, ids: status === 200 ? body.data.map((item: { id: string }) => item.id) : [] };
+}
+
+let found: string[] = [];
+onEachScenario(() => {
+  found = [];
+});
+
+Step("they search people for the child's email", async () => {
+  const { status, ids } = await listPeople(`search=${encodeURIComponent(thePeople().child.email)}&fields=id&limit=-1`);
+  expect(status).toBe(200);
+  found = ids;
+});
+
+Step("they look up who the child's emergency contact is a contact for", async () => {
+  const { child } = thePeople();
+  const filter = encodeURIComponent(JSON.stringify({ id: { _eq: child.emergencyContactId } }));
+  const { status, body } = await (
+    await theirSession()
+  ).request("GET", `/items/people?filter=${filter}&fields=id,contact_for.subject_id,contact_for.relationship_type`);
+  expect(status, JSON.stringify(body)).toBe(200);
+  found = body.data.flatMap((item: { contact_for: { subject_id: string }[] }) =>
+    item.contact_for.map((link) => link.subject_id),
+  );
+});
+
+Step("they don't find the child", () => {
+  expect(found).not.toContain(thePeople().child.personId);
+});
+
+Step("they look up the child's emergency contact by name through the link", async () => {
+  await hidden(`${itemPath("contacts", thePeople().child.emergencyLinkId)}?fields=id,contact_id.first_name`);
+});
+
+const lists: Record<string, () => string> = {
+  "people with the child's email": () =>
+    `filter=${encodeURIComponent(JSON.stringify({ email: { _eq: thePeople().child.email } }))}&fields=id`,
+  "people sorted by email": () => "sort=email&fields=id",
+  "people grouped by date of birth": () => "groupBy[]=date_of_birth&aggregate[count]=*",
+  "people with the child's extra email": () =>
+    `filter=${encodeURIComponent(JSON.stringify({ contact_point_links: { value: { _eq: thePeople().child.pointValue } } }))}&fields=id`,
+};
+parameter("revealing", Object.keys(lists));
+Step("they ask for {revealing}", (_, list: string) => {
+  expectRefusal(async () => {
+    const { status } = await listPeople(lists[list]!());
+    expect(status, list).toBe(403);
+  });
+});
+
+async function refused(collection: string, id: string, data: Record<string, unknown>) {
+  const { status, body } = await (await theirSession()).request("PATCH", itemPath(collection, id), data);
+  expect(status, `${collection}: ${JSON.stringify(body)}`).toBe(403);
+}
+
+Step("they move the child's extra email to the adult", () => {
+  const { adult, child } = thePeople();
+  expectRefusal(() => refused("contact_points", child.pointId, { person_id: adult.personId }));
+});
+
+Step("they move the child's Google Group membership to the adult", () => {
+  const { adult, child } = thePeople();
+  expectRefusal(() => refused("google_group_memberships", child.membershipId, { person_id: adult.personId }));
+});
+
+Step("they change the child's emergency contact into a parent", () => {
+  expectRefusal(() => refused("contacts", thePeople().child.emergencyLinkId, { relationship_type: "guardian" }));
+});
+
+Step("they change the child's extra email", () => {
+  expectRefusal(() => refused("contact_points", thePeople().child.pointId, { value: email("changed") }));
+});
+
+Step("they see the child's name", async () => {
+  expect((await read("people", thePeople().child.personId, ["first_name"]))["first_name"]).toBe("child");
+});
+
+let form: string | undefined;
+onEachScenario(() => {
+  form = undefined;
+});
+
+Step("a Clubspot sign-up form with no date of birth", async () => {
+  const participant = await adminCreate(
+    "clubspot_participants",
+    await newRow("clubspot_participants", {
+      email: email("form"),
+      phone: "+12065550126",
+      ...ADDRESS,
+      guardian_1_email: email("guardian"),
+      emergency_1_phone: "+12065550127",
+    }),
+  );
+  form = participant.id;
+});
+
+Step("they don't see the form's email, phone, address, or guardian and emergency answers", async () => {
+  if (form === undefined) throw new Error("No Given has made the form.");
+  const fields = ["email", "phone", "street", "city", "state", "postal_code", "guardian_1_email", "emergency_1_phone"];
+  const item = await read("clubspot_participants", form, fields);
+  for (const field of fields) expect(item[field] ?? null, field).toBeNull();
 });

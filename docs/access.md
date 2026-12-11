@@ -156,14 +156,18 @@ A child's date of birth, address, email and phone, and who their emergency conta
 | `people`                   | date of birth, email, phone, address                                          | the person is an adult                           |
 | `clubspot_participants`    | date of birth, email, phone, address, and every guardian and emergency answer | the form's date of birth is 18 or more years ago |
 | `contact_points`           | the email or phone                                                            | its person is an adult                           |
-| `contacts`                 | who the contact is, and the detail                                            | a parent link, or its sailor is an adult         |
 | `google_group_memberships` | the address                                                                   | its person is an adult                           |
 
 Here an adult is someone 18 or over, or with no date of birth who is someone's guardian or is on Crew,
-since staff add crew by hand without one. A form with no date of birth counts as a child's. Which parent
-is whose isn't private: families on a team see it. No CRM policy reads a sign-up answer,
+since staff add crew by hand without one. A form with no date of birth counts as a child's, and so does
+an email, phone or membership with no person. No CRM policy reads a sign-up answer,
 `clubspot_custom_field_responses.value`, which can hold anything, or a registration's `discount`, which
-is financial aid. CRM Writers change a child's other fields, and an admin changes the private ones.
+is financial aid.
+
+A CRM policy doesn't see a child's emergency contact links at all (`CONTACTS_SHOWN`): Directus joins a
+relation, such as a person's `contact_for` or a link's `contact_id.first_name`, on the raw column
+whatever the field rules say, so hiding the link's `contact_id` alone wouldn't hide who it is. It sees
+every parent link, since which parent is whose isn't private: families on a team see it.
 
 Directus keeps one rule per collection and action in a policy, so each of CRM Reader, CRM Writer, Crew
 Reader and Crew Writer reads every row without the private fields, and a companion policy reads them on
@@ -171,8 +175,19 @@ an adult's rows (`COMPANIONS` in `stacks/backend/policies.ts`). Directus shows a
 through a rule that allows both. No group gives a companion and no role has one: the `group-policies`
 hook gives it with the policy it goes with, and takes it away with it.
 
-Since those fields aren't readable on every row, the query guard refuses a filter or sort on them for a
-CRM or Crew user who isn't on the Crew role, an adult's included.
+A CRM Writer changes a child's other fields, and an admin changes the private ones. Only the companion
+changes whose an email, phone or membership is (`ROW_KEYS`), and only on an adult's row, so a CRM
+Writer can't move a child's to an adult to read it. They change only the links `CONTACTS_SHOWN` shows.
+
+The query guard refuses a filter, sort, group or aggregate on a private field to a CRM or Crew user
+who isn't on the Crew or Staff role, an adult's included, and a relational filter or sort through
+`contacts`, which they read only in part, such as people filtered by their emergency contacts.
+
+Two risks are known and accepted, like the guardian-link one above. A CRM Writer can make a child with
+no date of birth an adult, by listing them as someone's guardian, and a Crew Writer can, by adding
+them to Crew. And a junior instructor under 18 on Crew with no date of birth on file counts as an
+adult. CRM and Crew Writers are people an admin trusts, the change log is the check, and a date of
+birth on file settles it.
 
 ## Link previews
 
@@ -330,8 +345,8 @@ what that rule hides. The query guard (`stacks/backend/community-query-guard.cjs
 query: a filter, sort, group, or aggregate on a field the user can't read on every row, or a relation
 into a collection they can't read every row of. Everything else passes:
 
-- A relational filter or sort passes when every collection on its path is one the user reads whole.
-  That holds for `$FOLLOW` too.
+- A relational filter or sort passes when the user reads every row of each collection on its path,
+  and each field it names on every row. That holds for `$FOLLOW` too.
 - A `deep` query reads its related rows with permissions, as a top-level query does, so its own
   filter and sort get the same checks as one.
 - A filter on `people.id` passes, since every rule shows it, so an app finds the user's own row

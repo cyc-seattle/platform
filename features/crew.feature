@@ -75,6 +75,7 @@ Feature: Crew
       Given a user with the <policy> policy
       And an adult and a child, each with their details and a Clubspot sign-up form
       Then they see the adult's email
+      And they see the child's name
       But they don't see the child's email
 
       Examples:

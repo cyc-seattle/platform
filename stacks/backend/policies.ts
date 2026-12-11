@@ -518,14 +518,22 @@ const EMERGENCY = ["emergency_1", "emergency_2"].flatMap((slot) =>
 
 /**
  * Fields red on a minor's row, which a CRM or Crew policy reads only on an adult's (cyc-seattle/platform#509):
- * a minor's date of birth and contact information, and who their emergency contacts are.
+ * a minor's date of birth and contact information.
  */
 export const MINOR_RED_FIELDS: Record<string, string[]> = {
   people: ["date_of_birth", "email", "phone", ...ADDRESS],
   [PARTICIPANTS]: ["date_of_birth", "email", "phone", ...ADDRESS, ...SLOTS, ...EMERGENCY],
   contact_points: ["value", "normalized"],
-  contacts: ["contact_id", "relationship_detail"],
   google_group_memberships: ["email"],
+};
+
+/**
+ * The links that decide whose a row is, which only the companion changes, on an adult's row. Moving a minor's
+ * row to an adult would otherwise show its red fields.
+ */
+export const ROW_KEYS: Record<string, string[]> = {
+  contact_points: ["person_id"],
+  google_group_memberships: ["person_id"],
 };
 
 /**
@@ -555,19 +563,29 @@ export const ADULT_ROWS: Record<string, Record<string, unknown>> = {
   // A form names no guardian links, so it goes by its own date of birth, and one without counts as a minor's.
   [PARTICIPANTS]: ADULT,
   contact_points: { person_id: ADULT_PERSON },
-  // Which parent is whose isn't red: families on a team see it. A minor's emergency contacts are.
-  contacts: { _or: [{ relationship_type: { _eq: "guardian" } }, { subject_id: ADULT_PERSON }] },
   google_group_memberships: { person_id: ADULT_PERSON },
 };
 
 /**
- * Narrows each read and update of a collection with red fields to the fields that aren't red on any row. The
- * policy's companion (`companionPolicies`) gives back a minor-red field on an adult's row: Directus shows a field
- * on a row only through a rule that allows both.
+ * The guardian and emergency links a CRM policy reads, changes and deletes: every one but a minor's emergency
+ * contact. Which parent is whose isn't red: families on a team see it. The row is held back whole, not its
+ * `contact_id`, since Directus joins a relation on the raw column whatever the field rules say.
+ */
+export const CONTACTS_SHOWN = { _or: [{ relationship_type: { _eq: "guardian" } }, { subject_id: ADULT_PERSON }] };
+
+/**
+ * Narrows each read and update of a collection with red fields to the fields that aren't red on any row, and a
+ * CRM policy's contacts to `CONTACTS_SHOWN`. The policy's companion (`companionPolicies`) gives back a minor-red
+ * field on an adult's row: Directus shows a field on a row only through a rule that allows both.
  */
 function withoutRed(rules: PermissionRuleInput[], schemas: LoadedSchema[]): PermissionRuleInput[] {
   return rules.map((rule) => {
-    const hidden = [...(MINOR_RED_FIELDS[rule.collection] ?? []), ...alwaysRed(schemas, rule.collection)];
+    if (rule.collection === "contacts" && rule.action !== "create") return { ...rule, permissions: CONTACTS_SHOWN };
+    const hidden = [
+      ...(MINOR_RED_FIELDS[rule.collection] ?? []),
+      ...alwaysRed(schemas, rule.collection),
+      ...(rule.action === "update" ? (ROW_KEYS[rule.collection] ?? []) : []),
+    ];
     if (hidden.length === 0 || (rule.action !== "read" && rule.action !== "update")) return rule;
     const fields = rule.fields ?? fieldsIn(schemas, rule.collection);
     return { ...rule, fields: fields.filter((field) => !hidden.includes(field)) };
