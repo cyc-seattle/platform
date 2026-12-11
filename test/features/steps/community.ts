@@ -518,11 +518,9 @@ Step("they see their own medical information", () => {
   expect(scene.rows.map((row) => row["person_id"])).toContain(scene.me!.id);
 });
 
-const link = (subject: Person, guardian: Person) => ({
-  subject_id: subject.id,
-  contact_id: guardian.id,
-  relationship_type: "guardian",
-});
+// A link's id and order show too, and say nothing about who's whose.
+const link = (subject: Person, guardian: Person) =>
+  expect.objectContaining({ subject_id: subject.id, contact_id: guardian.id, relationship_type: "guardian" });
 Step("they see themselves listed as their child's parent", () => {
   expect(scene.rows).toContainEqual(link(the("the child"), the("the parent")));
 });
