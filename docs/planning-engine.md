@@ -634,8 +634,8 @@ $6,480.50 MTDC = $10,480.50 direct costs − $4,000.00 excluded direct costs
   cost's, such as "$1,560.00 = 60 hours × $26.00 Senior Instructor", since a statement shows it once at its full
   amount.
 - An indirect cost line: "$3,383.02 = $24,000.00 Insurance × $6,480.50 MTDC ÷ $45,974.24 programs' MTDC".
-- A bonus line: its offering's share, then the bonus: "$2,809.71 = $9,974.70 bonus × $3,734.00 Opti Race Team
-  bonus base in Fall ÷ $13,256.00 bonus bases above zero", then "$9,974.70 = 90% × $11,083.00 bonus base in Fall".
+- A bonus line: its offering's share, then the bonus: "$1,350.00 = $1,800.00 bonus × $15,000.00 Youth Racing
+  bonus base in Fall ÷ $20,000.00 bonus bases above zero", then "$1,800.00 = 10% × $18,000.00 bonus base in Fall".
 - A bonus: each program's part, its bonus rate × its bonus base, then the base and its shared costs:
   "$922.61 = 5% × $18,452.11 Youth Racing bonus base", "$18,452.11 Youth Racing bonus base = $58,500.00 revenue −
   $32,158.31 direct costs − $7,889.58 shared costs", "$7,889.58 Youth Racing shared costs = 25% shared cost rate ×
