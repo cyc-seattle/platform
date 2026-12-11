@@ -1,6 +1,6 @@
 import type { PermissionRuleInput } from "../../src/directus/client.ts";
 import { collectionsInSchema } from "../../src/directus/client.ts";
-import { EVENT_FIELDS, TEAM_MONTHS } from "./community-rules.ts";
+import { ADULT, EVENT_FIELDS, TEAM_MONTHS } from "./community-rules.ts";
 import { WEBSITE_FOLDER } from "./migrations/cyc0007-website-folder.cjs";
 
 // Plain data (no `@pulumi/*` import): the policies `./index.ts` declares, and what the two hook
@@ -458,11 +458,11 @@ export function isResultCollection(collection: string): boolean {
 }
 
 /**
- * Full CRUD on every collection, except each one in `readOnlyCollections`. Two exceptions:
- * `clubspot_promoted_fields` is staff-authored config despite living in the clubspot schema, and
- * `classes.program_id` and `participants.person_id` are set by hand: a class's program, and a
- * participant's match to a person. `fieldsOf` lists a collection's fields, so a rule can leave out
- * the ones only an admin writes.
+ * Full CRUD on every collection, except each one in `readOnlyCollections`, and `clubspot_promoted_fields`, which is
+ * staff-authored config despite living in the clubspot schema. A sync's findings are only reviewed: the merge acts on
+ * an approved one, so a writer who could write its members could merge a child's row into an adult's
+ * (cyc-seattle/platform#526). `participants.person_id` is set by hand, a participant's match to a person. `fieldsOf`
+ * lists a collection's fields, so a rule can leave out the ones only an admin writes.
  */
 export function writerRules(
   collections: string[],
@@ -474,6 +474,10 @@ export function writerRules(
   for (const collection of collections) {
     if (readOnly.has(collection)) {
       rules.push({ collection, action: "read" });
+      continue;
+    }
+    if (collection === "audit_findings") {
+      rules.push({ collection, action: "read" }, { collection, action: "update", fields: ["status"] });
       continue;
     }
     const withheld = ADMIN_ONLY[collection];
@@ -500,20 +504,172 @@ export function participantHealthFields(schemas: LoadedSchema[]): string[] {
   return fieldsIn(schemas, PARTICIPANTS).filter((field) => field.startsWith("medical_"));
 }
 
-/** Narrows each whole-collection read of participants to the fields that aren't medical answers. */
-function withoutParticipantHealth(rules: PermissionRuleInput[], schemas: LoadedSchema[]): PermissionRuleInput[] {
-  const health = participantHealthFields(schemas);
-  const fields = fieldsIn(schemas, PARTICIPANTS).filter((field) => !health.includes(field));
-  return rules.map((rule) =>
-    rule.collection === PARTICIPANTS && rule.action === "read" && rule.fields === undefined
-      ? { ...rule, fields }
-      : rule,
+/** Fields no CRM policy reads on any row: red whoever they're about (cyc-seattle/platform#509). */
+function alwaysRed(schemas: LoadedSchema[], collection: string): string[] {
+  const red: Record<string, string[]> = {
+    [PARTICIPANTS]: participantHealthFields(schemas),
+    // Free-form answers, which can be anything, health included.
+    clubspot_custom_field_responses: ["value"],
+    // Financial aid.
+    clubspot_registration_billing: ["discount"],
+  };
+  return red[collection] ?? [];
+}
+
+const ADDRESS = ["street", "city", "state", "postal_code"];
+const SLOTS = ["guardian_1", "guardian_2"].flatMap((slot) => ["name", "email", "mobile"].map((f) => `${slot}_${f}`));
+const EMERGENCY = ["emergency_1", "emergency_2"].flatMap((slot) =>
+  ["name", "phone", "email", "relationship"].map((f) => `${slot}_${f}`),
+);
+
+/**
+ * Fields red on a minor's row, which a CRM or Crew policy reads only on an adult's (cyc-seattle/platform#509):
+ * a minor's date of birth and contact information.
+ */
+export const MINOR_RED_FIELDS: Record<string, string[]> = {
+  people: ["date_of_birth", "email", "phone", ...ADDRESS],
+  [PARTICIPANTS]: ["date_of_birth", "email", "phone", ...ADDRESS, ...SLOTS, ...EMERGENCY],
+  contact_points: ["value", "normalized"],
+  google_group_memberships: ["email"],
+};
+
+/**
+ * The links that decide whose a row is, which only the companion changes, on an adult's row. Moving a minor's
+ * row to an adult would otherwise show its red fields.
+ */
+export const ROW_KEYS: Record<string, string[]> = {
+  contact_points: ["person_id"],
+  google_group_memberships: ["person_id"],
+};
+
+/**
+ * An adult as docs/access.md defines one: 18 or over, or with no date of birth and someone's guardian. Someone on
+ * Crew with no date of birth counts too, since staff add them by hand without one.
+ */
+export const ADULT_PERSON = {
+  _or: [
+    ADULT,
+    {
+      _and: [
+        { date_of_birth: { _null: true } },
+        {
+          _or: [
+            { contact_for: { relationship_type: { _eq: "guardian" } } },
+            { crew_members: { id: { _nnull: true } } },
+          ],
+        },
+      ],
+    },
+  ],
+};
+
+/** The rows of each collection in `MINOR_RED_FIELDS` that are an adult's, whose red fields show. */
+export const ADULT_ROWS: Record<string, Record<string, unknown>> = {
+  people: ADULT_PERSON,
+  // A form names no guardian links, so it goes by its own date of birth, and one without counts as a minor's.
+  [PARTICIPANTS]: ADULT,
+  contact_points: { person_id: ADULT_PERSON },
+  google_group_memberships: { person_id: ADULT_PERSON },
+};
+
+/**
+ * The guardian and emergency links a CRM policy reads, changes and deletes: every one but a minor's emergency
+ * contact. Which parent is whose isn't red: families on a team see it. The row is held back whole, not its
+ * `contact_id`, since Directus joins a relation on the raw column whatever the field rules say.
+ */
+export const CONTACTS_SHOWN = { _or: [{ relationship_type: { _eq: "guardian" } }, { subject_id: ADULT_PERSON }] };
+
+/**
+ * Narrows each read and update of a collection with red fields to the fields that aren't red on any row, but those in
+ * `shown`, and a CRM policy's contacts to `CONTACTS_SHOWN`. The policy's companion (`companionPolicies`) gives back a minor-red
+ * field on an adult's row: Directus shows a field on a row only through a rule that allows both.
+ */
+function withoutRed(
+  rules: PermissionRuleInput[],
+  schemas: LoadedSchema[],
+  shown: Record<string, string[]> = {},
+): PermissionRuleInput[] {
+  return rules.map((rule) => {
+    if (rule.collection === "contacts" && rule.action !== "create") return { ...rule, permissions: CONTACTS_SHOWN };
+    const hidden = [
+      ...(MINOR_RED_FIELDS[rule.collection] ?? []),
+      ...alwaysRed(schemas, rule.collection).filter((field) => !(shown[rule.collection] ?? []).includes(field)),
+      ...(rule.action === "update" ? (ROW_KEYS[rule.collection] ?? []) : []),
+    ];
+    if (hidden.length === 0 || (rule.action !== "read" && rule.action !== "update")) return rule;
+    const fields = rule.fields ?? fieldsIn(schemas, rule.collection);
+    return { ...rule, fields: fields.filter((field) => !hidden.includes(field)) };
+  });
+}
+
+/** A CRM policy's adult rows: each collection of `MINOR_RED_FIELDS`, whole but for what's red on every row. */
+function adultRules(schemas: LoadedSchema[], actions: readonly ("read" | "update")[]): PermissionRuleInput[] {
+  return Object.keys(MINOR_RED_FIELDS).flatMap((collection) =>
+    actions.map((action) => ({
+      collection,
+      action,
+      permissions: ADULT_ROWS[collection]!,
+      fields: fieldsIn(schemas, collection).filter(
+        (field) =>
+          !alwaysRed(schemas, collection).includes(field) &&
+          !(action === "update" && (ADMIN_ONLY[collection] ?? []).includes(field)),
+      ),
+    })),
   );
 }
 
 /**
+ * Each group policy's companions, which the group-policies hook gives with it. A policy holds one rule per
+ * collection and action, so an adult's red fields need a policy of their own beside the one that reads every row.
+ */
+export const COMPANIONS: Record<string, string[]> = {
+  "CRM Reader": ["CRM Reader: adults"],
+  "CRM Writer": ["CRM Writer: adults"],
+  "Crew Reader": ["Crew: adults' emails"],
+  "Crew Writer": ["Crew: adults' emails"],
+};
+
+/** The companion policies `COMPANIONS` names. No group gives one by itself, and no role has one. */
+export function companionPolicies(schemas: LoadedSchema[]): PolicyData[] {
+  return [
+    {
+      key: "crm-reader-adults",
+      name: "CRM Reader: adults",
+      icon: "person_search",
+      description: "Given with CRM Reader: an adult's date of birth and contact details.",
+      rules: adultRules(schemas, ["read"]),
+    },
+    {
+      key: "crm-writer-adults",
+      name: "CRM Writer: adults",
+      icon: "person_edit",
+      description: "Given with CRM Writer: sees and changes an adult's date of birth and contact details.",
+      // Clubspot's forms stay read-only.
+      rules: adultRules(schemas, ["read", "update"]).filter(
+        (rule) => rule.action === "read" || rule.collection !== PARTICIPANTS,
+      ),
+    },
+    {
+      key: "crew-adults",
+      name: "Crew: adults' emails",
+      icon: "diversity_3",
+      description: "Given with Crew Reader and Crew Writer: an adult's email.",
+      rules: [
+        {
+          collection: "people",
+          action: "read",
+          permissions: ADULT_PERSON,
+          fields: ["id", "first_name", "last_name", "email"],
+        },
+      ],
+    },
+  ];
+}
+
+/**
  * The policies a group can give. Each is coarse: whole collections, with no row filter, but the
- * planners', which split a Financial Plan's rows by the kind of plan they're in.
+ * planners', which split a Financial Plan's rows by the kind of plan they're in. A child's private
+ * details are held back, and `companionPolicies` gives an adult's.
  */
 export function groupPolicies(schemas: LoadedSchema[]): PolicyData[] {
   const collections = crmCollections(schemas).filter((collection) => collection !== MEDICAL);
@@ -556,9 +712,9 @@ export function groupPolicies(schemas: LoadedSchema[]): PolicyData[] {
     { collection: "crew_positions", action: "read" as const, fields: ["id", "name"] },
     { collection: "people", action: "read" as const, fields: ["id", "first_name", "last_name"] },
   ];
-  // Picking someone for Crew: never more of a person than their name and email.
+  // Picking someone for Crew: never more of a person than their name, and an adult's email from `COMPANIONS`.
   const crewReads: PermissionRuleInput[] = [
-    { collection: "people", action: "read", fields: ["id", "first_name", "last_name", "email"] },
+    { collection: "people", action: "read", fields: ["id", "first_name", "last_name"] },
     { collection: "programs", action: "read", fields: ["id", "name"] },
     { collection: "program_areas", action: "read", fields: ["id", "name"] },
     { collection: "program_groups", action: "read", fields: ["id", "name", "website_slug"] },
@@ -578,7 +734,7 @@ export function groupPolicies(schemas: LoadedSchema[]): PolicyData[] {
       icon: "person_search",
       description: "Sees people, their details, and Clubspot's events and registrations. No medical information.",
       rules: [
-        ...withoutParticipantHealth(
+        ...withoutRed(
           collections.map((collection) => ({ collection, action: "read" as const })),
           schemas,
         ),
@@ -593,13 +749,15 @@ export function groupPolicies(schemas: LoadedSchema[]): PolicyData[] {
       description: "Changes people and their details. Clubspot's own records stay read-only. No medical information.",
       // Programs, offerings, their sessions and terms belong to the catalog, so only a Catalog Writer changes them.
       rules: [
-        ...withoutParticipantHealth(
+        ...withoutRed(
           writerRules(
             collections,
             [...clubspotCollections(schemas), ...DERIVED_FROM_CLUBSPOT, "programs", "offerings", "sessions", "terms"],
             (collection) => fieldsIn(schemas, collection),
           ),
           schemas,
+          // A trusted role, which an admin gives (cyc-seattle/platform#509): it reads sign-up answers, though not a discount.
+          { clubspot_custom_field_responses: ["value"] },
         ),
         ...readPositionHolders,
         readProductNames,
@@ -905,6 +1063,8 @@ export function queryGuardConfig(policies: Pick<PolicyData, "name" | "rules">[])
 export interface GroupPoliciesConfig {
   /** The policies a group may give, by name. */
   grantable: string[];
+  /** The policies the hook gives with each of those, by name. */
+  companions: Record<string, string[]>;
   /** The roles whose users the hook manages, by name. */
   roles: string[];
   /** The roles the hook moves a user between, as they join and leave a team. */
@@ -922,6 +1082,7 @@ export interface GroupPoliciesConfig {
 export function groupPoliciesConfig(policies: PolicyData[]): GroupPoliciesConfig {
   return {
     grantable: policies.map(({ name }) => name).sort(),
+    companions: COMPANIONS,
     roles: [...ROLES],
     community: "Community",
     team: "Team",

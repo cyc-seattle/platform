@@ -19,8 +19,9 @@ Use the Directus MCP tools (`mcp__directus__*`). If they need auth, run their `a
 first.
 
 1. Read every `audit_findings` row with `kind = duplicate_person` and `status = open`. `subject` is
-   the proposed keeper. `detail` lists each member's id and date of birth
-   (`parseDuplicatePersonFindingMemberIds`, `src/syncs/clubspot/audit.ts`).
+   the proposed keeper. `detail` lists each member's id, and nothing else of them, since every CRM
+   user reads it (`parseDuplicatePersonFindingMemberIds`, `src/syncs/clubspot/audit.ts`). Read a
+   member's date of birth from their `people` row.
 2. For each member, read the `people` row (`first_name`, `last_name`, `date_of_birth`, `email`,
    `phone`, `logins.email`), plus:
    - `participant_links` with each participant's registration and camp — is this row a participant?
@@ -77,6 +78,18 @@ Give each group one verdict, with one line of evidence:
 Show the verdicts as a table, with group, verdict, and evidence. Get the user's yes on the batch,
 or on each row, before you write anything. Then set each finding's `status` to `approved` or
 `dismissed`, and apply any `date_of_birth` corrections, through the Directus MCP tools.
+
+The merge refuses four kinds of group, and reopens its finding
+([access.md](../../../docs/access.md#a-childs-private-details)):
+
+- `dates_of_birth_differ`: the members' dates of birth differ.
+- `minor_into_adult`: the keeper counts as an adult, and a duplicate's date of birth says they're a minor.
+- `child_made_adult`: someone who doesn't count as an adult would become one, by a date of birth,
+  guardian link or place on Crew they'd take from the others.
+- `crew_needs_adult_birthday`: a duplicate's place on Crew would move to a keeper without an adult
+  date of birth.
+
+Fix the data first, or merge such a group by hand.
 
 A group where every member has the same non-null date of birth is safe to approve without a
 second look. `selectMatchingDuplicateFindings`

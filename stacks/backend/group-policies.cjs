@@ -101,6 +101,17 @@ function plan({ users, people, grants, links, emailCounts, linkedPeople, guardia
 }
 
 /**
+ * `grants` with each granted policy's companions added, which the hook gives with it. `companionsOf` maps a
+ * policy's id to its companions' ids.
+ */
+function withCompanions(grants, companionsOf) {
+  return grants.flatMap((grant) => [
+    grant,
+    ...(companionsOf.get(grant.policy_id) ?? []).map((policy_id) => ({ ...grant, policy_id })),
+  ]);
+}
+
+/**
  * Per sign-in policy name, the lowercased emails of the active logins whose person a group gives it.
  * `policies` maps each sign-in policy's id to its name.
  */
@@ -331,6 +342,18 @@ function register({ filter, action, schedule }, { services, database, getSchema,
   const grantableIds = async (db) =>
     (await db("directus_policies").select("id").whereIn("name", config.grantable)).map((row) => row.id);
 
+  /** Each grantable policy's companions, by id. */
+  async function companionIds(db) {
+    const names = [...new Set([...Object.keys(config.companions), ...Object.values(config.companions).flat()])];
+    const rows = await db("directus_policies").select("id", "name").whereIn("name", names);
+    const idOf = Object.fromEntries(rows.map((row) => [row.name, row.id]));
+    return new Map(
+      Object.entries(config.companions)
+        .filter(([name]) => idOf[name])
+        .map(([name, companions]) => [idOf[name], companions.map((companion) => idOf[companion]).filter(Boolean)]),
+    );
+  }
+
   /** The people signed up for a team, and the parents of each, among `familyIds`. */
   async function onATeam(familyIds) {
     if (familyIds.length === 0) return new Set();
@@ -393,10 +416,13 @@ function register({ filter, action, schedule }, { services, database, getSchema,
     const grants =
       ids.length === 0
         ? []
-        : await database("group_members")
-            .join("group_policies", "group_policies.group_id", "group_members.group_id")
-            .select("group_members.person_id", "group_policies.policy_id")
-            .whereIn("group_policies.policy_id", ids);
+        : withCompanions(
+            await database("group_members")
+              .join("group_policies", "group_policies.group_id", "group_members.group_id")
+              .select("group_members.person_id", "group_policies.policy_id")
+              .whereIn("group_policies.policy_id", ids),
+            await companionIds(database),
+          );
     const linkedIds = [...new Set(users.map((user) => user.person_id).filter(Boolean))];
     const emails = [
       ...new Set(users.filter((user) => !user.person_id && user.email).map((user) => user.email.toLowerCase())),
@@ -575,5 +601,6 @@ module.exports.renames = renames;
 module.exports.applyMoves = applyMoves;
 module.exports.coalesce = coalesce;
 module.exports.signInMembers = signInMembers;
+module.exports.withCompanions = withCompanions;
 module.exports.groupChanges = groupChanges;
 module.exports.syncAuthentik = syncAuthentik;

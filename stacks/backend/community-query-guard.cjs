@@ -42,7 +42,7 @@ function fieldName(key) {
 
 /**
  * What a user holding `names` reads: per collection, the fields some of their read rules withhold
- * (`restricted`), and the collections they read every row of (`open`). `fieldsOf` lists a
+ * (`restricted`), and the collections they read every row of, if only some fields (`open`). `fieldsOf` lists a
  * collection's fields, for a rule that grants them all. Undefined if no rule limits rows, since then
  * nothing needs checking.
  */
@@ -62,7 +62,9 @@ function effectiveAccess(config, names, fieldsOf) {
     const fields = (rule) => (rule.fields === "*" ? fieldsOf(collection) : rule.fields);
     // An unfiltered rule for every field reads the whole collection, whatever the others say.
     const whole = rules.some((rule) => !rule.filtered && rule.fields === "*");
-    if (whole || rules.every((rule) => !rule.filtered)) open.push(collection);
+    // An unfiltered rule reads every row, so a join only shows what the fields a filter names hold, which
+    // `restricted` checks.
+    if (rules.some((rule) => !rule.filtered)) open.push(collection);
     if (whole) continue;
     const everyRow = new Set(rules.filter((rule) => !rule.filtered).flatMap(fields));
     const each = rules.map((rule) => new Set(fields(rule)));

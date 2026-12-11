@@ -8,6 +8,7 @@ import {
   signInMembers,
   syncAuthentik,
   teamMoves,
+  withCompanions,
 } from "../stacks/backend/group-policies.cjs";
 
 const login = (id: string, email: string | null, person_id: string | null = null) => ({ id, email, person_id });
@@ -31,6 +32,39 @@ describe("the group-policies hook's plan", () => {
       { user: "u-crew", policy: "medical" },
     ]);
     expect(remove).toEqual([]);
+  });
+
+  it("gives a policy's companions with it, and keeps their links", () => {
+    const grants = withCompanions(
+      [
+        { person_id: "p-crew", policy_id: "reader" },
+        { person_id: "p-crew", policy_id: "medical" },
+      ],
+      new Map([["reader", ["reader-adults"]]]),
+    );
+    const { add, remove } = plan({
+      users: [login("u-crew", "crew@example.com", "p-crew")],
+      people: [{ id: "p-crew", email: "crew@example.com" }],
+      grants,
+      links: [{ id: "a1", user: "u-crew", policy: "reader-adults" }],
+      ...once,
+    });
+    expect(add).toEqual([
+      { user: "u-crew", policy: "reader" },
+      { user: "u-crew", policy: "medical" },
+    ]);
+    expect(remove).toEqual([]);
+  });
+
+  it("takes a companion away with the policy it came with", () => {
+    const { remove } = plan({
+      users: [login("u-crew", "crew@example.com", "p-crew")],
+      people: [{ id: "p-crew", email: "crew@example.com" }],
+      grants: withCompanions([], new Map([["reader", ["reader-adults"]]])),
+      links: [{ id: "a1", user: "u-crew", policy: "reader-adults" }],
+      ...once,
+    });
+    expect(remove).toEqual(["a1"]);
   });
 
   it("gives each of a person's logins the policies their groups give", () => {

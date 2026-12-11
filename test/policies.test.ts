@@ -14,6 +14,13 @@ import {
   OPERATIONS_ONLY,
   participantHealthFields,
   queryGuardConfig,
+  ADULT_PERSON,
+  ADULT_ROWS,
+  COMPANIONS,
+  CONTACTS_SHOWN,
+  ROW_KEYS,
+  companionPolicies,
+  MINOR_RED_FIELDS,
   sailTeamPolicy,
   frozenPlansConfig,
   WEBSITE_BUILD,
@@ -85,29 +92,130 @@ describe("the policies a group can give", () => {
     expect(options.enableCreate).toBe(false);
   });
 
-  it("are coarse: no row filters but the planners' by kind of plan and Crew's photos, and no field lists but a person's writable fields, CRM participants' fields that aren't medical, CRM Writer's hand-set one and product names, Crew's, and the catalog fields the sync keeps", () => {
+  it("are coarse: no row filters but the planners' by kind of plan and Crew's photos, and no field lists but red fields held back, a person's writable fields, CRM Writer's hand-set one and product names, Crew's, and the catalog fields the sync keeps", () => {
     const planners = ["Plan Writer", "Plan Admin"];
     for (const { name, rules } of policies.filter(({ name }) => !planners.includes(name))) {
       for (const rule of rules) {
         if (name === "Crew Writer" && rule.collection === "directus_files") continue;
+        if (name.startsWith("CRM") && rule.collection === "contacts" && rule.action !== "create") continue;
         expect(rule.permissions).toBeUndefined();
       }
     }
+    const red = [
+      ...Object.keys(MINOR_RED_FIELDS),
+      "contacts",
+      "clubspot_custom_field_responses",
+      "clubspot_registration_billing",
+    ];
     const fielded = named("CRM Writer").rules.filter(
-      (rule) => rule.fields && rule.collection !== "people" && !rule.collection.startsWith("crew_"),
+      (rule) =>
+        rule.fields &&
+        rule.collection !== "people" &&
+        !rule.collection.startsWith("crew_") &&
+        !red.includes(rule.collection),
     );
     expect(fielded.map(({ collection, action }) => `${collection}.${action}`)).toEqual([
-      "clubspot_participants.read",
-      "clubspot_participants.update",
+      "audit_findings.update",
       "products.read",
     ]);
-    expect(fielded.find(({ action }) => action === "update")!.fields).toEqual(["person_id"]);
+    // A merge acts on an approved finding, so a writer only reviews one (cyc-seattle/platform#526).
+    const findings = named("CRM Writer").rules.filter(({ collection }) => collection === "audit_findings");
+    expect(findings.map(({ action, fields }) => [action, fields])).toEqual([
+      ["read", undefined],
+      ["update", ["status"]],
+    ]);
+    const participantUpdate = named("CRM Writer").rules.filter(
+      ({ collection, action }) => collection === "clubspot_participants" && action === "update",
+    );
+    expect(participantUpdate.map(({ fields }) => fields)).toEqual([["person_id"]]);
     const catalogFielded = named("Catalog Writer").rules.filter((rule) => rule.fields);
     expect(catalogFielded.map(({ collection, action }) => `${collection}.${action}`)).toEqual([
       "offerings.create",
       "offerings.update",
     ]);
     for (const rule of catalogFielded) expect(rule.fields).not.toContain("confirmed_count");
+  });
+
+  it("read no minor's date of birth or contact details and no discount, and only a CRM Writer reads sign-up answers (cyc-seattle/platform#509)", () => {
+    for (const name of ["CRM Reader", "CRM Writer"]) {
+      for (const rule of named(name).rules.filter(({ action }) => action === "read" || action === "update")) {
+        const hidden = [
+          ...(MINOR_RED_FIELDS[rule.collection] ?? []),
+          ...(rule.collection === "clubspot_custom_field_responses" && name === "CRM Reader" ? ["value"] : []),
+          ...(rule.collection === "clubspot_registration_billing" ? ["discount"] : []),
+        ];
+        if (hidden.length === 0) continue;
+        expect(rule.fields, `${name} ${rule.collection}.${rule.action}`).toBeDefined();
+        for (const field of hidden) expect(rule.fields, `${name} ${rule.collection}`).not.toContain(field);
+      }
+    }
+    for (const name of ["CRM Reader", "CRM Writer"]) {
+      const contacts = named(name).rules.filter(
+        ({ collection, action }) => collection === "contacts" && action === "read",
+      );
+      expect(contacts.length).toBeGreaterThan(0);
+      for (const rule of contacts) {
+        expect(rule.permissions).toEqual(CONTACTS_SHOWN);
+        expect(rule.fields).toBeUndefined();
+      }
+    }
+    // Contacts' writes see what a read does; who's whose parent is the CRM Writer's to change.
+    const contactWrites = named("CRM Writer").rules.filter(
+      ({ collection, action }) => collection === "contacts" && (action === "update" || action === "delete"),
+    );
+    expect(contactWrites.map(({ action }) => action).sort()).toEqual(["delete", "update"]);
+    for (const rule of contactWrites) expect(rule.permissions).toEqual(CONTACTS_SHOWN);
+    const answers = named("CRM Writer").rules.find(
+      ({ collection, action }) => collection === "clubspot_custom_field_responses" && action === "read",
+    );
+    expect(answers?.fields).toBeUndefined();
+    expect(CONTACTS_SHOWN).toEqual({ _or: [{ relationship_type: { _eq: "guardian" } }, { subject_id: ADULT_PERSON }] });
+    // A CRM Writer can't move a child's row to an adult to read it.
+    for (const [collection, keys] of Object.entries(ROW_KEYS)) {
+      const update = named("CRM Writer").rules.find(
+        (rule) => rule.collection === collection && rule.action === "update",
+      );
+      for (const key of keys) expect(update!.fields, collection).not.toContain(key);
+    }
+    expect(MINOR_RED_FIELDS["clubspot_participants"]).toEqual(
+      expect.arrayContaining(["date_of_birth", "guardian_1_email", "emergency_2_phone", "postal_code"]),
+    );
+  });
+
+  it("give an adult's red fields back only through a companion, on the adult's rows", () => {
+    const companions = companionPolicies(schemas);
+    const companion = (name: string) => companions.find((policy) => policy.name === name)!;
+    expect(COMPANIONS).toEqual({
+      "CRM Reader": ["CRM Reader: adults"],
+      "CRM Writer": ["CRM Writer: adults"],
+      "Crew Reader": ["Crew: adults' emails"],
+      "Crew Writer": ["Crew: adults' emails"],
+    });
+    expect(new Set(Object.values(COMPANIONS).flat())).toEqual(new Set(companions.map(({ name }) => name)));
+    for (const { name, rules } of companions) {
+      expect(groupPoliciesConfig(policies).grantable).not.toContain(name);
+      for (const rule of rules) {
+        expect(rule.permissions, `${name} ${rule.collection}`).toEqual(ADULT_ROWS[rule.collection]);
+        expect(rule.fields).not.toEqual(expect.arrayContaining(["medical_allergies"]));
+      }
+    }
+    const reader = companion("CRM Reader: adults").rules;
+    expect(reader.map(({ collection, action }) => `${collection}.${action}`)).toEqual(
+      Object.keys(MINOR_RED_FIELDS).map((collection) => `${collection}.read`),
+    );
+    for (const rule of reader) expect(rule.fields).toEqual(expect.arrayContaining(MINOR_RED_FIELDS[rule.collection]!));
+    const writes = companion("CRM Writer: adults").rules.filter(({ action }) => action === "update");
+    expect(writes.map(({ collection }) => collection)).toEqual([
+      "people",
+      "contact_points",
+      "google_group_memberships",
+    ]);
+    expect(writes.find(({ collection }) => collection === "contact_points")!.fields).toContain("person_id");
+    expect(writes.find(({ collection }) => collection === "people")!.fields).not.toContain("logins");
+    // docs/access.md's adult, plus anyone on Crew with no date of birth.
+    expect(JSON.stringify(ADULT_PERSON)).toContain('"$NOW(-18 years)"');
+    expect(JSON.stringify(ADULT_PERSON)).toContain("crew_members");
+    expect(ADULT_ROWS["contacts"]).toBeUndefined();
   });
 
   it("keep medical information to the Medical policies", () => {
@@ -207,12 +315,20 @@ describe("the Crew policies", () => {
     }
   });
 
-  it("show each Crew policy a person's name and email, and nothing else of theirs", () => {
+  it("show each Crew policy a person's name, an adult's email through its companion, and nothing else of theirs", () => {
     for (const name of ["Crew Reader", "Crew Writer"]) {
       expect(named(name).rules.filter((rule) => rule.collection === "people")).toEqual([
-        { collection: "people", action: "read", fields: ["id", "first_name", "last_name", "email"] },
+        { collection: "people", action: "read", fields: ["id", "first_name", "last_name"] },
       ]);
     }
+    expect(companionPolicies(schemas).find(({ name }) => name === "Crew: adults' emails")!.rules).toEqual([
+      {
+        collection: "people",
+        action: "read",
+        permissions: ADULT_PERSON,
+        fields: ["id", "first_name", "last_name", "email"],
+      },
+    ]);
   });
 
   it("let a Crew Writer upload only into the Website folder", () => {
@@ -539,9 +655,15 @@ describe("a person's login", () => {
     expect(held.filter((rule) => rule.collection === "directus_users" && rule.action !== "read")).toEqual([]);
   });
 
-  it("leaves every other field of a person to a CRM Writer", () => {
+  it("leaves every other field of a person to a CRM Writer: an adult's through its companion", () => {
     const update = named("CRM Writer").rules.find((rule) => rule.collection === "people" && rule.action === "update");
-    expect([...(update?.fields ?? []), "logins"].sort()).toEqual(fieldsOf("people").sort());
+    expect([...(update?.fields ?? []), "logins", ...MINOR_RED_FIELDS["people"]!].sort()).toEqual(
+      fieldsOf("people").sort(),
+    );
+    const adults = companionPolicies(schemas)
+      .find(({ name }) => name === "CRM Writer: adults")!
+      .rules.find((rule) => rule.collection === "people" && rule.action === "update");
+    expect([...(adults?.fields ?? []), "logins"].sort()).toEqual(fieldsOf("people").sort());
   });
 });
 
@@ -577,8 +699,10 @@ describe("Crew", () => {
 
 describe("queryGuardConfig", () => {
   it("records each policy's read rules, their fields, and whether they limit rows", () => {
-    const config = queryGuardConfig([...familyPolicies, ...policies]);
-    expect(config.policies["CRM Reader"]?.["people"]).toEqual([{ fields: "*", filtered: false }]);
+    const config = queryGuardConfig([...familyPolicies, ...policies, ...companionPolicies(schemas)]);
+    expect(config.policies["CRM Reader"]?.["schools"]).toEqual([{ fields: "*", filtered: false }]);
+    expect(config.policies["CRM Reader"]?.["people"]?.[0]?.fields).not.toContain("email");
+    expect(config.policies["CRM Reader: adults"]?.["people"]?.[0]).toMatchObject({ filtered: true });
     expect(config.policies["Community: own family"]?.["medical_profiles"]).toEqual([{ fields: "*", filtered: true }]);
     expect(config.policies["Community: own family"]?.["programs"]).toEqual([
       { fields: ["id", "name", "product_id"], filtered: false },

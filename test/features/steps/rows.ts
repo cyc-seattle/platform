@@ -378,7 +378,9 @@ export const builders: Record<string, (fixed: Row) => Promise<Row>> = {
   // A person is on Crew once, so each crew member gets a person of its own.
   crew_members: async () => ({
     id: randomUUID(),
-    person_id: (await adminCreate("people", await newRow("people", { first_name: "Casey" }))).id,
+    person_id: (
+      await adminCreate("people", await newRow("people", { first_name: "Casey", date_of_birth: "1980-01-01" }))
+    ).id,
   }),
   crew_positions: async () => ({ id: randomUUID(), name: `Position ${key("position")}` }),
   crew_terms: async () => ({
@@ -646,7 +648,7 @@ export const changes: Record<string, () => Row> = {
   clubspot_custom_field_definitions: () => ({ label: "T-shirt size" }),
   clubspot_custom_field_responses: () => ({ value: "L" }),
   people: () => ({ last_name: `Test ${runId} (renamed)` }),
-  contacts: () => ({ relationship_detail: "Changed" }),
+  contacts: () => ({ contact_order: 2 }),
   contact_points: () => ({ last_seen_at: new Date().toISOString() }),
   medical_profiles: () => ({ medications: "none" }),
   clubspot_participants: () => ({ last_name: `Test ${runId}` }),

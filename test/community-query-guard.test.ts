@@ -5,7 +5,7 @@ import { describe, it, expect } from "vitest";
 import { discoverSchemaFiles, mergeSchemas } from "../src/directus/client.ts";
 import { effectiveAccess, violation } from "../stacks/backend/community-query-guard.cjs";
 import { familyPolicies, teamPolicies } from "../stacks/backend/community-rules.ts";
-import { crewRules, groupPolicies, queryGuardConfig } from "../stacks/backend/policies.ts";
+import { companionPolicies, crewRules, groupPolicies, queryGuardConfig } from "../stacks/backend/policies.ts";
 
 interface Snapshot {
   fields: { collection: string; field: string; type: string }[];
@@ -30,6 +30,7 @@ const config = queryGuardConfig([
   ...teamPolicies,
   { name: "Crew", rules: crewRules },
   ...groupPolicies(schemas),
+  ...companionPolicies(schemas),
 ]);
 const COMMUNITY = ["Community", ...familyPolicies.map(({ name }) => name)];
 const CREW = ["Crew", ...familyPolicies.map(({ name }) => name)];
@@ -68,11 +69,14 @@ describe("effectiveAccess", () => {
       products: ["program_area_id"],
       programs: ["program_group_id"],
     });
+    // Community reads every product and program, if not every field of them.
     expect(team.open).toEqual([
       "boat_classes",
       "crew_positions",
       "organizations",
+      "products",
       "program_areas",
+      "programs",
       "race_teams",
       "schools",
       "sessions",
@@ -81,7 +85,38 @@ describe("effectiveAccess", () => {
   });
 
   it("checks nothing for a user whose rules never limit rows", () => {
-    expect(effectiveAccess(config, ["CRM Writer", "Medical Reader"], fieldsOf)).toBeUndefined();
+    expect(effectiveAccess(config, ["Medical Writer", "Calendar Reader"], fieldsOf)).toBeUndefined();
+  });
+
+  it("restricts a child's private details for a CRM user, but still opens the collections it reads every row of", () => {
+    const crm = accessOf([...COMMUNITY, "CRM Reader", "CRM Reader: adults"]);
+    expect(crm.restricted["people"]).toEqual([
+      "city",
+      "date_of_birth",
+      "email",
+      "phone",
+      "postal_code",
+      "state",
+      "street",
+    ]);
+    expect(crm.restricted["contact_points"]).toEqual(["normalized", "value"]);
+    expect(crm.open).toEqual(expect.arrayContaining(["people", "contact_points", "google_group_memberships"]));
+    // Its contacts it reads only in part, so a filter can't join through them.
+    expect(crm.open).not.toContain("contacts");
+    // Every rule shows a link's id and order, so a lookup by id and the default view's sort pass.
+    expect(crm.restricted["contacts"]).toEqual(["relationship_detail"]);
+    expect(check("contacts", { filter: { id: { _eq: "x" } }, sort: ["contact_order"] }, crm)).toBeUndefined();
+    expect(check("contact_points", { sort: ["person_id.last_name", "kind"] }, crm)).toBeUndefined();
+    expect(check("google_group_memberships", { sort: ["group_id.email", "person_id.last_name"] }, crm)).toBeUndefined();
+    expect(check("people", { filter: { contact_point_links: { value: { _eq: "x" } } } }, crm)).toBe(
+      "contact_points.value",
+    );
+    expect(check("people", { group: ["date_of_birth"], aggregate: { count: ["*"] } }, crm)).toBe(
+      "people.date_of_birth",
+    );
+    expect(check("people", { filter: { my_contacts: { relationship_type: { _eq: "x" } } } }, crm)).toBe(
+      "the relation people.my_contacts",
+    );
   });
 
   it("opens a collection someone reads whole, whatever else they hold", () => {

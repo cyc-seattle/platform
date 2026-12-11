@@ -26,6 +26,9 @@ export interface Plan {
 /** The user policy links to add, the ids of those to remove, and the logins to link to a person. */
 export function plan(input: PlanInput): Plan;
 
+/** `grants` with each granted policy's companions added. `companionsOf` maps a policy's id to its companions' ids. */
+export function withCompanions(grants: PlanInput["grants"], companionsOf: Map<string, string[]>): PlanInput["grants"];
+
 export interface TeamMovesInput {
   users: { id: string; role: string }[];
   /** Each login's person. */

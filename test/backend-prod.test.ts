@@ -94,6 +94,7 @@ const extensions = {
   queryGuard: { policies: { Crew: { people: [{ fields: "*" as const, filtered: false }] } } },
   groupPolicies: {
     grantable: ["CRM Writer"],
+    companions: {},
     roles: ["Community", "Team", "Crew", "Admin"],
     community: "Community",
     team: "Team",

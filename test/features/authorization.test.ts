@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { expect } from "vitest";
-import { describeAccessFeature, onEachScenario, setThey, Step, them } from "./steps/index.ts";
+import { COMPANIONS } from "../../stacks/backend/policies.ts";
+import { describeAccessFeature, expectRefusal, onEachScenario, setThey, Step, them } from "./steps/index.ts";
 import {
   addToGroup,
   createUser,
@@ -9,10 +10,11 @@ import {
   linkLogin,
   newGroup,
   newPerson,
+  policyId,
   userFor,
   type User,
 } from "./steps/logins.ts";
-import { adminCreate, email } from "./steps/rows.ts";
+import { admin, adminCreate, email } from "./steps/rows.ts";
 import { onATeam, type Season } from "./steps/teams.ts";
 
 // The hook that moves families between Community and Team (cyc-seattle/workplace#6 decision 27).
@@ -97,6 +99,18 @@ Step("both of their logins have the {policy} policy", async (_, policy: string) 
   for (const login of logins) {
     await hasPolicies(login.userId, [policy]);
   }
+});
+
+// The policies a group gives with CRM Reader, which the hook links but no group may name.
+Step("an admin makes a group give the policy that comes with CRM Reader", () => {
+  expectRefusal(async () => {
+    const { groupId } = await newGroup();
+    const policy = await policyId(COMPANIONS["CRM Reader"]![0]!);
+    const { status, body } = await (
+      await admin()
+    ).request("POST", "/items/group_policies", { group_id: groupId, policy_id: policy });
+    expect(status, JSON.stringify(body)).toBeGreaterThanOrEqual(400);
+  });
 });
 
 describeAccessFeature("authorization.feature");
