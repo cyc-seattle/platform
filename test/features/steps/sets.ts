@@ -50,7 +50,11 @@ const sets: Record<string, Target[]> = {
     {
       collection: "contacts",
       rows: ["contacts"],
-      fixed: () => ({ subject_id: guardianPersonId, contact_id: row["people"], relationship_type: "emergency" }),
+      fixed: () => ({
+        subject_id: guardianPersonId,
+        contact_id: row["people"],
+        relationship_type: "emergency_contact",
+      }),
     },
     ...plain("contact_points"),
   ],

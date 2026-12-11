@@ -17,6 +17,7 @@ import {
   ADULT_PERSON,
   ADULT_ROWS,
   COMPANIONS,
+  CONTACTS_CHANGED,
   CONTACTS_SHOWN,
   ROW_KEYS,
   companionPolicies,
@@ -154,7 +155,7 @@ describe("the policies a group can give", () => {
     }
     for (const name of ["CRM Reader", "CRM Writer"]) {
       const contacts = named(name).rules.filter(
-        ({ collection, action }) => collection === "contacts" && (action === "read" || action === "delete"),
+        ({ collection, action }) => collection === "contacts" && action === "read",
       );
       expect(contacts.length).toBeGreaterThan(0);
       for (const rule of contacts) {
@@ -169,9 +170,12 @@ describe("the policies a group can give", () => {
     );
     expect(contactWrites.map(({ action }) => action).sort()).toEqual(["create", "update"]);
     for (const rule of contactWrites) expect(rule.validation).toEqual(notGuardian);
-    expect(contactWrites.find(({ action }) => action === "update")!.permissions).toEqual({
-      _and: [{ subject_id: ADULT_PERSON }, notGuardian],
-    });
+    expect(CONTACTS_CHANGED).toEqual({ _and: [{ subject_id: ADULT_PERSON }, notGuardian] });
+    const changes = named("CRM Writer").rules.filter(
+      ({ collection, action }) => collection === "contacts" && (action === "update" || action === "delete"),
+    );
+    expect(changes.map(({ action }) => action).sort()).toEqual(["delete", "update"]);
+    for (const rule of changes) expect(rule.permissions).toEqual(CONTACTS_CHANGED);
     expect(CONTACTS_SHOWN).toEqual({ _or: [{ relationship_type: { _eq: "guardian" } }, { subject_id: ADULT_PERSON }] });
     // A CRM Writer can't move a child's row to an adult to read it.
     for (const [collection, keys] of Object.entries(ROW_KEYS)) {

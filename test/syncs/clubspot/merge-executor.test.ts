@@ -353,11 +353,10 @@ describe("runApprovedPersonMerges", () => {
     expect(tables.get("crew_members")).toEqual([expect.objectContaining({ id: "crew-1", person_id: "person-1" })]);
   });
 
-  it("moves every login from the duplicate onto the keeper, which keeps its own", async () => {
+  it("moves every login from the duplicate onto a keeper with none", async () => {
     const { fetchMock, tables } = makeDirectusStore({
       people: [person("person-1"), person("person-2")],
       directus_users: [
-        { id: "u-1", person_id: "person-1" },
         { id: "u-2a", person_id: "person-2" },
         { id: "u-2b", person_id: "person-2" },
         { id: "u-other", person_id: "person-9" },
@@ -371,7 +370,6 @@ describe("runApprovedPersonMerges", () => {
 
     expect(result).toEqual({ mergesApplied: 1, mergesSkipped: 0 });
     expect(tables.get("directus_users")).toEqual([
-      { id: "u-1", person_id: "person-1" },
       { id: "u-2a", person_id: "person-1" },
       { id: "u-2b", person_id: "person-1" },
       { id: "u-other", person_id: "person-9" },
@@ -379,7 +377,46 @@ describe("runApprovedPersonMerges", () => {
     expect(tables.get("people")).toEqual([expect.objectContaining({ id: "person-1" })]);
   });
 
-  it("keeps the duplicate, and the finding approved, until every login has moved", async () => {
+  // A CRM Writer can rename their own person to a parent's name and approve the finding (cyc-seattle/platform#526).
+  it.each([
+    ["the person with the login is kept", "person-1"],
+    ["the parent is kept", "person-2"],
+  ])(
+    "reopens the finding, without writing anything, when a login would reach a parent's family: %s",
+    async (_, keeper) => {
+      const { fetchMock, tables } = makeDirectusStore({
+        people: [person("person-1"), person("person-2"), person("child-x", { date_of_birth: "2015-05-01" })],
+        directus_users: [{ id: "u-1", person_id: "person-1" }],
+        contacts: [{ id: "c-1", subject_id: "child-x", contact_id: "person-2", relationship_type: "guardian" }],
+        audit_findings: [duplicatePersonFinding({ subject: keeper, detail: GROUP_DETAIL })],
+      });
+      vi.stubGlobal("fetch", fetchMock);
+      const directus = new DirectusClient(baseUrl, token);
+
+      expect(await runApprovedPersonMerges(directus)).toEqual({ mergesApplied: 0, mergesSkipped: 1 });
+      expect(tables.get("people")).toHaveLength(3);
+      expect(tables.get("directus_users")).toEqual([{ id: "u-1", person_id: "person-1" }]);
+      expect(tables.get("contacts")).toEqual([expect.objectContaining({ id: "c-1", contact_id: "person-2" })]);
+      const findings = tables.get("audit_findings") as unknown as AuditFindingRow[];
+      expect(findings).toEqual([expect.objectContaining({ id: "finding-1", status: "open" })]);
+    },
+  );
+
+  it("reopens the finding when one person has a login and the other is in a group", async () => {
+    const { fetchMock, tables } = makeDirectusStore({
+      people: [person("person-1"), person("person-2")],
+      directus_users: [{ id: "u-1", person_id: "person-1" }],
+      group_members: [{ id: "gm-2", person_id: "person-2" }],
+      audit_findings: [duplicatePersonFinding({ subject: "person-1", detail: GROUP_DETAIL })],
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const directus = new DirectusClient(baseUrl, token);
+
+    expect(await runApprovedPersonMerges(directus)).toEqual({ mergesApplied: 0, mergesSkipped: 1 });
+    expect(tables.get("directus_users")).toEqual([{ id: "u-1", person_id: "person-1" }]);
+  });
+
+  it("reopens a merge that stopped partway through moving logins, for an admin to finish", async () => {
     const { fetchMock, tables } = makeDirectusStore({
       people: [person("person-1"), person("person-2")],
       directus_users: [
@@ -405,16 +442,13 @@ describe("runApprovedPersonMerges", () => {
     let findings = tables.get("audit_findings") as unknown as AuditFindingRow[];
     expect(findings).toEqual([expect.objectContaining({ id: "finding-1", status: "approved" })]);
 
+    // Each person now has a login, which a merge can't tell apart from two people's.
     const result = await runApprovedPersonMerges(directus);
 
-    expect(result).toEqual({ mergesApplied: 1, mergesSkipped: 0 });
-    expect(tables.get("directus_users")).toEqual([
-      { id: "u-2a", person_id: "person-1" },
-      { id: "u-2b", person_id: "person-1" },
-    ]);
-    expect(tables.get("people")?.map((row) => row["id"])).toEqual(["person-1"]);
+    expect(result).toEqual({ mergesApplied: 0, mergesSkipped: 1 });
+    expect(tables.get("people")?.map((row) => row["id"])).toEqual(["person-1", "person-2"]);
     findings = tables.get("audit_findings") as unknown as AuditFindingRow[];
-    expect(findings).toEqual([expect.objectContaining({ id: "finding-1", status: "resolved" })]);
+    expect(findings).toEqual([expect.objectContaining({ id: "finding-1", status: "open" })]);
   });
 
   it("leaves a duplicate and reopens the finding when a reference to it remains after the merge", async () => {

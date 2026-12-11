@@ -578,11 +578,14 @@ export const ADULT_ROWS: Record<string, Record<string, unknown>> = {
 export const CONTACTS_SHOWN = { _or: [{ relationship_type: { _eq: "guardian" } }, { subject_id: ADULT_PERSON }] };
 
 /**
- * Community shows a guardian their child's details, so a CRM policy never makes a guardian link, or changes one:
+ * Community shows a guardian their child's details, so a CRM policy never makes, changes or removes a guardian link:
  * the Clubspot sync and admins do. Linking a child to a made-up duplicate of themselves and merging it would get round
  * a check on whose the link is.
  */
 const NOT_GUARDIAN = { relationship_type: { _neq: "guardian" } };
+
+/** The links a CRM Writer changes and deletes: an adult's emergency contacts. */
+export const CONTACTS_CHANGED = { _and: [{ subject_id: ADULT_PERSON }, NOT_GUARDIAN] };
 
 /**
  * Narrows each read and update of a collection with red fields to the fields that aren't red on any row, and a
@@ -593,13 +596,8 @@ function withoutRed(rules: PermissionRuleInput[], schemas: LoadedSchema[]): Perm
   return rules.map((rule) => {
     if (rule.collection === "contacts") {
       if (rule.action === "create") return { ...rule, validation: NOT_GUARDIAN };
-      if (rule.action === "update") {
-        return {
-          ...rule,
-          permissions: { _and: [{ subject_id: ADULT_PERSON }, NOT_GUARDIAN] },
-          validation: NOT_GUARDIAN,
-        };
-      }
+      if (rule.action === "update") return { ...rule, permissions: CONTACTS_CHANGED, validation: NOT_GUARDIAN };
+      if (rule.action === "delete") return { ...rule, permissions: CONTACTS_CHANGED };
       return { ...rule, permissions: CONTACTS_SHOWN };
     }
     const hidden = [

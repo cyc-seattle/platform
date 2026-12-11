@@ -173,12 +173,12 @@ hook gives it with the policy it goes with, and takes it away with it.
 
 A CRM Writer changes a child's other fields, and an admin changes the private ones. Only the companion
 changes whose an email, phone or membership is (`ROW_KEYS`), and only on an adult's row, so a CRM
-Writer can't move a child's to an adult to read it. They change only the links `CONTACTS_SHOWN` shows,
-so a CRM Writer who adds an emergency contact to a child doesn't see it once it's saved: the Data Studio
+Writer can't move a child's to an adult to read it. They read only the links `CONTACTS_SHOWN` shows, and
+change or delete only an adult's emergency contacts (`CONTACTS_CHANGED`), so a CRM Writer who adds an emergency contact to a child doesn't see it once it's saved: the Data Studio
 says it couldn't read the new link back, and only an admin sees it.
 
 Community shows a guardian their child's details and medical information, and everyone in a household
-each other's, so a CRM Writer never makes a guardian link or changes one (`NOT_GUARDIAN`), and never
+each other's, so a CRM Writer never makes, changes or removes a guardian link (`NOT_GUARDIAN`), and never
 changes who's in a household (`people.household_id`, `households.members`). The Clubspot sync and admins do.
 Directus checks a create only against a rule's `validation`, never its row filter, and ANDs every
 policy's, so a Crew member who is also a CRM Writer can't add a guardian link by hand either.
@@ -190,7 +190,10 @@ sign-up form, contact details included, onto whoever it's linked to. A CRM Write
 `unlinked_participant` asks an admin to link it. The Clubspot sync won't merge a group whose
 dates of birth differ, that would put a minor's details on someone who counts as an adult, or that would
 make someone who doesn't count as an adult one, by a date of birth, guardian link or place on Crew they
-take from the others. It reopens the finding instead.
+take from the others. Nor will it merge a group where someone has a login and someone else has a login,
+is someone's guardian or is in a group: the merge would give a login another person's family or groups,
+and a CRM Writer can rename their own person to anyone's name. It reopens the finding instead, and an
+admin merges those by hand.
 
 The query guard refuses a filter, sort, group or aggregate on a private field to a CRM or Crew user
 who isn't on the Crew or Staff role, an adult's included, and a relational filter or sort through

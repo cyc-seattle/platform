@@ -190,6 +190,12 @@ Feature: The CRM
       When they list themselves as the child's parent
       Then the CRM doesn't allow it
 
+    Example: A CRM Writer can't make themselves a child's parent by merging with them
+      Given the child's parent, with no date of birth on file
+      When they give themselves the parent's name, and approve the finding that they're the parent twice
+      And the Clubspot sync runs
+      Then they still aren't the child's parent
+
     Example: A CRM Writer can't join a child's household
       When they put themselves in the child's household
       Then the CRM doesn't allow it

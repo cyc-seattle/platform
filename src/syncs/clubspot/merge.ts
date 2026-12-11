@@ -143,6 +143,8 @@ export interface MergeRelatedData {
   crewMembers: readonly MergePersonReference[];
   /** `directus_users` rows, each a login of someone in the group. */
   logins: readonly MergePersonReference[];
+  /** `group_members` rows: the groups whose policies a member's logins get. */
+  groupMembers: readonly MergePersonReference[];
 }
 
 export interface MergeUpdateStep {
@@ -467,7 +469,24 @@ function mergedCountsAsAdult(people: readonly MergePerson[], related: MergeRelat
   return people.some((person) => countsAsAdult(person, related, asOf));
 }
 
-export type MergeRefusal = "dates_of_birth_differ" | "minor_into_adult" | "child_made_adult";
+/**
+ * Whether a merge would hand someone's login a family or groups it hasn't got: a member has a login, and another member
+ * has one too, is someone's guardian, or is in a group. A login's person decides what it sees (docs/access.md), and a
+ * CRM Writer can rename their own person to anyone's name and approve the finding, so an admin merges these by hand.
+ */
+function accessWouldMove(people: readonly MergePerson[], related: MergeRelatedData): boolean {
+  const grants = (person: MergePerson) =>
+    related.logins.some((login) => login.person_id === person.id) ||
+    related.contacts.some((contact) => contact.contact_id === person.id && contact.relationship_type === "guardian") ||
+    related.groupMembers.some((member) => member.person_id === person.id);
+  return people.some(
+    (withLogin) =>
+      related.logins.some((login) => login.person_id === withLogin.id) &&
+      people.some((other) => other.id !== withLogin.id && grants(other)),
+  );
+}
+
+export type MergeRefusal = "dates_of_birth_differ" | "minor_into_adult" | "child_made_adult" | "access_would_move";
 
 /**
  * Why a group mustn't merge, or null. A merge puts every member's details on the keeper, so merging a minor into an
@@ -489,7 +508,8 @@ export function mergeRefusal(
   const minorDuplicate = duplicates.some((duplicate) => isMinorByDateOfBirth(duplicate, asOf));
   if (minorDuplicate && countsAsAdult(keeper, related, asOf)) return "minor_into_adult";
   const childMember = people.some((person) => !countsAsAdult(person, related, asOf));
-  return childMember && mergedCountsAsAdult(people, related, asOf) ? "child_made_adult" : null;
+  if (childMember && mergedCountsAsAdult(people, related, asOf)) return "child_made_adult";
+  return accessWouldMove(people, related) ? "access_would_move" : null;
 }
 
 /**
