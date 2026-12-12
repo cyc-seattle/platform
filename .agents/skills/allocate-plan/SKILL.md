@@ -93,7 +93,10 @@ For each date, in the part of the plan you're allocating:
    the powerboats". When each program can have its own coach and powerboat, give them to each
    offering's own activities, and add no shared activity on the water. Setup and clean up use no boats
    (`uses_boats` false), unless the notes say a boat goes out then. Travel is the offering's own
-   `travel` activity, in its block.
+   `travel` activity, in its block. Work on days with no offering, such as camp setup the week before
+   Summer camps start, goes in a block of its own with no offerings, which names the program area that
+   pays for it in `program_area_id`: the engine divides its costs among the area's offerings. Leave
+   `program_area_id` empty on a block with offerings, since they pay for it.
 3. **Give each activity its staff**, in `plan_activity_staff`. Start from each program's
    `sailors_per_coach`: an offering's activity needs its participants ÷ its sailors per coach staff,
    rounded up, at the program's own staff level, since a plan doesn't count on a higher level

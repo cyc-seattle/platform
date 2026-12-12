@@ -225,11 +225,15 @@ function calculate(data: CalcData, enrollment: Map<Id, number>, checks = true): 
   checkAreas(ctx);
   const terms = offeringTerms(ctx);
 
-  const { activities, coaching, doubleBooked, allocated } = new Staffing(ctx).run(scheduleActivities(ctx), checks);
+  // The costs of a block a program area pays wait in the booker, with the lines on areas.
+  const booker = new CostCenterBooker(ctx);
+  const { activities, coaching, doubleBooked, allocated } = new Staffing(ctx, booker).run(
+    scheduleActivities(ctx),
+    checks,
+  );
   countDays(ctx, activities);
   bookRevenue(ctx);
 
-  const booker = new CostCenterBooker(ctx);
   bookBudgetLines(ctx, booker);
   bookCapitalItems(ctx, booker);
   bookLaborLines(ctx, booker);

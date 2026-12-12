@@ -238,7 +238,7 @@ export const defaultViews: DefaultView[] = [
   {
     collection: "plan_activity_blocks",
     sort: ["date", "name"],
-    fields: ["date", "name", "plan_id"],
+    fields: ["date", "name", "program_area_id", "plan_id"],
   },
   {
     collection: "plan_activity_staff",

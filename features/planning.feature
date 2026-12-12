@@ -87,7 +87,8 @@ Feature: Plans
   like any other.
   A block groups the activities on one date that share costs, such as Summer Camp on July 13. An
   activity in a block can have no offering, such as Summer Camp's setup, clean up, or the coach
-  boats every camp shares, and the block's offerings share its costs.
+  boats every camp shares, and the block's offerings share its costs. A block with no offerings, such
+  as camp setup the week before Summer camps start, names the program area that pays for it.
   Nothing works out how many coaches or boats a program needs. The planner, or their AI, decides that
   from the program settings and the notes.
 
@@ -825,6 +826,22 @@ Feature: Plans
       When a planner calculates the P&L
       Then the first offering pays $88 of coaches' wages
       And the second offering pays $72 of coaches' wages
+
+  Rule: A block with no offerings, such as camp setup, is paid by the program area it names, like a cost charged to the area
+
+    Example: Camp setup is shared among the camps by their direct costs
+      Given a program area with two offerings, the first with twice the direct costs of the second
+      And a block with no offerings that names the program area, with a setup from 9am to 5pm with 3 coaches paid $20 an hour
+      When a planner calculates the P&L
+      Then the first offering pays $320 of coaches' wages
+      And the second offering pays $160 of coaches' wages
+
+    Example: Camp setup that names no program area costs nothing
+      Given a program area with two offerings, the first with twice the direct costs of the second
+      And a block with no offerings that names no program area, with a setup from 9am to 5pm with 3 coaches paid $20 an hour
+      When a planner calculates the P&L
+      Then the two offerings pay $0 of coaches' wages between them
+      And the planner is warned that the block has no offerings or program area to pay for it
 
   Rule: A cost on an activity, such as food or a van, is the whole amount the planner enters, shared like its staff
 

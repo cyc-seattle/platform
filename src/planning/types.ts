@@ -227,7 +227,7 @@ export interface PlanActivity extends PlanRow {
   block_id: Id | null;
 }
 
-/** Activities on one date whose offerings share the costs of the ones with no offering. */
+/** Activities on one date whose offerings share the costs of the ones with no offering, or, with none, its program area. */
 export interface PlanActivityBlock extends PlanRow {
   date: DateString;
   name: string;
@@ -235,6 +235,8 @@ export interface PlanActivityBlock extends PlanRow {
   on_water_cap?: number | null;
   /** The share of its sailors on the water at once, 0.6 for 60%; all of them when it's empty. */
   on_water_share?: number | null;
+  /** The program area that pays for its activities when it has no offerings, such as Summer for camp setup. */
+  program_area_id?: Id | null;
 }
 
 /** Staff on an activity: a number at one staff level, or a salaried position. */

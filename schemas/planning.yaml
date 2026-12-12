@@ -821,7 +821,7 @@ collections:
       hidden: false
       icon: view_agenda
       item_duplication_fields: null
-      note: Activities on one date whose offerings share the costs of the ones with no offering, such as Summer Camp's setup and powerboats on July 13.
+      note: Activities on one date whose offerings share the costs of the ones with no offering, such as Summer Camp's setup and powerboats on July 13. A block with no offerings, such as camp setup, names the program area that pays for it.
       preview_url: null
       singleton: false
       sort: null
@@ -12004,6 +12004,50 @@ fields:
       has_auto_increment: false
       foreign_key_table: null
       foreign_key_column: null
+  - collection: plan_activity_blocks
+    field: program_area_id
+    type: uuid
+    meta:
+      collection: plan_activity_blocks
+      conditions: null
+      display: related-values
+      display_options:
+        template: "{{name}}"
+      field: program_area_id
+      group: null
+      hidden: false
+      interface: select-dropdown-m2o
+      note: "The program area that pays for the block when it has no offerings, such as Summer for camp setup. Its costs are shared among the area's offerings. Leave it empty when the block has offerings: they pay."
+      options: null
+      readonly: false
+      required: false
+      searchable: true
+      sort: 8
+      special:
+        - m2o
+      translations:
+        - language: en-US
+          translation: Program area
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: program_area_id
+      table: plan_activity_blocks
+      data_type: uuid
+      default_value: null
+      max_length: null
+      numeric_precision: null
+      numeric_scale: null
+      is_nullable: true
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: program_areas
+      foreign_key_column: id
   - collection: plan_activity_staff
     field: id
     type: uuid
@@ -14407,6 +14451,27 @@ relations:
       constraint_name: plan_activity_blocks_plan_id_foreign
       on_update: NO ACTION
       on_delete: CASCADE
+  - collection: plan_activity_blocks
+    field: program_area_id
+    related_collection: program_areas
+    meta:
+      junction_field: null
+      many_collection: plan_activity_blocks
+      many_field: program_area_id
+      one_allowed_collections: null
+      one_collection: program_areas
+      one_collection_field: null
+      one_deselect_action: nullify
+      one_field: null
+      sort_field: null
+    schema:
+      table: plan_activity_blocks
+      column: program_area_id
+      foreign_key_table: program_areas
+      foreign_key_column: id
+      constraint_name: plan_activity_blocks_program_area_id_foreign
+      on_update: NO ACTION
+      on_delete: RESTRICT
   - collection: plan_activity_staff
     field: plan_id
     related_collection: plans
