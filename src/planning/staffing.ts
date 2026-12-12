@@ -11,10 +11,9 @@ import type {
   PlanActivityStaff,
   OfferingInPlan,
   PlanProgram,
-  TimeString,
   WarningSeverity,
 } from "./types.ts";
-import { dayOf, daysOf, minutesOf, nextDay, timesOf } from "./dates.ts";
+import { dayOf, daysOf, nextDay, timesOf } from "./dates.ts";
 import { termName } from "./names.ts";
 
 /** Hours a salaried position coached, by offering id, for the salaried rule. */
@@ -46,15 +45,6 @@ export function capacityOf(offering: OfferingInPlan): number {
   return offering.capacity ?? enrollmentOf(offering);
 }
 
-/** Minutes after midnight, the end past midnight when its activity runs past it. */
-interface Span {
-  start: number;
-  end: number;
-}
-
-/** A staff or boat row with the part of its activity's time it's on for; null when the activity has no times. */
-type Timed<T> = T & { span: Span | null };
-
 /**
  * An activity with what it's given, and the activities whose offerings pay for it: itself, or, for an
  * activity with no offering, its block's activities that have one.
@@ -73,12 +63,14 @@ interface Block {
   start: number | null;
   end: number | null;
   paid_minutes: number;
+  /** When its boats are on the water (cyc-seattle/platform#538); null when it has no times. */
+  water: Times;
   uses_boats: boolean;
-  staff: Timed<PlanActivityStaff>[];
+  staff: PlanActivityStaff[];
   /** Its boats of each class: the organization's own, and every other provider's. */
   boats: BoatsGiven[];
   /** Its boat rows, each with its provider. */
-  boatRows: Timed<PlanActivityBoats>[];
+  boatRows: PlanActivityBoats[];
   /** The activities that pay for it, each with its share of its costs, by its offering's participants. */
   shares: Map<ScheduledActivity, number>;
   /** The activities in `shares`. */
@@ -257,64 +249,16 @@ export class Staffing {
         start: a.start_minutes,
         end: a.end_minutes,
         paid_minutes: a.paid_minutes,
+        water: { start: a.water_start_minutes, end: a.water_end_minutes },
         uses_boats: a.uses_boats,
-        staff: (staff.get(a.stored.id) ?? []).map((r) => this.timed(r, a, "staff on")),
+        staff: staff.get(a.stored.id) ?? [],
         boats: this.byClass(boats.get(a.stored.id) ?? []),
-        boatRows: (boats.get(a.stored.id) ?? []).map((r) => this.timed(r, a, "boats out")),
+        boatRows: boats.get(a.stored.id) ?? [],
         shares,
         members: [...shares.keys()],
       });
     }
     return result;
-  }
-
-  /**
-   * The part of its activity's time a staff or boat row is on for: its own times, or for an empty one, the activity's
-   * start or end (cyc-seattle/platform#538). Times that aren't within the activity's, or don't end after they start,
-   * get a warning, and only the part within it counts. A row's times on an activity with no times don't count.
-   */
-  private timed<T extends PlanActivityStaff | PlanActivityBoats>(row: T, a: ScheduledActivity, what: string): Timed<T> {
-    if (a.start_minutes === null || a.end_minutes === null) return { ...row, span: null };
-    const [from, to] = [a.start_minutes, a.end_minutes];
-    // In an activity that runs past midnight, a time before its start is after midnight.
-    const minutes = (time: TimeString | null | undefined, empty: number) => {
-      if (time == null) return empty;
-      const m = minutesOf(time);
-      return to >= DAY && m < from ? m + DAY : m;
-    };
-    const start = minutes(row.start_time, from);
-    const end = minutes(row.end_time, to);
-    const where = `${activityName(this.ctx, a)} on ${dayOf(a.date)} has ${what} ${timesOf(start, end)}`;
-    const scope = { plan_id: a.stored.plan_id, date: a.date };
-    if (end <= start) {
-      this.ctx.warn(
-        "allocation_outside_activity",
-        `${where}, which ends before it starts. They count for none of it.`,
-        row.id,
-        scope,
-      );
-    } else if (start < from || end > to) {
-      this.ctx.warn(
-        "allocation_outside_activity",
-        `${where}, but it's ${timesOf(from, to)}. Only the time within it counts.`,
-        row.id,
-        scope,
-      );
-    }
-    const inside = Math.min(Math.max(start, from), to);
-    return { ...row, span: { start: inside, end: Math.min(Math.max(end, inside), to) } };
-  }
-
-  /**
-   * Of `n` boats of a class a block uses, those out at the moment `at`: as many as its rows have out then, and any
-   * beyond what its rows give whenever one of them is out. With `ours`, only the organization's rows count as given.
-   */
-  private outAt(block: Block, classId: Id, n: number, at: number | null, ours: boolean): number {
-    const rows = block.boatRows.filter((r) => r.boat_class_id === classId && r.count > 0);
-    const given = rows.filter((r) => !ours || this.ownProviders.has(r.provider_id));
-    const out = sum(given.filter((r) => onAt(r.span, at)).map((r) => r.count));
-    const more = rows.some((r) => onAt(r.span, at)) ? Math.max(0, n - sum(given.map((r) => r.count))) : 0;
-    return Math.min(n, out) + more;
   }
 
   /** Boat rows by class, split into the organization's own and every other provider's. */
@@ -617,8 +561,8 @@ export class Staffing {
 
   /**
    * Charges each provider's day rate for a boat class once a day, for the most of its boats of the class out at
-   * once that day, each row's for its times, shared among the activities that use them by how many each does. A class it has no rate for
-   * is free. The cost is a rental, so it's left out of MTDC (2 CFR 200.1).
+   * once that day, while their activities are on the water, shared among the activities that use them by how many each
+   * does. A class it has no rate for is free. The cost is a rental, so it's left out of MTDC (2 CFR 200.1).
    */
   private bookProviderDays(blocks: Block[]): void {
     const { ctx } = this;
@@ -629,7 +573,7 @@ export class Staffing {
       const used = list.flatMap((block) =>
         block.boatRows.flatMap((b) => {
           const key = `${b.provider_id}:${b.boat_class_id}`;
-          return b.count > 0 && rates.has(key) ? [{ block, key, n: b.count, span: b.span }] : [];
+          return b.count > 0 && rates.has(key) ? [{ block, key, n: b.count }] : [];
         }),
       );
       for (const [key, uses] of groupBy(used, (u) => u.key)) {
@@ -637,7 +581,9 @@ export class Staffing {
         const name = classes.get(rate.boat_class_id)?.name ?? rate.boat_class_id;
         const line = `boat_days:${key}`;
         const lineName = `Boats from ${providers.get(rate.provider_id)?.name ?? "another provider"}: ${name}`;
-        const most = peakOf(uses, edgesOf(uses.map((u) => u.span)), (u, at) => (onAt(u.span, at) ? u.n : 0)).total;
+        const most = peakOf(uses, edgesOf(uses.map((u) => u.block.water)), (u, at) =>
+          onAt(u.block.water, at) ? u.n : 0,
+        ).total;
         const day: Term = {
           key: line,
           formula: { times: [count(most, `${name} days`), money(rate.per_day_cents)] },
@@ -699,9 +645,9 @@ export class Staffing {
     const groups = groupBy(blocks, (b) => b.group);
     const ownedAt = (n: (o: OfferingInPlan) => number) =>
       new Map(blocks.map((b) => [b, this.ownedFor(b, groups.get(b.group)!, onWater(groups.get(b.group)!, n))]));
-    // How many boats of a kind a block has out at a moment, of those it needs of each class.
-    const needAt = (need: Map<Block, Map<Id, number>>) => (b: Block, kind: string, at: number | null) =>
-      sum([...need.get(b)!].filter(([id]) => kindOf(id) === kind).map(([id, n]) => this.outAt(b, id, n, at, true)));
+    // How many boats of a kind a block needs, of those it needs of each class.
+    const needOf = (need: Map<Block, Map<Id, number>>) => (b: Block, kind: string) =>
+      sum([...need.get(b)!].filter(([id]) => kindOf(id) === kind).map(([, n]) => n));
     const atMax = ownedAt((o) => ctx.capacity.get(o.id) ?? 0);
     const expected = ownedAt((o) => ctx.enrollment.get(o.id) ?? 0);
     const organization = ctx.data.organization.name;
@@ -740,9 +686,9 @@ export class Staffing {
     const powerboatsOver = new Set<string>();
     for (const [date, list] of dates) {
       const has = (a: Asset) => hasOn(a, date);
-      const edges = edgesOf(list.flatMap((b) => [b, ...b.boatRows.map((r) => r.span)]));
-      const peak = (used: (b: Block, at: number | null) => number) =>
-        peakOf(list, edges, (b, at) => (onAt(b, at) ? used(b, at) : 0));
+      // A block's boats are out while it's on the water.
+      const edges = edgesOf(list.map((b) => b.water));
+      const peak = (used: (b: Block) => number) => peakOf(list, edges, (b, at) => (onAt(b.water, at) ? used(b) : 0));
       const haveOf = (kind: string) => boats.filter((b) => b.kind === kind && has(b.asset)).length;
       // Boats each check has already borrowed from a class on this date, so none is lent twice.
       const lent = new Map<string, Map<string, number>>();
@@ -755,7 +701,7 @@ export class Staffing {
         kind: string,
         short: number,
         at: { item: Block; n: number }[],
-        used: (b: Block, kind: string, at: number | null) => number,
+        used: (b: Block, kind: string) => number,
         check: string,
         most: (o: OfferingInPlan) => number,
       ) => {
@@ -769,8 +715,7 @@ export class Staffing {
           for (const { id, room } of standIns(block, kind, onWater(groups.get(block.group)!, most))) {
             if (seats <= 0 || own <= 0) break;
             const takes = classes.get(id)!.max_capacity!;
-            const spare =
-              haveOf(id) - peak((b, t) => used(b, id, t)).total - (done.get(id) ?? 0) - (borrowed.get(id) ?? 0);
+            const spare = haveOf(id) - peak((b) => used(b, id)).total - (done.get(id) ?? 0) - (borrowed.get(id) ?? 0);
             const n = Math.min(spare, Math.ceil(Math.min(seats, own, room) / takes));
             if (n <= 0) continue;
             borrowed.set(id, (borrowed.get(id) ?? 0) + n);
@@ -783,12 +728,8 @@ export class Staffing {
         lent.set(check, done);
         return true;
       };
-      const given = (b: Block, kind: string, at: number | null) =>
-        sum(
-          b.boatRows
-            .filter((r) => kindOf(r.boat_class_id) === kind && this.ownProviders.has(r.provider_id) && onAt(r.span, at))
-            .map((r) => r.count),
-        );
+      const given = (b: Block, kind: string) =>
+        sum(b.boats.filter((x) => kindOf(x.boat_class_id) === kind).map((x) => x.ours));
       // One for the organization, about what's short, at the moment the most are out, in each plan out then.
       const shortage = (kind: string, most: Peak<Block>, detail: string, severity: WarningSeverity) => ({
         date: date as DateString,
@@ -803,7 +744,7 @@ export class Staffing {
       );
       for (const kind of kinds) {
         const have = haveOf(kind);
-        const out = peak((b, at) => given(b, kind, at));
+        const out = peak((b) => given(b, kind));
         if (out.total > have && !covered(kind, out.total - have, out.at, given, "given", () => Infinity)) {
           over.push(shortage(kind, out, `${countIn(out.total, kind)} out at once.`, "warning"));
           if (kind === POWERBOATS) powerboatsOver.add(date);
@@ -817,8 +758,8 @@ export class Staffing {
           check: string,
           most: (o: OfferingInPlan) => number,
         ) => {
-          const needed = needAt(need);
-          const top = peak((b, at) => needed(b, kind, at));
+          const needed = needOf(need);
+          const top = peak((b) => needed(b, kind));
           if (top.total <= have) return false;
           if (covered(kind, top.total - have, top.at, needed, check, most)) return false;
           tooFew.push(shortage(kind, top, `${countIn(top.total, kind)} needed ${when}.`, severity));
@@ -865,10 +806,10 @@ export class Staffing {
   }
 
   /**
-   * Warns when, at some moment, a block's activities under way have fewer staff on than their programs'
-   * `sailors_per_coach` need for the participants expected then. Staff are on for their rows' times. Staff are hired to match enrollment, so
-   * there's no check of every offering full. Any staff on them count, salaried or not, and travel, setup
-   * and clean up need none. A program with no `sailors_per_coach` needs none.
+   * Warns when, at some moment, a block's activities under way have fewer staff than their programs'
+   * `sailors_per_coach` need for the participants expected then. Staff are on for their activity's whole time. Staff
+   * are hired to match enrollment, so there's no check of every offering full. Any staff on them count, salaried or
+   * not, and travel, setup and clean up need none. A program with no `sailors_per_coach` needs none.
    */
   private checkStaff(blocks: Block[], programs: Map<Id, PlanProgram>): void {
     const { ctx } = this;
@@ -885,11 +826,9 @@ export class Staffing {
             return perCoach == null || perCoach <= 0 ? 0 : most(o) / perCoach;
           }),
         );
-      const has = (at: Block[], moment: number | null) =>
-        sum(at.flatMap((b) => b.staff.map((s) => (onAt(s.span, moment) ? Math.max(0, s.count) : 0))));
+      const has = (at: Block[]) => sum(at.flatMap((b) => b.staff.map((s) => Math.max(0, s.count))));
       const expected = onWater(list, (o) => ctx.enrollment.get(o.id) ?? 0);
-      const edges = edgesOf(list.flatMap((b) => b.staff.map((s) => s.span)));
-      for (const r of shortRanges(list, (at) => needed(at, expected), has, edges)) {
+      for (const r of shortRanges(list, (at) => needed(at, expected), has)) {
         found.push({
           date: list[0]!.date,
           subject: list[0]!.group,
@@ -904,14 +843,14 @@ export class Staffing {
   }
 
   /**
-   * Warns when too few powerboats are on the water for the sailboats there, each row's boats out for its times. A
-   * block's powerboats cover only its own sailboats, since the plan doesn't say where a block is. At each moment of a date, a block's activities on the
-   * water then need, together, Σ (each one's sailboats ÷ its strictest program's `sailboats_per_powerboat`), rounded
-   * up, and it's short when that's more than the powerboats it's given: an error, for the sailboats the participants
-   * expected need. Powerboats given grow with enrollment, as staff do, so with every offering full, every block out
-   * at once is checked together only against the powerboats the organization has: one warning for the organization,
-   * unless `over` already has the date for powerboats given beyond it. A program with no ratio needs none, with a data
-   * warning.
+   * Warns when too few powerboats are on the water for the sailboats there, each activity's boats out for its on-water
+   * times. A block's powerboats cover only its own sailboats, since the plan doesn't say where a block is. At each
+   * moment of a date, a block's activities on the water then need, together, Σ (each one's sailboats ÷ its strictest
+   * program's `sailboats_per_powerboat`), rounded up, and it's short when that's more than the powerboats it's given:
+   * an error, for the sailboats the participants expected need. Powerboats given grow with enrollment, as staff do,
+   * so with every offering full, every block out at once is checked together only against the powerboats the
+   * organization has: one warning for the organization, unless `over` already has the date for powerboats given
+   * beyond it. A program with no ratio needs none, with a data warning.
    */
   private checkPowerboats(blocks: Block[], programs: Map<Id, PlanProgram>, over: Set<string>): void {
     const { ctx } = this;
@@ -932,16 +871,17 @@ export class Staffing {
         if (!block.uses_boats) return [];
         const offerings = offeringsIn(block);
         const group = groups.get(block.group)!;
-        const fullBoats = this.sailboatsFor(
-          block,
-          this.participantsFor(
+        const full = sum(
+          this.sailboatsFor(
             block,
-            group,
-            onWater(group, (o) => ctx.capacity.get(o.id) ?? 0),
-          ),
-          true,
+            this.participantsFor(
+              block,
+              group,
+              onWater(group, (o) => ctx.capacity.get(o.id) ?? 0),
+            ),
+            true,
+          ).values(),
         );
-        const full = sum(fullBoats.values());
         const powered = block.boats.filter((b) => isPowerboat(b.boat_class_id));
         const given = sum(powered.map((b) => b.ours + b.others));
         if (full === 0 && given === 0) return [];
@@ -970,39 +910,27 @@ export class Staffing {
           ),
           false,
         );
-        // Each class's boats out at a moment, of those it has.
-        const outAt = (boats: Map<Id, number>, at: number | null) =>
-          new Map([...boats].map(([id, n]) => [id, this.outAt(block, id, n, at, false)]));
-        const out = (boats: Map<Id, number>, at: number | null) => sum(outAt(boats, at).values());
-        const powerboatRows = block.boatRows.filter((r) => isPowerboat(r.boat_class_id));
         return [
           {
-            start: block.start,
-            end: block.end,
+            // Its boats are out while it's on the water.
+            ...block.water,
             block,
-            given: (at: number | null) => sum(powerboatRows.filter((r) => onAt(r.span, at)).map((r) => r.count)),
+            given,
             // Other providers' powerboats stay as given when every offering fills, as their sailboats do.
-            lent: (at: number | null) =>
-              sum(
-                powerboatRows
-                  .filter((r) => !this.ownProviders.has(r.provider_id) && onAt(r.span, at))
-                  .map((r) => r.count),
-              ),
+            lent: sum(powered.map((b) => b.others)),
             ratio,
-            sailboats: (at: number | null) => (ratio === null ? new Map<Id, number>() : outAt(sailboats, at)),
-            expected: (at: number | null) => (ratio === null ? 0 : out(sailboats, at) / ratio),
-            full: (at: number | null) => (ratio === null ? 0 : out(fullBoats, at) / ratio),
+            sailboats: ratio === null ? new Map<Id, number>() : sailboats,
+            expected: ratio === null ? 0 : sum(sailboats.values()) / ratio,
+            full: ratio === null ? 0 : full / ratio,
           },
         ];
       });
-      const edges = edgesOf(on.flatMap((b) => b.block.boatRows.map((r) => r.span)));
       type On = (typeof on)[number];
       // Each class's sailboats at a ratio, and the powerboats they need: "10 SailQubes at 8 per powerboat (1.25)".
-      const terms = (at: On[], moment: number | null) => {
+      const terms = (at: On[]) => {
         const shares = new Map<string, { id: Id; n: number; ratio: number }>();
         for (const b of at) {
-          for (const [id, n] of b.sailboats(moment)) {
-            if (n === 0) continue;
+          for (const [id, n] of b.sailboats) {
             const key = `${id}|${b.ratio}`;
             const share = shares.get(key) ?? { id, n: 0, ratio: b.ratio! };
             share.n += n;
@@ -1019,16 +947,15 @@ export class Staffing {
         const first = own[0]!.block;
         const ranges = shortRanges(
           own,
-          (at, moment) => sum(at.map((b) => b.expected(moment))),
-          (at, moment) => sum(at.map((b) => b.given(moment))),
-          edges,
+          (at) => sum(at.map((b) => b.expected)),
+          (at) => sum(at.map((b) => b.given)),
         );
         for (const r of ranges) {
           found.push({
             date,
             subject: first.group,
             times: timesOf(r.start, r.end),
-            detail: `${first.name} needs ${powerboatsIn(r.needed)} and has ${r.given}: ${listOf(terms(r.peak, r.moment))}.`,
+            detail: `${first.name} needs ${powerboatsIn(r.needed)} and has ${r.given}: ${listOf(terms(r.peak))}.`,
             severity: "error",
             plans: new Set(r.at.map((b) => b.block.plan_id)),
           });
@@ -1038,9 +965,8 @@ export class Staffing {
       if (have === 0 || over.has(date)) continue;
       const fleet = shortRanges(
         on,
-        (at, moment) => sum(at.map((b) => b.full(moment))),
-        (at, moment) => have + sum(at.map((b) => b.lent(moment))),
-        edges,
+        (at) => sum(at.map((b) => b.full)),
+        (at) => have + sum(at.map((b) => b.lent)),
       );
       for (const r of fleet) {
         const more = r.given - have;
@@ -1060,17 +986,17 @@ export class Staffing {
   }
 
   /**
-   * Warns when a salaried position coaches two blocks at once, each for its row's times. It's still charged to
+   * Warns when a salaried position coaches two blocks whose times overlap. It's still charged to
    * both. Returns each position's double-booked hours and dates.
    */
   private checkDoubleBooked(blocks: Block[]): Map<Id, DoubleBooked> {
-    const byDay = new Map<string, Coached[]>();
+    const byDay = new Map<string, Block[]>();
     // Setup and clean up, and an activity with no offering or times, never clash, as they didn't when they were a block's.
     for (const b of blocks.filter((b) => !aroundOnly(b) && !(b.activity.offering === null && b.start === null))) {
       for (const s of b.staff) {
         if (s.position_id == null || s.count <= 0) continue;
         const id = `${s.position_id}|${b.date}`;
-        byDay.set(id, [...(byDay.get(id) ?? []), { name: b.name, plan_id: b.plan_id, ...(s.span ?? NO_TIMES) }]);
+        byDay.set(id, [...(byDay.get(id) ?? []), b]);
       }
     }
     const names = new Map(this.ctx.data.plan_salaried_positions.map((p) => [p.id, p.name]));
@@ -1135,14 +1061,15 @@ export class Staffing {
 
     for (const block of byDate(blocks)) {
       const scope = { plan_id: block.plan_id, date: block.date };
+      // Staff are paid for the whole activity, and its boats are out while it's on the water.
+      const paidHours = block.paid_minutes / 60;
+      const waterHours = minutesIn(block.water) / 60;
 
       const wageTerms: Term[] = [];
       // The hours paid at more than $0, which a payroll tax by the hour is charged on.
       let paid = 0;
       for (const s of block.staff) {
         if (s.count <= 0) continue;
-        // Staff are paid for their row's times.
-        const paidHours = minutesIn(s.span) / 60;
         if (s.position_id != null) {
           const position = positions.get(s.position_id);
           if (s.pay === "hourly") {
@@ -1215,13 +1142,7 @@ export class Staffing {
 
       for (const b of block.boats) {
         const rate = boatRates.get(b.boat_class_id);
-        // The organization's boats cost their upkeep for the times their rows have them out.
-        const boatHours = sum(
-          block.boatRows
-            .filter((r) => r.boat_class_id === b.boat_class_id && this.ownProviders.has(r.provider_id))
-            .map((r) => (Math.max(0, r.count) * minutesIn(r.span)) / 60),
-        );
-        if (rate === undefined || !block.uses_boats || boatHours <= 0) continue;
+        if (rate === undefined || b.ours <= 0 || !block.uses_boats || waterHours <= 0) continue;
         const boatClass = boatClasses.get(b.boat_class_id);
         const upkeep = rate.maintenance_per_boat_hour_cents + (rate.fuel_per_hour_cents ?? 0);
         if (upkeep === 0) continue;
@@ -1232,7 +1153,10 @@ export class Staffing {
             {
               key: `boats:${b.boat_class_id}`,
               formula: {
-                times: [count(boatHours, `${boatClass?.name ?? "boat"} hours`), money(upkeep, "fuel and upkeep")],
+                times: [
+                  count(b.ours * waterHours, `${boatClass?.name ?? "boat"} hours`),
+                  money(upkeep, "fuel and upkeep"),
+                ],
               },
               adds: 0,
             },
@@ -1385,28 +1309,25 @@ interface ShortRange<T> {
   needed: number;
   given: number;
   at: T[];
-  /** Those out at the moment the most is needed, and that moment. */
+  /** Those out at the moment the most is needed. */
   peak: T[];
-  moment: number | null;
 }
 
 /**
  * The spans of a date when the activities out then need more, together, than they're given, each with
  * the most needed in it, rounded up, and what was given at that moment. One with no times is out all day.
- * `edges` are the other moments what they're given can change, such as when a row's staff start.
  */
 function shortRanges<T extends Times>(
   out: T[],
-  need: (at: T[], moment: number | null) => number,
-  given: (at: T[], moment: number | null) => number,
-  edges: number[] = [],
+  need: (at: T[]) => number,
+  given: (at: T[]) => number,
 ): ShortRange<T>[] {
   const result: ShortRange<T>[] = [];
   let last: ShortRange<T> | undefined;
-  for (const span of slicesOf([...edgesOf(out), ...edges])) {
+  for (const span of slicesOf(edgesOf(out))) {
     const at = out.filter((o) => onAt(o, span.start));
-    const needed = Math.ceil(need(at, span.start) - 1e-9);
-    const has = given(at, span.start);
+    const needed = Math.ceil(need(at) - 1e-9);
+    const has = given(at);
     if (needed <= has) {
       last = undefined;
       continue;
@@ -1414,10 +1335,10 @@ function shortRanges<T extends Times>(
     if (last !== undefined && last.end === span.start) {
       last.end = span.end;
       for (const o of at) if (!last.at.includes(o)) last.at.push(o);
-      if (needed > last.needed) Object.assign(last, { needed, given: has, peak: at, moment: span.start });
+      if (needed > last.needed) Object.assign(last, { needed, given: has, peak: at });
       continue;
     }
-    last = { ...span, needed, given: has, at: [...at], peak: at, moment: span.start };
+    last = { ...span, needed, given: has, at: [...at], peak: at };
     result.push(last);
   }
   return result;
@@ -1429,8 +1350,6 @@ function overlaps(x: Times, y: Times): boolean {
   return x.start < y.end && y.start < x.end;
 }
 
-const DAY = 24 * 60;
-
 /** A start and end in minutes after midnight, either null when there are no times. */
 interface Times {
   start: number | null;
@@ -1439,21 +1358,15 @@ interface Times {
 
 const NO_TIMES: Times = { start: null, end: null };
 
-/** A salaried position on a block, for its row's times. */
-interface Coached extends Times {
-  name: string;
-  plan_id: Id;
-}
-
 /** Whether something is on at the moment `at`. One with no times, or at a moment of a day with none, is on all day. */
 function onAt(times: Times | null, at: number | null): boolean {
   if (times === null || times.start === null || times.end === null || at === null) return true;
   return times.start <= at && at < times.end;
 }
 
-/** The minutes in a row's times; none when its activity has no times. */
-function minutesIn(span: Span | null): number {
-  return span === null ? 0 : span.end - span.start;
+/** The minutes in some times; none when there are none. */
+function minutesIn(times: Times): number {
+  return times.start === null || times.end === null ? 0 : times.end - times.start;
 }
 
 /** Every start and end among `times`. */

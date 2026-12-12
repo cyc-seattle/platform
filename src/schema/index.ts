@@ -862,8 +862,12 @@ export interface PlanActivities {
   date: string;
   start_time: string | null;
   end_time: string | null;
-  /** No longer used, and going away. Each boat row's times say when its boats are out. */
+  /** No longer used, and going away. The on and off the water times say when its boats are out. */
   on_water_minutes: number | null;
+  /** When its boats go on the water, if after it starts. Empty means its start. */
+  on_water_start_time: string | null;
+  /** When its boats come off the water, if before it ends. Empty means its end. */
+  on_water_end_time: string | null;
   kind: "practice" | "regatta" | "clinic" | "travel" | "setup" | "clean_up";
   uses_boats: boolean;
   /** The block whose offerings share the costs of its activities with no offering, such as their setup. */
@@ -895,10 +899,6 @@ export interface PlanActivityBoats {
   count: number;
   /** Who supplies these boats, from the Operations Plan's boat providers. */
   provider_id: string | PlanBoatProviders;
-  /** When these boats go out, if after the activity starts. Empty means its start. */
-  start_time: string | null;
-  /** When these boats come back, if before the activity ends. Empty means its end. */
-  end_time: string | null;
 }
 
 /** A cost of an activity, such as airfare, lodging, miles, an entry fee or food: the whole amount. */
@@ -933,10 +933,6 @@ export interface PlanActivityStaff {
   count: number;
   /** For a salaried position: out of their salary, or by the hour at their own hourly rate, on top of it. */
   pay: "salary" | "hourly" | null;
-  /** When these staff start, if after the activity starts. Empty means its start. */
-  start_time: string | null;
-  /** When these staff finish, if before the activity ends. Empty means its end. */
-  end_time: string | null;
 }
 
 /** What one of a provider's boats of a class costs a day. A class with no rate is free. */

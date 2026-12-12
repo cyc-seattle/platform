@@ -865,6 +865,25 @@ Step(
   },
 );
 Step(
+  "an offering with a practice from {times}, on the water from {times}, in a block with {count} of the organization's {boats}",
+  async (_, times: string, water: string, count: string, boats: string) => {
+    const offering = await offeringOf(undefined, 1);
+    const plan = offering["plan_id"] as string;
+    const block = await p.block(plan, JUNE);
+    const [on, off] = span(water);
+    const [practice] = await p.activities(offering, [JUNE], ...span(times), {
+      block_id: block,
+      uses_boats: true,
+      on_water_start_time: on,
+      on_water_end_time: off,
+    });
+    await p.given("plan_activity_boats", plan, practice!.id, {
+      boat_class_id: await boatClass(boats),
+      count: Number(count),
+    });
+  },
+);
+Step(
   "an offering with a practice from {times}, in a block with {count} of the organization's {boats} and {count} {boats} from the regatta host",
   async (_, times: string, count: string, boats: string, lent: string, theirs: string) => {
     await blockOf([await offeringOf(undefined, 1)], times, {

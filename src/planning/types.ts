@@ -218,8 +218,9 @@ export interface PlanActivity extends PlanRow {
   date: DateString;
   start_time: TimeString | null;
   end_time: TimeString | null;
-  /** The engine ignores it: each boat row's times say when its boats are out (cyc-seattle/platform#538). */
-  on_water_minutes?: number | null;
+  /** When its boats go on and come off the water, within its times; empty means its start or end. */
+  on_water_start_time?: TimeString | null;
+  on_water_end_time?: TimeString | null;
   kind: ActivityKind;
   uses_boats: boolean;
   /** The block whose offerings share its costs, if any. */
@@ -246,9 +247,6 @@ export interface PlanActivityStaff extends PlanRow {
   count: number;
   /** How a salaried position is paid for the activity: out of its salary (the default), or by the hour at its own rate. */
   pay: "salary" | "hourly" | null;
-  /** When they start and finish, within the activity's times; empty means the activity's start or end. */
-  start_time?: TimeString | null;
-  end_time?: TimeString | null;
 }
 
 /** Boats of one class on an activity, and who supplies them. */
@@ -258,9 +256,6 @@ export interface PlanActivityBoats extends PlanRow {
   /** In the Operations Plan's `plan_boat_providers`. */
   provider_id: Id;
   count: number;
-  /** When the boats go out and come back, within the activity's times; empty means the activity's start or end. */
-  start_time?: TimeString | null;
-  end_time?: TimeString | null;
 }
 
 /**
