@@ -32,10 +32,11 @@ function costCenterOf(b: PlanSalariedBooking): { type: CostCenterType; key: Id }
 }
 
 /**
- * Charges each salaried position's salary to what its hours are allocated to: the offerings it coaches on salary, and
- * the products, program areas and pools its hours are booked to. Each gets salary × its hours ÷ all of them, so the
- * charges add up to the salary. Its coaching share is then split among the offerings it coached by their hours. A
- * position with no hours allocated stays on the organization, with an error.
+ * Charges each salaried position's salary to what its hours are allocated to: the offerings it coaches on salary, the
+ * program areas of blocks with no offerings it works, and the products, program areas and pools its hours are booked
+ * to. Each gets salary × its hours ÷ all of them, so the charges add up to the salary. Its coaching share is then split
+ * among the offerings and areas it coached by their hours. A position with no hours allocated stays on the
+ * organization, with an error.
  */
 export function bookSalaries(
   ctx: Context,
@@ -51,13 +52,21 @@ export function bookSalaries(
   for (const position of ctx.data.plan_salaried_positions) {
     const salary = position.annual_salary_cents;
 
-    const byOffering = new Map<Id, number>();
+    // By offering, or by program area for a block with no offerings (cyc-seattle/platform#542).
+    const byCenter = new Map<string, { type: "offering" | "program_area"; key: Id; hours: number }>();
     for (const c of coaching) {
       if (c.position_id !== position.id || c.pay !== "salary") continue;
-      byOffering.set(c.offering_id, (byOffering.get(c.offering_id) ?? 0) + c.hours);
+      const center =
+        c.offering_id !== null
+          ? { type: "offering" as const, key: c.offering_id }
+          : { type: "program_area" as const, key: c.program_area_id! };
+      const id = `${center.type}:${center.key}`;
+      byCenter.set(id, { ...center, hours: (byCenter.get(id)?.hours ?? 0) + c.hours });
     }
-    const offeringHours = [...byOffering].map(([key, h]) => [key, hoursOf(h)] as const).filter(([, h]) => h > 0);
-    const coachingHours = hoursOf(offeringHours.reduce((t, [, h]) => t + h, 0));
+    const coachedHours = [...byCenter.values()]
+      .map((c) => ({ ...c, hours: hoursOf(c.hours) }))
+      .filter((c) => c.hours > 0);
+    const coachingHours = hoursOf(coachedHours.reduce((t, c) => t + c.hours, 0));
     const bookings = ctx.data.plan_salaried_bookings
       .filter((b) => b.position_id === position.id)
       .flatMap((b) => {
@@ -132,26 +141,26 @@ export function bookSalaries(
     const coachingSteps = coachingTerm === null ? [] : termSteps(coachingTerm, coachingCents);
     if (coachingTerm !== null && coachingCents !== 0) {
       const offeringShares =
-        offeringHours.length === 1
+        coachedHours.length === 1
           ? [coachingTerm]
           : splitTerms(
               coachingCents,
-              offeringHours.map(([, h]) => ({
+              coachedHours.map(({ hours }) => ({
                 key: `salary:${position.id}:coaching`,
                 formula: {
-                  times: [money(coachingCents, "coaching"), count(h, "hours")],
+                  times: [money(coachingCents, "coaching"), count(hours, "hours")],
                   per: [count(coachingHours, "hours")],
                 },
                 detail: coachingSteps,
               })),
             );
       offeringShares.forEach((term, i) => {
-        const [offering, hours] = offeringHours[i]!;
+        const { type, key, hours } = coachedHours[i]!;
         booker.add({
-          cost_center_type: "offering",
-          cost_center_id: offering,
+          cost_center_type: type,
+          cost_center_id: key,
           account_id: account,
-          function: ctx.functionFor(account, null, "offering"),
+          function: ctx.functionFor(account, null, type),
           line_key: `salary:${position.id}:coaching`,
           line_name: `${position.name}: coaching`,
           terms: [term],

@@ -931,6 +931,24 @@ Step(
     }
   },
 );
+/** Camp setup on a June day: a block with no offerings, naming `area` or none, with one setup given its coaches. */
+async function campSetup(area: string | null, times: string, count: string, money: string): Promise<void> {
+  const plan = p.areaPlan(p.areas[0]!);
+  const block = await p.block(plan, JUNE, "Camp Setup", { program_area_id: area });
+  const setup = await p.shared(plan, block, JUNE, ...span(times), { kind: "setup" });
+  await p.given("plan_activity_staff", plan, setup, (await coachesPaid(count, money)).staff[0]!);
+}
+Step(
+  "a block with no offerings that names the program area, with a setup from {times} with {count} coaches paid {money} an hour",
+  (_, times: string, count: string, money: string) => campSetup(p.areas[0]!, times, count, money),
+);
+Step(
+  "a block with no offerings that names no program area, with a setup from {times} with {count} coaches paid {money} an hour",
+  (_, times: string, count: string, money: string) => campSetup(null, times, count, money),
+);
+Step("the planner is warned that the block has no offerings or program area to pay for it", () => {
+  expect(warning("block_without_payer")).toBeDefined();
+});
 Step(
   "an offering with an overnight from {times}, with food that costs {money}",
   async (_, times: string, money: string) => {

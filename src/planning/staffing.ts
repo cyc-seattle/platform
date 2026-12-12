@@ -1,4 +1,5 @@
 import type { Context, EntryInput, WarningScope } from "./context.ts";
+import type { CostCenterBooker } from "./lines.ts";
 import { count, explainTerms, mergeTerms, money, splitTerms, termCents, termSteps, type Term } from "./explain.ts";
 import { activityName, AROUND, type ScheduledActivity } from "./activities.ts";
 import type {
@@ -16,10 +17,12 @@ import type {
 import { dayOf, daysOf, nextDay, timesOf } from "./dates.ts";
 import { termName } from "./names.ts";
 
-/** Hours a salaried position coached, by offering id, for the salaried rule. */
+/** Hours a salaried position coached, on an offering or, in a block with none, its program area. */
 export interface SalariedCoaching {
   position_id: Id;
-  offering_id: Id;
+  /** Null when the hours are on a block's program area. */
+  offering_id: Id | null;
+  program_area_id?: Id | null;
   hours: number;
   /** `salary` hours are charged at the salary's hourly equivalent; `hourly` ones are paid as wages. */
   pay: "salary" | "hourly";
@@ -75,6 +78,8 @@ interface Block {
   shares: Map<ScheduledActivity, number>;
   /** The activities in `shares`. */
   members: ScheduledActivity[];
+  /** The program area that pays for it, in a block with no offerings (cyc-seattle/platform#542). */
+  area: Id | null;
 }
 
 /** An activity's boats of one class, the organization's own and every other provider's. */
@@ -176,8 +181,12 @@ export class Staffing {
   /** The providers whose boats are the organization's own. */
   private readonly ownProviders: Set<Id>;
 
-  constructor(ctx: Context) {
+  /** Takes the costs a program area pays, to divide among its offerings once theirs are in. */
+  private readonly booker: CostCenterBooker;
+
+  constructor(ctx: Context, booker: CostCenterBooker) {
     this.ctx = ctx;
+    this.booker = booker;
     this.ownProviders = new Set(ctx.data.plan_boat_providers.filter((p) => p.owned_by_organization).map((p) => p.id));
   }
 
@@ -221,6 +230,9 @@ export class Staffing {
       if (row !== undefined) members.set(row.id, [...(members.get(row.id) ?? []), a]);
     }
 
+    const areas = new Map<Id, Id | null>();
+    for (const [id, list] of members) areas.set(id, this.areaOf(rows.get(id)!, list));
+
     const result = new Map<Id, Block>();
     for (const [a, row] of blockOf) {
       let shares: Map<ScheduledActivity, number>;
@@ -256,9 +268,45 @@ export class Staffing {
         boatRows: boats.get(a.stored.id) ?? [],
         shares,
         members: [...shares.keys()],
+        area: a.offering === null ? (areas.get(row!.id) ?? null) : null,
       });
     }
     return result;
+  }
+
+  /**
+   * The program area that pays for a block's activities with no offering: its own, when none of its activities has an
+   * offering. A block with offerings shares its costs among them, and one with neither costs nothing.
+   */
+  private areaOf(row: PlanActivityBlock, list: ScheduledActivity[]): Id | null {
+    const scope = { plan_id: row.plan_id, date: row.date };
+    const area = row.program_area_id ?? null;
+    const name = area === null ? undefined : this.ctx.areas.get(area)?.name;
+    if (list.some((a) => a.offering !== null)) {
+      if (area !== null) {
+        this.ctx.warn(
+          "block_area_ignored",
+          `${row.name} names ${name ?? "a program area"}, but its own offerings share its costs, so ` +
+            `${name ?? "the area"} doesn't.`,
+          row.id,
+          scope,
+        );
+      }
+      return null;
+    }
+    if (area !== null && name === undefined) {
+      this.ctx.warn("unknown_cost_center", `${row.name}'s program area ${area} isn't in the plan.`, row.id, scope);
+    }
+    if (area === null || name === undefined) {
+      this.ctx.warn(
+        "block_without_payer",
+        `${row.name} on ${dayOf(row.date)} has no offerings or program area, so its activities cost nothing.`,
+        row.id,
+        scope,
+      );
+      return null;
+    }
+    return area;
   }
 
   /** Boat rows by class, split into the organization's own and every other provider's. */
@@ -474,12 +522,19 @@ export class Staffing {
   /** Costs on activities several offerings share, by line and offerings, to split once they're all in. */
   private readonly shared = new Map<
     string,
-    { input: Omit<EntryInput, "terms" | "cost_center_id">; terms: Term[]; weights: Map<Id, number>; hours: number }
+    {
+      input: Omit<EntryInput, "terms" | "cost_center_id">;
+      terms: Term[];
+      weights: Map<Id, number>;
+      hours: number;
+      area: Id | null;
+    }
   >();
 
   /**
    * Books a cost on an activity: on its offering, or, for an activity its block's offerings share, with the rest of
-   * the same line those offerings share, which `bookShared` splits among them.
+   * the same line those offerings share, which `bookShared` splits among them. One its block's program area pays goes
+   * with the rest of that area's line.
    */
   private book(
     block: Block,
@@ -490,6 +545,11 @@ export class Staffing {
     { wages = false, paidHours = 0, excludedFromMtdc = false } = {},
   ): void {
     if (terms.length === 0 || account === undefined) return;
+    if (block.area !== null) {
+      // An area's offerings get one line for each of its blocks, so a statement says what it's for.
+      line = `block:${block.block!.id}:${line}`;
+      name = `${block.name}: ${name}`;
+    }
     const input = {
       cost_center_type: "offering" as const,
       account_id: account,
@@ -505,14 +565,19 @@ export class Staffing {
     }
     const weights = new Map<Id, number>();
     for (const m of block.members) weights.set(m.offering!.id, this.ctx.enrollment.get(m.offering!.id) ?? 0);
-    const id = [line, account, excludedFromMtdc, ...[...weights].sort(([a], [b]) => a.localeCompare(b)).flat()].join(
-      "|",
-    );
+    const id = [
+      line,
+      account,
+      excludedFromMtdc,
+      block.area ?? "",
+      ...[...weights].sort(([a], [b]) => a.localeCompare(b)).flat(),
+    ].join("|");
     const group = this.shared.get(id) ?? {
       input: { ...input, line_key: line, paid_hours: 0 },
       terms: [],
       weights,
       hours: 0,
+      area: block.area,
     };
     group.terms.push(...terms);
     group.hours += paidHours;
@@ -521,10 +586,22 @@ export class Staffing {
 
   /**
    * Splits each line of shared activities' costs among the offerings that share them, by target enrollment, or evenly
-   * when none has any, with the rounding on the last.
+   * when none has any, with the rounding on the last. A program area's line goes to the booker, which divides it among
+   * the area's offerings by MTDC.
    */
   private bookShared(): void {
-    for (const { input, terms, weights, hours } of this.shared.values()) {
+    for (const { input, terms, weights, hours, area } of this.shared.values()) {
+      if (area !== null) {
+        this.booker.add({
+          ...input,
+          cost_center_type: "program_area",
+          cost_center_id: area,
+          line_key: input.line_key,
+          terms,
+          paid_hours: hours,
+        });
+        continue;
+      }
       const merged = mergeTerms(terms);
       const total = merged.reduce((t, term) => t + termCents(term), 0);
       if (total === 0) continue;
@@ -1100,6 +1177,16 @@ export class Staffing {
                 wages: hours * share * (rate ?? 0),
               });
             }
+            if (block.area !== null) {
+              coaching.push({
+                position_id: s.position_id,
+                offering_id: null,
+                program_area_id: block.area,
+                hours,
+                pay: "hourly",
+                wages: hours * (rate ?? 0),
+              });
+            }
           } else {
             const hours = s.count * paidHours;
             for (const [a, share] of block.shares) {
@@ -1107,6 +1194,16 @@ export class Staffing {
                 position_id: s.position_id,
                 offering_id: a.offering!.id,
                 hours: hours * share,
+                pay: "salary",
+                wages: 0,
+              });
+            }
+            if (block.area !== null) {
+              coaching.push({
+                position_id: s.position_id,
+                offering_id: null,
+                program_area_id: block.area,
+                hours,
                 pay: "salary",
                 wages: 0,
               });
@@ -1207,7 +1304,7 @@ export class Staffing {
       const block = blocks.get(cost.activity_id);
       if (block === undefined) continue;
       const scope = { plan_id: block.plan_id, date: block.date };
-      if (block.shares.size === 0) {
+      if (block.shares.size === 0 && block.area === null) {
         this.warnOnce(
           "cost_without_offerings",
           `${cost.name} on ${block.name} has no offering in its block to pay for it, so it costs nothing.`,

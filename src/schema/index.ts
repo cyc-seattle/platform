@@ -874,7 +874,7 @@ export interface PlanActivities {
   block_id: string | PlanActivityBlocks | null;
 }
 
-/** Activities on one date whose offerings share the costs of the ones with no offering, such as Summer Camp's setup and powerboats on July 13. */
+/** Activities on one date whose offerings share the costs of the ones with no offering, such as Summer Camp's setup and powerboats on July 13. A block with no offerings, such as camp setup, names the program area that pays for it. */
 export interface PlanActivityBlocks {
   id: string;
   /** The plan this row belongs to. */
@@ -886,6 +886,8 @@ export interface PlanActivityBlocks {
   on_water_cap: number | null;
   /** The share of its sailors on the water at once. 0.6 means 60%. With a most too, the smaller counts. Empty: every sailor. */
   on_water_share: string | null;
+  /** The program area that pays for the block when it has no offerings, such as Summer for camp setup. Its costs are shared among the area's offerings. Leave it empty when the block has offerings: they pay. */
+  program_area_id: string | ProgramAreas | null;
 }
 
 /** Boats of one class an activity uses, and who supplies them. */

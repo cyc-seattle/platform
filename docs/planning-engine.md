@@ -138,6 +138,13 @@ Plan policy can read them.
   `on_water_minutes` is ignored.
 - An activity with no offering is its block's, and the block's offerings share its costs. One in no
   block costs nothing, and the engine warns (`activity_without_offering`).
+- A block with no offerings, such as camp setup the week before Summer camps start, is paid for by its
+  `program_area_id` (cyc-seattle/platform#542). Its activities' staff wages, boats, provider days and costs are each a
+  line on the area named for the block, such as "Camp Setup: Coach wages", divided among the area's offerings by MTDC
+  like a budget or labor line on it (see [Budget and labor lines](#budget-and-labor-lines)). Its activities make no
+  offering's days or activity hours. A block with no offerings and no area costs nothing, and the engine warns
+  (`block_without_payer`). A block with offerings shares its costs among them, and ignores its area, with a warning
+  (`block_area_ignored`).
 - An offering's days are the dates it has an activity other than travel, setup or clean up. Its
   sailor-days are its enrollment × its days.
 - An offering's activity hours (`activity_hours`) are the time, start to end, of its activities, and of every
@@ -390,6 +397,8 @@ Data warnings about staff and boats:
   `no_sailors_per_boat`, and may also have `no_fleet_quantity`, which the engine no longer gives.
 - `unknown_staff_level`: an activity's staff, or a labor line, at a staff level with no rate in the
   Operations Plan. They cost nothing.
+- `block_without_payer`: a block with no offerings and no program area. Its activities cost nothing.
+  `block_area_ignored`: a block with offerings that names a program area, which doesn't pay for it.
 - `no_hourly_rate`, `cost_without_offerings`, `unknown_block`,
   `block_date_mismatch`, an activity in a block on another date, and `activity_without_offering`, an
   activity with no offering or block. Results frozen before costs were on activities may also have
@@ -464,7 +473,8 @@ The engine warns about:
 
   Its coaching hours are the hours it spends coaching on a block out of its salary, and its booked hours its
   `plan_salaried_bookings` hours. The allocations get all of the salary, however many or few hours they have. Its
-  coaching share is then split among the offerings it coached by their hours.
+  coaching share is then split among the offerings it coached by their hours. Its hours on a block a program area
+  pays for are coaching hours too, and their share goes to the area, divided among its offerings by MTDC.
 
 - A booking names one of a product, a program area or a pool. A product's or an area's offerings share it by MTDC,
   as they share any cost on it (see [Budget and labor lines](#budget-and-labor-lines)). Hours for management and general are booked to its pool. A booking
