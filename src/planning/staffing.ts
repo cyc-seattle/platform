@@ -62,6 +62,9 @@ interface Block {
   /** Minutes after midnight; null when it has no times. */
   start: number | null;
   end: number | null;
+  /** When its boats are out: its on-water window (cyc-seattle/platform#538). */
+  water_start: number | null;
+  water_end: number | null;
   paid_minutes: number;
   on_water_minutes: number;
   uses_boats: boolean;
@@ -247,6 +250,8 @@ export class Staffing {
         date: a.date as DateString,
         start: a.start_minutes,
         end: a.end_minutes,
+        water_start: a.water_start_minutes,
+        water_end: a.water_end_minutes,
         paid_minutes: a.paid_minutes,
         on_water_minutes: a.on_water_minutes,
         uses_boats: a.uses_boats,
@@ -911,6 +916,9 @@ export class Staffing {
         return [
           {
             ...block,
+            // Boats are out only on the water, so this counts them in that window, not the block's whole time.
+            start: block.water_start,
+            end: block.water_end,
             block,
             given,
             // Other providers' powerboats stay as given when every offering fills, as their sailboats do.
@@ -1356,8 +1364,8 @@ function overlaps(x: Block, y: Block): boolean {
 }
 
 /**
- * The most of something out at one moment, and the blocks that had it then. A block with no times
- * is out all day.
+ * The most of some boats out at one moment, in the blocks' on-water windows, and the blocks that had them then.
+ * A block with no times is out all day.
  */
 function mostAtOnce(out: { block: Block; n: number }[]): { total: number; at: { block: Block; n: number }[] } {
   let best = { total: 0, at: [] as { block: Block; n: number }[] };
@@ -1370,17 +1378,23 @@ function mostAtOnce(out: { block: Block; n: number }[]): { total: number; at: { 
   return best;
 }
 
-/** When every one of them is out: from the last start to the first end. One with no times is out all day. */
+/**
+ * When every one of them is on the water: from the last on-water start to the first on-water end. One with no
+ * times is out all day.
+ */
 function togetherOf(at: { block: Block }[]): string {
-  const timed = at.filter((o) => o.block.start !== null && o.block.end !== null);
+  const timed = at.filter((o) => o.block.water_start !== null && o.block.water_end !== null);
   if (timed.length === 0) return timesOf(null, null);
-  return timesOf(Math.max(...timed.map((o) => o.block.start!)), Math.min(...timed.map((o) => o.block.end!)));
+  return timesOf(
+    Math.max(...timed.map((o) => o.block.water_start!)),
+    Math.min(...timed.map((o) => o.block.water_end!)),
+  );
 }
 
-/** Whether `x` is out at the moment `y` starts. */
+/** Whether `x` is on the water at the moment `y` goes out on it. */
 function overlapsAt(x: Block, y: Block): boolean {
-  if (x.start === null || x.end === null || y.start === null) return true;
-  return x.start <= y.start && y.start < x.end;
+  if (x.water_start === null || x.water_end === null || y.water_start === null) return true;
+  return x.water_start <= y.water_start && y.water_start < x.water_end;
 }
 
 /**

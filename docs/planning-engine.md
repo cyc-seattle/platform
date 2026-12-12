@@ -128,6 +128,12 @@ Plan policy can read them.
   `travel` ([cyc-seattle/platform#471](https://github.com/cyc-seattle/platform/issues/471)).
 - Time on the water is `on_water_minutes` if set, otherwise start to end. It's zero for an activity
   that doesn't use boats, whatever its kind.
+- Boats are out only in an activity's on-water window: its `on_water_minutes` in the middle of its time, with the
+  time off the water split evenly between its start and its end, to the minute. A 4:30-7:30 pm practice with 120
+  minutes on the water is on the water 5:00-7:00 pm. With no `on_water_minutes` it's the whole activity, and one
+  with no times is out all day. Every count of boats out at once uses it: the boat checks and a provider's day
+  rate. Staff, pay and a salaried position's double-booking use the activity's whole time. `onWaterWindow` gives
+  it, for Sail Team's calendar (cyc-seattle/platform#538).
 - An activity with no offering is its block's, and the block's offerings share its costs. One in no
   block costs nothing, and the engine warns (`activity_without_offering`).
 - An offering's days are the dates it has an activity other than travel, setup or clean up. Its
@@ -183,7 +189,7 @@ such as Summer Camp's setup, clean up and powerboats on July 13.
   (`fuel_per_hour_cents` + `maintenance_per_boat_hour_cents`), booked to the class's `account_id`,
   such as the Powerboats account for RIBs, or else to boat maintenance. Another provider's boats cost no upkeep.
 - A provider's boats of a class with a rate in `plan_boat_provider_rates` cost its `per_day_cents` once a day: for
-  the most of them out at once that day, shared among the activities that use them by how many each does. A
+  the most of them on the water at once that day, shared among the activities that use them by how many each does. A
   RIB from a charter company for a morning activity and an afternoon one is one day. It's a rental, so it's left out
   of MTDC, and it's booked to boat charters (`resources`). A class the provider has no rate for costs nothing.
 - An activity's costs (`plan_activity_costs`), such as airfare, lodging, miles, an entry fee or food, are each a
@@ -269,10 +275,9 @@ Allocation warnings:
   those the organization has that day, less the most of them out at once that day, and less those
   already standing in. Each seats its own `max_capacity`, an activity lends out no more seats than its own
   boats of the class take, and it still pays for the class it's given. Other providers' boats
-  don't count. Activities are out
-  from their start to their end; one with no times is out all day. The message gives the most out at once, and
-  when: from the last of those blocks to start to the first to end. "Tue June 22, 9:30 am-3:30 pm: 8 powerboats
-  out at once. CSC has 6."
+  don't count. Activities' boats are out in their on-water windows; one with no times is out all day. The message
+  gives the most out at once, and when: from the last of those windows to start to the first to end. "Tue June 22,
+  9:30 am-3:30 pm: 8 powerboats out at once. CSC has 6."
 - Results frozen before boats were counted by class may also have `over_inventory_resource`, for
   RIBs and other equipment.
 - Results worked out before cyc-seattle/platform#313 may have `unallocated_activity`, for an activity
@@ -345,6 +350,8 @@ Allocation warnings:
   that's short, joined while it's short without a break, with the most needed in it. One about staff: "Tue
   July 13, 9:00 am-12:00 pm: Summer Camp needs 2 staff. It has 1."
 
+- Results worked out before cyc-seattle/platform#538 count boats out from an activity's start to its end, not in its
+  on-water window, for the boat checks and a provider's day rate.
 - Results worked out before cyc-seattle/platform#535 name no block in `subject_id`, but "boats", "staff",
   "powerboats" or a boat class. Their `short_of_powerboats` counts every block's powerboats on the water at once,
   and a run of days short the same way is one warning, dated its first day. Results worked out from #535 until

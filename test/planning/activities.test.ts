@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { onWaterWindow } from "../../src/planning/index.ts";
 import { activity, block, emptyPlan, offering, pnlOf, product, computePlan } from "./fixtures.ts";
 
 function setup(activities: (offeringId: string) => ReturnType<typeof activity>[]) {
@@ -85,5 +86,33 @@ describe("activities", () => {
       plan_activities: [activity(o.id, { date: "2026-12-05" }), activity(o.id, { date: "2027-01-05" })],
     });
     expect(computePlan(data).activities.map((a) => a.date)).toEqual(["2026-12-05", "2027-01-05"]);
+  });
+});
+
+describe("onWaterWindow", () => {
+  const window = (start_time: string | null, end_time: string | null, on_water_minutes: number | null) =>
+    onWaterWindow({ start_time, end_time, on_water_minutes });
+
+  it("puts the time on the water in the middle, half the time off it after the start and half before the end", () => {
+    expect(window("16:30:00", "19:30:00", 120)).toEqual({ start_time: "17:00:00", end_time: "19:00:00" });
+    expect(window("16:30", "19:30", 120)).toEqual({ start_time: "17:00:00", end_time: "19:00:00" });
+  });
+
+  it("is the whole activity with no on-water minutes, or more of them than the activity has", () => {
+    expect(window("16:30", "19:30", null)).toEqual({ start_time: "16:30:00", end_time: "19:30:00" });
+    expect(window("16:30", "19:30", 240)).toEqual({ start_time: "16:30:00", end_time: "19:30:00" });
+  });
+
+  it("splits an odd minute off the water to the minute, keeping the time on it", () => {
+    expect(window("16:30", "19:30", 125)).toEqual({ start_time: "16:57:00", end_time: "19:02:00" });
+  });
+
+  it("runs past midnight as the activity does", () => {
+    expect(window("22:00", "02:00", 120)).toEqual({ start_time: "23:00:00", end_time: "01:00:00" });
+  });
+
+  it("is null for an activity with no times", () => {
+    expect(window(null, null, 120)).toBeNull();
+    expect(window("16:30", null, 120)).toBeNull();
   });
 });
