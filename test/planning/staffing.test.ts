@@ -308,7 +308,7 @@ describe("staffing", () => {
       second: number,
       times: [string, string],
       rate: number | null = 15_000,
-      on_water?: number,
+      on_water?: number | null,
     ) {
       const p = product();
       const [x, y] = [offering(p.id, { name: "Guppies" }), offering(p.id, { name: "Minnows" })];
@@ -348,10 +348,11 @@ describe("staffing", () => {
       expect(total(computePlan(charters(1, 1, ["10:00", "13:00"])), { line: "boat_days" })).toBe(30_000);
     });
 
-    it("counts the boats out at once only for their rows' times", () => {
-      // Out 9:30-11:30 and 11:30-1:30: one RIB a day, though the activities overlap from 11 to 12.
+    it("counts the boats out for their activities' whole times, on the water or not", () => {
+      // On the water 9:30-11:30 and 11:30-1:30, but out together from 11 to 12.
       expect(total(computePlan(charters(1, 1, ["11:00", "14:00"])), { line: "boat_days" })).toBe(30_000);
-      expect(total(computePlan(charters(1, 1, ["11:00", "14:00"], 15_000, 120)), { line: "boat_days" })).toBe(15_000);
+      expect(total(computePlan(charters(1, 1, ["11:00", "14:00"], 15_000, 120)), { line: "boat_days" })).toBe(30_000);
+      expect(total(computePlan(charters(1, 1, ["11:00", "14:00"], 15_000, null)), { line: "boat_days" })).toBe(30_000);
     });
 
     it("shares a day's cost among the blocks by how many each uses", () => {
@@ -543,7 +544,7 @@ describe("staffing", () => {
       boats: NonNullable<Given["boats"]>;
       start?: string;
       end?: string;
-      onWater?: number | undefined;
+      onWater?: number | null | undefined;
     }
 
     /** Each group as its own program and block on July 13, with the organization's `ribs`. */
@@ -704,6 +705,21 @@ describe("staffing", () => {
       expect(short(day([camp("Guppies", "09:00", "12:00", 120), camp("Minnows", "11:00", "14:00", 120)], 3))).toEqual(
         [],
       );
+    });
+
+    it("counts only sailboats on the water, not those at anchor", () => {
+      const camp = (name: string, onWater?: number | null): Group => ({
+        name,
+        sailors: 6,
+        expected: 3,
+        ratio: 3,
+        boats: optis(6, 1),
+        onWater,
+      });
+      expect(short(day([camp("Guppies"), camp("Minnows")], 3))).toEqual([
+        ["warning", "Tue July 13, 9:00 am-12:00 pm: 4 powerboats needed if every program fills. A club has 3."],
+      ]);
+      expect(short(day([camp("Guppies"), camp("Minnows", null)], 3))).toEqual([]);
     });
 
     it("warns only that too many are out when the powerboats given are already more than the organization has", () => {
@@ -1318,7 +1334,7 @@ describe("staffing", () => {
       second: number,
       times: [string, string][],
       chartered = 0,
-      onWater: [number?, number?] = [],
+      onWater: [(number | null)?, (number | null)?] = [],
     ) {
       const [guppies, minnows] = [product({ name: "Guppies" }), product({ name: "Minnows" })];
       const [x, y] = [
@@ -1327,7 +1343,7 @@ describe("staffing", () => {
       ];
       const ax = activity(x.id, { date: "2027-07-13", start_time: times[0]![0], end_time: times[0]![1] });
       const ay = activity(y.id, { date: "2027-07-13", start_time: times[1]![0], end_time: times[1]![1] });
-      const given = (n: number, on_water?: number) => ({
+      const given = (n: number, on_water?: number | null) => ({
         on_water,
         boats: [
           { boat_class_id: "sailqube", count: n },
@@ -1365,20 +1381,20 @@ describe("staffing", () => {
       );
     });
 
-    it("counts boats out only for their rows' times", () => {
+    it("counts boats out for their activities' whole times, on the water or not", () => {
       const ends: [string, string][] = [
         ["09:00", "12:00"],
         ["11:00", "14:00"],
       ];
-      const over = (data: PlanData) => computePlan(data).warnings.filter((w) => w.code === "over_inventory_boats");
-      expect(over(twoBlocks(9, 5, ends)).map((w) => w.message)).toEqual([
-        "Tue July 13, 11:00 am-12:00 pm: 14 Sailqubes out at once. A club has 12.",
-      ]);
-      // Out 9:30-11:30 and 11:30-1:30, so they're never out together.
-      expect(over(twoBlocks(9, 5, ends, 0, [120, 120]))).toEqual([]);
-      expect(over(twoBlocks(9, 5, morning, 0, [120, 60])).map((w) => w.message)).toEqual([
-        "Tue July 13, 10:00 am-11:00 am: 14 Sailqubes out at once. A club has 12.",
-      ]);
+      const over = (data: PlanData) =>
+        computePlan(data)
+          .warnings.filter((w) => w.code === "over_inventory_boats")
+          .map((w) => w.message);
+      const both = ["Tue July 13, 11:00 am-12:00 pm: 14 Sailqubes out at once. A club has 12."];
+      expect(over(twoBlocks(9, 5, ends))).toEqual(both);
+      // On the water 9:30-11:30 and 11:30-1:30, or not at all, but out together from 11 to 12.
+      expect(over(twoBlocks(9, 5, ends, 0, [120, 120]))).toEqual(both);
+      expect(over(twoBlocks(9, 5, ends, 0, [null, null]))).toEqual(both);
     });
 
     it("names no block, even when only one is over", () => {

@@ -864,9 +864,9 @@ export interface PlanActivities {
   end_time: string | null;
   /** No longer used, and going away. The on and off the water times say when its boats are out. */
   on_water_minutes: number | null;
-  /** When its boats go on the water, if after it starts. Empty means its start. */
+  /** When its boats go on the water. Leave both times empty if they don't, as at anchor overnight. */
   on_water_start_time: string | null;
-  /** When its boats come off the water, if before it ends. Empty means its end. */
+  /** When its boats come off the water. Fill in both times, or neither. */
   on_water_end_time: string | null;
   kind: "practice" | "regatta" | "clinic" | "travel" | "setup" | "clean_up";
   uses_boats: boolean;

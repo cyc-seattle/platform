@@ -66,8 +66,8 @@ interface Block {
   start: number | null;
   end: number | null;
   paid_minutes: number;
-  /** When its boats are on the water (cyc-seattle/platform#538); null when it has no times. */
-  water: Times;
+  /** When its boats are on the water, or null when they aren't (cyc-seattle/platform#544). */
+  water: Times | null;
   uses_boats: boolean;
   staff: PlanActivityStaff[];
   /** Its boats of each class: the organization's own, and every other provider's. */
@@ -261,7 +261,7 @@ export class Staffing {
         start: a.start_minutes,
         end: a.end_minutes,
         paid_minutes: a.paid_minutes,
-        water: { start: a.water_start_minutes, end: a.water_end_minutes },
+        water: a.water_start_minutes === null ? null : { start: a.water_start_minutes, end: a.water_end_minutes },
         uses_boats: a.uses_boats,
         staff: staff.get(a.stored.id) ?? [],
         boats: this.byClass(boats.get(a.stored.id) ?? []),
@@ -638,7 +638,7 @@ export class Staffing {
 
   /**
    * Charges each provider's day rate for a boat class once a day, for the most of its boats of the class out at
-   * once that day, while their activities are on the water, shared among the activities that use them by how many each
+   * once that day, from their activities' start to end, shared among the activities that use them by how many each
    * does. A class it has no rate for is free. The cost is a rental, so it's left out of MTDC (2 CFR 200.1).
    */
   private bookProviderDays(blocks: Block[]): void {
@@ -658,9 +658,7 @@ export class Staffing {
         const name = classes.get(rate.boat_class_id)?.name ?? rate.boat_class_id;
         const line = `boat_days:${key}`;
         const lineName = `Boats from ${providers.get(rate.provider_id)?.name ?? "another provider"}: ${name}`;
-        const most = peakOf(uses, edgesOf(uses.map((u) => u.block.water)), (u, at) =>
-          onAt(u.block.water, at) ? u.n : 0,
-        ).total;
+        const most = peakOf(uses, edgesOf(uses.map((u) => u.block)), (u, at) => (onAt(u.block, at) ? u.n : 0)).total;
         const day: Term = {
           key: line,
           formula: { times: [count(most, `${name} days`), money(rate.per_day_cents)] },
@@ -763,9 +761,9 @@ export class Staffing {
     const powerboatsOver = new Set<string>();
     for (const [date, list] of dates) {
       const has = (a: Asset) => hasOn(a, date);
-      // A block's boats are out while it's on the water.
-      const edges = edgesOf(list.map((b) => b.water));
-      const peak = (used: (b: Block) => number) => peakOf(list, edges, (b, at) => (onAt(b.water, at) ? used(b) : 0));
+      // A block's boats are out from its start to its end, on the water or not (cyc-seattle/platform#544).
+      const edges = edgesOf(list);
+      const peak = (used: (b: Block) => number) => peakOf(list, edges, (b, at) => (onAt(b, at) ? used(b) : 0));
       const haveOf = (kind: string) => boats.filter((b) => b.kind === kind && has(b.asset)).length;
       // Boats each check has already borrowed from a class on this date, so none is lent twice.
       const lent = new Map<string, Map<string, number>>();
@@ -920,9 +918,9 @@ export class Staffing {
   }
 
   /**
-   * Warns when too few powerboats are on the water for the sailboats there, each activity's boats out for its on-water
-   * times. A block's powerboats cover only its own sailboats, since the plan doesn't say where a block is. At each
-   * moment of a date, a block's activities on the water then need, together, Σ (each one's sailboats ÷ its strictest
+   * Warns when too few powerboats are on the water for the sailboats there, each activity's boats on the water for its
+   * on-water times, and none for one without them. A block's powerboats cover only its own sailboats, since the plan
+   * doesn't say where a block is. At each moment of a date, a block's activities on the water then need, together, Σ (each one's sailboats ÷ its strictest
    * program's `sailboats_per_powerboat`), rounded up, and it's short when that's more than the powerboats it's given:
    * an error, for the sailboats the participants expected need. Powerboats given grow with enrollment, as staff do,
    * so with every offering full, every block out at once is checked together only against the powerboats the
@@ -945,7 +943,8 @@ export class Staffing {
     for (const [date, list] of groupBy(blocks, (b) => b.date)) {
       const have = powerboats.filter((a) => hasOn(a, date)).length;
       const on = list.flatMap((block) => {
-        if (!block.uses_boats) return [];
+        const water = block.water;
+        if (!block.uses_boats || water === null) return [];
         const offerings = offeringsIn(block);
         const group = groups.get(block.group)!;
         const full = sum(
@@ -989,8 +988,7 @@ export class Staffing {
         );
         return [
           {
-            // Its boats are out while it's on the water.
-            ...block.water,
+            ...water,
             block,
             given,
             // Other providers' powerboats stay as given when every offering fills, as their sailboats do.
@@ -1138,9 +1136,9 @@ export class Staffing {
 
     for (const block of byDate(blocks)) {
       const scope = { plan_id: block.plan_id, date: block.date };
-      // Staff are paid for the whole activity, and its boats are out while it's on the water.
+      // Staff are paid for the whole activity, and its boats cost only while they're on the water.
       const paidHours = block.paid_minutes / 60;
-      const waterHours = minutesIn(block.water) / 60;
+      const waterHours = block.water === null || block.start === null ? 0 : minutesIn(block.water) / 60;
 
       const wageTerms: Term[] = [];
       // The hours paid at more than $0, which a payroll tax by the hour is charged on.
