@@ -862,6 +862,7 @@ export interface PlanActivities {
   date: string;
   start_time: string | null;
   end_time: string | null;
+  /** No longer used, and going away. Each boat row's times say when its boats are out. */
   on_water_minutes: number | null;
   kind: "practice" | "regatta" | "clinic" | "travel" | "setup" | "clean_up";
   uses_boats: boolean;
@@ -894,6 +895,10 @@ export interface PlanActivityBoats {
   count: number;
   /** Who supplies these boats, from the Operations Plan's boat providers. */
   provider_id: string | PlanBoatProviders;
+  /** When these boats go out, if after the activity starts. Empty means its start. */
+  start_time: string | null;
+  /** When these boats come back, if before the activity ends. Empty means its end. */
+  end_time: string | null;
 }
 
 /** A cost of an activity, such as airfare, lodging, miles, an entry fee or food: the whole amount. */
@@ -928,6 +933,10 @@ export interface PlanActivityStaff {
   count: number;
   /** For a salaried position: out of their salary, or by the hour at their own hourly rate, on top of it. */
   pay: "salary" | "hourly" | null;
+  /** When these staff start, if after the activity starts. Empty means its start. */
+  start_time: string | null;
+  /** When these staff finish, if before the activity ends. Empty means its end. */
+  end_time: string | null;
 }
 
 /** What one of a provider's boats of a class costs a day. A class with no rate is free. */
@@ -1223,7 +1232,9 @@ export interface PlanResultPnl {
   enrollment: number;
   days: number;
   sailor_days: number;
-  /** Time on the water in its activities other than travel, setup and clean up, and in those its blocks share. A product's or program area's adds up its offerings'. Empty in a frozen plan's results from before it was added. */
+  /** The time of its activities other than travel, setup and clean up, start to end, and of those its blocks share. A product's or program area's adds up its offerings'. */
+  activity_hours: string | null;
+  /** No longer worked out, and going away. Use activity hours. */
   on_water_hours: string | null;
   /** The Financial Plan these results are for. */
   financial_plan_id: string | FinancialPlans;

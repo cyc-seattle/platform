@@ -1469,8 +1469,8 @@ describe("working out a Financial Plan's results", { timeout: 30_000 }, () => {
     const db = await database(config(false));
     const { draftSet, set } = await draft(db, 2820);
     expect(await writeSetResults(config(false), knexOver(db), set, engine)).toBe(true);
-    // As cyc0058 left prod: the column dropped here stands for the one the apply had yet to add.
-    await db.exec("ALTER TABLE plan_result_pnl DROP COLUMN on_water_hours");
+    // As a deploy that adds a results column starts: the column dropped here stands for the one the apply has yet to add.
+    await db.exec("ALTER TABLE plan_result_pnl DROP COLUMN activity_hours");
     const runs: Promise<string>[] = [];
     const queue = {
       mark: (ids: string[]) => {
@@ -1491,7 +1491,7 @@ describe("working out a Financial Plan's results", { timeout: 30_000 }, () => {
     expect(await Promise.all(runs)).toEqual([`${draftSet} failed`]);
     expect(await totals(db, draftSet)).toEqual([]);
 
-    await db.exec("ALTER TABLE plan_result_pnl ADD COLUMN on_water_hours numeric");
+    await db.exec("ALTER TABLE plan_result_pnl ADD COLUMN activity_hours numeric");
     handlers.get("fields.create")!();
     await vi.waitFor(() => expect(runs).toHaveLength(2));
     expect(await runs[1]).toBe(`${draftSet} written`);

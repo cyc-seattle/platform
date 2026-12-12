@@ -55,7 +55,7 @@ It returns:
   says whether it's revenue or expense. Each has a `line_key`, and a `line_name` that says in plain words what it is.
   See [Line names](#line-names). Each also has its `explanation`. See [Explanations](#explanations).
 - `pnl`: each offering's revenue, costs by account, and net, then each product's and each program
-  area's, which add up their offerings. Each also has its MTDC, enrollment, days, sailor-days and hours on the water.
+  area's, which add up their offerings. Each also has its MTDC, enrollment, days, sailor-days and activity hours.
   An offering's also has its `capacity`, `allocated_capacity` and `breakeven_enrollment`. See
   [A full program](#a-full-program).
   Last come each program area's terms. See [Terms](#terms).
@@ -94,7 +94,7 @@ Plan policy can read them.
 
 ## Order
 
-1. **Activities.** The plan year's activities, with their paid time and time on the water.
+1. **Activities.** The plan year's activities, with their times.
 2. **Staff and boats.** The engine costs each activity's staff and boats, and checks them against
    the program settings and the fleet.
 3. **Revenue**, with COGS and the charges set as a share of revenue.
@@ -126,16 +126,24 @@ Plan policy can read them.
 - An activity is paid from `start_time` to `end_time`. One that ends before it starts runs past
   midnight. Setup, clean up and travel are activities of their own, of kinds `setup`, `clean_up` and
   `travel` ([cyc-seattle/platform#471](https://github.com/cyc-seattle/platform/issues/471)).
-- Time on the water is `on_water_minutes` if set, otherwise start to end. It's zero for an activity
-  that doesn't use boats, whatever its kind.
+- A staff or boat row is on for its own `start_time` to `end_time`, within its activity's, such as RIBs out 5:00-7:00
+  pm for a 4:30-7:30 pm practice, or a coach who leaves at 6:00 (cyc-seattle/platform#538). An empty one is the
+  activity's start or end, so a row with neither is on for the whole activity. On an activity that runs past midnight,
+  a row's time before the activity's start is after midnight. Times outside the activity's, or that don't end after
+  they start, warn (`allocation_outside_activity`), and only the part within the activity counts. On an activity
+  with no times, a row's times don't count, and it's on all day.
+- Staff are paid for their row's times, and the organization's boats cost their upkeep for theirs. Every count at a
+  moment uses them: the staff on for `short_of_staff`, the boats out for the boat checks and spare boats standing
+  in, a provider's day rate, and a salaried position's double-booking. `on_water_minutes` is ignored.
 - An activity with no offering is its block's, and the block's offerings share its costs. One in no
   block costs nothing, and the engine warns (`activity_without_offering`).
 - An offering's days are the dates it has an activity other than travel, setup or clean up. Its
   sailor-days are its enrollment × its days.
-- An offering's hours on the water (`on_water_hours`) are the time on the water of its activities, and of every
-  activity its blocks' offerings share, other than travel, setup and clean up, to the hundredth of an hour. Each
-  offering in a block counts a shared activity's whole time. A product's, program area's and term's add up their
-  offerings'.
+- An offering's activity hours (`activity_hours`) are the time, start to end, of its activities, and of every
+  activity its blocks' offerings share, other than travel, setup and clean up, to the hundredth of an hour, with or
+  without boats. Time ashore is still programming, so money per hour divides by these, not by time on the water.
+  Each offering in a block counts a shared activity's whole time. A product's, program area's and term's add up
+  their offerings'.
 - The engine warns about an offering's activity, other than travel, setup or clean up, on one of the
   Operations Plan's `plan_closed_dates`. It still counts it. A closed day in a program area's plan is
   ignored, with a warning.
@@ -166,11 +174,11 @@ such as Summer Camp's setup, clean up and powerboats on July 13.
   among the block's offerings by their sailors, in whole sailors, the largest remainders first. The checks of
   seats, sailboats, staff and powerboats count only the sailors on the water, both those expected and with
   every offering full. Enrollment, revenue, and how a block's costs are split don't change.
-- Each activity's staff are paid for its paid time, and its boats are out for its time on the water.
+- Each staff row is paid for its times, and each boat row is out for its times (see [Activities](#activities)).
 - An activity with an offering is costed to it. The costs of one with no offering are split among its
   block's offerings by their enrollment, each offering counted once, or evenly if none has any. An
   offering with several activities in the block splits its share among them.
-- Staff at a level cost `count` × paid hours × the level's `hourly_rate_cents`. Volunteers cost
+- Staff at a level cost `count` × their row's hours × the level's `hourly_rate_cents`. Volunteers cost
   nothing.
 - A salaried position on an activity with `pay` `salary`, the default, is charged its share of the
   salary by its hours there (see [Salaried positions](#salaried-positions)). With `hourly`, it's paid
@@ -179,11 +187,11 @@ such as Summer Camp's setup, clean up and powerboats on July 13.
 - A boat row's provider, one of the Operations Plan's `plan_boat_providers`, says who supplies its boats
   (cyc-seattle/platform#532). The organization's boats are those whose provider is `owned_by_organization`; every
   other provider's, such as a charter company's, the participants' own, or a regatta host's, are another provider's.
-- The organization's boats cost `count` × time on the water × their class's
+- The organization's boats cost `count` × their row's hours × their class's
   (`fuel_per_hour_cents` + `maintenance_per_boat_hour_cents`), booked to the class's `account_id`,
   such as the Powerboats account for RIBs, or else to boat maintenance. Another provider's boats cost no upkeep.
 - A provider's boats of a class with a rate in `plan_boat_provider_rates` cost its `per_day_cents` once a day: for
-  the most of them out at once that day, shared among the activities that use them by how many each does. A
+  the most of them out at once that day, each row's for its times, shared among the activities that use them by how many each does. A
   RIB from a charter company for a morning activity and an afternoon one is one day. It's a rental, so it's left out
   of MTDC, and it's booked to boat charters (`resources`). A class the provider has no rate for costs nothing.
 - An activity's costs (`plan_activity_costs`), such as airfare, lodging, miles, an entry fee or food, are each a
@@ -269,10 +277,9 @@ Allocation warnings:
   those the organization has that day, less the most of them out at once that day, and less those
   already standing in. Each seats its own `max_capacity`, an activity lends out no more seats than its own
   boats of the class take, and it still pays for the class it's given. Other providers' boats
-  don't count. Activities are out
-  from their start to their end; one with no times is out all day. The message gives the most out at once, and
-  when: from the last of those blocks to start to the first to end. "Tue June 22, 9:30 am-3:30 pm: 8 powerboats
-  out at once. CSC has 6."
+  don't count. Each boat row is out for its times; one on an activity with no times is out all day. The message
+  gives the most out at once, and when: from the moment that many are first out until fewer are. "Tue June 22,
+  9:30 am-3:30 pm: 8 powerboats out at once. CSC has 6."
 - Results frozen before boats were counted by class may also have `over_inventory_resource`, for
   RIBs and other equipment.
 - Results worked out before cyc-seattle/platform#313 may have `unallocated_activity`, for an activity
@@ -293,6 +300,8 @@ Allocation warnings:
     Harpoon, not 1 more of each (cyc-seattle/platform#313). An offering's own activity isn't scaled
     when an activity with no offering in its block has sailboats to seat the rest.
   - Other providers' boats stay as given, so the organization's own boats make up the rest.
+  - Each row's boats are out for its times. Boats a class needs beyond those its rows give are out whenever one of
+    the activity's rows of the class is.
 
   The most of a class the activities need at once on a date, counted as for `over_inventory_boats`, is
   checked against the boats of that class the organization has that day. Spare boats of a class its programs can sail
@@ -313,13 +322,14 @@ Allocation warnings:
   short: "Opti Race and Development: 2027 Spring Opti Development Race Team's boats seat 2 of the 10 sailors
   expected." With a cap or share, it says "sailors on the water" in place of "sailors expected". A block given no
   sailboats yet isn't checked.
-- `short_of_staff`, an error: at some moment, a block's activities under way have fewer staff than
+- `short_of_staff`, an error: at some moment, a block's activities under way have fewer staff on, each for its
+  row's times, than
   the participants expected on the water then need: Σ (each of their offerings' sailors on the water ÷ its program's
   `sailors_per_coach`), rounded up. Every staff row on them counts, at any level or a salaried
   position. Travel, setup and clean up need none. Staff are hired to match enrollment, so there's no
   check of every offering at its capacity. A program with no `sailors_per_coach` needs none.
-- `short_of_powerboats`: too few powerboats on the water for the sailboats there. At each moment, a
-  block's activities on the water then need Σ (each one's sailboats ÷ its programs'
+- `short_of_powerboats`: too few powerboats on the water for the sailboats there, each row's boats out for its
+  times. At each moment, a block's activities on the water then need Σ (each one's sailboats ÷ its programs'
   `sailboats_per_powerboat`), rounded up. An activity with more than one program, one with no
   offering, uses the lowest number of them. An activity's sailboats are:
   - for the error, the fewest it's given that seat the participants expected: other providers'
@@ -345,6 +355,8 @@ Allocation warnings:
   that's short, joined while it's short without a break, with the most needed in it. One about staff: "Tue
   July 13, 9:00 am-12:00 pm: Summer Camp needs 2 staff. It has 1."
 
+- Results worked out before cyc-seattle/platform#538 count staff and boats for their activity's whole time, and
+  each boat's upkeep for its activity's `on_water_minutes`. Their pay, upkeep and checks ignore a row's times.
 - Results worked out before cyc-seattle/platform#535 name no block in `subject_id`, but "boats", "staff",
   "powerboats" or a boat class. Their `short_of_powerboats` counts every block's powerboats on the water at once,
   and a run of days short the same way is one warning, dated its first day. Results worked out from #535 until
@@ -381,6 +393,9 @@ Data warnings about staff and boats:
   `block_date_mismatch`, an activity in a block on another date, and `activity_without_offering`, an
   activity with no offering or block. Results frozen before costs were on activities may also have
   `trip_without_staff`, and `no_rate` about the lodging or mileage rate.
+- `allocation_outside_activity`: a staff or boat row whose times aren't within its activity's, or don't end after
+  they start. Only the part within the activity counts: "2027 Summer Guppies · Week 2's practice on July 13 has
+  staff on 8:00 am-10:00 am, but it's 9:00 am-12:00 pm. Only the time within it counts."
 - `no_form_990_line`: a revenue or expense account a line is booked to with no Form 990 line, which reports group
   revenue and expenses by.
 
@@ -468,7 +483,7 @@ The engine warns about:
 - the year's payroll taxes: each tax on wages on that total, and each tax by the hour on its allocated
   hours and its hours coached by the hour
 - its double-booked hours: the hours another coach would need while it's on two or more blocks at
-  once. At each moment it's on n blocks, it counts n − 1, so three blocks at once for 3 hours count 6.
+  once, each for its row's times. At each moment it's on n blocks, it counts n − 1, so three blocks at once for 3 hours count 6.
   It uses each block's start-to-end time, without setup or put-away. A block with no times adds no
   hours.
 - its double-booked dates: the dates it's warned about

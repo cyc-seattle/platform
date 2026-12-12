@@ -226,7 +226,7 @@ describe("staffing", () => {
       const p = product({ name: "Camp" });
       const [x, y] = [6, 4].map((n) => offering(p.id, { target_enrollment: n, capacity: n }));
       const [ax, ay] = [x!, y!].map((o) =>
-        activity(o.id, { date: "2027-07-13", start_time: "09:00", end_time: "16:00", on_water_minutes: 300 }),
+        activity(o.id, { date: "2027-07-13", start_time: "09:00", end_time: "16:00" }),
       );
       const setup = activity("", {
         offering_id: null,
@@ -241,12 +241,13 @@ describe("staffing", () => {
         date: "2027-07-13",
         start_time: "09:00",
         end_time: "16:00",
-        on_water_minutes: 300,
       });
       const rows = block([ax!, ay!]);
       for (const a of [setup, powerboats]) a.block_id = ax!.block_id;
-      const own = (a: typeof ax, n: number) => given(a!, { boats: [{ boat_class_id: "opti", count: n }] });
-      const shared = given(powerboats, { boats: [{ boat_class_id: "rib", count: ribs }] });
+      // Every boat is out for the 5 hours in the middle of 9-4.
+      const own = (a: typeof ax, n: number) =>
+        given(a!, { boats: [{ boat_class_id: "opti", count: n }], on_water: 300 });
+      const shared = given(powerboats, { boats: [{ boat_class_id: "rib", count: ribs }], on_water: 300 });
       const data = emptyPlan({
         boat_classes: classes,
         ...assetList([{ boat_class_id: "rib", count: 6, kind: "powerboat" }]),
@@ -283,7 +284,7 @@ describe("staffing", () => {
           .warnings.filter((w) => w.code === "short_of_powerboats")
           .map((w) => w.message),
       ).toEqual([
-        "Tue July 13, 9:00 am-4:00 pm: A block needs 4 powerboats and has 3: 10 Optis at 3 per powerboat (3.33).",
+        "Tue July 13, 10:00 am-3:00 pm: A block needs 4 powerboats and has 3: 10 Optis at 3 per powerboat (3.33).",
       ]);
     });
 
@@ -302,12 +303,21 @@ describe("staffing", () => {
 
   describe("boats from other providers", () => {
     /** RIBs chartered by two blocks on July 13, `first` by the morning one and `second` by one at `times`. */
-    function charters(first: number, second: number, times: [string, string], rate: number | null = 15_000) {
+    function charters(
+      first: number,
+      second: number,
+      times: [string, string],
+      rate: number | null = 15_000,
+      on_water?: number,
+    ) {
       const p = product();
       const [x, y] = [offering(p.id, { name: "Guppies" }), offering(p.id, { name: "Minnows" })];
       const ax = activity(x.id, { date: "2027-07-13", start_time: "09:00", end_time: "12:00" });
       const ay = activity(y.id, { date: "2027-07-13", start_time: times[0], end_time: times[1] });
-      const given = (n: number) => ({ boats: [{ boat_class_id: "rib", provider_id: PROVIDER.charter, count: n }] });
+      const given = (n: number) => ({
+        boats: [{ boat_class_id: "rib", provider_id: PROVIDER.charter, count: n }],
+        on_water,
+      });
       return emptyPlan({
         products: [p],
         plan_offerings: [x, y],
@@ -336,6 +346,12 @@ describe("staffing", () => {
       expect(out.lines.find((l) => l.line_key.startsWith("boat_days"))?.line_name).toBe("Boats from Charter: RIB");
       expect(total(out, { line: "boats:" })).toBe(0);
       expect(total(computePlan(charters(1, 1, ["10:00", "13:00"])), { line: "boat_days" })).toBe(30_000);
+    });
+
+    it("counts the boats out at once only for their rows' times", () => {
+      // Out 9:30-11:30 and 11:30-1:30: one RIB a day, though the activities overlap from 11 to 12.
+      expect(total(computePlan(charters(1, 1, ["11:00", "14:00"])), { line: "boat_days" })).toBe(30_000);
+      expect(total(computePlan(charters(1, 1, ["11:00", "14:00"], 15_000, 120)), { line: "boat_days" })).toBe(15_000);
     });
 
     it("shares a day's cost among the blocks by how many each uses", () => {
@@ -527,6 +543,7 @@ describe("staffing", () => {
       boats: NonNullable<Given["boats"]>;
       start?: string;
       end?: string;
+      onWater?: number | undefined;
     }
 
     /** Each group as its own program and block on July 13, with the organization's `ribs`. */
@@ -538,13 +555,17 @@ describe("staffing", () => {
       const made = groups.map((g) => {
         const p = product({ name: g.name });
         const off = offering(p.id, { name: g.name, capacity: g.sailors, target_enrollment: g.expected ?? g.sailors });
-        const a = activity(off.id, { date: "2027-07-13", start_time: g.start ?? "09:00", end_time: g.end ?? "12:00" });
+        const a = activity(off.id, {
+          date: "2027-07-13",
+          start_time: g.start ?? "09:00",
+          end_time: g.end ?? "12:00",
+        });
         return {
           p,
           off,
           a,
           prog: program(p.id, { sailboats_per_powerboat: g.ratio }),
-          b: block([a], { boats: g.boats }, { name: g.name }),
+          b: block([a], { boats: g.boats, on_water: g.onWater }, { name: g.name }),
         };
       });
       return {
@@ -663,6 +684,26 @@ describe("staffing", () => {
           "Tue July 13, 9:00 am-12:00 pm: 4 powerboats needed if every program fills. A club has 3.",
         ],
       ]);
+    });
+
+    it("counts the blocks' powerboats together only while their rows have them both out", () => {
+      const camp = (name: string, start: string, end: string, onWater?: number): Group => ({
+        name,
+        sailors: 6,
+        expected: 3,
+        ratio: 3,
+        boats: optis(6, 1),
+        start,
+        end,
+        onWater,
+      });
+      expect(short(day([camp("Guppies", "09:00", "12:00"), camp("Minnows", "11:00", "14:00")], 3))).toEqual([
+        ["warning", "Tue July 13, 11:00 am-12:00 pm: 4 powerboats needed if every program fills. A club has 3."],
+      ]);
+      // Out 9:30-11:30 and 11:30-1:30.
+      expect(short(day([camp("Guppies", "09:00", "12:00", 120), camp("Minnows", "11:00", "14:00", 120)], 3))).toEqual(
+        [],
+      );
     });
 
     it("warns only that too many are out when the powerboats given are already more than the organization has", () => {
@@ -1272,7 +1313,13 @@ describe("staffing", () => {
 
   describe("inventory", () => {
     /** Two blocks on July 13, with `first` and `second` Sailqubes, at the given times. */
-    function twoBlocks(first: number, second: number, times: [string, string][], chartered = 0) {
+    function twoBlocks(
+      first: number,
+      second: number,
+      times: [string, string][],
+      chartered = 0,
+      onWater: [number?, number?] = [],
+    ) {
       const [guppies, minnows] = [product({ name: "Guppies" }), product({ name: "Minnows" })];
       const [x, y] = [
         offering(guppies.id, { name: "Week 3", target_enrollment: 1 }),
@@ -1280,7 +1327,8 @@ describe("staffing", () => {
       ];
       const ax = activity(x.id, { date: "2027-07-13", start_time: times[0]![0], end_time: times[0]![1] });
       const ay = activity(y.id, { date: "2027-07-13", start_time: times[1]![0], end_time: times[1]![1] });
-      const given = (n: number) => ({
+      const given = (n: number, on_water?: number) => ({
+        on_water,
         boats: [
           { boat_class_id: "sailqube", count: n },
           { boat_class_id: "sailqube", provider_id: PROVIDER.charter, count: chartered },
@@ -1292,7 +1340,10 @@ describe("staffing", () => {
         plan_activities: [ax, ay],
         boat_classes: [{ id: "sailqube", name: "Sailqube", max_capacity: 2, footprint_sq_ft: null }],
         ...assetList([{ boat_class_id: "sailqube", count: 12 }]),
-        ...blocks(block([ax], given(first), { name: "Guppies" }), block([ay], given(second), { name: "Minnows" })),
+        ...blocks(
+          block([ax], given(first, onWater[0]), { name: "Guppies" }),
+          block([ay], given(second, onWater[1]), { name: "Minnows" }),
+        ),
       });
     }
     const morning: [string, string][] = [
@@ -1312,6 +1363,22 @@ describe("staffing", () => {
           message: "Tue July 13, 9:30 am-11:30 am: 14 Sailqubes out at once. A club has 12.",
         }),
       );
+    });
+
+    it("counts boats out only for their rows' times", () => {
+      const ends: [string, string][] = [
+        ["09:00", "12:00"],
+        ["11:00", "14:00"],
+      ];
+      const over = (data: PlanData) => computePlan(data).warnings.filter((w) => w.code === "over_inventory_boats");
+      expect(over(twoBlocks(9, 5, ends)).map((w) => w.message)).toEqual([
+        "Tue July 13, 11:00 am-12:00 pm: 14 Sailqubes out at once. A club has 12.",
+      ]);
+      // Out 9:30-11:30 and 11:30-1:30, so they're never out together.
+      expect(over(twoBlocks(9, 5, ends, 0, [120, 120]))).toEqual([]);
+      expect(over(twoBlocks(9, 5, morning, 0, [120, 60])).map((w) => w.message)).toEqual([
+        "Tue July 13, 10:00 am-11:00 am: 14 Sailqubes out at once. A club has 12.",
+      ]);
     });
 
     it("names no block, even when only one is over", () => {

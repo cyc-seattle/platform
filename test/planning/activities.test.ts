@@ -8,30 +8,14 @@ function setup(activities: (offeringId: string) => ReturnType<typeof activity>[]
 }
 
 describe("activities", () => {
-  it("pays start to end, and puts the given minutes on the water", () => {
-    const { out } = setup((id) => [
-      activity(id, {
-        start_time: "16:00",
-        end_time: "18:00",
-        on_water_minutes: 90,
-      }),
-    ]);
+  it("pays start to end", () => {
+    const { out } = setup((id) => [activity(id, { start_time: "16:00", end_time: "18:00" })]);
     expect(out.activities[0]?.paid_minutes).toBe(120);
-    expect(out.activities[0]?.on_water_minutes).toBe(90);
   });
 
-  it("puts the whole span on the water when no on-water minutes are given", () => {
-    const { out } = setup((id) => [activity(id)]);
-    expect(out.activities[0]?.on_water_minutes).toBe(120);
-  });
-
-  it("puts nothing on the water for an activity without boats, whatever its kind", () => {
-    const { out } = setup((id) => [
-      activity(id, { uses_boats: false }),
-      activity(id, { date: "2027-06-02", kind: "travel", uses_boats: false }),
-      activity(id, { date: "2027-06-03", kind: "travel", on_water_minutes: 30 }),
-    ]);
-    expect(out.activities.map((a) => a.on_water_minutes)).toEqual([0, 0, 30]);
+  it("runs past midnight when an activity ends before it starts", () => {
+    const { out } = setup((id) => [activity(id, { start_time: "22:00", end_time: "01:00" })]);
+    expect(out.activities[0]?.paid_minutes).toBe(180);
   });
 
   it("counts an offering's days: the dates it has an activity other than travel, setup or clean up", () => {
@@ -47,11 +31,11 @@ describe("activities", () => {
     expect(pnlOf(out, o.id).sailor_days).toBe(12);
   });
 
-  it("counts an offering's hours on the water, in its own activities and those its blocks share", () => {
+  it("counts an offering's activity hours, in its own activities and those its blocks share, with or without boats", () => {
     const p = product();
     const [a, b, c] = [offering(p.id), offering(p.id), offering(p.id)];
     const own = [
-      activity(a.id, { on_water_minutes: 45 }),
+      activity(a.id, { uses_boats: false }),
       activity(b.id, { start_time: "16:00", end_time: "16:30" }),
       activity(c.id, { start_time: "10:00", end_time: "11:00" }),
     ];
@@ -65,15 +49,16 @@ describe("activities", () => {
         ...rows,
         plan_activities: [
           ...own,
-          shared({ on_water_minutes: 90 }),
-          shared({ kind: "travel", on_water_minutes: 60 }),
-          shared({ uses_boats: false }),
-          activity(a.id, { kind: "setup", on_water_minutes: 30 }),
+          shared({ start_time: "16:00", end_time: "17:30" }),
+          shared({ kind: "travel" }),
+          shared({ kind: "clean_up" }),
+          activity(a.id, { kind: "setup" }),
         ],
       }),
     );
-    expect([a, b, c].map((o) => pnlOf(out, o.id).on_water_hours)).toEqual([2.25, 2, 1]);
-    expect(pnlOf(out, p.id, "product").on_water_hours).toBe(5.25);
+    // Time ashore is still programming, so it counts, but travel, setup and clean up don't.
+    expect([a, b, c].map((o) => pnlOf(out, o.id).activity_hours)).toEqual([3.5, 2, 1]);
+    expect(pnlOf(out, p.id, "product").activity_hours).toBe(6.5);
   });
 
   it("schedules an offering's activities on both sides of the plan year's start", () => {

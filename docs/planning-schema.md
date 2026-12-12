@@ -404,7 +404,7 @@ erDiagram
         date date
         time start_time
         time end_time
-        int on_water_minutes
+        int on_water_minutes "ignored, going away"
         string kind "practice|regatta|clinic|travel|setup|clean_up"
         boolean uses_boats
         uuid block_id FK
@@ -421,12 +421,16 @@ erDiagram
         uuid position_id FK "in the Operations Plan"
         int count
         string pay "salary|hourly, for a position"
+        time start_time "none: the activity's"
+        time end_time "none: the activity's"
     }
     plan_activity_boats {
         uuid activity_id FK
         uuid boat_class_id FK
         uuid provider_id FK "in the Operations Plan"
         int count
+        time start_time "none: the activity's"
+        time end_time "none: the activity's"
     }
     plan_activity_costs {
         uuid activity_id FK
@@ -470,7 +474,7 @@ Each activity is a dated row. The planner enters them, or a tool such as a sched
 
 Each program has one `plan_programs` row in its area's Program Plan: the staff level that coaches it, how many sailors one coach at that level can take, how many of its sailboats one powerboat can watch (US Sailing's number differs by the sailors' experience), and its `notes`. Like a plan's own `notes`, a program's are the planner's short notes for their AI, and the engine never reads them ([cyc-seattle/platform#149](https://github.com/cyc-seattle/platform/issues/149)). Being in a plan, they're copied with it, so two drafts can try different settings. Directus can't make a pair of columns unique, so nothing stops a second row for a program, and the engine then uses whichever it reads last.
 
-Each activity's rows say what it's given: `plan_activity_staff`, a number at a staff level or one salaried position, paid out of the salary or by the hour; `plan_activity_boats`, its boats of a class, sailboats or powerboats such as RIBs, and the provider that supplies them; and `plan_activity_costs`, its other costs, such as airfare, lodging, miles, an entry fee or food: a quantity at one of the year's rates, or else the whole amount on one account, which the planner works out. Trips are gone ([cyc-seattle/platform#477](https://github.com/cyc-seattle/platform/issues/477)). The planner, or their AI, writes them. Nothing derives them, and nothing records which rule made them.
+Each activity's rows say what it's given: `plan_activity_staff`, a number at a staff level or one salaried position, paid out of the salary or by the hour; `plan_activity_boats`, its boats of a class, sailboats or powerboats such as RIBs, and the provider that supplies them; and `plan_activity_costs`, its other costs, such as airfare, lodging, miles, an entry fee or food: a quantity at one of the year's rates, or else the whole amount on one account, which the planner works out. Trips are gone ([cyc-seattle/platform#477](https://github.com/cyc-seattle/platform/issues/477)). A staff or boat row's `start_time` and `end_time` say when, within its activity, its staff are on or its boats are out, such as RIBs on the water for the middle two hours of a practice, or a coach who leaves early ([cyc-seattle/platform#538](https://github.com/cyc-seattle/platform/issues/538)). An empty one is the activity's start or end. Directus can't compare them with the activity's, so the [engine](planning-engine.md) warns about times outside it, and counts only the part within. They replace the activity's `on_water_minutes`, which the engine ignores; it goes once every plan's boat rows have times. The planner, or their AI, writes them. Nothing derives them, and nothing records which rule made them.
 
 A block, in `plan_activity_blocks`, is the activities on one date whose offerings share the costs of the ones with no offering, such as Summer Camp on July 13: its setup, its clean up, and a shared activity holding the powerboats every camp uses, beside each camp's own activity with its own staff and sailboats. Each activity is in at most one block, through `block_id`. An activity with no offering belongs to its block. Every foreign key restricts delete, so an activity's rows go before the activity, and its `block_id` before the block. A block's `on_water_cap` and `on_water_share` say how many of its sailors are on the water at once, such as at most 6 of a team at a regatta, or 60% of them. The [engine](planning-engine.md) sizes the block's coaches and boats for them, and leaves enrollment and fees alone.
 
@@ -686,7 +690,8 @@ erDiagram
         int enrollment
         int days
         int sailor_days
-        decimal on_water_hours "null in results frozen before it"
+        decimal activity_hours "null in results frozen before it"
+        decimal on_water_hours "no longer worked out, going away"
         int allocated_capacity
         int breakeven_enrollment
         text revenue_explanation

@@ -280,7 +280,6 @@ export function activity(offeringId: string, overrides: Partial<PlanActivity> = 
     date: "2027-06-01",
     start_time: "16:00",
     end_time: "18:00",
-    on_water_minutes: null,
     kind: "practice",
     uses_boats: true,
     block_id: null,
@@ -335,10 +334,22 @@ export function excludeFromMtdc(data: PlanData, ...accountIds: string[]): PlanDa
   return data;
 }
 
-/** What an activity is given: staff, and boats of each class, such as RIBs. */
+/**
+ * What an activity is given: staff, and boats of each class, such as RIBs. With `on_water`, its boats are out for that
+ * many minutes in the middle of its time, the time off the water split evenly between its start and its end.
+ */
 export interface Given {
   staff?: Partial<PlanActivityStaff>[];
   boats?: Partial<PlanActivityBoats>[];
+  on_water?: number | undefined;
+}
+
+/** The middle `minutes` of an activity's time, with the rest split evenly between its start and its end. */
+export function onWater(a: Pick<PlanActivity, "start_time" | "end_time">, minutes: number) {
+  const start = toMinutes(a.start_time!);
+  const span = toMinutes(a.end_time!) - start;
+  const out = start + Math.floor((span - minutes) / 2);
+  return { start_time: time(out), end_time: time(out + minutes) };
 }
 
 /** For `block`: the minutes of setup before its first start, and of clean up after its last end, which its staff work. */
@@ -371,18 +382,19 @@ export function given(
       boat_class_id: "",
       provider_id: PROVIDER.ours,
       count: 0,
+      ...(what.on_water !== undefined && activity.start_time != null && onWater(activity, what.on_water)),
       ...b,
     })),
   };
 }
 
-const minutes = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+const toMinutes = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
 const time = (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
 
 /**
  * A block on the activities' date, holding them, with what it's given, as a block given staff and boats
  * was before they went on activities: on its one activity, or else on a shared activity with no offering
- * over the block's span and its time on the water. `around` adds a setup and a clean up, with copies of
+ * over the block's span. `around` adds a setup and a clean up, with copies of
  * its staff. Returns the rows to add to a plan, with `plan_activities` (the activities and the ones it
  * adds) only when it adds one, and puts the activities in it.
  */
@@ -401,8 +413,8 @@ export function block(
   for (const a of activities) a.block_id = row.id;
   const timed = activities.length > 0 && activities.every((a) => a.start_time != null && a.end_time != null);
   const span = (list: PlanActivity[]) => ({
-    start: Math.min(...list.map((a) => minutes(a.start_time!))),
-    end: Math.max(...list.map((a) => minutes(a.end_time!))),
+    start: Math.min(...list.map((a) => toMinutes(a.start_time!))),
+    end: Math.max(...list.map((a) => toMinutes(a.end_time!))),
   });
   const one = activities.length === 1 ? activities[0]! : undefined;
   const added: PlanActivity[] = [];
@@ -428,16 +440,12 @@ export function block(
   let holder = one;
   if (holder === undefined && !empty) {
     const sailing = activities.filter((a) => a.uses_boats);
-    const set = sailing.flatMap((a) => (a.on_water_minutes == null ? [] : [a.on_water_minutes]));
-    const onWater =
-      set.length > 0 ? Math.max(...set) : timed && sailing.length > 0 ? span(sailing).end - span(sailing).start : null;
     holder = activity("", {
       offering_id: null,
       plan_id: row.plan_id,
       date: row.date,
       start_time: timed ? time(span(activities).start) : null,
       end_time: timed ? time(span(activities).end) : null,
-      on_water_minutes: onWater,
       kind: activities.find((a) => a.kind !== "travel")?.kind ?? "travel",
       uses_boats: sailing.length > 0,
       block_id: row.id,

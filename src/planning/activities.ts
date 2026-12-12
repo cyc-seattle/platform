@@ -10,7 +10,7 @@ export function kindName(kind: ActivityKind): string {
   return kind.replace("_", " ");
 }
 
-/** A stored activity, before staffing, with its paid time and time on the water. */
+/** A stored activity, before staffing, with its time. */
 export interface ScheduledActivity {
   /** Null for an activity its block's offerings share. */
   offering: OfferingInPlan | null;
@@ -21,8 +21,15 @@ export interface ScheduledActivity {
   end_minutes: number | null;
   kind: ActivityKind;
   paid_minutes: number;
-  on_water_minutes: number;
   uses_boats: boolean;
+}
+
+/** An activity's start and end in minutes after midnight, the end past midnight when it ends before it starts. */
+function minutesSpan(activity: Pick<PlanActivity, "start_time" | "end_time">): { start: number; end: number } | null {
+  if (activity.start_time == null || activity.end_time == null) return null;
+  const start = minutesOf(activity.start_time);
+  const end = minutesOf(activity.end_time);
+  return { start, end: end < start ? end + 24 * 60 : end };
 }
 
 /** How a warning names an activity: "2027 Summer Guppies · Week 2's practice", or "A setup" with no offering. */
@@ -31,9 +38,8 @@ export function activityName(ctx: Context, a: Pick<ScheduledActivity, "offering"
 }
 
 /**
- * The plan's activities. Paid time is start to end; on-water time is `on_water_minutes` if set,
- * otherwise the whole span, and zero when the activity uses no boats. An activity with no offering
- * needs a block, whose offerings share it.
+ * The plan's activities. Their time is start to end. An activity with no offering needs a block, whose offerings
+ * share it.
  */
 export function scheduleActivities(ctx: Context): ScheduledActivity[] {
   const closed = new Map<string, string>();
@@ -63,12 +69,8 @@ export function scheduleActivities(ctx: Context): ScheduledActivity[] {
       );
       continue;
     }
-    const timed = activity.start_time != null && activity.end_time != null;
-    const start = timed ? minutesOf(activity.start_time as string) : null;
-    let end = timed ? minutesOf(activity.end_time as string) : null;
-    // An activity that ends before it starts runs past midnight.
-    if (start !== null && end !== null && end < start) end += 24 * 60;
-    const span = start !== null && end !== null ? end - start : 0;
+    const times = minutesSpan(activity);
+    const span = times === null ? 0 : times.end - times.start;
     const closedFor = closed.get(activity.date);
     if (closedFor !== undefined && offering !== null && !AROUND.has(activity.kind)) {
       ctx.warn("closed_date", `${ctx.offeringName(offering)}'s ${activity.kind} is on ${closedFor}.`, activity.id, {
@@ -80,11 +82,10 @@ export function scheduleActivities(ctx: Context): ScheduledActivity[] {
       offering,
       stored: activity,
       date: activity.date,
-      start_minutes: start,
-      end_minutes: end,
+      start_minutes: times?.start ?? null,
+      end_minutes: times?.end ?? null,
       kind: activity.kind,
       paid_minutes: span,
-      on_water_minutes: activity.uses_boats ? (activity.on_water_minutes ?? span) : 0,
       uses_boats: activity.uses_boats,
     });
   }

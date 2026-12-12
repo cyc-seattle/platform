@@ -136,8 +136,8 @@ export class Context {
   readonly capacity = new Map<Id, number>();
   /** Days per offering id: the dates it has an activity other than travel. */
   readonly days = new Map<Id, number>();
-  /** Minutes on the water per offering id, in its own activities and those its blocks share. */
-  readonly onWaterMinutes = new Map<Id, number>();
+  /** Activity minutes per offering id, in its own activities and those its blocks share. */
+  readonly activityMinutes = new Map<Id, number>();
   /** The year's payroll taxes, each with a share of wages or an amount an hour. */
   readonly payrollTaxes: PlanPayrollTax[];
   private readonly costAccounts: Map<CostType, Id>;
