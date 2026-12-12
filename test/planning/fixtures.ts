@@ -335,7 +335,7 @@ export function excludeFromMtdc(data: PlanData, ...accountIds: string[]): PlanDa
 }
 
 /**
- * What an activity is given: staff, and boats of each class, such as RIBs. With `on_water`, its boats are out for that
+ * What an activity is given: staff, and boats of each class, such as RIBs. With `on_water`, it's on the water for that
  * many minutes in the middle of its time, the time off the water split evenly between its start and its end.
  */
 export interface Given {
@@ -349,7 +349,7 @@ export function onWater(a: Pick<PlanActivity, "start_time" | "end_time">, minute
   const start = toMinutes(a.start_time!);
   const span = toMinutes(a.end_time!) - start;
   const out = start + Math.floor((span - minutes) / 2);
-  return { start_time: time(out), end_time: time(out + minutes) };
+  return { on_water_start_time: time(out), on_water_end_time: time(out + minutes) };
 }
 
 /** For `block`: the minutes of setup before its first start, and of clean up after its last end, which its staff work. */
@@ -366,6 +366,8 @@ export function given(
   activity: PlanActivity,
   what: Given = {},
 ): Pick<PlanData, "plan_activity_staff" | "plan_activity_boats"> {
+  if (what.on_water !== undefined && activity.start_time != null)
+    Object.assign(activity, onWater(activity, what.on_water));
   return {
     plan_activity_staff: (what.staff ?? []).map((s) => ({
       ...versioned("staff"),
@@ -382,7 +384,6 @@ export function given(
       boat_class_id: "",
       provider_id: PROVIDER.ours,
       count: 0,
-      ...(what.on_water !== undefined && activity.start_time != null && onWater(activity, what.on_water)),
       ...b,
     })),
   };

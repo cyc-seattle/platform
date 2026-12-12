@@ -1,4 +1,4 @@
-import { dayOf, minutesOf } from "./dates.ts";
+import { dayOf, minutesOf, timesOf } from "./dates.ts";
 import type { Context } from "./context.ts";
 import type { ActivityKind, PlanActivity, OfferingInPlan } from "./types.ts";
 
@@ -19,17 +19,57 @@ export interface ScheduledActivity {
   /** Minutes after midnight, or null when the activity has no times. */
   start_minutes: number | null;
   end_minutes: number | null;
+  /** When its boats are on the water, within its times; null when it has no times. */
+  water_start_minutes: number | null;
+  water_end_minutes: number | null;
   kind: ActivityKind;
   paid_minutes: number;
   uses_boats: boolean;
 }
+
+const DAY = 24 * 60;
 
 /** An activity's start and end in minutes after midnight, the end past midnight when it ends before it starts. */
 function minutesSpan(activity: Pick<PlanActivity, "start_time" | "end_time">): { start: number; end: number } | null {
   if (activity.start_time == null || activity.end_time == null) return null;
   const start = minutesOf(activity.start_time);
   const end = minutesOf(activity.end_time);
-  return { start, end: end < start ? end + 24 * 60 : end };
+  return { start, end: end < start ? end + DAY : end };
+}
+
+/**
+ * When an activity's boats are on the water: its on-water times, or for an empty one, its start or end
+ * (cyc-seattle/platform#538). Times that aren't within the activity's, or don't end after they start, get a warning,
+ * and only the part within it counts.
+ */
+function waterSpan(ctx: Context, a: ScheduledActivity, from: number, to: number): { start: number; end: number } {
+  // In an activity that runs past midnight, a time before its start is after midnight.
+  const minutes = (time: string | null | undefined, empty: number) => {
+    if (time == null) return empty;
+    const m = minutesOf(time);
+    return to >= DAY && m < from ? m + DAY : m;
+  };
+  const start = minutes(a.stored.on_water_start_time, from);
+  const end = minutes(a.stored.on_water_end_time, to);
+  const where = `${activityName(ctx, a)} on ${dayOf(a.date)} has its boats on the water ${timesOf(start, end)}`;
+  const scope = { plan_id: a.stored.plan_id, date: a.date };
+  if (end <= start) {
+    ctx.warn(
+      "on_water_outside_activity",
+      `${where}, which ends before it starts. They count for none of it.`,
+      a.stored.id,
+      scope,
+    );
+  } else if (start < from || end > to) {
+    ctx.warn(
+      "on_water_outside_activity",
+      `${where}, but it's ${timesOf(from, to)}. Only the time within it counts.`,
+      a.stored.id,
+      scope,
+    );
+  }
+  const inside = Math.min(Math.max(start, from), to);
+  return { start: inside, end: Math.min(Math.max(end, inside), to) };
 }
 
 /** How a warning names an activity: "2027 Summer Guppies · Week 2's practice", or "A setup" with no offering. */
@@ -38,8 +78,8 @@ export function activityName(ctx: Context, a: Pick<ScheduledActivity, "offering"
 }
 
 /**
- * The plan's activities. Their time is start to end. An activity with no offering needs a block, whose offerings
- * share it.
+ * The plan's activities. Their time is start to end, and their boats are out for their on-water times. An activity
+ * with no offering needs a block, whose offerings share it.
  */
 export function scheduleActivities(ctx: Context): ScheduledActivity[] {
   const closed = new Map<string, string>();
@@ -78,16 +118,24 @@ export function scheduleActivities(ctx: Context): ScheduledActivity[] {
         date: activity.date,
       });
     }
-    result.push({
+    const scheduled: ScheduledActivity = {
       offering,
       stored: activity,
       date: activity.date,
       start_minutes: times?.start ?? null,
       end_minutes: times?.end ?? null,
+      water_start_minutes: null,
+      water_end_minutes: null,
       kind: activity.kind,
       paid_minutes: span,
       uses_boats: activity.uses_boats,
-    });
+    };
+    if (times !== null) {
+      const water = waterSpan(ctx, scheduled, times.start, times.end);
+      scheduled.water_start_minutes = water.start;
+      scheduled.water_end_minutes = water.end;
+    }
+    result.push(scheduled);
   }
   return result.sort(
     (a, b) => a.date.localeCompare(b.date) || (a.offering?.id ?? "").localeCompare(b.offering?.id ?? ""),

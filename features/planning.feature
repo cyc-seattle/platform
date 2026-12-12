@@ -865,6 +865,12 @@ Feature: Plans
       When a planner calculates the P&L
       Then the offering pays $60 for powerboats
 
+    Example: Two RIBs on the water for the first two hours of a three-hour practice
+      Given RIBs that cost $6 an hour in fuel and $4 an hour in upkeep
+      And an offering with a practice from 9am to noon, on the water from 9am to 11am, in a block with 2 of the organization's RIBs
+      When a planner calculates the P&L
+      Then the offering pays $40 for powerboats
+
   Rule: A boat from another provider costs its price a day for each day it's out
 
     Example: A charter company's RIB for a morning and an afternoon costs one day

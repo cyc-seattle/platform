@@ -126,15 +126,16 @@ Plan policy can read them.
 - An activity is paid from `start_time` to `end_time`. One that ends before it starts runs past
   midnight. Setup, clean up and travel are activities of their own, of kinds `setup`, `clean_up` and
   `travel` ([cyc-seattle/platform#471](https://github.com/cyc-seattle/platform/issues/471)).
-- A staff or boat row is on for its own `start_time` to `end_time`, within its activity's, such as RIBs out 5:00-7:00
-  pm for a 4:30-7:30 pm practice, or a coach who leaves at 6:00 (cyc-seattle/platform#538). An empty one is the
-  activity's start or end, so a row with neither is on for the whole activity. On an activity that runs past midnight,
-  a row's time before the activity's start is after midnight. Times outside the activity's, or that don't end after
-  they start, warn (`allocation_outside_activity`), and only the part within the activity counts. On an activity
-  with no times, a row's times don't count, and it's on all day.
-- Staff are paid for their row's times, and the organization's boats cost their upkeep for theirs. Every count at a
-  moment uses them: the staff on for `short_of_staff`, the boats out for the boat checks and spare boats standing
-  in, a provider's day rate, and a salaried position's double-booking. `on_water_minutes` is ignored.
+- An activity's boats are on the water from its `on_water_start_time` to its `on_water_end_time`, within its own
+  times, such as 5:00-7:00 pm for a 4:30-7:30 pm practice (cyc-seattle/platform#538). An empty one is the
+  activity's start or end, so an activity with neither has its boats out the whole time. On an activity that runs
+  past midnight, an on-water time before its start is after midnight. Times outside the activity's, or that don't end
+  after they start, warn (`on_water_outside_activity`), and only the part within the activity counts. On an activity
+  with no times, they don't count, and its boats are out all day.
+- Staff are paid for, and counted over, the activity's whole time: for `short_of_staff` and a salaried position's
+  double-booking. The organization's boats cost their fuel and upkeep while it's on the water, and every count of
+  boats at a moment uses that time: the boat checks, spare boats standing in, and a provider's day rate.
+  `on_water_minutes` is ignored.
 - An activity with no offering is its block's, and the block's offerings share its costs. One in no
   block costs nothing, and the engine warns (`activity_without_offering`).
 - An offering's days are the dates it has an activity other than travel, setup or clean up. Its
@@ -191,7 +192,7 @@ such as Summer Camp's setup, clean up and powerboats on July 13.
   (`fuel_per_hour_cents` + `maintenance_per_boat_hour_cents`), booked to the class's `account_id`,
   such as the Powerboats account for RIBs, or else to boat maintenance. Another provider's boats cost no upkeep.
 - A provider's boats of a class with a rate in `plan_boat_provider_rates` cost its `per_day_cents` once a day: for
-  the most of them out at once that day, each row's for its times, shared among the activities that use them by how many each does. A
+  the most of them out at once that day, while their activities are on the water, shared among the activities that use them by how many each does. A
   RIB from a charter company for a morning activity and an afternoon one is one day. It's a rental, so it's left out
   of MTDC, and it's booked to boat charters (`resources`). A class the provider has no rate for costs nothing.
 - An activity's costs (`plan_activity_costs`), such as airfare, lodging, miles, an entry fee or food, are each a
@@ -322,14 +323,13 @@ Allocation warnings:
   short: "Opti Race and Development: 2027 Spring Opti Development Race Team's boats seat 2 of the 10 sailors
   expected." With a cap or share, it says "sailors on the water" in place of "sailors expected". A block given no
   sailboats yet isn't checked.
-- `short_of_staff`, an error: at some moment, a block's activities under way have fewer staff on, each for its
-  row's times, than
+- `short_of_staff`, an error: at some moment, a block's activities under way have fewer staff than
   the participants expected on the water then need: Σ (each of their offerings' sailors on the water ÷ its program's
   `sailors_per_coach`), rounded up. Every staff row on them counts, at any level or a salaried
   position. Travel, setup and clean up need none. Staff are hired to match enrollment, so there's no
   check of every offering at its capacity. A program with no `sailors_per_coach` needs none.
-- `short_of_powerboats`: too few powerboats on the water for the sailboats there, each row's boats out for its
-  times. At each moment, a block's activities on the water then need Σ (each one's sailboats ÷ its programs'
+- `short_of_powerboats`: too few powerboats on the water for the sailboats there, each activity's boats out for its
+  on-water times. At each moment, a block's activities on the water then need Σ (each one's sailboats ÷ its programs'
   `sailboats_per_powerboat`), rounded up. An activity with more than one program, one with no
   offering, uses the lowest number of them. An activity's sailboats are:
   - for the error, the fewest it's given that seat the participants expected: other providers'
@@ -355,8 +355,9 @@ Allocation warnings:
   that's short, joined while it's short without a break, with the most needed in it. One about staff: "Tue
   July 13, 9:00 am-12:00 pm: Summer Camp needs 2 staff. It has 1."
 
-- Results worked out before cyc-seattle/platform#538 count staff and boats for their activity's whole time, and
-  each boat's upkeep for its activity's `on_water_minutes`. Their pay, upkeep and checks ignore a row's times.
+- Results worked out before cyc-seattle/platform#539 count boats out for their activity's whole time, and each boat's
+  upkeep for its activity's `on_water_minutes`. Results worked out from #539 until #538 count each staff and boat row
+  for its own times, and may have `allocation_outside_activity`, about a row's times outside its activity's.
 - Results worked out before cyc-seattle/platform#535 name no block in `subject_id`, but "boats", "staff",
   "powerboats" or a boat class. Their `short_of_powerboats` counts every block's powerboats on the water at once,
   and a run of days short the same way is one warning, dated its first day. Results worked out from #535 until
@@ -393,9 +394,9 @@ Data warnings about staff and boats:
   `block_date_mismatch`, an activity in a block on another date, and `activity_without_offering`, an
   activity with no offering or block. Results frozen before costs were on activities may also have
   `trip_without_staff`, and `no_rate` about the lodging or mileage rate.
-- `allocation_outside_activity`: a staff or boat row whose times aren't within its activity's, or don't end after
-  they start. Only the part within the activity counts: "2027 Summer Guppies · Week 2's practice on July 13 has
-  staff on 8:00 am-10:00 am, but it's 9:00 am-12:00 pm. Only the time within it counts."
+- `on_water_outside_activity`: an activity whose on-water times aren't within its own, or don't end after they
+  start. Only the part within the activity counts: "2027 Summer Guppies · Week 2's practice on July 13 has its boats
+  on the water 8:00 am-10:00 am, but it's 9:00 am-12:00 pm. Only the time within it counts."
 - `no_form_990_line`: a revenue or expense account a line is booked to with no Form 990 line, which reports group
   revenue and expenses by.
 
@@ -483,7 +484,7 @@ The engine warns about:
 - the year's payroll taxes: each tax on wages on that total, and each tax by the hour on its allocated
   hours and its hours coached by the hour
 - its double-booked hours: the hours another coach would need while it's on two or more blocks at
-  once, each for its row's times. At each moment it's on n blocks, it counts n − 1, so three blocks at once for 3 hours count 6.
+  once. At each moment it's on n blocks, it counts n − 1, so three blocks at once for 3 hours count 6.
   It uses each block's start-to-end time, without setup or put-away. A block with no times adds no
   hours.
 - its double-booked dates: the dates it's warned about

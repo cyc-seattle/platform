@@ -101,9 +101,8 @@ For each date, in the part of the plan you're allocating:
    position counts as one coach for any program. Then apply the notes, such as "if there are more
    than 12 Guppies, add a Junior Instructor". A row is either a `staff_level_id` with a `count`, or
    one salaried position's `position_id` with `count` 1 and `pay` `salary` or `hourly`. A note says
-   who coaches what; a salaried position can't be on two activities at once. Staff on for only part of
-   an activity, such as "the director leaves at 5", get the row's `start_time` or `end_time`, within the
-   activity's; leave them empty for the whole activity. Staff are paid only for their row's times.
+   who coaches what; a salaried position can't be on two activities at once. Staff are paid for, and
+   counted over, the activity's whole time.
 4. **Give powerboats**, in `plan_activity_boats`, of any class that takes 0, the classes the notes
    name or the ones the organization has that day: the engine treats every powerboat alike. Give them
    to an offering's own activity, or to the shared one its block's offerings split by participants.
@@ -121,10 +120,12 @@ For each date, in the part of the plan you're allocating:
    before the next. Use another provider only when the notes say so, or the organization has too few
    that day. If the Operations Plan has no provider you need, say so in the summary instead of adding one.
    Enough seats means Σ (boats × the class's `max_capacity`) is at least the participants expected.
-   An activity that doesn't use boats needs none. Boats out for only part of an activity, such as
-   "RIBs on the water for 2 hours of the practice", get the row's `start_time` and `end_time`, within
-   the activity's: with only a length, put it in the middle, the time off the water split evenly after
-   the start and before the end. The engine counts boats out at once, and their upkeep, only for those times.
+   An activity that doesn't use boats needs none. When an activity is on the water for only part of
+   its time, such as "on the water for 2 hours of the practice", set its `on_water_start_time` and
+   `on_water_end_time`, within its own times: with only a length, put it in the middle, the time off
+   the water split evenly after the start and before the end. Leave them empty when its boats are out
+   the whole time. Every boat on an activity is out for the same time. The engine counts boats out at
+   once, their upkeep and their charter days only for that time.
 6. **Add costs the notes ask for**, in `plan_activity_costs` on the activity they belong to, each
    with a `name`. When one of the Operations Plan's `plan_rates` fits, such as "Lodging, a night", set
    its `rate_id` and the `quantity` you work out, such as 6 for 3 nights for 2 staff. Otherwise set an
