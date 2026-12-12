@@ -243,12 +243,12 @@ export const defaultViews: DefaultView[] = [
   {
     collection: "plan_activity_staff",
     sort: ["activity_id.date", "activity_id.start_time"],
-    fields: ["activity_id", "staff_level_id", "count", "pay", "plan_id"],
+    fields: ["activity_id", "staff_level_id", "count", "pay", "start_time", "end_time", "plan_id"],
   },
   {
     collection: "plan_activity_boats",
     sort: ["activity_id.date", "activity_id.start_time"],
-    fields: ["activity_id", "boat_class_id", "provider_id", "count", "plan_id"],
+    fields: ["activity_id", "boat_class_id", "provider_id", "count", "start_time", "end_time", "plan_id"],
   },
   {
     collection: "plan_activity_costs",

@@ -505,7 +505,7 @@ function summarize(
     level: Pnl["level"],
     key: Id,
     own: CostLine[],
-    counts: Pick<Pnl, "mtdc_cents" | "enrollment" | "days" | "sailor_days" | "on_water_hours">,
+    counts: Pick<Pnl, "mtdc_cents" | "enrollment" | "days" | "sailor_days" | "activity_hours">,
     limits: Pick<Pnl, "capacity" | "allocated_capacity"> = { capacity: null, allocated_capacity: null },
   ): Pnl => {
     const byAccount = new Map<Id, number>();
@@ -548,7 +548,7 @@ function summarize(
   const offeringPnl = offerings.map((o) => {
     const enrollment = ctx.enrollment.get(o.id) ?? 0;
     const days = ctx.days.get(o.id) ?? 0;
-    const on_water_hours = hours((ctx.onWaterMinutes.get(o.id) ?? 0) / 60);
+    const activity_hours = hours((ctx.activityMinutes.get(o.id) ?? 0) / 60);
     return pnl(
       "offering",
       o.id,
@@ -558,7 +558,7 @@ function summarize(
         enrollment,
         days,
         sailor_days: enrollment * days,
-        on_water_hours,
+        activity_hours,
       },
       { capacity: ctx.capacity.get(o.id) ?? 0, allocated_capacity: allocated.get(o.id) ?? null },
     );
@@ -570,7 +570,7 @@ function summarize(
   const productPnl = [...productIds].sort().map((id) => {
     const own = offeringPnl.filter((s) => ctx.offeringsById.get(s.subject_id)?.product_id === id);
     const keys = new Set(own.map((s) => s.subject_id));
-    const add = (field: "mtdc_cents" | "enrollment" | "days" | "sailor_days" | "on_water_hours"): number =>
+    const add = (field: "mtdc_cents" | "enrollment" | "days" | "sailor_days" | "activity_hours"): number =>
       own.reduce((t, s) => t + s[field], 0);
     return pnl(
       "product",
@@ -585,7 +585,7 @@ function summarize(
         enrollment: add("enrollment"),
         days: add("days"),
         sailor_days: add("sailor_days"),
-        on_water_hours: hours(add("on_water_hours")),
+        activity_hours: hours(add("activity_hours")),
       },
     );
   });
@@ -607,7 +607,7 @@ function summarize(
     // Costs left on the area or a product, because it had no offerings to divide them among, are in no term.
     const rollup = (level: Pnl["level"], offerings: Pnl[], leftovers: boolean): Pnl => {
       const keys = new Set(offerings.map((s) => s.subject_id));
-      const add = (field: "mtdc_cents" | "enrollment" | "days" | "sailor_days" | "on_water_hours"): number =>
+      const add = (field: "mtdc_cents" | "enrollment" | "days" | "sailor_days" | "activity_hours"): number =>
         offerings.reduce((t, s) => t + s[field], 0);
       return pnl(
         level,
@@ -623,7 +623,7 @@ function summarize(
           enrollment: add("enrollment"),
           days: add("days"),
           sailor_days: add("sailor_days"),
-          on_water_hours: hours(add("on_water_hours")),
+          activity_hours: hours(add("activity_hours")),
         },
       );
     };

@@ -157,9 +157,9 @@ export function realisticPlan(): PlanData {
     staff: [staff(instructor2.staff_level_id, 4)],
     boats: [...boats("opti", 12, 2), ...boats("420", 4, 1), ...ribs(2)],
   };
-  const fallPractices = practice(fall, [2, 4], "16:00", "18:30", { on_water_minutes: 120 });
+  const fallPractices = practice(fall, [2, 4], "16:00", "18:30");
   const regattas = ["2026-10-17", "2026-10-18"].map((date) =>
-    activity(fall.id, { date, start_time: "09:00", end_time: "16:00", on_water_minutes: 294, kind: "regatta" }),
+    activity(fall.id, { date, start_time: "09:00", end_time: "16:00", kind: "regatta" }),
   );
   const travelDays = ["2026-10-16", "2026-10-19"].map((date) =>
     activity(fall.id, {
@@ -169,11 +169,11 @@ export function realisticPlan(): PlanData {
       kind: "travel",
     }),
   );
-  const springSkip = { on_water_minutes: 120, skip: ["2027-04-13", "2027-04-15"] };
+  const springSkip = { skip: ["2027-04-13", "2027-04-15"] };
   const springPractices = practice(spring, [2, 4], "16:00", "18:30", springSkip);
   const devPractices = practice(development, [2, 4], "16:00", "18:30", springSkip);
-  const ltsPractices = practice(lts, [6], "09:00", "13:00", { on_water_minutes: 192 });
-  const campDays = campWeeks.flatMap((w) => practice(w, [1, 2, 3, 4, 5], "09:00", "15:00", { on_water_minutes: 216 }));
+  const ltsPractices = practice(lts, [6], "09:00", "13:00");
+  const campDays = campWeeks.flatMap((w) => practice(w, [1, 2, 3, 4, 5], "09:00", "15:00"));
   const activities = [
     ...fallPractices,
     ...regattas,
@@ -186,11 +186,11 @@ export function realisticPlan(): PlanData {
   // Coaches set up for half an hour before, and clean up for half an hour after.
   const halfHours = { setup: 30, clean_up: 30 };
   const allocations = blocks(
-    ...fallPractices.map((a) => block([a], fallGiven, { name: "Fall racing" }, halfHours)),
+    ...fallPractices.map((a) => block([a], { ...fallGiven, on_water: 120 }, { name: "Fall racing" }, halfHours)),
     ...regattas.map((a) =>
       block(
         [a],
-        { ...fallGiven, boats: [...boats("opti", 12, 2), ...boats("420", 4, 1), ...ribs(1, 1)] },
+        { ...fallGiven, boats: [...boats("opti", 12, 2), ...boats("420", 4, 1), ...ribs(1, 1)], on_water: 294 },
         { name: "Regatta" },
       ),
     ),
@@ -204,6 +204,7 @@ export function realisticPlan(): PlanData {
         {
           staff: [{ position_id: director.id, count: 1 }, staff(instructor2.staff_level_id, 3)],
           boats: [...boats("opti", 11, 2), ...boats("420", 3, 1), ...ribs(2)],
+          on_water: 120,
         },
         { name: "Spring youth" },
         halfHours,
@@ -212,7 +213,7 @@ export function realisticPlan(): PlanData {
     ...ltsPractices.map((a) =>
       block(
         [a],
-        { staff: [staff(instructor1.staff_level_id, 2)], boats: [...boats("keelboat", 2), ...ribs(1)] },
+        { staff: [staff(instructor1.staff_level_id, 2)], boats: [...boats("keelboat", 2), ...ribs(1)], on_water: 192 },
         { name: "Adult" },
         { setup: 15, clean_up: 15 },
       ),
@@ -220,7 +221,7 @@ export function realisticPlan(): PlanData {
     ...campDays.map((a) =>
       block(
         [a],
-        { staff: [staff(instructor1.staff_level_id, 4)], boats: [...boats("opti", 30), ...ribs(4)] },
+        { staff: [staff(instructor1.staff_level_id, 4)], boats: [...boats("opti", 30), ...ribs(4)], on_water: 216 },
         { name: "Camp" },
         halfHours,
       ),

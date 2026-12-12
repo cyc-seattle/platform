@@ -218,7 +218,8 @@ export interface PlanActivity extends PlanRow {
   date: DateString;
   start_time: TimeString | null;
   end_time: TimeString | null;
-  on_water_minutes: number | null;
+  /** The engine ignores it: each boat row's times say when its boats are out (cyc-seattle/platform#538). */
+  on_water_minutes?: number | null;
   kind: ActivityKind;
   uses_boats: boolean;
   /** The block whose offerings share its costs, if any. */
@@ -245,6 +246,9 @@ export interface PlanActivityStaff extends PlanRow {
   count: number;
   /** How a salaried position is paid for the activity: out of its salary (the default), or by the hour at its own rate. */
   pay: "salary" | "hourly" | null;
+  /** When they start and finish, within the activity's times; empty means the activity's start or end. */
+  start_time?: TimeString | null;
+  end_time?: TimeString | null;
 }
 
 /** Boats of one class on an activity, and who supplies them. */
@@ -254,6 +258,9 @@ export interface PlanActivityBoats extends PlanRow {
   /** In the Operations Plan's `plan_boat_providers`. */
   provider_id: Id;
   count: number;
+  /** When the boats go out and come back, within the activity's times; empty means the activity's start or end. */
+  start_time?: TimeString | null;
+  end_time?: TimeString | null;
 }
 
 /**
@@ -545,10 +552,10 @@ export interface Pnl extends Totals {
   /** Enrollment × days. */
   sailor_days: number;
   /**
-   * Time on the water in its activities other than travel, setup and clean up, and in those its blocks' offerings
-   * share, in hours to the hundredth.
+   * The time of its activities other than travel, setup and clean up, start to end, and of those its blocks'
+   * offerings share, in hours to the hundredth. Time ashore is still programming, so it's more than time on the water.
    */
-  on_water_hours: number;
+  activity_hours: number;
   /** The most enrollments an offering takes: its `capacity`, or else its target enrollment. Null for a product or area. */
   capacity: number | null;
   /**
@@ -577,9 +584,8 @@ export interface ComputedActivity {
   activity_id: Id;
   date: DateString;
   kind: ActivityKind;
-  /** Paid minutes: start to end. */
+  /** Its minutes, start to end. */
   paid_minutes: number;
-  on_water_minutes: number;
   uses_boats: boolean;
   /** Its staff and boats, every provider's, with its share of those its block's offerings share. */
   coaches: number;

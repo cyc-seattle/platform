@@ -1643,9 +1643,9 @@ fields:
       display_options: null
       field: on_water_minutes
       group: null
-      hidden: false
+      hidden: true
       interface: input
-      note: null
+      note: No longer used, and going away. Each boat row's times say when its boats are out.
       options: null
       readonly: false
       required: false
@@ -8373,6 +8373,48 @@ fields:
       foreign_key_table: null
       foreign_key_column: null
   - collection: plan_result_pnl
+    field: activity_hours
+    type: decimal
+    meta:
+      collection: plan_result_pnl
+      conditions: null
+      display: null
+      display_options: null
+      field: activity_hours
+      group: null
+      hidden: false
+      interface: input
+      note: The time of its activities other than travel, setup and clean up, start to end, and of those its blocks share. A product's or program area's adds up its offerings'.
+      options: null
+      readonly: true
+      required: false
+      searchable: true
+      sort: 14
+      special: null
+      translations:
+        - language: en-US
+          translation: Activity hours
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: activity_hours
+      table: plan_result_pnl
+      data_type: numeric
+      default_value: null
+      max_length: null
+      numeric_precision: 10
+      numeric_scale: 2
+      is_nullable: true
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: null
+      foreign_key_column: null
+  - collection: plan_result_pnl
     field: on_water_hours
     type: decimal
     meta:
@@ -8382,14 +8424,14 @@ fields:
       display_options: null
       field: on_water_hours
       group: null
-      hidden: false
+      hidden: true
       interface: input
-      note: Time on the water in its activities other than travel, setup and clean up, and in those its blocks share. A product's or program area's adds up its offerings'. Empty in a frozen plan's results from before it was added.
+      note: No longer worked out, and going away. Use activity hours.
       options: null
       readonly: true
       required: false
       searchable: true
-      sort: 14
+      sort: 25
       special: null
       translations:
         - language: en-US
@@ -12191,6 +12233,90 @@ fields:
       has_auto_increment: false
       foreign_key_table: null
       foreign_key_column: null
+  - collection: plan_activity_staff
+    field: start_time
+    type: time
+    meta:
+      collection: plan_activity_staff
+      conditions: null
+      display: null
+      display_options: null
+      field: start_time
+      group: null
+      hidden: false
+      interface: datetime
+      note: When these staff start, if after the activity starts. Empty means its start.
+      options: null
+      readonly: false
+      required: false
+      searchable: true
+      sort: 9
+      special: null
+      translations:
+        - language: en-US
+          translation: Start
+      validation: null
+      validation_message: null
+      width: half
+    schema:
+      name: start_time
+      table: plan_activity_staff
+      data_type: time without time zone
+      default_value: null
+      max_length: null
+      numeric_precision: null
+      numeric_scale: null
+      is_nullable: true
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: null
+      foreign_key_column: null
+  - collection: plan_activity_staff
+    field: end_time
+    type: time
+    meta:
+      collection: plan_activity_staff
+      conditions: null
+      display: null
+      display_options: null
+      field: end_time
+      group: null
+      hidden: false
+      interface: datetime
+      note: When these staff finish, if before the activity ends. Empty means its end.
+      options: null
+      readonly: false
+      required: false
+      searchable: true
+      sort: 10
+      special: null
+      translations:
+        - language: en-US
+          translation: Finish
+      validation: null
+      validation_message: null
+      width: half
+    schema:
+      name: end_time
+      table: plan_activity_staff
+      data_type: time without time zone
+      default_value: null
+      max_length: null
+      numeric_precision: null
+      numeric_scale: null
+      is_nullable: true
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: null
+      foreign_key_column: null
   - collection: plan_activity_boats
     field: id
     type: uuid
@@ -12448,6 +12574,90 @@ fields:
       has_auto_increment: false
       foreign_key_table: plan_boat_providers
       foreign_key_column: id
+  - collection: plan_activity_boats
+    field: start_time
+    type: time
+    meta:
+      collection: plan_activity_boats
+      conditions: null
+      display: null
+      display_options: null
+      field: start_time
+      group: null
+      hidden: false
+      interface: datetime
+      note: When these boats go out, if after the activity starts. Empty means its start.
+      options: null
+      readonly: false
+      required: false
+      searchable: true
+      sort: 8
+      special: null
+      translations:
+        - language: en-US
+          translation: Out from
+      validation: null
+      validation_message: null
+      width: half
+    schema:
+      name: start_time
+      table: plan_activity_boats
+      data_type: time without time zone
+      default_value: null
+      max_length: null
+      numeric_precision: null
+      numeric_scale: null
+      is_nullable: true
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: null
+      foreign_key_column: null
+  - collection: plan_activity_boats
+    field: end_time
+    type: time
+    meta:
+      collection: plan_activity_boats
+      conditions: null
+      display: null
+      display_options: null
+      field: end_time
+      group: null
+      hidden: false
+      interface: datetime
+      note: When these boats come back, if before the activity ends. Empty means its end.
+      options: null
+      readonly: false
+      required: false
+      searchable: true
+      sort: 9
+      special: null
+      translations:
+        - language: en-US
+          translation: Back by
+      validation: null
+      validation_message: null
+      width: half
+    schema:
+      name: end_time
+      table: plan_activity_boats
+      data_type: time without time zone
+      default_value: null
+      max_length: null
+      numeric_precision: null
+      numeric_scale: null
+      is_nullable: true
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: null
+      foreign_key_column: null
   - collection: plan_activity_costs
     field: id
     type: uuid
