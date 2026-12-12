@@ -750,16 +750,18 @@ async function blockOf(
   const plan = offerings[0]!["plan_id"] as string;
   const block = await p.block(plan, date, name, fields);
   blocksNamed.set(name, block);
-  // A practice with boats is on the water.
+  // A practice with boats is on the water for its whole time.
   const sails = (given.boats ?? []).length > 0;
+  const [start, end] = span(times);
+  const water = sails ? { on_water_start_time: start, on_water_end_time: end } : {};
   const made: string[] = [];
   for (const o of offerings) {
     made.push(
-      ...(await p.activities(o, [date], ...span(times), { block_id: block, uses_boats: sails })).map((a) => a.id),
+      ...(await p.activities(o, [date], start, end, { block_id: block, uses_boats: sails, ...water })).map((a) => a.id),
     );
   }
   const holder =
-    offerings.length === 1 ? made[0]! : await p.shared(plan, block, date, ...span(times), { uses_boats: sails });
+    offerings.length === 1 ? made[0]! : await p.shared(plan, block, date, start, end, { uses_boats: sails, ...water });
   for (const s of given.staff ?? []) await p.given("plan_activity_staff", plan, holder, s);
   for (const b of given.boats ?? []) await p.given("plan_activity_boats", plan, holder, b);
   return block;
@@ -878,6 +880,19 @@ Step(
       on_water_end_time: off,
     });
     await p.given("plan_activity_boats", plan, practice!.id, {
+      boat_class_id: await boatClass(boats),
+      count: Number(count),
+    });
+  },
+);
+Step(
+  "an offering with an overnight from {times}, not on the water, in a block with {count} of the organization's {boats}",
+  async (_, times: string, count: string, boats: string) => {
+    const offering = await offeringOf(undefined, 1);
+    const plan = offering["plan_id"] as string;
+    const block = await p.block(plan, JUNE);
+    const [overnight] = await p.activities(offering, [JUNE], ...span(times), { block_id: block, uses_boats: true });
+    await p.given("plan_activity_boats", plan, overnight!.id, {
       boat_class_id: await boatClass(boats),
       count: Number(count),
     });
@@ -1038,7 +1053,12 @@ Step(
   async (_, count: string, boats: string, times: string) => {
     const { offerings, block } = pending!;
     const plan = offerings[0]!["plan_id"] as string;
-    const shared = await p.shared(plan, block, JUNE, ...span(times), { uses_boats: true });
+    const [start, end] = span(times);
+    const shared = await p.shared(plan, block, JUNE, start, end, {
+      uses_boats: true,
+      on_water_start_time: start,
+      on_water_end_time: end,
+    });
     await p.given("plan_activity_boats", plan, shared, { boat_class_id: await boatClass(boats), count: Number(count) });
   },
 );

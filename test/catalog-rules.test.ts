@@ -46,6 +46,8 @@ async function before() {
       archived_at timestamptz);
     CREATE TABLE form_990_lines (id uuid PRIMARY KEY, part varchar NOT NULL, line varchar NOT NULL,
       name varchar NOT NULL, parent_id uuid REFERENCES form_990_lines (id));
+    CREATE TABLE plan_activities (id integer PRIMARY KEY, on_water_start_time time, on_water_end_time time);
+    INSERT INTO plan_activities VALUES (1, '10:00', NULL);
   `);
   return db;
 }
@@ -170,8 +172,28 @@ describe("the catalog's rules", { timeout: 30_000 }, () => {
       status: 400,
       message: expect.stringContaining("already a term with this year and name"),
     });
+    expect(
+      databaseError(
+        Object.assign(new Error("raw"), { code: "23514", constraint: "plan_activities_on_water_times_together" }),
+      ),
+    ).toMatchObject({ status: 400, message: expect.stringContaining("On the water and Off the water") });
     const other = new Error("other");
     expect(databaseError(other)).toBe(other);
+  });
+
+  it("refuse an activity with only one of its on-water times, but keep the rows already there", async () => {
+    const db = await before();
+    await install(db);
+    await db.exec("INSERT INTO plan_activities VALUES (2, '09:00', '11:00'), (3, NULL, NULL)");
+    await expect(db.exec("INSERT INTO plan_activities VALUES (4, NULL, '11:00')")).rejects.toMatchObject({
+      code: "23514",
+      constraint: "plan_activities_on_water_times_together",
+    });
+    await expect(db.exec("UPDATE plan_activities SET on_water_end_time = NULL WHERE id = 2")).rejects.toThrow();
+    // A frozen plan's rows can't change, so one from before the rule stays as it is.
+    expect(await rows(db, "SELECT on_water_start_time AS start FROM plan_activities WHERE id = 1")).toEqual([
+      { start: "10:00:00" },
+    ]);
   });
 
   it("unlink a session's offerings from their classes when its Clubspot session changes or is cleared", async () => {

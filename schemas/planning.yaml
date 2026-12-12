@@ -1685,7 +1685,7 @@ fields:
       group: null
       hidden: false
       interface: datetime
-      note: When its boats go on the water, if after it starts. Empty means its start.
+      note: When its boats go on the water. Leave both times empty if they don't, as at anchor overnight.
       options: null
       readonly: false
       required: false
@@ -1727,7 +1727,7 @@ fields:
       group: null
       hidden: false
       interface: datetime
-      note: When its boats come off the water, if before it ends. Empty means its end.
+      note: When its boats come off the water. Fill in both times, or neither.
       options: null
       readonly: false
       required: false

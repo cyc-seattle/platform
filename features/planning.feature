@@ -888,6 +888,12 @@ Feature: Plans
       When a planner calculates the P&L
       Then the offering pays $40 for powerboats
 
+    Example: A RIB at anchor through an overnight costs nothing
+      Given RIBs that cost $6 an hour in fuel and $4 an hour in upkeep
+      And an offering with an overnight from 6pm to 9am, not on the water, in a block with 1 of the organization's RIBs
+      When a planner calculates the P&L
+      Then the offering pays $0 for powerboats
+
   Rule: A boat from another provider costs its price a day for each day it's out
 
     Example: A charter company's RIB for a morning and an afternoon costs one day

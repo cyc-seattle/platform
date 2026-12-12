@@ -2,7 +2,8 @@
 // catalog session linked to a Clubspot session, one class in one catalog session has one offering, which a Clubspot
 // registration entry finds by them, a catalog session linked to a Clubspot session is in that session's camp,
 // deleting or changing a Clubspot link unlinks the offerings that hung on it, and a year has each term name once
-// (cyc-seattle/platform#395, #430, #457), and a Form 990 line's part and line are unique. It also adds the Form 990
+// (cyc-seattle/platform#395, #430, #457), a Form 990 line's part and line are unique, and a plan activity has both its
+// on-water times or neither (cyc-seattle/platform#544). It also adds the Form 990
 // lines its config lists, and tells the frozen-plans hook, which links the accounts to them (cyc-seattle/platform#478).
 // The migrations that first made them return early on a new database, before the schema apply makes the tables, so this installs them at start, and again after each schema change, once the
 // tables are there. The deploy fails unless every rule is in place (`CatalogRulesCheck`). CommonJS, with only Node's
@@ -27,6 +28,9 @@ const TERM_SQLSTATE = "CY004";
 const SAME_TERM =
   "There's already a term with this year and name. A year has each term name once, and one term with no name.";
 const REFUSALS = { [SQLSTATE]: NO_CLUBSPOT_SESSION, [CAMP_SQLSTATE]: OTHER_CAMP, [TERM_SQLSTATE]: SAME_TERM };
+const ON_WATER = "plan_activities_on_water_times_together";
+const ONE_ON_WATER_TIME =
+  "Fill in both On the water and Off the water, or leave both empty if the boats don't go on the water.";
 const quoted = (text) => `'${text.replaceAll("'", "''")}'`;
 
 /** The columns the rules read, by table. */
@@ -208,6 +212,15 @@ async function installCatalogRules(db) {
     await db.exec(`CREATE UNIQUE INDEX ${FORM_990_INDEX} ON form_990_lines (part, line)`);
     installed.push(FORM_990_INDEX);
   }
+  // Not valid for the rows already there, since a frozen plan's can't change (cyc-seattle/platform#540).
+  if (present.has("plan_activities.on_water_start_time") && present.has("plan_activities.on_water_end_time")) {
+    const [{ exists }] = await db.query(`SELECT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = '${ON_WATER}')`);
+    if (!exists) {
+      await db.exec(`ALTER TABLE plan_activities ADD CONSTRAINT ${ON_WATER}
+        CHECK ((on_water_start_time IS NULL) = (on_water_end_time IS NULL)) NOT VALID`);
+      installed.push(ON_WATER);
+    }
+  }
   return { missing: [], installed };
 }
 
@@ -256,6 +269,7 @@ const RULES = [
   "cyc_one_term",
   INDEX,
   FORM_990_INDEX,
+  ON_WATER,
 ];
 
 /** A hash of the rules' functions, which an install records, so the deploy knows they're this version's. */
@@ -273,6 +287,7 @@ async function catalogRulesStatus(db) {
     ...(await db.query("SELECT indexname AS name FROM pg_indexes WHERE schemaname = current_schema()")).map(
       (row) => row.name,
     ),
+    ...(await db.query("SELECT conname AS name FROM pg_constraint")).map((row) => row.name),
   ]);
   return { fingerprint: installed ?? null, rules: Object.fromEntries(RULES.map((name) => [name, present.has(name)])) };
 }
@@ -286,7 +301,7 @@ const DEBOUNCE_MS = 1000;
 
 /** Directus's error for a write a trigger refused, with its message. */
 function databaseError(error) {
-  const message = REFUSALS[error?.code];
+  const message = error?.code === "23514" && error?.constraint === ON_WATER ? ONE_ON_WATER_TIME : REFUSALS[error?.code];
   if (message === undefined) return error;
   const refused = new Error(message);
   refused.name = "DirectusError";

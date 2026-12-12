@@ -123,12 +123,15 @@ For each date, in the part of the plan you're allocating:
    before the next. Use another provider only when the notes say so, or the organization has too few
    that day. If the Operations Plan has no provider you need, say so in the summary instead of adding one.
    Enough seats means Σ (boats × the class's `max_capacity`) is at least the participants expected.
-   An activity that doesn't use boats needs none. When an activity is on the water for only part of
-   its time, such as "on the water for 2 hours of the practice", set its `on_water_start_time` and
-   `on_water_end_time`, within its own times: with only a length, put it in the middle, the time off
-   the water split evenly after the start and before the end. Leave them empty when its boats are out
-   the whole time. Every boat on an activity is out for the same time. The engine counts boats out at
-   once, their upkeep and their charter days only for that time.
+   An activity that doesn't use boats needs none. Set `on_water_start_time` and `on_water_end_time` on
+   every activity whose boats sail, within its own times: its start and end when they're on the water
+   the whole time. When it's on the water for only part of its time, such as "on the water for 2 hours
+   of the practice", and the notes give only a length, put it in the middle, the time off the water
+   split evenly after the start and before the end. Leave both empty only when its boats stay out of
+   the water, such as at anchor through an overnight: they cost no fuel or upkeep then, but no other
+   activity can use them. Set both or neither. Every boat on an activity is on the water for the same
+   time. The engine counts boats out at once and charter days for the activity's whole time, and fuel,
+   upkeep and the powerboats sailboats need only while they're on the water.
 6. **Add costs the notes ask for**, in `plan_activity_costs` on the activity they belong to, each
    with a `name`. When one of the Operations Plan's `plan_rates` fits, such as "Lodging, a night", set
    its `rate_id` and the `quantity` you work out, such as 6 for 3 nights for 2 staff. Otherwise set an

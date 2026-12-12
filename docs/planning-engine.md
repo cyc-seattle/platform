@@ -126,15 +126,17 @@ Plan policy can read them.
 - An activity is paid from `start_time` to `end_time`. One that ends before it starts runs past
   midnight. Setup, clean up and travel are activities of their own, of kinds `setup`, `clean_up` and
   `travel` ([cyc-seattle/platform#471](https://github.com/cyc-seattle/platform/issues/471)).
-- An activity's boats are on the water from its `on_water_start_time` to its `on_water_end_time`, within its own
-  times, such as 5:00-7:00 pm for a 4:30-7:30 pm practice (cyc-seattle/platform#538). An empty one is the
-  activity's start or end, so an activity with neither has its boats out the whole time. On an activity that runs
-  past midnight, an on-water time before its start is after midnight. Times outside the activity's, or that don't end
-  after they start, warn (`on_water_outside_activity`), and only the part within the activity counts. On an activity
-  with no times, they don't count, and its boats are out all day.
+- An activity's boats are out from its start to its end, and on the water from its `on_water_start_time` to its
+  `on_water_end_time`, within its own times, such as 5:00-7:00 pm for a 4:30-7:30 pm practice
+  (cyc-seattle/platform#538). An activity with neither isn't on the water, such as an overnight whose boats sit at
+  anchor (cyc-seattle/platform#544). The database refuses only one. On an activity that runs past midnight, an
+  on-water time before its start is after midnight. Times outside the activity's, or that don't end after they
+  start, warn (`on_water_outside_activity`), and only the part within the activity counts. An activity with no
+  times has its boats out all day, and costs nothing.
 - Staff are paid for, and counted over, the activity's whole time: for `short_of_staff` and a salaried position's
-  double-booking. The organization's boats cost their fuel and upkeep while it's on the water, and every count of
-  boats at a moment uses that time: the boat checks, spare boats standing in, and a provider's day rate.
+  double-booking. The organization's boats cost their fuel and upkeep only while they're on the water. The counts of
+  boats out at once use the activity's whole time: `over_inventory_boats`, `short_of_boats` and its spare boats
+  standing in, and a provider's day rate. `short_of_powerboats` counts only the sailboats on the water.
   `on_water_minutes` is ignored.
 - An activity with no offering is its block's, and the block's offerings share its costs. One in no
   block costs nothing, and the engine warns (`activity_without_offering`).
@@ -335,8 +337,8 @@ Allocation warnings:
   `sailors_per_coach`), rounded up. Every staff row on them counts, at any level or a salaried
   position. Travel, setup and clean up need none. Staff are hired to match enrollment, so there's no
   check of every offering at its capacity. A program with no `sailors_per_coach` needs none.
-- `short_of_powerboats`: too few powerboats on the water for the sailboats there, each activity's boats out for its
-  on-water times. At each moment, a block's activities on the water then need Σ (each one's sailboats ÷ its programs'
+- `short_of_powerboats`: too few powerboats on the water for the sailboats there, each activity's boats on the water
+  for its on-water times, and none on one without them. At each moment, a block's activities on the water then need Σ (each one's sailboats ÷ its programs'
   `sailboats_per_powerboat`), rounded up. An activity with more than one program, one with no
   offering, uses the lowest number of them. An activity's sailboats are:
   - for the error, the fewest it's given that seat the participants expected: other providers'
@@ -364,7 +366,9 @@ Allocation warnings:
 
 - Results worked out before cyc-seattle/platform#539 count boats out for their activity's whole time, and each boat's
   upkeep for its activity's `on_water_minutes`. Results worked out from #539 until #538 count each staff and boat row
-  for its own times, and may have `allocation_outside_activity`, about a row's times outside its activity's.
+  for its own times, and may have `allocation_outside_activity`, about a row's times outside its activity's. Results
+  worked out from #538 until #544 count an activity's boats out only while on the water, and empty on-water times as
+  its whole time.
 - Results worked out before cyc-seattle/platform#535 name no block in `subject_id`, but "boats", "staff",
   "powerboats" or a boat class. Their `short_of_powerboats` counts every block's powerboats on the water at once,
   and a run of days short the same way is one warning, dated its first day. Results worked out from #535 until

@@ -336,12 +336,14 @@ export function excludeFromMtdc(data: PlanData, ...accountIds: string[]): PlanDa
 
 /**
  * What an activity is given: staff, and boats of each class, such as RIBs. With `on_water`, it's on the water for that
- * many minutes in the middle of its time, the time off the water split evenly between its start and its end.
+ * many minutes in the middle of its time, the time off the water split evenly between its start and its end; with
+ * `null`, it isn't on the water. Otherwise an activity given boats is on the water for its whole time, unless it
+ * already has on-water times.
  */
 export interface Given {
   staff?: Partial<PlanActivityStaff>[];
   boats?: Partial<PlanActivityBoats>[];
-  on_water?: number | undefined;
+  on_water?: number | null | undefined;
 }
 
 /** The middle `minutes` of an activity's time, with the rest split evenly between its start and its end. */
@@ -366,8 +368,15 @@ export function given(
   activity: PlanActivity,
   what: Given = {},
 ): Pick<PlanData, "plan_activity_staff" | "plan_activity_boats"> {
-  if (what.on_water !== undefined && activity.start_time != null)
+  if (typeof what.on_water === "number" && activity.start_time != null)
     Object.assign(activity, onWater(activity, what.on_water));
+  else if (
+    what.on_water === undefined &&
+    (what.boats ?? []).length > 0 &&
+    activity.on_water_start_time == null &&
+    activity.on_water_end_time == null
+  )
+    Object.assign(activity, { on_water_start_time: activity.start_time, on_water_end_time: activity.end_time });
   return {
     plan_activity_staff: (what.staff ?? []).map((s) => ({
       ...versioned("staff"),

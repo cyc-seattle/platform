@@ -19,7 +19,7 @@ export interface ScheduledActivity {
   /** Minutes after midnight, or null when the activity has no times. */
   start_minutes: number | null;
   end_minutes: number | null;
-  /** When its boats are on the water, within its times; null when it has no times. */
+  /** When its boats are on the water, within its times; both null when they aren't (cyc-seattle/platform#544). */
   water_start_minutes: number | null;
   water_end_minutes: number | null;
   kind: ActivityKind;
@@ -38,21 +38,30 @@ function minutesSpan(activity: Pick<PlanActivity, "start_time" | "end_time">): {
 }
 
 /**
- * When an activity's boats are on the water: its on-water times, or for an empty one, its start or end
- * (cyc-seattle/platform#538). Times that aren't within the activity's, or don't end after they start, get a warning,
+ * When an activity's boats are on the water: its on-water times, or null when it has none, as on an overnight at anchor
+ * (cyc-seattle/platform#544). Times that aren't within the activity's, or don't end after they start, get a warning,
  * and only the part within it counts.
  */
-function waterSpan(ctx: Context, a: ScheduledActivity, from: number, to: number): { start: number; end: number } {
+function waterSpan(
+  ctx: Context,
+  a: ScheduledActivity,
+  times: { start: number; end: number } | null,
+): { start: number; end: number } | null {
+  const { on_water_start_time: on, on_water_end_time: off } = a.stored;
+  // The database refuses only one of them.
+  if (on == null || off == null) return null;
+  // With no times of its own, its on-water times stand alone.
+  const from = times?.start ?? minutesOf(on);
+  const to = times?.end ?? (minutesOf(off) < from ? minutesOf(off) + DAY : minutesOf(off));
   // In an activity that runs past midnight, a time before its start is after midnight.
-  const minutes = (time: string | null | undefined, empty: number) => {
-    if (time == null) return empty;
+  const minutes = (time: string) => {
     const m = minutesOf(time);
     return to >= DAY && m < from ? m + DAY : m;
   };
-  const start = minutes(a.stored.on_water_start_time, from);
-  const end = minutes(a.stored.on_water_end_time, to);
-  const where = `${activityName(ctx, a)} on ${dayOf(a.date)} has its boats on the water ${timesOf(start, end)}`;
+  const start = minutes(on);
+  const end = minutes(off);
   const scope = { plan_id: a.stored.plan_id, date: a.date };
+  const where = `${activityName(ctx, a)} on ${dayOf(a.date)} has its boats on the water ${timesOf(start, end)}`;
   if (end <= start) {
     ctx.warn(
       "on_water_outside_activity",
@@ -78,7 +87,8 @@ export function activityName(ctx: Context, a: Pick<ScheduledActivity, "offering"
 }
 
 /**
- * The plan's activities. Their time is start to end, and their boats are out for their on-water times. An activity
+ * The plan's activities. Their time, and their boats' time out, is start to end, and their boats are on the water for
+ * their on-water times. An activity
  * with no offering needs a block, whose offerings share it.
  */
 export function scheduleActivities(ctx: Context): ScheduledActivity[] {
@@ -130,11 +140,9 @@ export function scheduleActivities(ctx: Context): ScheduledActivity[] {
       paid_minutes: span,
       uses_boats: activity.uses_boats,
     };
-    if (times !== null) {
-      const water = waterSpan(ctx, scheduled, times.start, times.end);
-      scheduled.water_start_minutes = water.start;
-      scheduled.water_end_minutes = water.end;
-    }
+    const water = waterSpan(ctx, scheduled, times);
+    scheduled.water_start_minutes = water?.start ?? null;
+    scheduled.water_end_minutes = water?.end ?? null;
     result.push(scheduled);
   }
   return result.sort(

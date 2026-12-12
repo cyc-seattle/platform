@@ -39,7 +39,10 @@ function guppies(
     plan_activities: [a],
     plan_staff_levels: [coach],
     plan_salaried_positions: [director],
-    boat_classes: [{ id: "rib", name: "RIB", max_capacity: 0, footprint_sq_ft: null }],
+    boat_classes: [
+      { id: "rib", name: "RIB", max_capacity: 0, footprint_sq_ft: null },
+      { id: "harpoon", name: "Harpoon", max_capacity: 3, footprint_sq_ft: null },
+    ],
     plan_boat_rates: [
       {
         id: "rib",
@@ -49,7 +52,7 @@ function guppies(
         fuel_per_hour_cents: null,
       },
     ],
-    ...block([a], { staff, boats }, { name: "Guppies" }),
+    ...block([a], { staff, boats, on_water: null }, { name: "Guppies" }),
   });
 }
 
@@ -64,9 +67,17 @@ describe("an activity's on-water times", () => {
   it("costs the organization's boats their upkeep only while it's on the water", () => {
     // 2 RIBs × 2 h × 1000¢.
     expect(upkeep(guppies([], ribs, ["09:30", "11:30"]))).toBe(4000);
-    // An empty start or end is the activity's.
-    expect(upkeep(guppies([], ribs, [null, "11:00"]))).toBe(4000);
-    expect(upkeep(guppies([], ribs))).toBe(6000);
+    expect(upkeep(guppies([], ribs, ["09:00", "12:00"]))).toBe(6000);
+  });
+
+  it("costs nothing for boats that aren't on the water, as at anchor overnight", () => {
+    expect(upkeep(guppies([], ribs))).toBe(0);
+    expect(upkeep(guppies([], [{ boat_class_id: "harpoon", count: 3 }]))).toBe(0);
+  });
+
+  it("treats only one on-water time as none", () => {
+    expect(upkeep(guppies([], ribs, ["09:30", null]))).toBe(0);
+    expect(upkeep(guppies([], ribs, [null, "11:00"]))).toBe(0);
   });
 
   it("pays staff, and counts a salaried position's hours, for the activity's whole time", () => {
@@ -106,8 +117,9 @@ describe("an activity's on-water times", () => {
     expect(warnings(data, "on_water_outside_activity")).toEqual([]);
   });
 
-  it("doesn't count on an activity with no times", () => {
+  it("costs nothing on an activity with no times", () => {
     const data = guppies([], ribs, ["10:00", "11:00"], [null, null]);
+    expect(upkeep(data)).toBe(0);
     expect(warnings(data, "on_water_outside_activity")).toEqual([]);
   });
 
