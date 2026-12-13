@@ -763,7 +763,8 @@ erDiagram
         uuid financial_plan_id FK
         uuid plan_id FK
         uuid bonus_id FK
-        uuid line_id FK
+        uuid line_id FK "null for shared costs with no indirect cost lines"
+        uuid offering_id "the offering whose shared costs, when no line"
         int counted_cents "an indirect cost's part of the shared costs"
         text counted_explanation
         text left_out_explanation

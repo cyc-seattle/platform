@@ -973,6 +973,7 @@ function resultRows(data, out, operations) {
       owner: owners.get(out.bonuses[b.bonus_index]?.bonus_owner_id),
       bonus_index: b.bonus_index,
       line_index: b.line_index,
+      offering_id: b.offering_id ?? null,
       counted_cents: b.counted_cents,
       counted_explanation: b.counted_explanation ?? null,
       left_out_explanation: b.left_out_explanation ?? null,
@@ -1051,7 +1052,7 @@ async function calculate(config, db, set, engine, timing = {}) {
     plan_result_bonus_programs: all.plan_result_bonus_programs.map(bonusOf),
     plan_result_bonus_lines: all.plan_result_bonus_lines.map(({ line_index, ...fields }) => ({
       ...bonusOf(fields),
-      line_id: lines[line_index].id,
+      line_id: line_index === null ? null : lines[line_index].id,
     })),
     plan_result_capital: all.plan_result_capital.map(row),
     plan_result_warnings: all.plan_result_warnings.map(owned),

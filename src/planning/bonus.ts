@@ -589,7 +589,17 @@ function basesOf(ctx: Context, owner: PlanBonusOwner, terms: OfferingTerms): Bas
     const counted = bases.get(term?.id ?? null)!.counted;
     for (const part of pay.parts) {
       const line = counted.get(part.line);
-      if (line === undefined) continue;
+      if (line === undefined) {
+        // Every wage on an offering has each payroll tax booked on it, so this means the books and the base disagree.
+        ctx.warn(
+          "bonus_tax_without_line",
+          `${part.label} on ${ctx.offeringName(ctx.offeringsById.get(offering)!)} has no payroll tax line to take it ` +
+            `from, so ${owner.role_name}'s bonus base counts it.`,
+          owner.id,
+          { severity: "error" },
+        );
+        continue;
+      }
       line.counted -= part.cents;
       line.left.push(left(part.cents, part.label, part.steps));
     }
@@ -661,6 +671,7 @@ export function bonusRows(
       rows.push({
         bonus_index,
         line_index,
+        offering_id: null,
         counted_cents: c.counted,
         counted_explanation:
           leftOut === 0 || c.counted === 0
@@ -696,6 +707,17 @@ export function bonusRows(
         const pooled = own.filter((i) => lines[i]!.line_key.startsWith("pool:"));
         const indirect = pooled.reduce((t, i) => t + lines[i]!.amount_cents, 0);
         const shared = shares[j]!;
+        if (indirect === 0 && shared.cents !== 0) {
+          // No indirect cost lines to split them over, so the shared costs are a row of their own.
+          rows.push({
+            bonus_index,
+            line_index: null,
+            offering_id: o.id,
+            counted_cents: shared.cents,
+            counted_explanation: [...shared.steps, ...p.shared_steps].join("\n"),
+            left_out_explanation: null,
+          });
+        }
         const parts =
           indirect > 0
             ? splitTerms(
@@ -715,6 +737,7 @@ export function bonusRows(
           rows.push({
             bonus_index,
             line_index,
+            offering_id: null,
             counted_cents: termCents(part),
             counted_explanation: [...termSteps(part), ...shared.steps, ...p.shared_steps].join("\n"),
             left_out_explanation: `${formatMoney(amount)}: indirect costs never count in a bonus base; shared costs take their place`,
@@ -728,6 +751,7 @@ export function bonusRows(
           rows.push({
             bonus_index,
             line_index,
+            offering_id: null,
             counted_cents: 0,
             counted_explanation: null,
             left_out_explanation: `${formatMoney(l.amount_cents)}: bonuses and their taxes never count in a bonus base`,

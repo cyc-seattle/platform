@@ -186,6 +186,10 @@ export function explanationProblems(out: EngineOutput): string[] {
     check(`${what} part`, p.bonus_explanation, p.bonus_cents);
   }
   for (const b of out.bonus_lines) {
+    if (b.line_index === null) {
+      check(`bonus ${b.bonus_index} shared costs on ${b.offering_id}`, b.counted_explanation, b.counted_cents);
+      continue;
+    }
     const line = out.lines[b.line_index]!;
     const what = `bonus ${b.bonus_index} line ${line.line_key} on ${line.cost_center_id}`;
     const pooled = line.line_key.startsWith("pool:");

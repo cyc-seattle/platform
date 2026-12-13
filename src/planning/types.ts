@@ -728,8 +728,11 @@ export interface BonusProgram {
 export interface BonusLine {
   /** The index of its bonus in `bonuses`. */
   bonus_index: number;
-  /** The index of the line in `lines`. */
-  line_index: number;
+  /** The index of the line in `lines`, or null for an offering's shared costs with no indirect cost lines to split
+   * them over. */
+  line_index: number | null;
+  /** For a row with no line, the offering whose shared costs it is. */
+  offering_id: Id | null;
   /** What the base counts of it: for an indirect cost, its part of the shared costs in its place. */
   counted_cents: number;
   /** How the counted part is calculated, when it's neither all of the line nor none. */

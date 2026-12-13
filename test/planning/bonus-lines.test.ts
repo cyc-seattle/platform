@@ -35,7 +35,8 @@ function plan(): PlanData {
 const out = computePlan(plan());
 const types = new Map(plan().accounts.map((a) => [a.id, a.type]));
 
-const linesOf = (o: EngineOutput, bonus: number) => o.bonus_lines.filter((b) => b.bonus_index === bonus);
+const linesOf = (o: EngineOutput, bonus: number) =>
+  o.bonus_lines.filter((b) => b.bonus_index === bonus && b.line_index !== null);
 const programsOf = (o: EngineOutput, bonus: number) => o.bonus_programs.filter((p) => p.bonus_index === bonus);
 
 describe("what a bonus base counts", () => {
@@ -48,8 +49,8 @@ describe("what a bonus base counts", () => {
     out.bonuses.forEach((_, i) => {
       const counted = (type: string) =>
         linesOf(out, i)
-          .filter((b) => !out.lines[b.line_index]!.line_key.startsWith("pool:"))
-          .filter((b) => types.get(out.lines[b.line_index]!.account_id) === type)
+          .filter((b) => !out.lines[b.line_index!]!.line_key.startsWith("pool:"))
+          .filter((b) => types.get(out.lines[b.line_index!]!.account_id) === type)
           .reduce((t, b) => t + b.counted_cents, 0);
       const programs = programsOf(out, i);
       expect(counted("revenue")).toBe(programs.reduce((t, p) => t + p.revenue_cents, 0));
@@ -59,7 +60,7 @@ describe("what a bonus base counts", () => {
 
   it("splits its shared costs over the indirect cost lines, which add up to them", () => {
     out.bonuses.forEach((_, i) => {
-      const parts = linesOf(out, i).filter((b) => out.lines[b.line_index]!.line_key.startsWith("pool:"));
+      const parts = linesOf(out, i).filter((b) => out.lines[b.line_index!]!.line_key.startsWith("pool:"));
       expect(parts.length).toBeGreaterThan(0);
       expect(parts.reduce((t, b) => t + b.counted_cents, 0)).toBe(
         programsOf(out, i).reduce((t, p) => t + p.shared_cents, 0),
@@ -68,7 +69,7 @@ describe("what a bonus base counts", () => {
   });
 
   it("leaves out the owner's own salary and its taxes, the bonus and its taxes, and scholarships", () => {
-    const leftOut = (key: string) => out.bonus_lines.filter((b) => out.lines[b.line_index]!.line_key.startsWith(key));
+    const leftOut = (key: string) => out.bonus_lines.filter((b) => out.lines[b.line_index!]!.line_key.startsWith(key));
     const salary = leftOut("salary:director:");
     expect(salary.length).toBeGreaterThan(0);
     expect(salary.every((b) => b.counted_cents === 0)).toBe(true);

@@ -656,7 +656,9 @@ So a report can show a bonus base line by line beside the net
   owner's salary.
 - An indirect cost line counts for none of itself: in its place, its part of the shared costs. A program's shared
   costs are split over its offerings by their bonus MTDC, and an offering's over its indirect cost lines by their
-  share of its indirect costs, rounding on the last of each.
+  share of its indirect costs, rounding on the last of each. An offering with no indirect cost lines has its shared
+  costs in a row of their own, with no line and its `offering_id`, so what a base counts always adds up to it. A tax on
+  the owner's own salary with no payroll tax line to take it from is an error (`bonus_tax_without_line`).
 - Results calculated before cyc-seattle/platform#498 set one `bonus_rate` for each owner, and a `basis`: after
   indirect costs, the default, charged the base each product's indirect cost rate × (its MTDC + the bonus's), so the
   bonus carried its own indirect costs; before them, it took none.

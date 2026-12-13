@@ -1157,8 +1157,10 @@ export interface PlanResultBonusLines {
   id: string;
   /** The bonus, in its term, whose base reads the line. */
   bonus_id: string | PlanResultBonuses;
-  /** The line the base reads. */
-  line_id: string | PlanResultLines;
+  /** The line the base reads. Empty for an offering's shared costs with no indirect cost lines to split them over. */
+  line_id: string | PlanResultLines | null;
+  /** For a row with no line, the offering whose shared costs it is. */
+  offering_id: string | null;
   /** What the base counts of the line: for an indirect cost, its part of the shared costs in its place. In cents: 12500 is $125.00. */
   counted_cents: number;
   /** How the counted part is calculated, when it's neither all of the line nor none, the result first. */
