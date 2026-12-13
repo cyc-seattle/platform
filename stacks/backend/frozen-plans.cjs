@@ -3,7 +3,7 @@
 //
 // Keeps a frozen Financial Plan, and every plan in it, from changing, for every user, admins
 // included (docs/planning-schema.md), apart from its name, its note, the date it's active from,
-// whether it's archived, and turning it back into a draft to correct it. Its filters refuse such a request with a clear 403, and stamp who froze a
+// and whether it's archived. Freezing is one way (cyc-seattle/platform#540). Its filters refuse such a request with a clear 403, and stamp who froze a
 // Financial Plan. Directus skips filters on some paths, such as a flow's data steps, so the
 // database triggers it installs refuse the same writes on every path.
 // The same triggers refuse a budget line on an asset account, which goes in the capital list instead, or an account
@@ -232,11 +232,6 @@ async function guard({ collection, event, payload, keys = [], user, admin = fals
       if ("status" in payload && sets.some((set) => set.status !== payload.status)) throw refuse(CHECKPOINT_STAYS);
       return payload;
     }
-    // Unfreezing, to correct it (cyc-seattle/platform#415): its status alone, which only a Plan Admin may write.
-    if (payload.status === "draft" && sets.length > 0 && sets.every((set) => isFrozen(set.status))) {
-      if (Object.keys(unstamped(payload, stamps)).some((field) => field !== "status")) throw refuse(SET_STAYS);
-      return { status: "draft", frozen_by: null, frozen_at: null };
-    }
     if (sets.some((set) => isFrozen(set.status))) {
       // Only its name and note change, such as "Reviewed with the board", and when it's active, and whether it's archived.
       const changed = Object.keys(payload).filter((field) => !(field === "status" && payload.status === "frozen"));
@@ -433,7 +428,6 @@ function triggerStatements(config) {
   const deletable = config.deletable ? "true" : "false";
   const editable = `ARRAY[${SET_EDITABLE.map(literal).join(", ")}]`;
   const checkpointEditable = `ARRAY[${CHECKPOINT_EDITABLE.map(literal).join(", ")}]`;
-  const unfrozen = `ARRAY[${["status", "frozen_by", "frozen_at"].map(literal).join(", ")}]`;
   const row = `
 CREATE OR REPLACE FUNCTION cyc_frozen_plans_row() RETURNS trigger LANGUAGE plpgsql AS $fn$
 DECLARE
@@ -528,9 +522,7 @@ BEGIN
     IF ${deletable} OR set_status IS NULL
       OR (to_jsonb(OLD) ->> 'plan_id' IS NOT NULL AND NOT EXISTS (
         SELECT 1 FROM ${PLANS} p WHERE p.id = (to_jsonb(OLD) ->> 'plan_id')::uuid))
-      -- An unfreeze clears a frozen one's from inside the financial_plans trigger, so SQL can't by setting it alone.
-      OR ((set_status = 'draft' OR (current_setting('cyc.unfreezing', true) = 'on' AND pg_trigger_depth() > 1))
-        AND current_setting('cyc.writing_results', true) = 'on') THEN
+      OR (set_status = 'draft' AND current_setting('cyc.writing_results', true) = 'on') THEN
       RETURN OLD;
     END IF;
     ${raise(RESULTS_BY_HOOK)};
@@ -656,20 +648,6 @@ BEGIN
     IF (to_jsonb(NEW) - ${checkpointEditable}) IS DISTINCT FROM (to_jsonb(OLD) - ${checkpointEditable}) THEN
       ${raise(CHECKPOINT_STAYS)};
     END IF;
-    RETURN NEW;
-  END IF;
-  IF OLD.status = 'frozen' AND NEW.status = 'draft' THEN
-    -- Unfreezing changes nothing else (cyc-seattle/platform#415). Its results go, for the hook to work out as a draft's.
-    IF (to_jsonb(NEW) - ${unfrozen}) IS DISTINCT FROM (to_jsonb(OLD) - ${unfrozen}) THEN
-      ${raise(SET_STAYS)};
-    END IF;
-    NEW.frozen_by := NULL;
-    NEW.frozen_at := NULL;
-    PERFORM set_config('cyc.unfreezing', 'on', true);
-    PERFORM set_config('cyc.writing_results', 'on', true);
-    ${config.results.map((table) => `DELETE FROM ${table} WHERE financial_plan_id = NEW.id;`).join("\n    ")}
-    PERFORM set_config('cyc.writing_results', 'off', true);
-    PERFORM set_config('cyc.unfreezing', 'off', true);
     RETURN NEW;
   END IF;
   IF OLD.status = 'frozen' THEN
@@ -1652,7 +1630,6 @@ function register({ filter, action, init }, { services, env, database, getSchema
   };
   // Directus checks access, and commits the write, before its actions run.
   action("items.update", async ({ collection, keys, payload }) => {
-    if (collection === SETS && payload?.status === "draft") drafts.mark(keys ?? []);
     if (collection !== SETS || payload?.status !== "frozen") return;
     for (const key of keys ?? []) await results(key).catch(() => {});
   });

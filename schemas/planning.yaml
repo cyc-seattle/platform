@@ -1634,46 +1634,6 @@ fields:
       foreign_key_table: null
       foreign_key_column: null
   - collection: plan_activities
-    field: on_water_minutes
-    type: integer
-    meta:
-      collection: plan_activities
-      conditions: null
-      display: null
-      display_options: null
-      field: on_water_minutes
-      group: null
-      hidden: true
-      interface: input
-      note: No longer used, and going away. The on and off the water times say when its boats are out.
-      options: null
-      readonly: false
-      required: false
-      searchable: true
-      sort: 9
-      special: null
-      translations: null
-      validation: null
-      validation_message: null
-      width: full
-    schema:
-      name: on_water_minutes
-      table: plan_activities
-      data_type: integer
-      default_value: null
-      max_length: null
-      numeric_precision: 32
-      numeric_scale: 0
-      is_nullable: true
-      is_unique: false
-      is_indexed: false
-      is_primary_key: false
-      is_generated: false
-      generation_expression: null
-      has_auto_increment: false
-      foreign_key_table: null
-      foreign_key_column: null
-  - collection: plan_activities
     field: on_water_start_time
     type: time
     meta:
@@ -8483,48 +8443,6 @@ fields:
       width: full
     schema:
       name: activity_hours
-      table: plan_result_pnl
-      data_type: numeric
-      default_value: null
-      max_length: null
-      numeric_precision: 10
-      numeric_scale: 2
-      is_nullable: true
-      is_unique: false
-      is_indexed: false
-      is_primary_key: false
-      is_generated: false
-      generation_expression: null
-      has_auto_increment: false
-      foreign_key_table: null
-      foreign_key_column: null
-  - collection: plan_result_pnl
-    field: on_water_hours
-    type: decimal
-    meta:
-      collection: plan_result_pnl
-      conditions: null
-      display: null
-      display_options: null
-      field: on_water_hours
-      group: null
-      hidden: true
-      interface: input
-      note: No longer worked out, and going away. Use activity hours.
-      options: null
-      readonly: true
-      required: false
-      searchable: true
-      sort: 25
-      special: null
-      translations:
-        - language: en-US
-          translation: Hours on the water
-      validation: null
-      validation_message: null
-      width: full
-    schema:
-      name: on_water_hours
       table: plan_result_pnl
       data_type: numeric
       default_value: null
