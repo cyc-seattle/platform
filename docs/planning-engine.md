@@ -89,9 +89,10 @@ Plan policy can read them.
 - **MTDC** (modified total direct costs): an offering's direct costs, less those on accounts excluded from MTDC.
 - **Indirect cost rate:** the year's indirect costs ÷ every program offering's MTDC. The engine works it out; no one
   sets it.
-- **Shared cost rate:** a set charge on a program's MTDC that its bonus base takes in place of its indirect costs, set
+- **Shared cost rate:** a set charge on a program's bonus direct costs that its bonus base takes in place of its indirect costs, set
   for each bonus owner and program in the Operations Plan.
-- **Shared costs:** the shared cost rate × a program's MTDC before the bonus. They're only in a bonus base, and are
+- **Shared costs:** the shared cost rate × a program's bonus direct costs: its direct costs before the bonus, less
+  scholarships and the bonus owner's own salary and its taxes. They're only in a bonus base, and are
   never booked.
 
 ## Order
@@ -592,13 +593,13 @@ key>`, and the engine warns (`no_program_mtdc`).
 
 A bonus is set for each bonus owner and program, in the Operations Plan's `plan_bonus_owner_products`, with a
 `bonus_rate` and a `shared_cost_rate` ([cyc-seattle/platform#498](https://github.com/cyc-seattle/platform/issues/498)).
-Each program's bonus base takes its shared cost rate on its MTDC in place of its indirect costs, which move with every
-other program's MTDC, so no other program's year changes a director's bonus.
+Each program's bonus base takes its shared cost rate on its bonus direct costs in place of its indirect costs, which
+move with every other program's MTDC, so no other program's year changes a director's bonus.
 
 - A bonus is paid per term. For each program, in each term it has an offering in:
 
   ```text
-  bonus_base = revenue - direct_costs - shared_cost_rate * mtdc_before_bonus
+  bonus_base = revenue - bonus_direct_costs - shared_cost_rate * bonus_direct_costs
   ```
 
   and the owner's bonus in the term is:
@@ -609,12 +610,12 @@ other program's MTDC, so no other program's year changes a director's bonus.
 
   So one program's loss offsets another's gain in the same term, but a term's loss doesn't lower another term's bonus.
 
-- `direct_costs` leaves out scholarships ([cyc-seattle/platform#479](https://github.com/cyc-seattle/platform/issues/479)):
-  a line on an account linked to Form 990 Part IX line 2, grants and other assistance to domestic individuals. The
-  program's own net still shows them. `mtdc_before_bonus` is its offerings' MTDC (see [MTDC](#mtdc)), each below zero
-  counted as zero.
-- Neither `direct_costs` nor `mtdc_before_bonus` counts the salary of the position the bonus pays (its `position_id`),
-  or the payroll taxes on it, so a bonus never pays for its own salary.
+- `bonus_direct_costs` is its direct costs, rent and storage included, but scholarships
+  ([cyc-seattle/platform#479](https://github.com/cyc-seattle/platform/issues/479)): a line on an account linked to Form
+  990 Part IX line 2, grants and other assistance to domestic individuals. The program's own net still shows them.
+- `bonus_direct_costs` never counts the salary of the position the bonus pays (its `position_id`), or the payroll
+  taxes on it, so a bonus never pays for its own salary. Shared costs were the rate × the program's MTDC until
+  [cyc-seattle/platform#554](https://github.com/cyc-seattle/platform/issues/554).
 - Every base is calculated before any bonus is booked, so no bonus counts in a base, its own or another's.
 - A bonus and its tax on wages count in MTDC, so they take their share of the indirect costs when the pools are
   allocated. They never feed back into a base.
@@ -650,15 +651,15 @@ So a report can show a bonus base line by line beside the net
 ([cyc-seattle/platform#552](https://github.com/cyc-seattle/platform/issues/552)):
 
 - `bonus_programs` has a row for each program in each bonus (`bonus_index`, into `bonuses`): its revenue and direct
-  costs as its base counts them, its bonus MTDC (its offerings' MTDC before any bonus, less the owner's own salary
-  and its taxes), its shared cost rate and shared costs, its bonus base, and its part of the bonus, each with its
+  costs as its base counts them, its shared cost rate and shared costs, its bonus base, and its part of the bonus,
+  each with its
   explanation (`shared_explanation`, `bonus_explanation`).
 - `bonus_lines` has a row for each line on a bonus's offerings (`line_index`, into `lines`): what its base counts of
   it (`counted_cents`), how, when that's neither all of it nor none, and why the rest is left out. Scholarships, the
   owner's own salary, the bonus and its taxes count for nothing, and a payroll tax line counts all but its tax on the
   owner's salary.
 - An indirect cost line counts for none of itself: in its place, its part of the shared costs. A program's shared
-  costs are split over its offerings by their bonus MTDC, and an offering's over its indirect cost lines by their
+  costs are split over its offerings by their bonus direct costs, and an offering's over its indirect cost lines by their
   share of its indirect costs, rounding each split the same way. An offering with no indirect cost lines has its shared
   costs in a row of their own, with no line and its `offering_id`, so what a base counts always adds up to it. A tax on
   the owner's own salary with no payroll tax line to take it from is an error (`bonus_tax_without_line`).
@@ -764,11 +765,12 @@ Each result stores the values its amount is calculated from, so an app writes th
 - A share's whole is one of:
   - A shared cost, which says what its shares are by (`split_by`) and their total (`split_total`): a shared
     activity's line by target enrollment, a program or area cost by own MTDC, a pool line by MTDC, a provider's boats
-    on a day by how many each activity uses, and, in a bonus base, an offering's shared costs by its indirect costs.
+    on a day by how many each activity uses, and, in a bonus base, an offering's shared costs by its indirect costs,
+    and a program's shared costs by its offerings' bonus direct costs when they don't add up to its own.
   - A position's salary, by hours out of its coaching and booking hours.
   - A program in a bonus. A line's share is of its part of the bonus, by revenue out of its revenue; a part split
-    another way is a shared cost. A bonus base's share is of its shared costs, by bonus MTDC out of its
-    `bonus_mtdc_cents`.
+    another way is a shared cost. A bonus base's share is of its shared costs, by bonus direct costs out of its
+    `direct_cents`.
 - `rounding_cents` is how far the amount is from its values' product, rounded to the cent: the rounding a split puts on
   one share, or a line whose parts were each rounded. A split puts it on its last share whose own amount isn't a whole
   number of cents, so an exact share, such as 20% of $70,000.00, has none.

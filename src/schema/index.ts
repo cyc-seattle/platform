@@ -987,7 +987,7 @@ export interface PlanBonusOwnerProducts {
   product_id: string | Products;
   /** The share of the program's bonus base the owner earns. 0.05 means 5%. */
   bonus_rate: string;
-  /** A set charge on the program's MTDC (modified total direct costs) that its bonus base takes for shared costs, in place of its indirect costs, so another program's year never changes the bonus. 0.35 means 35%. It may be 0. */
+  /** A set charge on the program's direct costs, less scholarships and the owner's salary and its taxes, that its bonus base takes for shared costs in place of indirect costs, so no other program's year changes the bonus. 0.35 means 35%. It may be 0. */
   shared_cost_rate: string;
 }
 
@@ -1197,11 +1197,9 @@ export interface PlanResultBonusPrograms {
   revenue_cents: number;
   /** Its direct costs as its bonus base counts them: no scholarships, none of the owner's own salary or its taxes, and no bonus. In cents: 12500 is $125.00. */
   direct_cents: number;
-  /** Its offerings' MTDC before any bonus, less the owner's own salary and its taxes. In cents: 12500 is $125.00. */
-  bonus_mtdc_cents: number;
   /** Its shared cost rate. 0.35 means 35%. */
   shared_cost_rate: string;
-  /** Its shared cost rate × its bonus MTDC, which its bonus base takes in place of indirect costs. In cents: 12500 is $125.00. */
+  /** Its shared cost rate × its bonus direct costs, which its bonus base takes in place of indirect costs. In cents: 12500 is $125.00. */
   shared_cents: number;
   /** Revenue − direct costs − shared costs, which can be below zero. In cents: 12500 is $125.00. */
   base_cents: number;
@@ -1405,7 +1403,15 @@ export interface PlanResultSharedCosts {
   amount_cents: number | null;
   /** What its shares are by. */
   split_by:
-    "target_enrollment" | "own_mtdc" | "mtdc" | "revenue" | "boats" | "bonus_mtdc" | "indirect_costs" | "evenly" | null;
+    | "target_enrollment"
+    | "own_mtdc"
+    | "mtdc"
+    | "revenue"
+    | "boats"
+    | "bonus_direct_costs"
+    | "indirect_costs"
+    | "evenly"
+    | null;
   /** Everything its shares are by, such as 160 target enrollment, or every program's MTDC in cents. */
   split_total: string | null;
   /** How the amount is calculated: entered by a planner, a quantity at a rate, a percent of another amount, or a share of a cost split among several. */

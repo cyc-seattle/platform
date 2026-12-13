@@ -1004,7 +1004,6 @@ function resultRows(data, out, operations) {
       product_id: p.product_id,
       revenue_cents: p.revenue_cents,
       direct_cents: p.direct_cents,
-      bonus_mtdc_cents: p.bonus_mtdc_cents,
       shared_cost_rate: p.shared_cost_rate,
       shared_cents: p.shared_cents,
       base_cents: p.base_cents,

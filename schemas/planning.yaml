@@ -6018,7 +6018,7 @@ fields:
       group: null
       hidden: false
       interface: input
-      note: A set charge on the program's MTDC (modified total direct costs) that its bonus base takes for shared costs, in place of its indirect costs, so another program's year never changes the bonus. 0.35 means 35%. It may be 0.
+      note: A set charge on the program's direct costs, less scholarships and the owner's salary and its taxes, that its bonus base takes for shared costs in place of indirect costs, so no other program's year changes the bonus. 0.35 means 35%. It may be 0.
       options: null
       readonly: false
       required: true
@@ -10535,48 +10535,6 @@ fields:
       foreign_key_table: null
       foreign_key_column: null
   - collection: plan_result_bonus_programs
-    field: bonus_mtdc_cents
-    type: integer
-    meta:
-      collection: plan_result_bonus_programs
-      conditions: null
-      display: cents-as-dollars
-      display_options: null
-      field: bonus_mtdc_cents
-      group: null
-      hidden: false
-      interface: input
-      note: "Its offerings' MTDC before any bonus, less the owner's own salary and its taxes. In cents: 12500 is $125.00."
-      options: null
-      readonly: true
-      required: true
-      searchable: true
-      sort: 6
-      special: null
-      translations:
-        - language: en-US
-          translation: Bonus MTDC
-      validation: null
-      validation_message: null
-      width: full
-    schema:
-      name: bonus_mtdc_cents
-      table: plan_result_bonus_programs
-      data_type: integer
-      default_value: null
-      max_length: null
-      numeric_precision: 32
-      numeric_scale: 0
-      is_nullable: false
-      is_unique: false
-      is_indexed: false
-      is_primary_key: false
-      is_generated: false
-      generation_expression: null
-      has_auto_increment: false
-      foreign_key_table: null
-      foreign_key_column: null
-  - collection: plan_result_bonus_programs
     field: shared_cost_rate
     type: decimal
     meta:
@@ -10630,7 +10588,7 @@ fields:
       group: null
       hidden: false
       interface: input
-      note: "Its shared cost rate × its bonus MTDC, which its bonus base takes in place of indirect costs. In cents: 12500 is $125.00."
+      note: "Its shared cost rate × its bonus direct costs, which its bonus base takes in place of indirect costs. In cents: 12500 is $125.00."
       options: null
       readonly: true
       required: true
@@ -11814,8 +11772,8 @@ fields:
             value: revenue
           - text: Boats
             value: boats
-          - text: Bonus MTDC
-            value: bonus_mtdc
+          - text: Bonus direct costs
+            value: bonus_direct_costs
           - text: Indirect costs
             value: indirect_costs
           - text: Evenly
@@ -11837,8 +11795,8 @@ fields:
             value: revenue
           - text: Boats
             value: boats
-          - text: Bonus MTDC
-            value: bonus_mtdc
+          - text: Bonus direct costs
+            value: bonus_direct_costs
           - text: Indirect costs
             value: indirect_costs
           - text: Evenly
@@ -11859,10 +11817,10 @@ fields:
             - mtdc
             - revenue
             - boats
-            - bonus_mtdc
+            - bonus_direct_costs
             - indirect_costs
             - evenly
-      validation_message: "Must be one of: target_enrollment, own_mtdc, mtdc, revenue, boats, bonus_mtdc, indirect_costs, evenly."
+      validation_message: "Must be one of: target_enrollment, own_mtdc, mtdc, revenue, boats, bonus_direct_costs, indirect_costs, evenly."
       width: full
     schema:
       name: split_by

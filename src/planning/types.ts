@@ -513,7 +513,7 @@ export type CalculatedAs = "entered" | "quantity_at_rate" | "percent_of_amount" 
 
 /** What a shared cost's shares are by. */
 export type SplitBy =
-  "target_enrollment" | "own_mtdc" | "mtdc" | "revenue" | "boats" | "bonus_mtdc" | "indirect_costs" | "evenly";
+  "target_enrollment" | "own_mtdc" | "mtdc" | "revenue" | "boats" | "bonus_direct_costs" | "indirect_costs" | "evenly";
 
 /**
  * The whole a share is of: a shared cost, a position's salary, or a bonus program's part of its bonus (or, for a
@@ -777,10 +777,11 @@ export interface BonusProgram {
   bonus_index: number;
   product_id: Id;
   revenue_cents: number;
-  /** As its base counts them: no scholarships, none of the owner's own salary or its taxes, and no bonus. */
+  /**
+   * As its base counts them: no scholarships, none of the owner's own salary or its taxes, and no bonus. Its shared
+   * costs are a rate of them.
+   */
   direct_cents: number;
-  /** Its offerings' MTDC less the owner's own salary and its taxes, which its shared costs are a rate of. */
-  bonus_mtdc_cents: number;
   shared_cost_rate: number;
   shared_cents: number;
   base_cents: number;

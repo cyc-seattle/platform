@@ -735,7 +735,7 @@ erDiagram
         uuid plan_id FK "the plan it's charged in"
         string name
         int amount_cents
-        string split_by "target_enrollment|own_mtdc|mtdc|revenue|boats|bonus_mtdc|indirect_costs|evenly"
+        string split_by "target_enrollment|own_mtdc|mtdc|revenue|boats|bonus_direct_costs|indirect_costs|evenly"
         decimal split_total
         string calculated_as "entered|quantity_at_rate|percent_of_amount|share"
         decimal quantity "added up over a blend's parts"
@@ -800,7 +800,6 @@ erDiagram
         uuid product_id "the program"
         int revenue_cents
         int direct_cents "as its base counts them"
-        int bonus_mtdc_cents "MTDC less the owner's salary and its taxes"
         decimal shared_cost_rate
         int shared_cents
         int base_cents
@@ -882,7 +881,7 @@ Each result row stores the values its amount is calculated from, never text to p
 line is entered, a quantity at a rate, a percent of an amount, or a share. A share names its whole: a
 `plan_result_shared_costs` row, a position's salary (`position_result_id`, by hours out of its coaching and booking
 hours), or a program's part of a bonus (`bonus_program_id`, by revenue out of its `revenue_cents`). On a bonus base's
-row or a shared cost, `bonus_program_id` names the program whose shared costs it's a share of, by bonus MTDC. A shared
+row or a shared cost, `bonus_program_id` names the program whose shared costs it's a share of, by bonus direct costs. A shared
 cost says what its shares are by, and their total. `line_kind` is the line's kind, the same on every offering, which
 an app groups lines by to add them up across offerings. [Values](planning-engine.md#values) has the rules. Results
 calculated before them have only the text.

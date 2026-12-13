@@ -1,5 +1,5 @@
 import { addSharedCost, type Context, type Entry } from "./context.ts";
-import { mtdc, revenue } from "./measures.ts";
+import { revenue } from "./measures.ts";
 import {
   count,
   differenceStep,
@@ -35,8 +35,8 @@ interface Base {
   /** Each of its programs, in the order the owner names them. */
   programs: Program[];
   offeringIds: Id[];
-  /** Each offering's MTDC less the owner's own salary and its taxes, above zero. */
-  offeringMtdc: Map<Id, number>;
+  /** Each offering's bonus direct costs, which its program's shared costs are split by. */
+  offeringDirect: Map<Id, number>;
   /** What the base counts of each line it reads, by `lineKey`. */
   counted: Map<string, Counted>;
 }
@@ -62,13 +62,11 @@ interface Program {
   shared_cost_rate: number;
   /** Its offerings' revenue, and anything on its product. */
   revenue: number;
-  /** Its direct costs, with scholarships left out, before any bonus. */
+  /**
+   * Its bonus direct costs, which its shared costs are a rate of: its direct costs before any bonus, less
+   * scholarships, the owner's own salary and its taxes.
+   */
   direct: number;
-  /** Its offerings' MTDC, before any bonus, less the owner's own salary and its taxes. */
-  mtdc: number;
-  /** Its offerings' MTDC before any bonus, and the owner's own salary and its taxes in it. */
-  mtdc_before: number;
-  own_pay: number;
 }
 
 /** One offering's share of a bonus, and its payroll taxes. */
@@ -159,7 +157,6 @@ export interface BonusDetail {
     name: string;
     revenue: number;
     direct: number;
-    mtdc: number;
     shared_cost_rate: number;
     shared: number;
     base: number;
@@ -169,7 +166,7 @@ export interface BonusDetail {
     share_percent: number | null;
     rounding: number;
   }[];
-  offerings: { id: Id; product: Id; mtdc: number }[];
+  offerings: { id: Id; product: Id; direct: number }[];
   counted: Map<string, Counted>;
 }
 
@@ -194,13 +191,6 @@ function detailOf(ctx: Context, owner: PlanBonusOwner, base: Base, bonus: number
       const shared = termCents(sharedTerm(p));
       const part = partOf(p.product);
       const sharedSteps = [`${formatMoney(shared)} ${p.name} shared costs = ${formatFormula(sharedTerm(p).formula)}`];
-      if (p.own_pay !== 0 && p.mtdc_before - p.own_pay === p.mtdc) {
-        sharedSteps.push(
-          differenceStep({ cents: p.mtdc, label: `${p.name} bonus MTDC` }, { cents: p.mtdc_before, label: "MTDC" }, [
-            { cents: p.own_pay, label: `${owner.role_name}'s salary and its taxes` },
-          ]),
-        );
-      }
       let bonusSteps: string[];
       if (part === 0) {
         bonusSteps = [
@@ -225,7 +215,6 @@ function detailOf(ctx: Context, owner: PlanBonusOwner, base: Base, bonus: number
         name: p.name,
         revenue: p.revenue,
         direct: p.direct,
-        mtdc: p.mtdc,
         shared_cost_rate: p.shared_cost_rate,
         shared,
         base: baseCents(p),
@@ -242,7 +231,7 @@ function detailOf(ctx: Context, owner: PlanBonusOwner, base: Base, bonus: number
     offerings: base.offeringIds.map((id) => ({
       id,
       product: ctx.offeringsById.get(id)?.product_id ?? "",
-      mtdc: base.offeringMtdc.get(id) ?? 0,
+      direct: Math.max(0, base.offeringDirect.get(id) ?? 0),
     })),
     counted: base.counted,
   };
@@ -255,7 +244,7 @@ const baseLabel = (term: PlanTerm | null) =>
 /** A program's shared costs: its shared cost rate × its MTDC. */
 const sharedTerm = (p: Program): Term => ({
   key: "shared",
-  formula: { times: [percent(p.shared_cost_rate, "shared cost rate"), money(p.mtdc, "bonus MTDC")] },
+  formula: { times: [percent(p.shared_cost_rate, "shared cost rate"), money(p.direct, "bonus direct costs")] },
 });
 
 /** A program's bonus base: revenue − direct costs − shared costs. */
@@ -556,7 +545,7 @@ function basesOf(ctx: Context, owner: PlanBonusOwner, terms: OfferingTerms): Bas
       term,
       programs: [],
       offeringIds: [],
-      offeringMtdc: new Map(),
+      offeringDirect: new Map(),
       counted: new Map(),
       byProduct: new Map(),
     };
@@ -571,9 +560,6 @@ function basesOf(ctx: Context, owner: PlanBonusOwner, terms: OfferingTerms): Bas
         shared_cost_rate: row.shared_cost_rate,
         revenue: 0,
         direct: 0,
-        mtdc: 0,
-        mtdc_before: 0,
-        own_pay: 0,
       };
       base.byProduct.set(product, program);
     }
@@ -585,15 +571,10 @@ function basesOf(ctx: Context, owner: PlanBonusOwner, terms: OfferingTerms): Bas
     if (!rows.has(o.product_id)) continue;
     owned.set(o.id, o.product_id);
     const term = terms.get(o.id) ?? null;
-    const before = mtdc(ctx, o.id);
-    const own = ownPay.get(o.id)?.cents ?? 0;
-    const program = programOf(term, o.product_id);
-    program.mtdc += Math.max(0, before - own);
-    program.mtdc_before += before;
-    program.own_pay += own;
+    programOf(term, o.product_id);
     const base = bases.get(term?.id ?? null)!;
     base.offeringIds.push(o.id);
-    base.offeringMtdc.set(o.id, Math.max(0, before - own));
+    base.offeringDirect.set(o.id, 0);
   }
   const left = (cents: number, label: string, steps: string[], reason: LeftOutReason) => ({
     cents,
@@ -645,7 +626,12 @@ function basesOf(ctx: Context, owner: PlanBonusOwner, terms: OfferingTerms): Bas
     }
     line.counted += e.amount;
     if (type === "revenue") program!.revenue += e.amount;
-    else program!.direct += e.amount;
+    else {
+      program!.direct += e.amount;
+      if (e.cost_center_type === "offering") {
+        base.offeringDirect.set(e.cost_center_id, (base.offeringDirect.get(e.cost_center_id) ?? 0) + e.amount);
+      }
+    }
   }
   // Its salary's taxes are booked with every other wage's, so they come off by what they charge on it.
   for (const [offering, pay] of ownPay) {
@@ -653,7 +639,9 @@ function basesOf(ctx: Context, owner: PlanBonusOwner, terms: OfferingTerms): Bas
     if (product === undefined) continue;
     const term = terms.get(offering) ?? null;
     programOf(term, product).direct -= pay.taxes;
-    const counted = bases.get(term?.id ?? null)!.counted;
+    const own = bases.get(term?.id ?? null)!;
+    own.offeringDirect.set(offering, (own.offeringDirect.get(offering) ?? 0) - pay.taxes);
+    const counted = own.counted;
     for (const part of pay.parts) {
       const line = counted.get(part.line);
       if (line === undefined) {
@@ -683,7 +671,7 @@ function basesOf(ctx: Context, owner: PlanBonusOwner, terms: OfferingTerms): Bas
     ctx.warn("unknown_bonus_term", `${owner.role_name}'s bonus term isn't in the plan, so it isn't paid.`, owner.id);
     return [];
   }
-  return [bases.get(term.id) ?? { term, programs: [], offeringIds: [], offeringMtdc: new Map(), counted: new Map() }];
+  return [bases.get(term.id) ?? { term, programs: [], offeringIds: [], offeringDirect: new Map(), counted: new Map() }];
 }
 
 /** Steps that add parts up: their sum first, when there's more than one, then each one's. */
@@ -695,7 +683,7 @@ function partsSteps(total: number, parts: { cents: number; label: string; steps:
 /**
  * Each bonus's programs, and what its base counts of each line on its offerings (cyc-seattle/platform#552). A base
  * reads revenue and direct costs less what it leaves out, and in place of indirect costs takes shared costs: each
- * program's are split over its offerings by their bonus MTDC, and an offering's over its indirect cost lines by their
+ * program's are split over its offerings by their bonus direct costs, and an offering's over its indirect cost lines by their
  * share of its indirect costs, so each line shows its part. Lines booked after the bases, the bonuses and their taxes,
  * count for nothing.
  */
@@ -722,7 +710,6 @@ export function bonusRows(
         product_id: p.product,
         revenue_cents: p.revenue,
         direct_cents: p.direct,
-        bonus_mtdc_cents: p.mtdc,
         shared_cost_rate: p.shared_cost_rate,
         shared_cents: p.shared,
         base_cents: p.base,
@@ -759,10 +746,28 @@ export function bonusRows(
     }
     for (const p of d.programs) {
       const offerings = d.offerings.filter((o) => o.product === p.product);
-      // Its shared costs are a share of the program's, by bonus MTDC.
+      // Its shared costs are a share of the program's, by bonus direct costs.
       const program = { bonus_program_index: programIndex.get(p.product)! };
-      const programHow = percentOf(p.shared_cost_rate, p.mtdc, "bonus MTDC");
-      const offeringHow = (o: { mtdc: number }) => shareOf(program, programHow, p.shared, o.mtdc, p.mtdc);
+      const programHow = percentOf(p.shared_cost_rate, p.direct, "bonus direct costs");
+      const total = offerings.reduce((t, o) => t + o.direct, 0);
+      // Split by the program's own bonus direct costs, unless its offerings' don't add up to them, as when a cost is
+      // on the product itself: then the split is a shared cost of its own.
+      const whole =
+        total === p.direct
+          ? program
+          : {
+              shared_cost_index: addSharedCost(ctx, {
+                name: `${p.name} shared costs`,
+                amount_cents: p.shared,
+                how: settledAt(programHow, p.shared),
+                split_by: "bonus_direct_costs",
+                split_total: total,
+                cost_center_type: "product",
+                cost_center_id: p.product,
+              }),
+            };
+      const wholeHow = "shared_cost_index" in whole ? ctx.sharedCosts[whole.shared_cost_index]!.how : programHow;
+      const offeringHow = (o: { direct: number }) => shareOf(whole, wholeHow, p.shared, o.direct, total);
       const shares =
         offerings.length === 1
           ? [{ cents: p.shared, steps: [] as string[] }]
@@ -771,10 +776,10 @@ export function bonusRows(
               offerings.map((o): Term => ({
                 key: "shared",
                 formula:
-                  p.mtdc > 0
+                  total > 0
                     ? {
-                        times: [money(p.shared, `${p.name} shared costs`), money(o.mtdc, "bonus MTDC")],
-                        per: [money(p.mtdc, `${p.name} bonus MTDC`)],
+                        times: [money(p.shared, `${p.name} shared costs`), money(o.direct, "bonus direct costs")],
+                        per: [money(total, `${p.name} bonus direct costs`)],
                       }
                     : { times: [money(0)] },
               })),
