@@ -2313,7 +2313,7 @@ Step(
   },
 );
 Step(
-  "the Financial Plan's P&L keeps the offering's revenue as {int} enrollment(s) at {money}",
+  "the Financial Plan's P&L keeps the offering's revenue as {int} enrollment at {money}",
   async (_, enrollment: number, fee: string) => {
     const { lines } = await financialPlanResults(financialPlan!);
     const revenue = lines.find((l) => l["cost_center_id"] === offering!["id"] && l["line_kind"] === "revenue");
