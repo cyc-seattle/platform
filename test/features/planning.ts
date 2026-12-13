@@ -2307,13 +2307,16 @@ Step("the Financial Plan's P&L explains the offering's revenue:", async (_, tabl
 Step("the Financial Plan's P&L explains the offering's expenses:", async (_, table: { step: string }[]) => {
   expect((await offeringPnl())?.["expense_explanation"]).toBe(stepsOf(table));
 });
-Step("the Financial Plan's P&L explains the offering's share of the office:", async (_, table: { step: string }[]) => {
-  const { lines } = await financialPlanResults(financialPlan!);
-  const share = lines.find(
-    (l) => l["cost_center_id"] === offering!["id"] && l["account_id"] === p.lines["office"]!["account_id"],
-  );
-  expect(share?.["explanation"]).toBe(stepsOf(table));
-});
+Step(
+  "the Financial Plan's P&L explains the offering's share of the office, by the MTDC share its expenses state:",
+  async (_, table: { step: string }[]) => {
+    const { lines } = await financialPlanResults(financialPlan!);
+    const share = lines.find(
+      (l) => l["cost_center_id"] === offering!["id"] && l["account_id"] === p.lines["office"]!["account_id"],
+    );
+    expect(share?.["explanation"]).toBe(stepsOf(table));
+  },
+);
 Step(
   "the Financial Plan's P&L explains the director's bonus for {string}:",
   async (_, term: string, table: { step: string }[]) => {

@@ -1372,9 +1372,9 @@ Feature: Plans
         | $11,000.00 = $10,000.00 direct costs + $1,000.00 indirect costs                              |
         | $1,000.00 = $1,000.00 indirect costs × $10,000.00 MTDC ÷ $10,000.00 programs' MTDC           |
         | $10,000.00 MTDC = $10,000.00 direct costs − $0.00 excluded direct costs                      |
-      And the Financial Plan's P&L explains the offering's share of the office:
-        | step                                                                     |
-        | $1,000.00 = $1,000.00 Office × $10,000.00 MTDC ÷ $10,000.00 programs' MTDC |
+      And the Financial Plan's P&L explains the offering's share of the office, by the MTDC share its expenses state:
+        | step                                      |
+        | $1,000.00 = $1,000.00 Office × MTDC share |
 
     Example: An offering's revenue and a director's bonus say how they're calculated
       Given a user with the Plan Writer and Plan Admin policies
