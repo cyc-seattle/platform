@@ -109,7 +109,7 @@ describe("how a bonus is explained", () => {
     expect(out.bonuses[0]?.bonus_explanation.split("\n")).toEqual([
       "$922.61 = 5% × $18,452.11 Youth Racing bonus base",
       "$18,452.11 Youth Racing bonus base = $58,500.00 revenue − $32,158.31 direct costs − $7,889.58 shared costs",
-      "$7,889.58 Youth Racing shared costs = 25% shared cost rate × $31,558.31 MTDC",
+      "$7,889.58 Youth Racing shared costs = 25% shared cost rate × $31,558.31 bonus MTDC",
     ]);
   });
 

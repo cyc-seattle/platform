@@ -703,12 +703,51 @@ export interface BonusSummary {
   bonus_explanation: string;
 }
 
+/** One program's part of a bonus: its bonus base, its shared costs, and its part of the bonus. */
+export interface BonusProgram {
+  /** The index of its bonus in `bonuses`. */
+  bonus_index: number;
+  product_id: Id;
+  revenue_cents: number;
+  /** As its base counts them: no scholarships, none of the owner's own salary or its taxes, and no bonus. */
+  direct_cents: number;
+  /** Its offerings' MTDC less the owner's own salary and its taxes, which its shared costs are a rate of. */
+  bonus_mtdc_cents: number;
+  shared_cost_rate: number;
+  shared_cents: number;
+  base_cents: number;
+  /** Its part of the bonus: nothing when its base is at or below zero. */
+  bonus_cents: number;
+  /** How its shared costs are calculated, the result first, one step a line. */
+  shared_explanation: string;
+  /** How its part of the bonus is calculated. */
+  bonus_explanation: string;
+}
+
+/** What a bonus base counts of one line on its offerings (cyc-seattle/platform#552). */
+export interface BonusLine {
+  /** The index of its bonus in `bonuses`. */
+  bonus_index: number;
+  /** The index of the line in `lines`. */
+  line_index: number;
+  /** What the base counts of it: for an indirect cost, its part of the shared costs in its place. */
+  counted_cents: number;
+  /** How the counted part is calculated, when it's neither all of the line nor none. */
+  counted_explanation: string | null;
+  /** Why the rest is left out, when any is, the amount first. */
+  left_out_explanation: string | null;
+}
+
 export interface EngineOutput {
   lines: CostLine[];
   /** Each offering's P&L, then each product's, then each program area's, then each area's terms. */
   pnl: Pnl[];
   /** Each bonus owner's bonus in each term it has offerings in, then in no term. */
   bonuses: BonusSummary[];
+  /** Each bonus's programs. */
+  bonus_programs: BonusProgram[];
+  /** What each bonus's base counts of each line on its offerings. */
+  bonus_lines: BonusLine[];
   organization: OrganizationTotals;
   activities: ComputedActivity[];
   /** Each salaried position's pay for the year. */

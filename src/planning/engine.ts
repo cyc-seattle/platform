@@ -1,5 +1,5 @@
 import { scheduleActivities } from "./activities.ts";
-import { bookBonuses } from "./bonus.ts";
+import { bonusRows, bookBonuses } from "./bonus.ts";
 import { bookCapitalItems, rankCapital } from "./capital.ts";
 import { Context, entrySteps, type Entry } from "./context.ts";
 import {
@@ -241,7 +241,7 @@ function calculate(data: CalcData, enrollment: Map<Id, number>, checks = true): 
   booker.flush();
   bookPayrollTax(ctx);
 
-  const bonuses = bookBonuses(ctx, terms);
+  const { summaries: bonuses, details } = bookBonuses(ctx, terms);
   const mtdcByOffering = new Map(ctx.data.plan_offerings.map((o) => [o.id, mtdc(ctx, o.id)]));
   const indirect = allocateIndirectCosts(ctx);
   const bonusByPosition = new Map<Id, number>();
@@ -253,6 +253,7 @@ function calculate(data: CalcData, enrollment: Map<Id, number>, checks = true): 
   const lines = sumLines(ctx);
   checkForm990Lines(ctx, lines);
   const organization = organizationTotals(ctx, lines, indirect);
+  const bonusParts = bonusRows(ctx, lines, details);
   return {
     lines,
     pnl: summarize(ctx, lines, mtdcByOffering, allocated, terms, indirect),
@@ -260,6 +261,8 @@ function calculate(data: CalcData, enrollment: Map<Id, number>, checks = true): 
     activities,
     positions: summarizePositions(ctx, coaching, charged, bonusByPosition, doubleBooked),
     bonuses,
+    bonus_programs: bonusParts.programs,
+    bonus_lines: bonusParts.lines,
     capital: rankCapital(ctx, organization),
     warnings: ctx.warnings,
   };

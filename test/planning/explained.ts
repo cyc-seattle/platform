@@ -180,6 +180,18 @@ export function explanationProblems(out: EngineOutput): string[] {
     check(`${what} break even`, p.breakeven_explanation, null);
   }
   for (const b of out.bonuses) check(`bonus ${b.bonus_owner_id} ${b.term_id}`, b.bonus_explanation, b.bonus_cents);
+  for (const p of out.bonus_programs) {
+    const what = `bonus ${p.bonus_index} program ${p.product_id}`;
+    check(`${what} shared costs`, p.shared_explanation, p.shared_cents);
+    check(`${what} part`, p.bonus_explanation, p.bonus_cents);
+  }
+  for (const b of out.bonus_lines) {
+    const line = out.lines[b.line_index]!;
+    const what = `bonus ${b.bonus_index} line ${line.line_key} on ${line.cost_center_id}`;
+    const pooled = line.line_key.startsWith("pool:");
+    check(`${what} counted`, b.counted_explanation, b.counted_cents);
+    check(`${what} left out`, b.left_out_explanation, pooled ? line.amount_cents : line.amount_cents - b.counted_cents);
+  }
   for (const p of out.positions) check(`position ${p.position_id}`, p.total_pay_explanation, p.total_pay_cents);
   return problems;
 }
