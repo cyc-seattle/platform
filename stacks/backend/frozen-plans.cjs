@@ -1011,7 +1011,6 @@ function resultRows(data, out, operations) {
       bonus_cents: p.bonus_cents,
       shared_explanation: p.shared_explanation,
       bonus_explanation: p.bonus_explanation,
-      owner_pay_cents: p.owner_pay_cents ?? 0,
       share_percent: p.share_percent ?? null,
     })),
     plan_result_bonus_lines: (out.bonus_lines ?? []).map((b) => ({

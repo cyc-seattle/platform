@@ -807,7 +807,6 @@ erDiagram
         int bonus_cents "its part of the bonus"
         text shared_explanation
         text bonus_explanation
-        int owner_pay_cents "the owner's salary and its taxes"
         decimal share_percent "its base / every base above zero"
     }
     plan_result_bonus_lines {

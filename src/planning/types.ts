@@ -799,8 +799,6 @@ export interface BonusProgram {
   shared_explanation: string;
   /** How its part of the bonus is calculated. */
   bonus_explanation: string;
-  /** The owner's own salary and its taxes, which its bonus MTDC leaves out. */
-  owner_pay_cents: number;
   /** Its base ÷ every base above zero in its bonus. Null when its base carries none of the bonus. */
   share_percent: number | null;
 }

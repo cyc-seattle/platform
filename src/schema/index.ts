@@ -1215,8 +1215,6 @@ export interface PlanResultBonusPrograms {
   financial_plan_id: string | FinancialPlans;
   /** The plan it's charged in, or about. */
   plan_id: string | Plans | null;
-  /** The bonus owner's own salary and its taxes, which its bonus MTDC leaves out. In cents: 12500 is $125.00. */
-  owner_pay_cents: number | null;
   /** Its bonus base as a share of every bonus base above zero in the bonus, which its part of the bonus is. 0.4 means 40%. */
   share_percent: string | null;
 }

@@ -165,7 +165,6 @@ export interface BonusDetail {
     bonus: number;
     shared_steps: string[];
     bonus_steps: string[];
-    owner_pay: number;
     share_percent: number | null;
   }[];
   offerings: { id: Id; product: Id; mtdc: number }[];
@@ -231,7 +230,6 @@ function detailOf(ctx: Context, owner: PlanBonusOwner, base: Base, bonus: number
         bonus: part,
         shared_steps: sharedSteps,
         bonus_steps: bonusSteps,
-        owner_pay: p.own_pay,
         share_percent: part !== 0 && withOfferings.includes(p) ? baseCents(p) / carried : null,
       };
     }),
@@ -725,7 +723,6 @@ export function bonusRows(
         bonus_cents: p.bonus,
         shared_explanation: p.shared_steps.join("\n"),
         bonus_explanation: p.bonus_steps.join("\n"),
-        owner_pay_cents: p.owner_pay,
         share_percent: p.share_percent,
       });
     }

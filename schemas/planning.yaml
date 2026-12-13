@@ -10917,48 +10917,6 @@ fields:
       foreign_key_table: plans
       foreign_key_column: id
   - collection: plan_result_bonus_programs
-    field: owner_pay_cents
-    type: integer
-    meta:
-      collection: plan_result_bonus_programs
-      conditions: null
-      display: cents-as-dollars
-      display_options: null
-      field: owner_pay_cents
-      group: null
-      hidden: false
-      interface: input
-      note: "The bonus owner's own salary and its taxes, which its bonus MTDC leaves out. In cents: 12500 is $125.00."
-      options: null
-      readonly: true
-      required: false
-      searchable: true
-      sort: 15
-      special: null
-      translations:
-        - language: en-US
-          translation: Owner's pay
-      validation: null
-      validation_message: null
-      width: full
-    schema:
-      name: owner_pay_cents
-      table: plan_result_bonus_programs
-      data_type: integer
-      default_value: null
-      max_length: null
-      numeric_precision: 32
-      numeric_scale: 0
-      is_nullable: true
-      is_unique: false
-      is_indexed: false
-      is_primary_key: false
-      is_generated: false
-      generation_expression: null
-      has_auto_increment: false
-      foreign_key_table: null
-      foreign_key_column: null
-  - collection: plan_result_bonus_programs
     field: share_percent
     type: decimal
     meta:

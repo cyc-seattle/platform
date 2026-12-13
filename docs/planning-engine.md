@@ -770,7 +770,7 @@ Each result stores the values its amount is calculated from, so an app writes th
 - A line's `line_kind` is its kind, the same on every offering, which lines summed across offerings are grouped by.
 - A P&L's `indirect_share_percent` is its programs' MTDC out of every program's. Break even keeps the revenue and
   costs at it, or at capacity with none, and at one fewer.
-- A bonus program keeps its owner's pay, which its bonus MTDC leaves out, and its `share_percent` of the bonus. A
+- A bonus program keeps its `share_percent` of the bonus. A
   bonus base's row says why it leaves part of a line out (`left_out_reason`).
 - Every unit test's plan checks that each share's whole and total are its whole's, and that its values give its
   amount within a few cents of rounding.
