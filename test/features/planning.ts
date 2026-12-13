@@ -7,10 +7,12 @@ import {
   pattern,
   Step,
   theirSession,
+  them,
   type Shard,
 } from "./steps/index.ts";
 import { planInForce, type CostLine } from "../../src/planning/index.ts";
 import { cents, financialPlanResults, PnlPlan, share } from "./pnl.ts";
+import type { DirectusSession } from "./directus.ts";
 import { userFor } from "./steps/logins.ts";
 import {
   admin,
@@ -2091,6 +2093,81 @@ Step("they can change its name to {string}", async (_, name: string) => {
 });
 Step("its P&L stays the same", async () => {
   expect((await financialPlanResults(financialPlan!)).totals).toEqual(savedTotals);
+});
+
+// A checkpoint of a draft, to start again from (cyc-seattle/platform#547).
+let checkpoint: string | undefined;
+onEachScenario(() => {
+  checkpoint = undefined;
+});
+/** Saves a checkpoint of `set` as `session`, noting it for cleanup before its draft. */
+async function saveCheckpoint(set: string, note: string, session?: DirectusSession) {
+  const { status, body } = await (session ?? (await theirSession())).request(
+    "POST",
+    `/frozen-plans/drafts/${set}/checkpoints`,
+    { note },
+  );
+  expect(status, JSON.stringify(body)).toBe(200);
+  const id = (body as { id: string }).id;
+  created.push({ collection: "financial_plans", id });
+  return id;
+}
+Step("a draft Financial Plan with an offering at {money} a sailor", async (_, money: string) => {
+  offering = (await programWithOffering(cents(money))).offering;
+  financialPlan = await p.draftSet();
+});
+Step("they saved a checkpoint of it with the note {string}", async (_, note: string) => {
+  checkpoint = await saveCheckpoint(financialPlan!, note);
+});
+Step("they change the offering's price to {money} a sailor in the draft", async (_, money: string) => {
+  expectOk(await theyWrite("PATCH", itemPath("plan_offerings", offering!["id"]), { price_cents: cents(money) }));
+});
+Step("they start a new Financial Plan from the checkpoint", async () => {
+  started = await theyStart(`From a checkpoint ${runId}`, checkpoint);
+  await copied(started);
+});
+Step("the new Financial Plan has the offering at {money} a sailor", async (_, money: string) => {
+  const copy = await copyOf((await copyOf(offering!, checkpoint!)) as Item, started!);
+  expect(copy).toMatchObject({ offering_id: offering!["offering_id"], price_cents: cents(money) });
+});
+Step("the checkpoint shows that they saved it, with its note and its P&L", async () => {
+  expect(await one("financial_plans", checkpoint, "status,parent_id,note,user_created,date_created")).toEqual({
+    status: "checkpoint",
+    parent_id: financialPlan,
+    note: "Before Summer staffing changes",
+    user_created: await them().userId(),
+    date_created: expect.any(String),
+  });
+  const { totals } = await financialPlanResults(checkpoint!);
+  expect(totals).toBeDefined();
+});
+Step("a checkpoint of a draft Financial Plan", async () => {
+  ({ offering } = await programWithOffering());
+  financialPlan = await p.draftSet();
+  checkpoint = await saveCheckpoint(financialPlan, "Before a test's changes", await admin());
+});
+Step("they can't change the checkpoint or any of its plans", async () => {
+  const copy = await copyOf(offering!, checkpoint!);
+  expectRefused(await theyWrite("PATCH", itemPath("financial_plans", checkpoint), { status: "draft" }));
+  expectRefused(await theyWrite("PATCH", itemPath("financial_plans", checkpoint), { fiscal_year: 2000 }));
+  expectRefused(await theyWrite("PATCH", itemPath("plans", copy["plan_id"]), { notes: ["Changed."] }));
+  expectRefused(await theyWrite("PATCH", itemPath("plan_offerings", copy["id"]), { price_cents: 1 }));
+  expect(await one("financial_plans", checkpoint, "status")).toEqual({ status: "checkpoint" });
+});
+Step("they can't delete the checkpoint", async () => {
+  const { status } = await (await theirSession()).request("DELETE", itemPath("financial_plans", checkpoint));
+  expect(status).not.toBe(204);
+  expect(await one("financial_plans", checkpoint, "id")).toEqual({ id: checkpoint });
+});
+Step("they can change the checkpoint's note to {string}", async (_, note: string) => {
+  expectOk(await theyWrite("PATCH", itemPath("financial_plans", checkpoint), { note }));
+  expect(await one("financial_plans", checkpoint, "note")).toEqual({ note });
+});
+Step("they can't delete the draft", async () => {
+  const { status, body } = await (await theirSession()).request("DELETE", itemPath("financial_plans", financialPlan));
+  expect(status, JSON.stringify(body)).toBe(403);
+  expect(JSON.stringify(body)).toContain("A draft with checkpoints can't be deleted.");
+  expect(await one("financial_plans", financialPlan, "id")).toEqual({ id: financialPlan });
 });
 
 // A Financial Plan's P&L.

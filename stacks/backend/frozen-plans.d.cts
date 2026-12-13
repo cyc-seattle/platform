@@ -21,7 +21,7 @@ export interface Plan {
 
 export interface FinancialPlan {
   id: string;
-  status: "draft" | "frozen";
+  status: "draft" | "frozen" | "checkpoint";
   /** When it was archived, or none. */
   archived_at?: string | null;
   fiscal_year?: number;
@@ -31,6 +31,8 @@ export interface Lookup {
   planIds(collection: string, keys: string[]): Promise<string[]>;
   plans(ids: string[]): Promise<Plan[]>;
   sets(ids: string[]): Promise<FinancialPlan[]>;
+  /** The checkpoints saved from these Financial Plans. */
+  checkpointsOf(ids: string[]): Promise<{ id: string }[]>;
   deletesFrozen(user: string | null | undefined): Promise<boolean>;
   holds(user: string | null | undefined, name: string): Promise<boolean>;
   rows(collection: string, keys: string[]): Promise<Record<string, unknown>[]>;
@@ -111,6 +113,24 @@ export function holdsPolicy(
  * key. `db` is Directus's knex. Returns whether it copied anything.
  */
 export function copyParent(config: FrozenPlansConfig, db: unknown, setId: string): Promise<boolean>;
+
+/**
+ * Saves a checkpoint of a draft: a copy of it at one moment, with `note`, and its results worked out once. Returns the
+ * checkpoint's id, or undefined if `draftId` isn't a draft.
+ */
+export function saveCheckpoint(
+  config: FrozenPlansConfig,
+  db: unknown,
+  draftId: string,
+  stamp: { note: string; user?: string | null; now: string },
+  engine: Engine,
+): Promise<string | undefined>;
+
+/** A checkpoint's note, trimmed, or undefined if it isn't one line of 1 to 280 characters. */
+export function checkpointNote(note: unknown): string | undefined;
+export const CHECKPOINT_STAYS: string;
+export const HAS_CHECKPOINTS: string;
+export const CHECKPOINT_SAVED: string;
 
 /**
  * A new plan offering's payload with its product and planned session, taken from its catalog offering when it gives

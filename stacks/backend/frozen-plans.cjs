@@ -11,6 +11,8 @@
 // Fundraising instead, and rank a capital item added with no rank after its plan's others.
 // It also copies a new Financial Plan's parent into it, and works out its results: a draft's again
 // after each change to what they're worked out from, the engine included, and a frozen one's once, when it's frozen.
+// It saves a checkpoint of a draft, a copy kept like a frozen plan, with its results worked out once
+// (cyc-seattle/platform#547).
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- Directus loads this file as CommonJS.
 const crypto = require("node:crypto");
@@ -75,6 +77,12 @@ const NOT_PLAN_WRITER =
 const ACTUAL_PRODUCT = "A planned offering can only link to a catalog offering of its own program.";
 const ACTUAL_DATES = "A planned session can only link to a catalog session whose dates overlap its own.";
 const ACTUAL_TERM = "A plan's term can only link to the catalog term with its year and name.";
+const CHECKPOINT_STAYS =
+  "A checkpoint can't be changed, apart from its name, its note, and whether it's archived. Start a new draft from it.";
+const HAS_CHECKPOINTS = "A draft with checkpoints can't be deleted. Archive it instead.";
+const CHECKPOINT_SAVED = "A checkpoint is saved from a draft. A Financial Plan can't become one.";
+const CHECKPOINT_NOTE = 'A checkpoint needs a note of up to 280 characters, such as "Before Summer staffing changes".';
+const NOT_DRAFT_CHECKPOINT = "Only a draft can have a checkpoint saved.";
 
 /**
  * The one field each plan row lets change in a frozen Financial Plan: the actual it became, which Sync from plan
@@ -84,6 +92,9 @@ const ACTUAL_LINKS = { [OFFERINGS]: "offering_id", [PLAN_SESSIONS]: "session_id"
 
 /** What a frozen Financial Plan lets change: its name, its note, the date it's active from, and whether it's archived. */
 const SET_EDITABLE = ["name", "note", "effective_from", "archived_at"];
+/** What a checkpoint lets change. It's never in force, so it has no date. */
+const CHECKPOINT_EDITABLE = ["name", "note", "archived_at"];
+const CHECKPOINT = "checkpoint";
 
 /** The plan rows only an Operations Plan holds, which the database refuses in a Program Plan. */
 const OPERATIONS_ONLY_ROWS = ["plan_bonus_owners", "plan_bonus_owner_products"];
@@ -114,6 +125,9 @@ const REASONS = {
   [COST_ON_CLUB]: 400,
   [CLUB_LINES_STAY]: 400,
   [ONE_TERM_NAME]: 400,
+  [CHECKPOINT_STAYS]: 403,
+  [HAS_CHECKPOINTS]: 403,
+  [CHECKPOINT_SAVED]: 400,
 };
 /** The SQLSTATE every trigger raises, so the hook can tell its refusals from other errors. */
 const SQLSTATE = "CY001";
@@ -121,6 +135,16 @@ const SQLSTATE = "CY001";
 /** Whether a Financial Plan's status is frozen. */
 function isFrozen(status) {
   return status === "frozen";
+}
+
+/** Whether a Financial Plan never changes: a frozen one, or a checkpoint. */
+function isKept(status) {
+  return isFrozen(status) || status === CHECKPOINT;
+}
+
+/** The reason to refuse a change to these kept Financial Plans: a checkpoint's, or else a frozen one's. */
+function keptReason(sets, frozenReason) {
+  return sets.some((set) => set.status === CHECKPOINT) ? CHECKPOINT_STAYS : frozenReason;
 }
 
 /** A `DirectusError` by duck type, which Directus's error handler answers with its status. */
@@ -151,6 +175,7 @@ function unstamped(payload, fields) {
  * - `planIds(collection, keys)`: the `plan_id` of each row
  * - `plans(ids)`: each plan's `id`, `financial_plan_id`, `kind`, and `program_area_id`
  * - `sets(ids)`: each Financial Plan's `id`, `status`, `archived_at`, and `fiscal_year`
+ * - `checkpointsOf(ids)`: the checkpoints saved from these Financial Plans
  * - `deletesFrozen(user)`: whether this user may delete a frozen Financial Plan, which only dev allows
  * - `holds(user, name)`: whether this user holds the policy named `name`
  * - `rows(collection, keys)`: each planned offering's `product_id`, each planned session's dates, or each plan
@@ -159,16 +184,20 @@ function unstamped(payload, fields) {
  *   term's `year` and `name`
  */
 async function guard({ collection, event, payload, keys = [], user, admin = false, now }, config, lookup) {
-  const frozenSet = async (ids) => ids.length > 0 && (await lookup.sets(ids)).some((set) => isFrozen(set.status));
-  const frozenPlan = async (ids) =>
-    ids.length > 0 && frozenSet([...new Set((await lookup.plans(ids)).map((plan) => plan.financial_plan_id))]);
+  const keptSets = async (ids) =>
+    ids.length === 0 ? [] : (await lookup.sets(ids)).filter((set) => isKept(set.status));
+  const keptSetsOf = async (planIds) =>
+    planIds.length === 0
+      ? []
+      : keptSets([...new Set((await lookup.plans(planIds)).map((plan) => plan.financial_plan_id))]);
 
   if (collection === PLANS) {
     const current = event === "create" ? [] : await lookup.plans(keys);
     const sets = current.map((plan) => plan.financial_plan_id);
     if (event === "create") sets.push(keyOf(payload.financial_plan_id));
-    if (await frozenSet([...new Set(sets.filter(Boolean))])) {
-      if (event !== "delete" || !(await lookup.deletesFrozen(user))) throw refuse(PLANS_FIXED);
+    const kept = await keptSets([...new Set(sets.filter(Boolean))]);
+    if (kept.length > 0) {
+      if (event !== "delete" || !(await lookup.deletesFrozen(user))) throw refuse(keptReason(kept, PLANS_FIXED));
     }
     if (event === "delete") return payload;
     if (event === "update" && "financial_plan_id" in payload) {
@@ -190,11 +219,19 @@ async function guard({ collection, event, payload, keys = [], user, admin = fals
       return unstamped(payload, stamps);
     }
     if (event === "delete") {
-      if ((await frozenSet(keys)) && !(await lookup.deletesFrozen(user))) throw refuse(SET_STAYS);
+      const kept = await keptSets(keys);
+      if (kept.length > 0 && !(await lookup.deletesFrozen(user))) throw refuse(keptReason(kept, SET_STAYS));
+      if (keys.length > 0 && (await lookup.checkpointsOf(keys)).length > 0) throw refuse(HAS_CHECKPOINTS);
       return payload;
     }
     // The triggers check the dates it's active from, and archiving, against the other Financial Plans.
     const sets = await lookup.sets(keys);
+    if (sets.some((set) => set.status === CHECKPOINT)) {
+      const changed = Object.keys(payload).filter((field) => !(field === "status" && payload.status === CHECKPOINT));
+      if (changed.some((field) => !CHECKPOINT_EDITABLE.includes(field))) throw refuse(CHECKPOINT_STAYS);
+      if ("status" in payload && sets.some((set) => set.status !== payload.status)) throw refuse(CHECKPOINT_STAYS);
+      return payload;
+    }
     if (sets.some((set) => isFrozen(set.status))) {
       // Only its name and note change, such as "Reviewed with the board", and when it's active, and whether it's archived.
       const changed = Object.keys(payload).filter((field) => !(field === "status" && payload.status === "frozen"));
@@ -204,6 +241,7 @@ async function guard({ collection, event, payload, keys = [], user, admin = fals
       return payload;
     }
     const rest = unstamped(payload, stamps);
+    if (rest.status === CHECKPOINT) throw refuse(CHECKPOINT_SAVED, 400);
     if (rest.status !== "frozen") return rest;
     return { ...rest, frozen_by: user ?? null, frozen_at: now };
   }
@@ -228,12 +266,15 @@ async function guard({ collection, event, payload, keys = [], user, admin = fals
       throw refuse(NOT_PLAN_WRITER);
     if (payload[actual] != null) await checkActual(collection, payload, event === "create" ? [] : keys, lookup);
   }
-  if (await frozenPlan([...new Set(ids.filter(Boolean))])) {
-    if (event === "update" && actual && Object.keys(payload).every((field) => field === actual)) {
+  const kept = await keptSetsOf([...new Set(ids.filter(Boolean))]);
+  if (kept.length > 0) {
+    // Sync from plan writes back only to a frozen plan, never a checkpoint.
+    const writesBack = actual && Object.keys(payload).every((field) => field === actual);
+    if (event === "update" && writesBack && kept.every((set) => isFrozen(set.status))) {
       if (!(await holds("Plan Admin"))) throw refuse(WRITE_BACK_ADMIN);
       return payload;
     }
-    if (event !== "delete" || !(await lookup.deletesFrozen(user))) throw refuse(REFUSED);
+    if (event !== "delete" || !(await lookup.deletesFrozen(user))) throw refuse(keptReason(kept, REFUSED));
   }
   return payload;
 }
@@ -386,6 +427,7 @@ const checkNotes = (row) => `
 function triggerStatements(config) {
   const deletable = config.deletable ? "true" : "false";
   const editable = `ARRAY[${SET_EDITABLE.map(literal).join(", ")}]`;
+  const checkpointEditable = `ARRAY[${CHECKPOINT_EDITABLE.map(literal).join(", ")}]`;
   const row = `
 CREATE OR REPLACE FUNCTION cyc_frozen_plans_row() RETURNS trigger LANGUAGE plpgsql AS $fn$
 DECLARE
@@ -407,6 +449,9 @@ BEGIN
     )
     .join(" OR ")}) THEN
     RETURN NEW;
+  END IF;
+  IF set_status = 'checkpoint' AND NOT (TG_OP = 'DELETE' AND ${deletable}) THEN
+    ${raise(CHECKPOINT_STAYS)};
   END IF;
   IF set_status = 'frozen' AND NOT (TG_OP = 'DELETE' AND ${deletable}) THEN
     ${raise(REFUSED)};
@@ -504,6 +549,9 @@ DECLARE
 BEGIN
   IF TG_OP = 'DELETE' THEN
     SELECT s.status INTO set_status FROM ${SETS} s WHERE s.id = OLD.financial_plan_id FOR SHARE;
+    IF set_status = 'checkpoint' AND NOT ${deletable} THEN
+      ${raise(CHECKPOINT_STAYS)};
+    END IF;
     IF set_status = 'frozen' AND NOT ${deletable} THEN
       ${raise(PLANS_FIXED)};
     END IF;
@@ -513,6 +561,9 @@ BEGIN
     ${raise(PLAN_STAYS)};
   END IF;
   SELECT s.status INTO set_status FROM ${SETS} s WHERE s.id = NEW.financial_plan_id FOR SHARE;
+  IF set_status = 'checkpoint' THEN
+    ${raise(CHECKPOINT_STAYS)};
+  END IF;
   IF set_status = 'frozen' THEN
     ${raise(PLANS_FIXED)};
   END IF;
@@ -544,8 +595,14 @@ DECLARE
   parent record;
 BEGIN
   IF TG_OP = 'DELETE' THEN
+    IF OLD.status = 'checkpoint' AND NOT ${deletable} THEN
+      ${raise(CHECKPOINT_STAYS)};
+    END IF;
     IF OLD.status = 'frozen' AND NOT ${deletable} THEN
       ${raise(SET_STAYS)};
+    END IF;
+    IF EXISTS (SELECT 1 FROM ${SETS} c WHERE c.parent_id = OLD.id AND c.status = 'checkpoint') THEN
+      ${raise(HAS_CHECKPOINTS)};
     END IF;
     IF OLD.effective_from IS NOT NULL AND NOT ${deletable} THEN
       ${raise(ACTIVE_STAYS)};
@@ -587,6 +644,12 @@ BEGIN
     ) THEN
     ${raise(IN_FORCE_NOT_ARCHIVED)};
   END IF;
+  IF OLD.status = 'checkpoint' THEN
+    IF (to_jsonb(NEW) - ${checkpointEditable}) IS DISTINCT FROM (to_jsonb(OLD) - ${checkpointEditable}) THEN
+      ${raise(CHECKPOINT_STAYS)};
+    END IF;
+    RETURN NEW;
+  END IF;
   IF OLD.status = 'frozen' THEN
     IF (to_jsonb(NEW) - ${editable}) IS DISTINCT FROM (to_jsonb(OLD) - ${editable}) THEN
       ${raise(SET_STAYS)};
@@ -595,6 +658,11 @@ BEGIN
   END IF;
   IF (NEW.organization_id, NEW.fiscal_year, NEW.parent_id) IS DISTINCT FROM (OLD.organization_id, OLD.fiscal_year, OLD.parent_id) THEN
     ${raise(SET_FIXED)};
+  END IF;
+  -- Only the hook makes a checkpoint, from a copy of its draft it has just added (saveCheckpoint).
+  IF NEW.status = 'checkpoint' AND (current_setting('cyc.saving_checkpoint', true) IS DISTINCT FROM 'on'
+    OR NEW.parent_id IS NULL OR NEW.effective_from IS NOT NULL) THEN
+    ${raise(CHECKPOINT_SAVED)};
   END IF;
   IF NEW.status = 'frozen' THEN
     PERFORM pg_advisory_xact_lock(hashtextextended('cyc_set|' || NEW.id, 0));
@@ -1070,6 +1138,45 @@ async function writeDraftResults(config, db, setId, engine, timing = {}) {
 async function workOutAgain(config, db, setId, engine, mayEdit) {
   if (!(await mayEdit(setId))) return 403;
   return (await writeDraftResults(config, db, setId, engine)) ? 200 : 409;
+}
+
+/**
+ * Saves a checkpoint of a draft Financial Plan (cyc-seattle/platform#547): a copy of it, named as it is, with `note`,
+ * stamped with `user` and `now`, and with its results worked out once. It's one transaction, holding the draft's row,
+ * which every write to the draft's plans and rows reads with a lock, so the copy is the draft at one moment. Returns
+ * the checkpoint's id, or nothing if `draftId` isn't a draft.
+ */
+async function saveCheckpoint(config, db, draftId, { note, user, now }, engine) {
+  return db.transaction(async (trx) => {
+    const draft = await trx(SETS).where("id", draftId).forUpdate().first();
+    if (draft?.status !== "draft") return undefined;
+    const id = crypto.randomUUID();
+    await trx(SETS).insert({
+      id,
+      organization_id: draft.organization_id,
+      fiscal_year: draft.fiscal_year,
+      name: draft.name,
+      note,
+      status: "draft",
+      parent_id: draftId,
+      user_created: user ?? null,
+      date_created: now,
+    });
+    await copyParent(config, trx, id);
+    await trx.raw("SET LOCAL cyc.saving_checkpoint = 'on'");
+    await trx(SETS).where("id", id).update({ status: CHECKPOINT });
+    await trx.raw("SET LOCAL cyc.saving_checkpoint = 'off'");
+    const checkpoint = await trx(SETS).where("id", id).first();
+    await insertResults(trx, await calculate(config, trx, checkpoint, engine));
+    return id;
+  });
+}
+
+/** A checkpoint's note, trimmed, or nothing if it isn't one line of 1 to 280 characters. */
+function checkpointNote(note) {
+  if (typeof note !== "string") return undefined;
+  const trimmed = note.trim();
+  return trimmed.length > 0 && trimmed.length <= 280 && !trimmed.includes("\n") ? trimmed : undefined;
 }
 
 /** What a draft's results are worked out from apart from its plans' rows, so a change to it changes every draft's. */
@@ -1569,23 +1676,49 @@ function register({ filter, action, init }, { services, env, database, getSchema
       }
       res.json({ platform_version: config.platformVersion });
     });
+    // Whether the request's user may edit a Financial Plan.
+    const mayEditFor = async (req) => {
+      const permissions = new services.PermissionsService({
+        accountability: req.accountability,
+        schema: req.schema ?? (await getSchema()),
+        knex: database,
+      });
+      return async (setId) =>
+        (await permissions.getItemPermissions(SETS, setId).catch(() => undefined))?.update.access === true;
+    };
     // Works out a draft's results again now, for anyone who may edit it, such as after a new engine.
     app.post("/frozen-plans/drafts/:id/results", async (req, res) => {
       const id = req.params.id;
       try {
-        const permissions = new services.PermissionsService({
-          accountability: req.accountability,
-          schema: req.schema ?? (await getSchema()),
-          knex: database,
-        });
-        const mayEdit = async (setId) =>
-          (await permissions.getItemPermissions(SETS, setId).catch(() => undefined))?.update.access === true;
+        const mayEdit = await mayEditFor(req);
         const status = await workOutAgain(config, database, id, engine, mayEdit);
         if (status === 200) res.json({ written: true });
         else res.status(status).json({ errors: [{ message: status === 403 ? NOT_EDITOR : NOT_DRAFT }] });
       } catch (error) {
         logger.error(error, `frozen-plans: couldn't work out the draft results of ${id}`);
         res.status(500).json({ errors: [{ message: "Couldn't work out the draft's results." }] });
+      }
+    });
+    // Saves a checkpoint of a draft, for anyone who may edit it, with a note such as "Before Summer staffing changes".
+    app.post("/frozen-plans/drafts/:id/checkpoints", async (req, res) => {
+      const id = req.params.id;
+      const fail = (status, message) => res.status(status).json({ errors: [{ message }] });
+      try {
+        if (!(await (await mayEditFor(req))(id))) return fail(403, NOT_EDITOR);
+        const note = checkpointNote(req.body?.note);
+        if (note === undefined) return fail(400, CHECKPOINT_NOTE);
+        const saved = await saveCheckpoint(
+          config,
+          database,
+          id,
+          { note, user: req.accountability?.user, now: new Date().toISOString() },
+          engine,
+        );
+        if (saved === undefined) return fail(409, NOT_DRAFT_CHECKPOINT);
+        res.json({ id: saved });
+      } catch (error) {
+        logger.error(error, `frozen-plans: couldn't save a checkpoint of ${id}`);
+        fail(500, "Couldn't save the checkpoint.");
       }
     });
     // Fills in a frozen Financial Plan's results, if writing them failed when it was frozen.
@@ -1634,6 +1767,8 @@ function register({ filter, action, init }, { services, env, database, getSchema
         : database(PLANS).select("id", "financial_plan_id", "kind", "program_area_id").whereIn("id", ids),
     sets: async (ids) =>
       ids.length === 0 ? [] : database(SETS).select("id", "status", "archived_at", "fiscal_year").whereIn("id", ids),
+    checkpointsOf: async (ids) =>
+      ids.length === 0 ? [] : database(SETS).select("id").whereIn("parent_id", ids).where("status", CHECKPOINT),
     holds: (user, name) => holdsPolicy(async (sql, bindings) => (await database.raw(sql, bindings)).rows, user, name),
     rows: async (collection, keys) => {
       if (keys.length === 0) return [];
@@ -1701,6 +1836,11 @@ module.exports.markStale = markStale;
 module.exports.onSchema = onSchema;
 module.exports.engineWorker = engineWorker;
 module.exports.copyParent = copyParent;
+module.exports.saveCheckpoint = saveCheckpoint;
+module.exports.checkpointNote = checkpointNote;
+module.exports.CHECKPOINT_STAYS = CHECKPOINT_STAYS;
+module.exports.HAS_CHECKPOINTS = HAS_CHECKPOINTS;
+module.exports.CHECKPOINT_SAVED = CHECKPOINT_SAVED;
 module.exports.withPlanned = withPlanned;
 module.exports.withRank = withRank;
 module.exports.NEEDS_PRODUCT = NEEDS_PRODUCT;

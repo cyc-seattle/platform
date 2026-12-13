@@ -13,6 +13,10 @@ import {
   ASSET_WITH_LINES,
   BONUS_IN_OPERATIONS,
   CAPITAL_IN_LIST,
+  CHECKPOINT_SAVED,
+  CHECKPOINT_STAYS,
+  HAS_CHECKPOINTS,
+  saveCheckpoint,
   CLUB_LINES_STAY,
   COST_ON_CLUB,
   copyOrder,
@@ -975,6 +979,7 @@ function knexOver(db: PGlite | Transaction): unknown {
       },
       first: () => ((one = true), self),
       forShare: () => ((lock = " FOR SHARE"), self),
+      forUpdate: () => ((lock = " FOR UPDATE"), self),
       then: <T>(resolve: (rows: unknown) => T, reject: (error: unknown) => T) => run().then(resolve, reject),
       insert: async (rows: Values | Values[]) => {
         for (const row of Array.isArray(rows) ? rows : [rows]) {
@@ -1728,6 +1733,155 @@ describe("working out a Financial Plan's results", { timeout: 30_000 }, () => {
     expect(await changes("offerings", [unrelated.catalog])).toEqual([unrelated.draftSet]);
     expect(await changes("sessions", [randomUUID()])).toEqual([]);
     expect(await changes("offerings", [])).toEqual([]);
+  });
+});
+
+describe("saving a checkpoint of a draft", { timeout: 30_000 }, () => {
+  const engine = { computePlan };
+  const stamp = { note: "Before Summer staffing changes", user: randomUUID(), now: "2027-03-01T12:00:00.000Z" };
+
+  /** A draft holding an Operations Plan and the program area's plan, and a checkpoint saved from it. */
+  async function saved(db: PGlite, year: number) {
+    const w = writer(db);
+    const made = await plans(db, year);
+    await w.insert("plans", { financial_plan_id: made.draftSet, kind: "operations" });
+    expect(await w.update("plan_offerings", made.draftOffering, { target_enrollment: 4, price_cents: 100 })).toBe(
+      undefined,
+    );
+    const checkpoint = (await saveCheckpoint(config(false), knexOver(db), made.draftSet, stamp, engine))!;
+    expect(checkpoint).toEqual(expect.any(String));
+    const [plan] = (
+      await db.query<{ id: string }>(
+        "SELECT p.id FROM plans p WHERE p.financial_plan_id = $1 AND p.kind = 'program_area'",
+        [checkpoint],
+      )
+    ).rows as [{ id: string }];
+    const [offering] = (await db.query<{ id: string }>("SELECT id FROM plan_offerings WHERE plan_id = $1", [plan.id]))
+      .rows as [{ id: string }];
+    return { ...made, w, checkpoint, checkpointPlan: plan.id, checkpointOffering: offering.id };
+  }
+
+  it("copies the draft, named as it is, with the note, who saved it and when, and its results", async () => {
+    const db = await database(config(false));
+    const { w, draftSet, checkpoint, checkpointOffering, organization } = await saved(db, 2901);
+    expect(await w.read("financial_plans", checkpoint)).toMatchObject({
+      organization_id: organization,
+      fiscal_year: 2901,
+      name: "Next",
+      note: stamp.note,
+      status: "checkpoint",
+      parent_id: draftSet,
+      user_created: stamp.user,
+      date_created: new Date(stamp.now),
+      effective_from: null,
+    });
+    expect(await w.read("plan_offerings", checkpointOffering)).toMatchObject({
+      target_enrollment: 4,
+      price_cents: 100,
+    });
+    const { rows } = await db.query<Values>("SELECT platform_version FROM plan_results WHERE financial_plan_id = $1", [
+      checkpoint,
+    ]);
+    expect(rows).toEqual([{ platform_version: "1.0.0+engine.abc" }]);
+  });
+
+  it("leaves the draft as it was, to keep changing", async () => {
+    const db = await database(config(false));
+    const { w, draftSet, draftOffering, checkpointOffering } = await saved(db, 2902);
+    expect(await w.read("financial_plans", draftSet)).toMatchObject({ status: "draft" });
+    expect(await w.update("plan_offerings", draftOffering, { price_cents: 200 })).toBeUndefined();
+    expect(await w.read("plan_offerings", checkpointOffering)).toMatchObject({ price_cents: 100 });
+  });
+
+  it("is saved only from a draft", async () => {
+    const db = await database(config(false));
+    const { set, checkpoint } = await saved(db, 2903);
+    for (const id of [set, checkpoint, randomUUID()]) {
+      expect(await saveCheckpoint(config(false), knexOver(db), id, stamp, engine)).toBeUndefined();
+    }
+  });
+
+  it("can't be changed, apart from its name, its note, and whether it's archived", async () => {
+    const db = await database(config(false));
+    const { w, checkpoint } = await saved(db, 2904);
+    expect(await w.update("financial_plans", checkpoint, { note: "Before the board meeting" })).toBeUndefined();
+    expect(await w.update("financial_plans", checkpoint, { name: "Two coaches" })).toBeUndefined();
+    for (const change of [
+      { status: "draft" },
+      { status: "frozen" },
+      { effective_from: "2904-01-01" },
+      { user_created: randomUUID() },
+    ]) {
+      expect(await w.update("financial_plans", checkpoint, change), JSON.stringify(change)).toEqual(
+        refusal(CHECKPOINT_STAYS),
+      );
+    }
+    expect(await w.remove("financial_plans", checkpoint)).toEqual(refusal(CHECKPOINT_STAYS));
+    expect(await w.update("financial_plans", checkpoint, { archived_at: "2027-04-01T00:00:00Z" })).toBeUndefined();
+  });
+
+  it("can't have its plans, their rows, or its results changed, nor an actual written back", async () => {
+    const db = await database(config(false));
+    const { w, area, checkpoint, checkpointPlan, checkpointOffering } = await saved(db, 2905);
+    expect(
+      await w.refusedInsert("plans", { financial_plan_id: checkpoint, kind: "program_area", program_area_id: area }),
+    ).toEqual(refusal(CHECKPOINT_STAYS));
+    expect(await w.remove("plans", checkpointPlan)).toEqual(refusal(CHECKPOINT_STAYS));
+    expect(await w.update("plan_offerings", checkpointOffering, { price_cents: 1 })).toEqual(refusal(CHECKPOINT_STAYS));
+    expect(await w.update("plan_offerings", checkpointOffering, { offering_id: null })).toEqual(
+      refusal(CHECKPOINT_STAYS),
+    );
+    expect(await w.remove("plan_offerings", checkpointOffering)).toEqual(refusal(CHECKPOINT_STAYS));
+    const cleared = await db
+      .transaction(async (tx) => {
+        await tx.exec("SET LOCAL cyc.writing_results = 'on'");
+        await tx.query("DELETE FROM plan_results WHERE financial_plan_id = $1", [checkpoint]);
+      })
+      .catch((error: unknown) => error);
+    expect(cleared).toEqual(refusal(RESULTS_BY_HOOK));
+  });
+
+  it("is never worked out again", async () => {
+    const db = await database(config(false));
+    const { checkpoint } = await saved(db, 2906);
+    expect(await writeDraftResults(config(false), knexOver(db), checkpoint, engine)).toBe(false);
+    const marked: string[] = [];
+    await markStale(frozenPlansConfig(schemas, false, "2.0.0+engine.new"), knexOver(db), {
+      mark: (ids: string[]) => void marked.push(...ids),
+    });
+    expect(marked).not.toContain(checkpoint);
+  });
+
+  it("is made only by the hook, never by changing a draft's status", async () => {
+    const db = await database(config(false));
+    const { w, draftSet, set } = await saved(db, 2907);
+    expect(await w.update("financial_plans", draftSet, { status: "checkpoint" })).toEqual(refusal(CHECKPOINT_SAVED));
+    expect(await w.update("financial_plans", set, { status: "checkpoint" })).toEqual(refusal(SET_STAYS));
+  });
+
+  it("keeps its draft from being deleted", async () => {
+    const db = await database(config(false));
+    const { w, draftSet } = await saved(db, 2908);
+    expect(await w.remove("financial_plans", draftSet)).toEqual(refusal(HAS_CHECKPOINTS));
+    expect(await w.update("financial_plans", draftSet, { archived_at: "2027-04-01T00:00:00Z" })).toBeUndefined();
+  });
+
+  it("starts a new draft that copies it", async () => {
+    const db = await database(config(false));
+    const { w, organization, checkpoint } = await saved(db, 2909);
+    const restored = await w.insert("financial_plans", {
+      organization_id: organization,
+      fiscal_year: 2909,
+      name: "Next, from its checkpoint",
+      status: "draft",
+      parent_id: checkpoint,
+    });
+    expect(await copyParent(config(false), knexOver(db), restored)).toBe(true);
+    const { rows } = await db.query<Values>(
+      `SELECT o.price_cents FROM plan_offerings o JOIN plans p ON p.id = o.plan_id WHERE p.financial_plan_id = $1`,
+      [restored],
+    );
+    expect(rows).toEqual([{ price_cents: 100 }]);
   });
 });
 

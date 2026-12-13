@@ -6,7 +6,7 @@ tags: [architecture, planning, directus]
 
 Entity-relationship diagrams for the program planning and financial model app. `schemas/core.yaml` declares the `core` catalog, `schemas/hr.yaml` the [staff levels](hr-schema.md) in it, and `schemas/directory.yaml` the organizations it belongs to. `schemas/planning.yaml` declares Financial Plans, the plans they hold, every row a plan holds, and the date each Financial Plan is active from. Baselines and actuals are designed here, but not built yet.
 
-A Financial Plan holds what planners enter, and the results the [planning engine](planning-engine.md) calculates from it ([A Financial Plan's results](#a-financial-plans-results)). A draft's are worked out again a moment after each change to it. A frozen one's are worked out when it's frozen, and never change.
+A Financial Plan holds what planners enter, and the results the [planning engine](planning-engine.md) calculates from it ([A Financial Plan's results](#a-financial-plans-results)). A draft's are worked out again a moment after each change to it. A frozen one's are worked out when it's frozen, and a checkpoint's when it's saved, and never change.
 
 ### Terms
 
@@ -279,11 +279,13 @@ erDiagram
         int fiscal_year "the plan year"
         string name
         string note "at most 280 characters, can change after it's frozen"
-        string status "draft|frozen"
+        string status "draft|frozen|checkpoint"
         date effective_from "active from, one per organization, year, and date"
-        uuid parent_id FK "the Financial Plan it started from"
+        uuid parent_id FK "the Financial Plan it started from, or a checkpoint's draft"
         uuid frozen_by
         timestamp frozen_at
+        uuid user_created "who added it, or saved the checkpoint"
+        timestamp date_created "when"
         timestamp archived_at "hides it from Planning's list"
     }
     plans {
@@ -319,6 +321,20 @@ A frozen Financial Plan is the record of what was decided, such as the P&L the b
 
 `cyc0063` gave the 2026 frozen plans' activities on-water times from their `on_water_minutes`, their time off split evenly, and their results `activity_hours`. A program area's or term's row whose offerings no longer add up to its stored counts, because a product moved area since, kept it empty.
 
+#### A checkpoint of a draft
+
+Anyone who may edit a draft can save a checkpoint of it, with a note such as "Before Summer staffing changes", so a draft that a bad edit breaks can be started again ([cyc-seattle/platform#547](https://github.com/cyc-seattle/platform/issues/547)). `POST /frozen-plans/drafts/<Financial Plan id>/checkpoints`, with `{ "note": "..." }`, answers with the checkpoint's `id`. The note is one line of up to 280 characters. The hook saves it in one transaction, which holds the draft's row, so no write to the draft lands in the middle:
+
+- It adds a Financial Plan with the draft's organization, year and name, the note, `status` `checkpoint`, `parent_id` the draft, and `user_created` and `date_created` for who saved it and when.
+- It copies the draft's plans and rows into it, as a copy from a parent does, actuals included, since the year is the same.
+- It works out the checkpoint's results, and records the engine that did, as a freeze does.
+
+A checkpoint is kept like a frozen Financial Plan: its plans, their rows, and its results never change, and it's never worked out again. Only its name, its note, and whether it's archived change. It's never active, never frozen, never a draft again, and never deleted, and Sync from plan never reads it. Only the hook makes one: the triggers refuse a draft becoming a checkpoint unless the hook's transaction set `cyc.saving_checkpoint`. A draft with checkpoints can't be deleted, so archive it instead. Sail Team lists a draft's checkpoints on the draft, not in the list of Financial Plans.
+
+To recover a draft, a planner starts a new draft from one of its checkpoints, as from any parent. The broken draft stays, for them to archive. If it's in force, a Plan Admin moves its date to the new draft.
+
+Every Financial Plan records `user_created` and `date_created`, which Directus fills in. A migration filled them in for those added before, from Directus's record of each one's create, and left them empty where there was none.
+
 A Plan Admin makes a Financial Plan active by giving it an `effective_from` date (cyc-seattle/platform#251). The plan in force on a day is the one for its organization and year with the latest date on or before it, until the next one's date, and `planInForce` in `@cyc-seattle/platform/planning` finds it. A draft can be active: directors keep changing it while it's in force, and its results keep up. Freezing it stops it changing, and it stays in force. A Plan Admin can change or clear any Financial Plan's date, a frozen one's included. No two for an organization's year share a date, which the trigger checks and a partial unique index on `financial_plans` backs. An active Financial Plan can't be deleted until its date is cleared. Directus's revisions record who changed a date, and when. Today is the database's date, in UTC.
 
 A Plan Admin archives a Financial Plan, a draft or a frozen one, by setting `archived_at`, which hides it from Planning's list, and clears it to bring the plan back. Archiving changes nothing else, so a frozen one can be archived too. The plan in force can't be archived, nor can one active from a later date, and an archived one can't be given a date (cyc-seattle/sail-team#82).
@@ -333,6 +349,8 @@ A frozen Financial Plan, every plan in it, and every row in those, never change,
 Together they refuse:
 
 - changing a frozen Financial Plan, apart from its name, its note, its date, and whether it's archived, or deleting it, or turning it back into a draft
+- changing a checkpoint, apart from its name, its note, and whether it's archived, deleting it, or changing its plans or a row in one of them
+- a draft becoming a checkpoint, other than in the hook's save, and deleting a draft with checkpoints
 - freezing a Financial Plan without an Operations Plan
 - a new Financial Plan that isn't a draft, or one that starts from another organization's or year's
 - changing a Financial Plan's organization, year, or parent

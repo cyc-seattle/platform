@@ -388,7 +388,7 @@ export const defaultViews: DefaultView[] = [
   {
     collection: "financial_plans",
     sort: ["-fiscal_year", "status", "-frozen_at"],
-    fields: ["name", "fiscal_year", "status", "effective_from", "parent_id", "frozen_at", "note"],
+    fields: ["name", "fiscal_year", "status", "effective_from", "parent_id", "frozen_at", "date_created", "note"],
   },
 
   // Website
