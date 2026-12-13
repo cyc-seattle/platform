@@ -193,25 +193,11 @@ describe("the frozen-plans hook", () => {
       }
     });
 
-    it("turns back into a draft, unstamped, when its status alone changes", async () => {
-      await expect(
-        check({ collection: "financial_plans", event: "update", payload: { status: "draft" }, keys: ["frozen"] }),
-      ).resolves.toEqual({ status: "draft", frozen_by: null, frozen_at: null });
-      await expect(
-        check({
-          collection: "financial_plans",
-          event: "update",
-          payload: { status: "draft" },
-          keys: ["frozen", "archived"],
-        }),
-      ).resolves.toEqual({ status: "draft", frozen_by: null, frozen_at: null });
-      for (const [payload, keys] of [
-        [{ status: "draft" }, ["frozen", "draft"]],
-        [{ status: "draft", plans: [{ id: "frozen", notes: ["Changed."] }] }, ["frozen"]],
-      ] as const) {
+    it("never turns back into a draft", async () => {
+      for (const keys of [["frozen"], ["frozen", "archived"], ["frozen", "draft"]]) {
         await expect(
-          check({ collection: "financial_plans", event: "update", payload, keys: [...keys] }),
-          JSON.stringify(payload),
+          check({ collection: "financial_plans", event: "update", payload: { status: "draft" }, keys }),
+          JSON.stringify(keys),
         ).rejects.toThrow(SET_STAYS);
       }
     });

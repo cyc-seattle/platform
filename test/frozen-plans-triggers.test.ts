@@ -295,28 +295,21 @@ describe("the frozen-plans triggers", { timeout: 30_000 }, () => {
       );
     });
 
-    it("clear a frozen one's results when it's unfrozen, and nothing else of it changes", async () => {
+    it("refuse to turn a frozen one back into a draft, and keep its results", async () => {
       const { set } = await plans(db, 2206);
       expect(await hookWrites(set)).toBeUndefined();
-      expect(await w.update("financial_plans", set, { status: "draft" })).toBeUndefined();
-      for (const table of ["plan_results", "plan_result_warnings"]) {
-        const { rows } = await db.query(`SELECT 1 FROM "${table}" WHERE financial_plan_id = $1`, [set]);
-        expect(rows, table).toEqual([]);
-      }
-      expect(await w.read("financial_plans", set)).toMatchObject({ status: "draft", frozen_by: null, frozen_at: null });
-      expect(await hookWrites(set)).toBeUndefined();
-      const [{ id }] = (
-        await db.query<{ id: string }>(`SELECT id FROM plan_results WHERE financial_plan_id = $1`, [set])
-      ).rows as [{ id: string }];
-      expect(await w.remove("plan_results", id)).toEqual(refusal(RESULTS_BY_HOOK));
+      expect(await w.update("financial_plans", set, { status: "draft" })).toEqual(refusal(SET_STAYS));
+      expect(await w.read("financial_plans", set)).toMatchObject({ status: "frozen" });
+      const { rows } = await db.query(`SELECT 1 FROM plan_results WHERE financial_plan_id = $1`, [set]);
+      expect(rows).toHaveLength(1);
     });
 
-    it("refuse SQL that sets the unfreeze's settings to clear a frozen one's results", async () => {
+    it("refuse SQL that sets the hook's setting to clear a frozen one's results", async () => {
       const { set } = await plans(db, 2207);
       expect(await hookWrites(set)).toBeUndefined();
       const error = await db
         .transaction(async (tx) => {
-          await tx.exec("SET LOCAL cyc.unfreezing = 'on'; SET LOCAL cyc.writing_results = 'on'");
+          await tx.exec("SET LOCAL cyc.writing_results = 'on'");
           await tx.query(`DELETE FROM plan_results WHERE financial_plan_id = $1`, [set]);
         })
         .then(
