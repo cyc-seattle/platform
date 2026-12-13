@@ -594,7 +594,7 @@ export class Staffing {
 
   /**
    * Splits each line of shared activities' costs among the offerings that share them, by target enrollment, or evenly
-   * when none has any, with the rounding on the last. A program area's line goes to the booker, which divides it among
+   * when none has any, rounded as `splitTerms` rounds. A program area's line goes to the booker, which divides it among
    * the area's offerings by MTDC.
    */
   private bookShared(): void {

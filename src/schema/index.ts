@@ -1199,7 +1199,7 @@ export interface PlanResultBonusPrograms {
   direct_cents: number;
   /** Its shared cost rate. 0.35 means 35%. */
   shared_cost_rate: string;
-  /** Its shared cost rate × its bonus MTDC, which its bonus base takes in place of indirect costs. In cents: 12500 is $125.00. */
+  /** Its shared cost rate × its bonus direct costs, which its bonus base takes in place of indirect costs. In cents: 12500 is $125.00. */
   shared_cents: number;
   /** Revenue − direct costs − shared costs, which can be below zero. In cents: 12500 is $125.00. */
   base_cents: number;
@@ -1215,6 +1215,8 @@ export interface PlanResultBonusPrograms {
   plan_id: string | Plans | null;
   /** Its bonus base as a share of every bonus base above zero in the bonus, which its part of the bonus is. 0.4 means 40%. */
   share_percent: string | null;
+  /** How far its part is from its share of the bonus, from rounding to the cent. In cents: 1 is $0.01. */
+  rounding_cents: number | null;
 }
 
 /** Each bonus in a Financial Plan, for each term, and for the offerings in no term on the year. A draft's are worked out again a moment after each change to it, and a frozen one's when it's frozen, and then never change. */
@@ -1404,12 +1406,10 @@ export interface PlanResultSharedCosts {
     | "target_enrollment"
     | "own_mtdc"
     | "mtdc"
-    | "hours"
     | "revenue"
     | "boats"
     | "bonus_direct_costs"
     | "indirect_costs"
-    | "bonus_base"
     | "evenly"
     | null;
   /** Everything its shares are by, such as 160 target enrollment, or every program's MTDC in cents. */

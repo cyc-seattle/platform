@@ -513,16 +513,7 @@ export type CalculatedAs = "entered" | "quantity_at_rate" | "percent_of_amount" 
 
 /** What a shared cost's shares are by. */
 export type SplitBy =
-  | "target_enrollment"
-  | "own_mtdc"
-  | "mtdc"
-  | "hours"
-  | "revenue"
-  | "boats"
-  | "bonus_direct_costs"
-  | "indirect_costs"
-  | "bonus_base"
-  | "evenly";
+  "target_enrollment" | "own_mtdc" | "mtdc" | "revenue" | "boats" | "bonus_direct_costs" | "indirect_costs" | "evenly";
 
 /**
  * The whole a share is of: a shared cost, a position's salary, or a bonus program's part of its bonus (or, for a
@@ -802,6 +793,8 @@ export interface BonusProgram {
   bonus_explanation: string;
   /** Its base ÷ every base above zero in its bonus. Null when its base carries none of the bonus. */
   share_percent: number | null;
+  /** How far its part is from `share_percent` × the bonus, from the split's rounding. */
+  rounding_cents: number;
 }
 
 /** What a bonus base counts of one line on its offerings (cyc-seattle/platform#552). */
