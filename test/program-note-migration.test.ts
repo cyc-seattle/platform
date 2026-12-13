@@ -1,6 +1,6 @@
 import { PGlite } from "@electric-sql/pglite";
 import { describe, expect, it } from "vitest";
-import { up } from "../stacks/backend/migrations/cyc0065-program-note.cjs";
+import { up } from "../stacks/backend/migrations/cyc0066-program-note.cjs";
 import { frozenPlansConfig } from "../stacks/backend/policies.ts";
 import { database, schemas } from "./planning-database.ts";
 
