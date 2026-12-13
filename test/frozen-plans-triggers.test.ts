@@ -556,12 +556,7 @@ describe("the frozen-plans triggers", { timeout: 30_000 }, () => {
       for (const notes of [["x".repeat(280), "**Mondays**"], [], null]) {
         expect(await w.update("plans", draft, { notes: notes && JSON.stringify(notes) })).toBeUndefined();
       }
-      // A program's one note has no limit, so a list's joined notes fit (cyc-seattle/platform#549).
-      await w.insert("plan_programs", {
-        plan_id: draft,
-        product_id: product,
-        note: `${"x".repeat(281)}\nUp to 8 sailors`,
-      });
+      await w.insert("plan_programs", { plan_id: draft, product_id: product, note: "Up to 8 sailors" });
       expect(draftOffering).toBeDefined();
     });
   });

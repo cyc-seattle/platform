@@ -1131,7 +1131,7 @@ export interface PlanPrograms {
   sailors_per_coach: string | null;
   /** How many of its sailboats on the water one powerboat can safely watch. US Sailing's ratios differ by the sailors' experience. Leave it empty if it needs no powerboats. */
   sailboats_per_powerboat: string | null;
-  /** The program's rules and intent, for whoever plans it. */
+  /** The program's rules and intent, for whoever plans it. Up to 280 characters. Bold, italic, code and links work. */
   note: string | null;
 }
 

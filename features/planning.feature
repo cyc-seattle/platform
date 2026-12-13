@@ -77,7 +77,7 @@ Feature: Plans
   line of at most 280 characters. A Program Plan's notes cover all of its programs, such as "J-Pod
   and K-Pod share coaches on Wednesdays". The Operations Plan's notes cover the whole organization,
   such as "keep one powerboat ashore for repairs on summer weekdays". A program has one note of its
-  own, of any length, such as "if there are more than 12 Guppies, add a Junior Instructor; Guppies
+  own, also at most 280 characters, such as "if there are more than 12 Guppies, add a Junior Instructor; Guppies
   can sail the Harpoon, up to 10 kids, instead of Sailqubes". The P&L never reads the notes.
 
   The schedule is planned in activities. Each activity lists its staff (the people who work it) and

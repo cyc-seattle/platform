@@ -11706,7 +11706,7 @@ fields:
       foreign_key_column: null
   - collection: plan_programs
     field: note
-    type: text
+    type: string
     meta:
       collection: plan_programs
       conditions: null
@@ -11715,8 +11715,8 @@ fields:
       field: note
       group: null
       hidden: false
-      interface: input-multiline
-      note: The program's rules and intent, for whoever plans it.
+      interface: input
+      note: The program's rules and intent, for whoever plans it. Up to 280 characters. Bold, italic, code and links work.
       options:
         trim: true
       readonly: false
@@ -11731,9 +11731,9 @@ fields:
     schema:
       name: note
       table: plan_programs
-      data_type: text
+      data_type: character varying
       default_value: null
-      max_length: null
+      max_length: 280
       numeric_precision: null
       numeric_scale: null
       is_nullable: true

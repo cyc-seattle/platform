@@ -24,7 +24,7 @@ const [organization, area, frozen, draft, frozenPlan, draftPlan, operations] = [
 const NOTES = {
   several: ["1 Coach.", "1 RIB.", "2 club Sailqubes."],
   one: ["Up to 8 sailors."],
-  long: ["x".repeat(280), "y".repeat(280)],
+  long: ["x".repeat(140), "y".repeat(138)],
   blanks: ["", "  Summer only.  ", " "],
   empty: [],
   none: null,
@@ -97,7 +97,7 @@ describe("the program-note migration", { timeout: 60_000 }, () => {
     expect(await notes(db)).toEqual({
       several: "1 Coach.; 1 RIB.; 2 club Sailqubes.",
       one: "Up to 8 sailors.",
-      long: `${"x".repeat(280)}; ${"y".repeat(280)}`,
+      long: `${"x".repeat(140)}; ${"y".repeat(138)}`,
       blanks: "Summer only.",
       empty: null,
       none: null,
@@ -124,6 +124,16 @@ describe("the program-note migration", { timeout: 60_000 }, () => {
       db.query(`UPDATE plan_programs SET note = 'Changed' WHERE id = '${programIds.several}'`),
     ).rejects.toThrow();
     await db.query(`UPDATE plan_programs SET note = 'Changed' WHERE id = '${programIds.inDraft}'`);
+  });
+
+  it("fails, changing nothing, when a program's joined notes are over 280 characters", async () => {
+    const db = await before();
+    await db.query("UPDATE plan_programs SET notes = $1 WHERE id = $2", [
+      JSON.stringify(["x".repeat(140), "y".repeat(139)]),
+      programIds.inDraft,
+    ]);
+    await expect(migrate(db)).rejects.toThrow("over 280 characters");
+    expect(await columns(db)).toEqual(["notes"]);
   });
 
   it("changes nothing when run again", async () => {
