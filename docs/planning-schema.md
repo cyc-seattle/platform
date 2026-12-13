@@ -713,7 +713,7 @@ erDiagram
         int amount_cents
         text line "the engine's name for it"
         text line_name "such as Payroll tax"
-        text explanation
+        text explanation "older results only"
         uuid pool_id "for indirect costs, the pool"
         string line_kind "the same on every offering"
         string calculated_as "entered|quantity_at_rate|percent_of_amount|share"
@@ -767,9 +767,9 @@ erDiagram
         decimal activity_hours "null where a frozen one's offerings no longer add up"
         int allocated_capacity
         int breakeven_enrollment
-        text revenue_explanation
-        text expense_explanation
-        text breakeven_explanation "offerings with a capacity"
+        text revenue_explanation "older results only"
+        text expense_explanation "older results only"
+        text breakeven_explanation "older results only"
         decimal indirect_share_percent "its programs' MTDC / every program's"
         int breakeven_revenue_cents "at break even, or at capacity with none"
         int breakeven_costs_cents
@@ -790,7 +790,7 @@ erDiagram
         decimal bonus_rate "its programs' one rate, or null when they differ"
         int net_cents "its programs' bonus bases"
         int bonus_cents
-        text bonus_explanation
+        text bonus_explanation "older results only"
         uuid program_area_id "null when its products span areas"
     }
     plan_result_bonus_programs {
@@ -804,8 +804,8 @@ erDiagram
         int shared_cents
         int base_cents
         int bonus_cents "its part of the bonus"
-        text shared_explanation
-        text bonus_explanation
+        text shared_explanation "older results only"
+        text bonus_explanation "older results only"
         decimal share_percent "its base / every base above zero"
         int rounding_cents
     }
@@ -816,8 +816,8 @@ erDiagram
         uuid line_id FK "null for shared costs with no indirect cost lines"
         uuid offering_id "the offering whose shared costs, when no line"
         int counted_cents "an indirect cost's part of the shared costs"
-        text counted_explanation
-        text left_out_explanation
+        text counted_explanation "older results only"
+        text left_out_explanation "older results only"
         string left_out_reason "scholarship|owner_pay|owner_pay_taxes|indirect_costs|bonus"
         uuid shared_cost_id FK
         uuid bonus_program_id FK
@@ -838,7 +838,7 @@ erDiagram
         int booking_cents
         int bonus_cents
         int total_pay_cents
-        text total_pay_explanation
+        text total_pay_explanation "older results only"
         int payroll_tax_cents
         decimal double_booked_hours
         int double_booked_dates
@@ -884,7 +884,7 @@ hours), or a program's part of a bonus (`bonus_program_id`, by revenue out of it
 row or a shared cost, `bonus_program_id` names the program whose shared costs it's a share of, by bonus direct costs. A shared
 cost says what its shares are by, and their total. `line_kind` is the line's kind, the same on every offering, which
 an app groups lines by to add them up across offerings. [Values](planning-engine.md#values) has the rules. Results
-calculated before them have only the text.
+calculated before them have only the text, in columns the engine no longer writes, hidden in the Data Studio.
 
 Each result line's `line_name` says in plain words what it is, such as "Coach wages" or "Payroll tax". `line` is the engine's name for it. An offering's indirect costs, and any left on the organization, name their pool in `pool_id`, so nothing reads it from a name. Like a result's other ids of plan rows, it has no foreign key, so deleting a draft's pool never has to change its results, which only the hook writes. Results calculated before it have it from their line keys, and keep the names they were calculated with.
 

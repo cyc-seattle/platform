@@ -1,7 +1,7 @@
 import type { Context } from "./context.ts";
 import type { CostCenterBooker } from "./lines.ts";
 import type { SalariedCoaching } from "./staffing.ts";
-import { count, money, splitTerms, termCents, termSteps, type Term } from "./explain.ts";
+import { count, money, splitTerms, termCents, type Term } from "./explain.ts";
 import type { CostCenterType, Id, PlanSalariedBooking } from "./types.ts";
 import { entered, shareOf } from "./values.ts";
 
@@ -11,15 +11,11 @@ export interface PositionCharges {
   coaching_cents: number;
   booking_hours: number;
   booking_cents: number;
-  /** Each booking's charge, with its product's, program area's or pool's name. */
-  bookings: { name: string; cents: number; steps: string[] }[];
-  /** How each offering's and area's coaching charge is calculated. */
-  coaching_steps: string[];
   /** Its coaching hours and booked hours: the hours its salary pays for. */
   allocated_hours: number;
 }
 
-/** Hours as they're written in a step: to 4 decimals. */
+/** Hours as the engine counts them: to 4 decimals. */
 const hoursOf = (hours: number) => Number(hours.toFixed(4));
 
 /** A booking's cost center: the one of its product, program area and pool it names. */
@@ -105,8 +101,6 @@ export function bookSalaries(
         coaching_cents: 0,
         booking_hours: 0,
         booking_cents: 0,
-        bookings: [],
-        coaching_steps: [],
         allocated_hours: 0,
       });
       booker.add({
@@ -148,7 +142,6 @@ export function bookSalaries(
     const bookingTerms = shares.slice(coachedHours.length);
 
     const coachingCents = coachingTerms.reduce((t, term) => t + termCents(term), 0);
-    const coachingSteps = coachingTerms.flatMap((term) => termSteps(term));
     coachingTerms.forEach((term, i) => {
       const { type, key, hours } = coachedHours[i]!;
       booker.add({
@@ -164,17 +157,16 @@ export function bookSalaries(
       });
     });
 
-    const booked: PositionCharges["bookings"] = [];
+    let bookedCents = 0;
     bookings.forEach(({ booking, type, key }, i) => {
       const term = bookingTerms[i]!;
-      const cents = termCents(term);
+      bookedCents += termCents(term);
       const name =
         type === "product"
           ? (ctx.products.get(key)?.name ?? key)
           : type === "program_area"
             ? (ctx.areas.get(key)?.name ?? key)
             : (pools.get(key)?.name ?? key);
-      booked.push({ name, cents, steps: termSteps(term, cents) });
       booker.add({
         cost_center_type: type,
         cost_center_id: key,
@@ -192,9 +184,7 @@ export function bookSalaries(
       coaching_hours: coachingHours,
       coaching_cents: coachingCents,
       booking_hours: bookedHours,
-      booking_cents: booked.reduce((t, b) => t + b.cents, 0),
-      bookings: booked,
-      coaching_steps: coachingSteps,
+      booking_cents: bookedCents,
       allocated_hours: allHours,
     });
   }

@@ -1358,35 +1358,23 @@ Feature: Plans
       When they freeze the Financial Plan
       Then the Financial Plan's P&L names the offering's share of the office "Office", in the pool "Management and general"
 
-  Rule: Each figure of a frozen P&L says how it's calculated, the result first, one step a line
+  Rule: Each figure of a frozen P&L keeps the values it's calculated from
 
-    Each amount is rounded to the cent when it's calculated, so every step adds up exactly as written.
+    So an app can say how a figure is calculated without reading it out of words.
 
-    Example: An offering's expenses and its share of the office say how they're calculated
+    Example: An offering's share of the office keeps its MTDC share of the office
       Given a user with the Plan Writer and Plan Admin policies
       And $1,000 of office costs in a pool named "Management and general"
       And a draft Financial Plan whose offering costs $10,000
       When they freeze the Financial Plan
-      Then the Financial Plan's P&L explains the offering's expenses:
-        | step                                                                                         |
-        | $11,000.00 = $10,000.00 direct costs + $1,000.00 indirect costs                              |
-        | $1,000.00 = $1,000.00 indirect costs × $10,000.00 MTDC ÷ $10,000.00 programs' MTDC           |
-        | $10,000.00 MTDC = $10,000.00 direct costs − $0.00 excluded direct costs                      |
-      And the Financial Plan's P&L explains the offering's share of the office, by the MTDC share its expenses state:
-        | step                                      |
-        | $1,000.00 = $1,000.00 Office × MTDC share |
+      Then the Financial Plan's P&L keeps the offering's share of the office as 100% of $1,000, by its $10,000 MTDC
 
-    Example: An offering's revenue and a director's bonus say how they're calculated
+    Example: An offering's revenue and a director's bonus keep their values
       Given a user with the Plan Writer and Plan Admin policies
       And a draft Financial Plan that pays a director 10% of an offering in "Summer" that takes in $10,000
       When they freeze the Financial Plan
-      Then the Financial Plan's P&L explains the offering's revenue:
-        | step                                              |
-        | $10,000.00 = $10,000.00 fee × 1 target enrollment |
-      And the Financial Plan's P&L explains the director's bonus for "Summer":
-        | step                                                                                |
-        | $1,000.00 = 10% × $10,000.00 <program> bonus base in Summer                         |
-        | $10,000.00 <program> bonus base in Summer = $10,000.00 revenue − $0.00 direct costs |
+      Then the Financial Plan's P&L keeps the offering's revenue as 1 enrollment at $10,000
+      And the Financial Plan's P&L keeps the director's bonus for "Summer" as 10% of a $10,000 bonus base
 
   Rule: No one can write a Financial Plan's P&L by hand, even an admin
 

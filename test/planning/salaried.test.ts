@@ -68,9 +68,9 @@ describe("salaried positions", () => {
     const out = computePlan(data);
     expect(total(out, { line: `salary:${director.id}:management` })).toBe(900_000);
     expect(out.positions[0]).toMatchObject({ booking_hours: 2000, booking_cents: 1_200_000 });
-    expect(out.positions[0]!.total_pay_explanation).toContain(
-      "$12,000.00 = $9,000.00 A program + $3,000.00 Management and general",
-    );
+    // The pool's line, before the pool is shared out, is its hours' share of the salary.
+    const toPool = out.shared_costs.find((c) => c.cost_center_type === "pool");
+    expect(toPool?.how).toMatchObject({ whole: { position_id: director.id }, share_basis: 500, share_percent: 0.25 });
   });
 
   it("leaves out a booking that names more than one of a product, an area and a pool", () => {

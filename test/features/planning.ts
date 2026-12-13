@@ -2295,36 +2295,42 @@ Step(
     expect(pool?.["name"]).toBe(poolName);
   },
 );
-// Explanations: the steps each figure is calculated in (cyc-seattle/platform#475).
-const stepsOf = (table: { step: string }[]) => table.map((r) => r.step).join("\n");
-const offeringPnl = async () =>
-  (await financialPlanResults(financialPlan!)).pnl.find(
-    (r) => r["level"] === "offering" && r["subject_id"] === offering!["id"],
-  );
-Step("the Financial Plan's P&L explains the offering's revenue:", async (_, table: { step: string }[]) => {
-  expect((await offeringPnl())?.["revenue_explanation"]).toBe(stepsOf(table));
-});
-Step("the Financial Plan's P&L explains the offering's expenses:", async (_, table: { step: string }[]) => {
-  expect((await offeringPnl())?.["expense_explanation"]).toBe(stepsOf(table));
-});
+// The values each figure is calculated from (cyc-seattle/platform#554).
 Step(
-  "the Financial Plan's P&L explains the offering's share of the office, by the MTDC share its expenses state:",
-  async (_, table: { step: string }[]) => {
-    const { lines } = await financialPlanResults(financialPlan!);
+  "the Financial Plan's P&L keeps the offering's share of the office as {int}% of {money}, by its {money} MTDC",
+  async (_, percent: number, whole: string, mtdc: string) => {
+    const { lines, sharedCosts } = await financialPlanResults(financialPlan!);
     const share = lines.find(
       (l) => l["cost_center_id"] === offering!["id"] && l["account_id"] === p.lines["office"]!["account_id"],
     );
-    expect(share?.["explanation"]).toBe(stepsOf(table));
+    expect(share?.["calculated_as"]).toBe("share");
+    expect(Number(share?.["share_percent"])).toBe(percent / 100);
+    expect(Number(share?.["share_basis"])).toBe(cents(mtdc));
+    expect(sharedCosts.find((c) => c["id"] === share?.["shared_cost_id"])).toMatchObject({
+      amount_cents: cents(whole),
+      split_by: "mtdc",
+    });
   },
 );
 Step(
-  "the Financial Plan's P&L explains the director's bonus for {string}:",
-  async (_, term: string, table: { step: string }[]) => {
+  "the Financial Plan's P&L keeps the offering's revenue as {int} enrollment at {money}",
+  async (_, enrollment: number, fee: string) => {
+    const { lines } = await financialPlanResults(financialPlan!);
+    const revenue = lines.find((l) => l["cost_center_id"] === offering!["id"] && l["line_kind"] === "revenue");
+    expect(revenue?.["calculated_as"]).toBe("quantity_at_rate");
+    expect([Number(revenue?.["quantity"]), revenue?.["quantity_unit"], Number(revenue?.["unit_rate_cents"])]).toEqual([
+      enrollment,
+      "enrollments",
+      cents(fee),
+    ]);
+  },
+);
+Step(
+  "the Financial Plan's P&L keeps the director's bonus for {string} as {int}% of a {money} bonus base",
+  async (_, term: string, rate: number, base: string) => {
     const { bonuses } = await financialPlanResults(financialPlan!);
-    const [program] = await read("products", { id: { _eq: offering!["product_id"] } }, "name");
-    expect(bonuses.find((r) => r["term_name"] === term)?.["bonus_explanation"]).toBe(
-      stepsOf(table).replaceAll("<program>", String(program?.["name"])),
-    );
+    const bonus = bonuses.find((r) => r["term_name"] === term);
+    expect([Number(bonus?.["bonus_rate"]), bonus?.["net_cents"]]).toEqual([rate / 100, cents(base)]);
   },
 );
 Step("they can't change a frozen Financial Plan's P&L", async () => {

@@ -53,7 +53,7 @@ It returns:
 - `lines`: every cost and revenue line for the year, on its offering, product, program area, pool or
   the organization, by account. Amounts are positive cents; the account's type
   says whether it's revenue or expense. Each has a `line_key`, and a `line_name` that says in plain words what it is.
-  See [Line names](#line-names). Each also has its `explanation`. See [Explanations](#explanations).
+  See [Line names](#line-names). Each also has the values it's calculated from. See [Values](#values).
 - `pnl`: each offering's revenue, costs by account, and net, then each product's and each program
   area's, which add up their offerings. Each also has its MTDC, enrollment, days, sailor-days and activity hours.
   An offering's also has its `capacity`, `allocated_capacity` and `breakeven_enrollment`. See
@@ -496,8 +496,7 @@ The engine warns about:
 - the hours it coached by the hour, and their wages
 - its booking hours, and what they charged
 - the bonuses that name it in `position_id`
-- its total pay: salary, hourly wages and bonus, with its `total_pay_explanation`, which also says where its salary
-  goes
+- its total pay: salary, hourly wages and bonus
 - the year's payroll taxes: each tax on wages on that total, and each tax by the hour on its allocated
   hours and its hours coached by the hour
 - its double-booked hours: the hours another coach would need while it's on two or more blocks at
@@ -637,7 +636,7 @@ move with every other program's MTDC, so no other program's year changes a direc
   carry the bonus by revenue. If the term has no offerings, it's left out, with a warning (`bonus_without_offerings`).
 
 - `bonuses` has a row for each owner and term: its programs' bonus bases added up (`net_cents`), which can be below
-  zero, the bonus, `bonus_rate` when every program in it has the same one, else null, and its `bonus_explanation`.
+  zero, the bonus, and `bonus_rate` when every program in it has the same one, else null.
   Its `program_area_id` is the area of all the owner's products, or null when they're in more than
   one.
 - Each tax on wages × the bonus is booked on the same offerings. A bonus pays for no hours, so no tax
@@ -651,11 +650,9 @@ So a report can show a bonus base line by line beside the net
 ([cyc-seattle/platform#552](https://github.com/cyc-seattle/platform/issues/552)):
 
 - `bonus_programs` has a row for each program in each bonus (`bonus_index`, into `bonuses`): its revenue and direct
-  costs as its base counts them, its shared cost rate and shared costs, its bonus base, and its part of the bonus,
-  each with its
-  explanation (`shared_explanation`, `bonus_explanation`).
+  costs as its base counts them, its shared cost rate and shared costs, its bonus base, and its part of the bonus.
 - `bonus_lines` has a row for each line on a bonus's offerings (`line_index`, into `lines`): what its base counts of
-  it (`counted_cents`), how, when that's neither all of it nor none, and why the rest is left out. Scholarships, the
+  it (`counted_cents`), and why the rest is left out (`left_out_reason`). Scholarships, the
   owner's own salary, the bonus and its taxes count for nothing, and a payroll tax line counts all but its tax on the
   owner's salary.
 - An indirect cost line counts for none of itself: in its place, its part of the shared costs. A program's shared
@@ -700,56 +697,29 @@ Each line's `line_name` says what it is:
 - a bonus is "Bonus: <role>", and each tax on it "<tax> on bonus: <role>"
 - an offering's indirect costs, and any left on the organization, are named for the pooled line, such as "Medicare", with the pool in `pool_id`. Nothing reads data from a name.
 
-### Explanations
+### Rounding
 
-Each figure says how it's calculated ([cyc-seattle/platform#475](https://github.com/cyc-seattle/platform/issues/475)):
-each line's `explanation`, a P&L's `revenue_explanation`, `expense_explanation` and, for an offering with a capacity,
-`breakeven_explanation`, a bonus's `bonus_explanation`, and a position's `total_pay_explanation`. Each is the result
-first, one step a line, in the [glossary's](glossary.md) words:
+Every amount is calculated exactly from its formula and rounded to the cent when it's recorded, half away from zero,
+and each later calculation reads the rounded amount
+([cyc-seattle/platform#475](https://github.com/cyc-seattle/platform/issues/475)). A line is rounded once, after its
+parts are added up, so an offering's coach wages are its staff hours at each level × the level's rate.
 
-```text
-$17,977.88 = $10,480.50 direct costs + $7,497.38 indirect costs
-$7,497.38 = $117,000.63 indirect costs × $6,480.50 MTDC ÷ $101,131.62 programs' MTDC
-$6,480.50 MTDC = $10,480.50 direct costs − $4,000.00 excluded direct costs
-```
-
-- Money shows cents. An uneven rate is written as amounts, such as "$56,000.00 salary less management and general × 84 hours ÷ 1,664 hours on programs",
-  not as a rounded hourly rate.
-- Every amount is rounded to the cent when it's recorded, half away from zero, and each later step reads the rounded
-  amount, so every step adds up exactly as written. A line is rounded once, after its parts are added up, so an
-  offering's coach wages are its staff hours at each level × the level's rate.
 - A split, such as the indirect costs among offerings or a bonus among offerings, rounds each share, and puts the
-  rounding difference on the last share that isn't a whole number of cents already, or else the last: "+ $0.01
-  rounding". So an exact share, such as 20% of $70,000.00, carries none.
-- An activity cost names itself and its date: "$900.00 = Lodging on October 16".
-- An activity its activity block's offerings share is costed with the rest of what they share, then split by target
-  enrollment: "$4,992.00 = $6,552.00 shared activities × 16 target enrollment ÷ 21 target enrollment".
-- A program cost or program area cost is split among its offerings by their own MTDC, their MTDC before program and
-  area costs are spread. Each share's `explanation` is its own step, then the whole cost's, so a statement that adds
-  the shares back up can show the cost once
-  ([cyc-seattle/platform#552](https://github.com/cyc-seattle/platform/issues/552)): "$780.00 = $1,560.00 Camp head
-  instructor prep × $3,869.20 own MTDC ÷ $7,738.40 Summer Camp own MTDC", then "$1,560.00 = 60 hours × $26.00 Senior
-  Instructor".
-- An indirect cost line names its offering's MTDC share, which the offering's `expense_explanation` states once:
-  "$3,383.02 = $24,000.00 Insurance × MTDC share". A product's, area's or term's `expense_explanation` states its
-  programs' share the same way, with the rounding its offerings' shares add.
-- A bonus line: its offering's share, then the bonus: "$1,350.00 = $1,800.00 bonus × $15,000.00 Youth Racing
-  bonus base in Fall ÷ $20,000.00 bonus bases above zero", then "$1,800.00 = 10% × $18,000.00 bonus base in Fall".
-- A bonus: each program's part, its bonus rate × its bonus base, then the base and its shared costs:
-  "$922.61 = 5% × $18,452.11 Youth Racing bonus base", "$18,452.11 Youth Racing bonus base = $58,500.00 revenue −
-  $32,158.31 direct costs − $7,889.58 shared costs", "$7,889.58 Youth Racing shared costs = 25% shared cost rate ×
-  $31,558.31 MTDC". With more than one program at one bonus rate, it's the rate × the bases' sum, rounded once, then
-  the sum; at more than one rate, the parts' sum comes first.
-- Break even gives the fees at it, and at one fewer: "29 enrollment: $12,180.00 in fees covers $12,132.13 in costs",
-  then "28 enrollment: $11,760.00 in fees is $356.38 short of $12,116.38". With none, it gives the fees at its capacity.
-- `src/planning/explain.ts` writes and checks the steps. Every unit test's plan checks that its steps add up.
+  rounding difference on the last share that isn't a whole number of cents already, or else the last. So an exact
+  share, such as 20% of $70,000.00, carries none.
+- Results calculated before cyc-seattle/platform#475 rounded each line once, at the end, so they may differ by a cent.
 
-Results calculated before cyc-seattle/platform#475 rounded each line once, at the end, so they may differ by a cent,
-and their explanations are in an older style, such as "40000¢ × 12 enrolled".
+Results calculated from then until [cyc-seattle/platform#554](https://github.com/cyc-seattle/platform/issues/554) also
+kept each figure's calculation in words: a line's `explanation`, a P&L's `revenue_explanation`, `expense_explanation`
+and `breakeven_explanation`, a bonus's `bonus_explanation`, a bonus program's `shared_explanation` and
+`bonus_explanation`, a bonus base row's `counted_explanation` and `left_out_explanation`, and a position's
+`total_pay_explanation`. The engine no longer writes them. The columns stay, hidden, for those results, which an app
+shows as they are, never reading a figure out of them. Results from before cyc-seattle/platform#475 have them in an
+older style, such as "40000¢ × 12 enrolled".
 
 ### Values
 
-Each result stores the values its amount is calculated from, so an app writes the words and never parses them
+Each result stores the values its amount is calculated from, so an app writes the words itself
 ([cyc-seattle/platform#554](https://github.com/cyc-seattle/platform/issues/554)). `src/planning/values.ts` makes them.
 
 - `calculated_as` is one of four:

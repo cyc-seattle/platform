@@ -1713,7 +1713,6 @@ describe("working out a Financial Plan's results", { timeout: 30_000 }, () => {
           amount_cents: 1,
           line_key: "x",
           line_name: "X",
-          explanation: null,
         };
         return { ...out, lines: [...out.lines, line] };
       },

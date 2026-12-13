@@ -1,6 +1,6 @@
 import { addSharedCost, type Context, type EntryInput, type WarningScope } from "./context.ts";
 import type { CostCenterBooker } from "./lines.ts";
-import { count, explainTerms, mergeTerms, money, splitTerms, termCents, termSteps, type Term } from "./explain.ts";
+import { count, mergeTerms, money, splitTerms, termCents, type Term } from "./explain.ts";
 import { activityName, AROUND, type ScheduledActivity } from "./activities.ts";
 import type {
   Asset,
@@ -613,7 +613,6 @@ export class Staffing {
       const merged = mergeTerms(terms);
       const total = merged.reduce((t, term) => t + termCents(term), 0);
       if (total === 0) continue;
-      const detail = explainTerms(merged);
       const offerings = [...weights.keys()];
       const enrolled = sum(weights.values());
       const whole = addSharedCost(this.ctx, {
@@ -637,7 +636,6 @@ export class Staffing {
                   per: [count(enrolled, "target enrollment")],
                 }
               : { times: [money(total, "shared activities")], per: [count(offerings.length, "offerings")] },
-          detail,
           how: shareOf(
             { shared_cost_index: whole },
             wholeHow,
@@ -721,7 +719,6 @@ export class Staffing {
               times: [money(dayCents, "boats that day"), count(n, pluralOf(name))],
               per: [count(total, `${pluralOf(name)} out`)],
             },
-            detail: termSteps(day, dayCents),
             how: shareOf({ shared_cost_index: whole }, ctx.sharedCosts[whole]!.how, dayCents, n, total),
           })),
         );
@@ -1380,7 +1377,6 @@ export class Staffing {
           ? {
               key: `cost:${cost.id}`,
               formula: { times: [money(cost.amount_cents!)] },
-              named: `${cost.name} on ${dayOf(block.date)}`,
               how: entered(),
             }
           : {

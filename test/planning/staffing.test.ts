@@ -1559,7 +1559,7 @@ describe("staffing", () => {
     const out = computePlan(data);
     const line = out.lines.find((l) => l.line_name === "Hotel")!;
     expect(line).toMatchObject({ account_id: A.travel, amount_cents: 90_000, cost_center_id: off.id });
-    expect(line.explanation).toContain("$900.00 = 6 nights × $150.00 Lodging, a night");
+    expect(line.how).toMatchObject({ quantity: 6, quantity_unit: "nights", unit_rate_cents: 15_000 });
   });
 
   it("warns about a cost at a missing rate, or with neither a rate nor an amount and account", () => {
@@ -1613,10 +1613,9 @@ describe("staffing", () => {
     expect(total(out, { line: "costs", cost_center_id: x.id })).toBe(30_000);
     expect(total(out, { line: "costs", cost_center_id: y.id })).toBe(10_000);
     const line = out.lines.find((l) => l.line_key.startsWith("costs:") && l.cost_center_id === x.id);
-    expect(line?.explanation.split("\n")).toEqual([
-      "$300.00 = $400.00 shared activities × 6 target enrollment ÷ 8 target enrollment",
-      "$400.00 = Van rental on June 1",
-    ]);
+    expect(line?.how).toMatchObject({ calculated_as: "share", share_basis: 6, share_percent: 0.75 });
+    const whole = out.shared_costs[(line!.how.whole as { shared_cost_index: number }).shared_cost_index];
+    expect(whole).toMatchObject({ amount_cents: 40_000, split_by: "target_enrollment", split_total: 8 });
   });
 
   it("warns about a cost on an activity whose block has no offering to pay for it", () => {

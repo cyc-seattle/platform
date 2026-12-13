@@ -53,11 +53,9 @@ describe("indirect costs", () => {
     // Named for the pooled line, with its pool in a field of its own.
     const share = out.lines.find((l) => l.cost_center_id === big.id && l.line_key.startsWith("pool:"));
     expect([share?.line_name, share?.pool_id]).toEqual(["A line", ga.id]);
-    // The offering's MTDC share, which its P&L states once (cyc-seattle/platform#552).
-    expect(share?.explanation).toBe("$90.00 = $120.00 A line × MTDC share");
-    expect(out.pnl.find((p) => p.subject_id === big.id)?.expense_explanation).toContain(
-      "× $300.00 MTDC ÷ $400.00 programs' MTDC",
-    );
+    // The offering's MTDC share of the pooled line (cyc-seattle/platform#554).
+    expect(share?.how).toMatchObject({ calculated_as: "share", share_percent: 0.75, share_basis: 30_000 });
+    expect(out.pnl.find((p) => p.subject_id === big.id)?.indirect_share_percent).toBe(0.75);
     expect(total(out, { account_id: A.insurance, cost_center_id: hire.id })).toBe(0);
   });
 
@@ -66,9 +64,7 @@ describe("indirect costs", () => {
     withPool(data, 12_000);
     const out = computePlan(data);
     expect(pnlOf(out, hire.id).net_cents).toBe(4000);
-    expect(pnlOf(out, hire.id).expense_explanation.split("\n")).toContain(
-      "$0.00 indirect costs: Charters isn't a program",
-    );
+    expect(pnlOf(out, hire.id).indirect_share_percent).toBeNull();
     expect(out.organization.indirect.indirect_cost_rate).toBe(0.3);
   });
 
