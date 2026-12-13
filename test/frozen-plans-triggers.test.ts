@@ -46,7 +46,6 @@ import {
   engineWorker,
   workOutAgain,
   writeSetResults,
-  backfillValues,
   holdsPolicy,
   type DraftTiming,
 } from "../stacks/backend/frozen-plans.cjs";
@@ -1477,110 +1476,6 @@ describe("working out a Financial Plan's results", { timeout: 30_000 }, () => {
     expect(bonus).toMatchObject({ calculated_as: "share", share_percent: 1, bonus_program_id: programs[0]!["id"] });
   });
 
-  it("gives a frozen plan's results from before they had values the ones that match, once, changing no amount", async () => {
-    const db = await database(config(false));
-    const { draftSet, draftOffering, draftOperations, draft: plan, area, product, w } = await draft(db, 2815);
-    const revenue = await w.insert("accounts", { number: "4100", name: "Programs", type: "revenue" });
-    const wages = await w.insert("accounts", { number: "7210", name: "Wages", type: "expense" });
-    // A cost on the offering, for MTDC, and an indirect cost, which its offering's share of is a shared cost's.
-    const office = await w.insert("accounts", { number: "6100", name: "Office", type: "expense" });
-    const pool = await w.insert("plan_pools", { plan_id: draftOperations, name: "Office" });
-    const budget = { name: "Office", account_id: office, fiscal_year: 2815 };
-    await w.insert("plan_budget_lines", {
-      ...budget,
-      plan_id: plan,
-      amount_cents: 20_000,
-      cost_center_type: "offering",
-      cost_center_id: draftOffering,
-    });
-    await w.insert("plan_budget_lines", {
-      ...budget,
-      plan_id: draftOperations,
-      amount_cents: 10_000,
-      cost_center_type: "pool",
-      cost_center_id: pool,
-    });
-    await db.query(`UPDATE program_areas SET revenue_account_id = $1 WHERE id = $2`, [revenue, area]);
-    expect(
-      await w.update("plan_offerings", draftOffering, { target_enrollment: 4, price_cents: 10_000 }),
-    ).toBeUndefined();
-    const owner = await w.insert("plan_bonus_owners", {
-      plan_id: draftOperations,
-      role_name: "Director",
-      account_id: wages,
-    });
-    await w.insert("plan_bonus_owner_products", {
-      plan_id: draftOperations,
-      bonus_owner_id: owner,
-      product_id: product,
-      bonus_rate: 0.1,
-      shared_cost_rate: 0,
-    });
-    expect(await w.update("financial_plans", draftSet, { status: "frozen" })).toBeUndefined();
-    expect(await writeSetResults(config(false), knexOver(db), draftSet, engine)).toBe(true);
-    const lines = async () =>
-      (
-        await db.query<Values>(
-          `SELECT line_name, amount_cents, line_kind, calculated_as, quantity::float, unit_rate_cents::float,
-             share_percent::float, bonus_program_id FROM plan_result_lines WHERE financial_plan_id = $1
-             ORDER BY line_name`,
-          [draftSet],
-        )
-      ).rows;
-    const before = await lines();
-    expect(before.map((l) => l["calculated_as"])).not.toContain(null);
-
-    // As results frozen before they stored values: none, and a revenue line the engine now calculates otherwise.
-    await db.exec("SET session_replication_role = replica");
-    await db.query(
-      `UPDATE plan_result_lines SET line_kind = NULL, calculated_as = NULL, quantity = NULL, quantity_unit = NULL,
-         unit_rate_cents = NULL, percent_rate = NULL, percent_of_cents = NULL, percent_of = NULL, shared_cost_id = NULL,
-         position_result_id = NULL, bonus_program_id = NULL, share_percent = NULL, share_basis = NULL,
-         rounding_cents = NULL WHERE financial_plan_id = $1`,
-      [draftSet],
-    );
-    await db.query(
-      `UPDATE plan_result_lines SET amount_cents = amount_cents + 1 WHERE financial_plan_id = $1 AND line_name = 'Revenue'`,
-      [draftSet],
-    );
-    await db.query(
-      `UPDATE plan_result_bonus_programs SET owner_pay_cents = NULL, share_percent = NULL WHERE financial_plan_id = $1`,
-      [draftSet],
-    );
-    await db.query(`UPDATE plan_results SET values_checked_at = NULL WHERE financial_plan_id = $1`, [draftSet]);
-    await db.query(`DELETE FROM plan_result_shared_costs WHERE financial_plan_id = $1`, [draftSet]);
-    await db.exec("SET session_replication_role = origin");
-
-    const counts = await backfillValues(config(false), knexOver(db), draftSet, engine);
-    expect(counts?.["plan_result_lines"]).toEqual({ rows: before.length, matched: before.length - 1 });
-    expect(counts?.["plan_result_bonus_programs"]).toEqual({ rows: 1, matched: 1 });
-    const after = await lines();
-    const revenueLine = after.find((l) => l["line_name"] === "Revenue")!;
-    expect(revenueLine).toMatchObject({ amount_cents: 40_001, line_kind: null, calculated_as: null });
-    expect(after.filter((l) => l["line_name"] !== "Revenue")).toEqual(
-      before.filter((l) => l["line_name"] !== "Revenue"),
-    );
-    const [{ owner_pay_cents, share_percent }] = (
-      await db.query<Values>(
-        `SELECT owner_pay_cents, share_percent::float FROM plan_result_bonus_programs WHERE financial_plan_id = $1`,
-        [draftSet],
-      )
-    ).rows as [Values];
-    expect([owner_pay_cents, share_percent]).toEqual([0, 1]);
-
-    const { rows: shared } = await db.query<Values>(
-      `SELECT c.name, c.amount_cents, c.split_by FROM plan_result_shared_costs c
-         JOIN plan_result_lines l ON l.shared_cost_id = c.id WHERE c.financial_plan_id = $1`,
-      [draftSet],
-    );
-    expect(shared).toEqual([{ name: "Office", amount_cents: 10_000, split_by: "mtdc" }]);
-
-    expect(await backfillValues(config(false), knexOver(db), draftSet, engine)).toBeUndefined();
-    await expect(
-      db.query(`UPDATE plan_result_lines SET line_kind = 'x' WHERE financial_plan_id = $1`, [draftSet]),
-    ).rejects.toThrow(RESULTS_BY_HOOK);
-  });
-
   it("names an offering by its planned session, after its own product, when it has no catalog offering", async () => {
     const db = await database(config(false));
     const { draftSet, draftOffering, w } = await draft(db, 2812);
@@ -1752,7 +1647,6 @@ describe("working out a Financial Plan's results", { timeout: 30_000 }, () => {
         for (const row of found.rows) {
           delete row["id"];
           delete row["calculated_at"];
-          delete row["values_checked_at"];
           rows.push(JSON.stringify({ table, ...row }));
         }
       }

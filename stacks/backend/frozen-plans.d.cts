@@ -164,45 +164,6 @@ export function writeSetResults(
   engine: Engine,
 ): Promise<boolean>;
 
-/** How many of a result table's rows the backfill found, and gave values. */
-export interface ValueCounts {
-  rows: number;
-  matched: number;
-}
-
-/**
- * Gives a frozen Financial Plan's or checkpoint's results from before they stored values the ones the engine gives
- * where their amounts match (cyc-seattle/platform#554), once. Returns each table's counts, or undefined when it has
- * already been checked, or isn't kept.
- */
-export function backfillValues(
-  config: FrozenPlansConfig,
-  db: unknown,
-  setId: string,
-  engine: Engine,
-): Promise<Record<string, ValueCounts> | undefined>;
-
-/** A Financial Plan's result rows, as the engine's output gives them, before they have ids. */
-export function resultRows(
-  data: unknown,
-  out: unknown,
-  operations: string | undefined,
-): Record<string, Record<string, unknown>[]> & { totals: Record<string, unknown> };
-
-/**
- * The values stored results gain from the engine's fresh rows, where their amounts match: each table's updates by id,
- * the shared costs to insert, and each table's counts.
- */
-export function valuesFor(
-  stored: Record<string, Record<string, unknown>[]>,
-  fresh: Record<string, Record<string, unknown>[]>,
-  setId: string,
-): {
-  updates: Record<string, { id: string; fields: Record<string, unknown> }[]>;
-  inserts: Record<string, unknown>[];
-  counts: Record<string, ValueCounts>;
-};
-
 /**
  * Works out a draft Financial Plan's results again, in place of the ones it has, and returns whether
  * it wrote them. If the engine fails, it clears them and throws. `db` is Directus's knex.

@@ -693,7 +693,6 @@ erDiagram
         uuid financial_plan_id FK "unique"
         timestamp calculated_at
         string platform_version "the engine that worked them out, such as 3.0.0+engine.4bf7ee983f42"
-        timestamp values_checked_at "when its rows' values were worked out, or a frozen one's checked"
         int revenue_cents "net of cost of goods sold"
         int expenses_cents
         int change_in_net_assets_cents
@@ -876,7 +875,7 @@ Freezing a Financial Plan clears its draft results in the same statement, and th
 
 `plan_results` holds the organization's totals, with no dimension in their names: revenue, net of cost of goods sold, expenses, the change in net assets, capital purchases and the net change in cash. It also holds the year's indirect costs, every program offering's MTDC and the indirect cost rate they make, which results calculated before [cyc-seattle/platform#498](https://github.com/cyc-seattle/platform/issues/498) have empty. Breakdowns, such as revenue by source or expenses by function, come from the lines. Results calculated before cyc-seattle/platform#478 kept their totals, added together. Each line and P&L row names, in `plan_id`, the plan that holds what it's charged to: an offering goes with its own plan, and a product or program area with that area's Program Plan. Everything else, including pools and the organization, goes with the Operations Plan. So one Program Plan's P&L, with its wages, powerboats and indirect costs, is one filter. A warning names the plan it's about, if there is one, and the date. Its `category` is `allocation` when the blocks break a limit or run on a closed day, and `data` when a row is missing or wrong ([Warnings](planning-engine.md#warnings)). Its `severity` is `error` when the plan can't run as allocated for the sailors expected, and otherwise `warning`. A program area's P&L by term goes with the area's Program Plan, and a bonus with the plan that pays it. Each P&L by term and each bonus keeps its term's name and first day, as they were when it was worked out. Positions are the whole calculation's. The hook writes `plan_results` last, so a Financial Plan that has it has all its results. If the engine fails, it stays frozen with no results, and the hook logs why. An admin can fill them in with `POST /frozen-plans/results/<Financial Plan id>`. If copying a parent fails, `POST /frozen-plans/copy/<Financial Plan id>` tries again, and does nothing for one that already has plans.
 
-Only the hook writes results. Its filter refuses any write to them through the API, even an admin's, and the triggers refuse a result row unless the hook's transaction has set `cyc.writing_results`, and the Financial Plan has no results yet. They refuse to delete a draft's results without it too, apart from the delete of the draft, or of one of its plans, taking its results with it. No result row is ever changed, and a frozen one's are never deleted, but for one backfill. Anyone with a Plan policy can see them, a draft's the same way as a frozen one's. A draft with no `plan_results` row is still being worked out, or the engine failed on it.
+Only the hook writes results. Its filter refuses any write to them through the API, even an admin's, and the triggers refuse a result row unless the hook's transaction has set `cyc.writing_results`, and the Financial Plan has no results yet. They refuse to delete a draft's results without it too, apart from the delete of the draft, or of one of its plans, taking its results with it. No result row is ever changed, and a frozen one's are never deleted. Anyone with a Plan policy can see them, a draft's the same way as a frozen one's. A draft with no `plan_results` row is still being worked out, or the engine failed on it.
 
 Each result row stores the values its amount is calculated from, never text to parse
 ([cyc-seattle/platform#554](https://github.com/cyc-seattle/platform/issues/554)). `calculated_as` says whether a
@@ -886,12 +885,7 @@ hours), or a program's part of a bonus (`bonus_program_id`, by revenue out of it
 row or a shared cost, `bonus_program_id` names the program whose shared costs it's a share of, by bonus MTDC. A shared
 cost says what its shares are by, and their total. `line_kind` is the line's kind, the same on every offering, which
 an app groups lines by to add them up across offerings. [Values](planning-engine.md#values) has the rules. Results
-calculated before them have only the text. When Directus starts, and after each schema apply, the hook gives the
-results of each frozen Financial Plan and checkpoint from before them the values the engine it runs calculates, but
-only on a row whose stored amounts it gives exactly, and a share only when its whole matches too. It adds a shared cost
-only when every share of it matched and they add up to it. It changes no amount, turns each table's trigger off for
-just its write, and marks the plan checked in `values_checked_at`, whatever matched, so it checks each plan once. A row
-that didn't match keeps only its text. New results have `values_checked_at` from when they're worked out.
+calculated before them have only the text.
 
 Each result line's `line_name` says in plain words what it is, such as "Coach wages" or "Payroll tax". `line` is the engine's name for it. An offering's indirect costs, and any left on the organization, name their pool in `pool_id`, so nothing reads it from a name. Like a result's other ids of plan rows, it has no foreign key, so deleting a draft's pool never has to change its results, which only the hook writes. Results calculated before it have it from their line keys, and keep the names they were calculated with.
 

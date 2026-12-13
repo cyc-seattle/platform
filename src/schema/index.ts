@@ -1493,8 +1493,6 @@ export interface PlanResults {
   indirect_cost_rate: string | null;
   /** The Financial Plan these results are for. */
   financial_plan_id: string | FinancialPlans;
-  /** When the engine worked out the values its results are calculated from, or checked a frozen one's from before it stored them. */
-  values_checked_at: string | null;
 }
 
 /** A charge set as a share of each offering's revenue, such as scholarships or card fees. Operations Plan only. */

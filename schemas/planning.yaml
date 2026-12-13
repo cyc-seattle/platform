@@ -7425,48 +7425,6 @@ fields:
       has_auto_increment: false
       foreign_key_table: financial_plans
       foreign_key_column: id
-  - collection: plan_results
-    field: values_checked_at
-    type: timestamp
-    meta:
-      collection: plan_results
-      conditions: null
-      display: null
-      display_options: null
-      field: values_checked_at
-      group: null
-      hidden: true
-      interface: datetime
-      note: "When the engine worked out the values its results are calculated from, or checked a frozen one's from before it stored them."
-      options: null
-      readonly: true
-      required: false
-      searchable: true
-      sort: 15
-      special: null
-      translations:
-        - language: en-US
-          translation: Values checked
-      validation: null
-      validation_message: null
-      width: full
-    schema:
-      name: values_checked_at
-      table: plan_results
-      data_type: timestamp with time zone
-      default_value: null
-      max_length: null
-      numeric_precision: null
-      numeric_scale: null
-      is_nullable: true
-      is_unique: false
-      is_indexed: false
-      is_primary_key: false
-      is_generated: false
-      generation_expression: null
-      has_auto_increment: false
-      foreign_key_table: null
-      foreign_key_column: null
   - collection: plan_result_lines
     field: id
     type: uuid
