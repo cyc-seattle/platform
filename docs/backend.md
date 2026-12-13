@@ -97,6 +97,11 @@ start, before the apply, and records its key, the text before the file name's fi
   `cyc0055` stops a start on a database restored from before `cyc0051`. Start that database with an image
   from before cyc-seattle/platform#509 first, so it runs the old migrations, then upgrade.
 
+- **Say how it treats frozen Financial Plans.** A migration that changes a planning field says, in its
+  comment and its PR, whether it rewrites frozen plans' rows to keep their meaning or leaves them as they
+  were ([How a frozen Financial Plan is kept](planning-schema.md#how-a-frozen-financial-plan-is-kept)). It
+  never changes a figure in a frozen plan's results, though it may fill in one they were frozen without.
+
 None of them undo themselves. A rollback to an image from before a migration runs the old code on the
 migrated database, so roll forward instead.
 

@@ -137,7 +137,6 @@ Plan policy can read them.
   double-booking. The organization's boats cost their fuel and upkeep only while they're on the water. The counts of
   boats out at once use the activity's whole time: `over_inventory_boats`, `short_of_boats` and its spare boats
   standing in, and a provider's day rate. `short_of_powerboats` counts only the sailboats on the water.
-  `on_water_minutes` is ignored.
 - An activity with no offering is its block's, and the block's offerings share its costs. One in no
   block costs nothing, and the engine warns (`activity_without_offering`).
 - A block with no offerings, such as camp setup the week before Summer camps start, is paid for by its
@@ -365,7 +364,7 @@ Allocation warnings:
   July 13, 9:00 am-12:00 pm: Summer Camp needs 2 staff. It has 1."
 
 - Results worked out before cyc-seattle/platform#539 count boats out for their activity's whole time, and each boat's
-  upkeep for its activity's `on_water_minutes`. Results worked out from #539 until #538 count each staff and boat row
+  upkeep for its activity's minutes on the water, which `cyc0063` made its on-water times. Results worked out from #539 until #538 count each staff and boat row
   for its own times, and may have `allocation_outside_activity`, about a row's times outside its activity's. Results
   worked out from #538 until #544 count an activity's boats out only while on the water, and empty on-water times as
   its whole time.

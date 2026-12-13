@@ -862,8 +862,6 @@ export interface PlanActivities {
   date: string;
   start_time: string | null;
   end_time: string | null;
-  /** No longer used, and going away. The on and off the water times say when its boats are out. */
-  on_water_minutes: number | null;
   /** When its boats go on the water. Leave both times empty if they don't, as at anchor overnight. */
   on_water_start_time: string | null;
   /** When its boats come off the water. Fill in both times, or neither. */
@@ -1232,8 +1230,6 @@ export interface PlanResultPnl {
   sailor_days: number;
   /** The time of its activities other than travel, setup and clean up, start to end, and of those its blocks share. A product's or program area's adds up its offerings'. */
   activity_hours: string | null;
-  /** No longer worked out, and going away. Use activity hours. */
-  on_water_hours: string | null;
   /** The Financial Plan these results are for. */
   financial_plan_id: string | FinancialPlans;
   /** The plan it's charged in, or about. */
