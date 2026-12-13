@@ -10958,6 +10958,48 @@ fields:
       has_auto_increment: false
       foreign_key_table: null
       foreign_key_column: null
+  - collection: plan_result_bonus_programs
+    field: rounding_cents
+    type: integer
+    meta:
+      collection: plan_result_bonus_programs
+      conditions: null
+      display: cents-as-dollars
+      display_options: null
+      field: rounding_cents
+      group: null
+      hidden: false
+      interface: input
+      note: "How far its part is from its share of the bonus, from rounding to the cent. In cents: 1 is $0.01."
+      options: null
+      readonly: true
+      required: false
+      searchable: true
+      sort: 17
+      special: null
+      translations:
+        - language: en-US
+          translation: Rounding
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: rounding_cents
+      table: plan_result_bonus_programs
+      data_type: integer
+      default_value: null
+      max_length: null
+      numeric_precision: 32
+      numeric_scale: 0
+      is_nullable: true
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: null
+      foreign_key_column: null
   - collection: plan_result_bonus_lines
     field: id
     type: uuid
@@ -11768,8 +11810,6 @@ fields:
             value: own_mtdc
           - text: MTDC
             value: mtdc
-          - text: Hours
-            value: hours
           - text: Revenue
             value: revenue
           - text: Boats
@@ -11778,8 +11818,6 @@ fields:
             value: bonus_mtdc
           - text: Indirect costs
             value: indirect_costs
-          - text: Bonus base
-            value: bonus_base
           - text: Evenly
             value: evenly
       field: split_by
@@ -11795,8 +11833,6 @@ fields:
             value: own_mtdc
           - text: MTDC
             value: mtdc
-          - text: Hours
-            value: hours
           - text: Revenue
             value: revenue
           - text: Boats
@@ -11805,8 +11841,6 @@ fields:
             value: bonus_mtdc
           - text: Indirect costs
             value: indirect_costs
-          - text: Bonus base
-            value: bonus_base
           - text: Evenly
             value: evenly
       readonly: true
@@ -11823,14 +11857,12 @@ fields:
             - target_enrollment
             - own_mtdc
             - mtdc
-            - hours
             - revenue
             - boats
             - bonus_mtdc
             - indirect_costs
-            - bonus_base
             - evenly
-      validation_message: "Must be one of: target_enrollment, own_mtdc, mtdc, hours, revenue, boats, bonus_mtdc, indirect_costs, bonus_base, evenly."
+      validation_message: "Must be one of: target_enrollment, own_mtdc, mtdc, revenue, boats, bonus_mtdc, indirect_costs, evenly."
       width: full
     schema:
       name: split_by

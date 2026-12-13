@@ -1,5 +1,6 @@
 // Checks the values every result stores of how its amount is calculated (cyc-seattle/platform#554).
 import type { EngineOutput, How } from "../../src/planning/index.ts";
+import { formulaCents, money } from "../../src/planning/explain.ts";
 import { valuesCents } from "../../src/planning/values.ts";
 
 const close = (a: number, b: number, places: number) => Math.abs(a - b) < 10 ** -places / 2 + 1e-12;
@@ -70,9 +71,18 @@ export function valuesProblems(out: EngineOutput): string[] {
     if (leftOut && b.left_out_reason === null) problems.push(`${what}: leaves out part of the line, with no reason`);
   }
   for (const p of out.bonus_programs) {
-    if (p.bonus_cents !== 0 && p.share_percent === null) {
-      problems.push(`bonus ${p.bonus_index} program ${p.product_id}: a part with no share`);
+    const what = `bonus ${p.bonus_index} program ${p.product_id}`;
+    if (p.bonus_cents !== 0 && p.share_percent === null) problems.push(`${what}: a part with no share`);
+    if (p.share_percent === null) continue;
+    const carrying = out.bonus_programs.filter((q) => q.bonus_index === p.bonus_index && q.share_percent !== null);
+    const bases = carrying.reduce((t, q) => t + q.base_cents, 0);
+    const bonus = out.bonuses[p.bonus_index]!.bonus_cents;
+    const part = formulaCents({ times: [money(bonus), money(p.base_cents)], per: [money(bases)] });
+    if (part + p.rounding_cents !== p.bonus_cents) {
+      problems.push(`${what}: its share gives ${part} + ${p.rounding_cents} rounding, not ${p.bonus_cents}`);
     }
+    if (!close(p.base_cents / bases, p.share_percent, 9)) problems.push(`${what}: a share of ${p.share_percent}`);
+    if (Math.abs(p.rounding_cents) > MOST_ROUNDING) problems.push(`${what}: ${p.rounding_cents} rounding`);
   }
   for (const p of out.pnl) {
     if (p.level !== "offering") continue;

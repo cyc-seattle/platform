@@ -553,7 +553,8 @@ bonus never takes them: see [Bonuses](#bonuses).
 - An offering's indirect costs are `indirect_costs * offering_mtdc / total_program_mtdc`, with
   `total_program_mtdc` the MTDC of every program offering (see [MTDC](#mtdc)), and an offering's MTDC below zero
   counted as zero. The year's indirect cost rate is `indirect_costs / total_program_mtdc`.
-- Each offering's share is rounded to the cent, with the rounding difference on the last offering. It's split over
+- Each offering's share is rounded to the cent, with the rounding difference on the last offering whose share isn't
+  exact. It's split over
   the pools' lines by their size, keeping each line's account and function, keyed
   `pool:<pool id>:<the original line key>`. Each line but the last is split over the offerings, so it adds up; the last
   takes what's left of each offering's share, so each offering's lines add up to its share. Each is named for the
@@ -629,8 +630,8 @@ other program's MTDC, so no other program's year changes a director's bonus.
   program_share = bonus * bonus_base / sum of the term's bonus bases above zero
   ```
 
-  Each program's share is rounded to the cent, with the rounding on the last. Within a program, its offerings carry
-  its share by revenue, again with the rounding on the last. If none has revenue, they share it evenly, and the
+  Each program's share is rounded to the cent, with the rounding on the last that isn't exact. Within a program, its
+  offerings carry its share by revenue, rounded the same way. If none has revenue, they share it evenly, and the
   engine warns (`bonus_without_revenue`). If no program above zero has an offering in the term, the term's offerings
   carry the bonus by revenue. If the term has no offerings, it's left out, with a warning (`bonus_without_offerings`).
 
@@ -658,7 +659,7 @@ So a report can show a bonus base line by line beside the net
   owner's salary.
 - An indirect cost line counts for none of itself: in its place, its part of the shared costs. A program's shared
   costs are split over its offerings by their bonus MTDC, and an offering's over its indirect cost lines by their
-  share of its indirect costs, rounding on the last of each. An offering with no indirect cost lines has its shared
+  share of its indirect costs, rounding each split the same way. An offering with no indirect cost lines has its shared
   costs in a row of their own, with no line and its `offering_id`, so what a base counts always adds up to it. A tax on
   the owner's own salary with no payroll tax line to take it from is an error (`bonus_tax_without_line`).
 - Results calculated before cyc-seattle/platform#498 set one `bonus_rate` for each owner, and a `basis`: after
@@ -717,7 +718,8 @@ $6,480.50 MTDC = $10,480.50 direct costs − $4,000.00 excluded direct costs
   amount, so every step adds up exactly as written. A line is rounded once, after its parts are added up, so an
   offering's coach wages are its staff hours at each level × the level's rate.
 - A split, such as the indirect costs among offerings or a bonus among offerings, rounds each share, and puts the
-  rounding difference on the last: "+ $0.01 rounding".
+  rounding difference on the last share that isn't a whole number of cents already, or else the last: "+ $0.01
+  rounding". So an exact share, such as 20% of $70,000.00, carries none.
 - An activity cost names itself and its date: "$900.00 = Lodging on October 16".
 - An activity its activity block's offerings share is costed with the rest of what they share, then split by target
   enrollment: "$4,992.00 = $6,552.00 shared activities × 16 target enrollment ÷ 21 target enrollment".
@@ -762,11 +764,14 @@ Each result stores the values its amount is calculated from, so an app writes th
 - A share's whole is one of:
   - A shared cost, which says what its shares are by (`split_by`) and their total (`split_total`): a shared
     activity's line by target enrollment, a program or area cost by own MTDC, a pool line by MTDC, a provider's boats
-    on a day by how many each activity uses, and a bonus base's shared costs by bonus MTDC, then by indirect costs.
+    on a day by how many each activity uses, and, in a bonus base, an offering's shared costs by its indirect costs.
   - A position's salary, by hours out of its coaching and booking hours.
-  - A program's part of a bonus, by revenue out of its revenue. A part split another way is a shared cost.
-- `rounding_cents` is how far the amount is from its values' product, rounded to the cent: a split's last share, or a
-  line whose parts were each rounded.
+  - A program in a bonus. A line's share is of its part of the bonus, by revenue out of its revenue; a part split
+    another way is a shared cost. A bonus base's share is of its shared costs, by bonus MTDC out of its
+    `bonus_mtdc_cents`.
+- `rounding_cents` is how far the amount is from its values' product, rounded to the cent: the rounding a split puts on
+  one share, or a line whose parts were each rounded. A split puts it on its last share whose own amount isn't a whole
+  number of cents, so an exact share, such as 20% of $70,000.00, has none.
 - A line's `line_kind` is its kind, the same on every offering, which lines summed across offerings are grouped by.
 - A P&L's `indirect_share_percent` is its programs' MTDC out of every program's. Break even keeps the revenue and
   costs at it, or at capacity with none, and at one fewer.

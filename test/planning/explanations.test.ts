@@ -20,7 +20,7 @@ describe("how a figure is explained", () => {
   it("explains expenses as direct and indirect costs, with the offering's share of MTDC, and MTDC", () => {
     expect(camp.expense_explanation.split("\n")).toEqual([
       "$19,579.88 = $10,480.50 direct costs + $9,099.38 indirect costs",
-      "$9,099.38 = $142,000.62 indirect costs × $6,480.50 MTDC ÷ $101,131.63 programs' MTDC",
+      "$9,099.38 = $142,000.63 indirect costs × $6,480.50 MTDC ÷ $101,131.62 programs' MTDC",
       "$6,480.50 MTDC = $10,480.50 direct costs − $4,000.00 excluded direct costs",
     ]);
   });
@@ -35,7 +35,7 @@ describe("how a figure is explained", () => {
   it("explains a product's and an area's indirect costs as their programs' share, with the rounding", () => {
     const camp = out.pnl.find((p) => p.level === "product" && p.subject_id === "summer-camp");
     expect(camp?.expense_explanation.split("\n")[1]).toMatch(
-      /^\$[\d,.]+ = \$142,000\.62 indirect costs × \$[\d,.]+ MTDC ÷ \$101,131\.63 programs' MTDC/,
+      /^\$[\d,.]+ = \$142,000\.63 indirect costs × \$[\d,.]+ MTDC ÷ \$101,131\.62 programs' MTDC/,
     );
   });
 
@@ -57,12 +57,12 @@ describe("how a figure is explained", () => {
 
   it("explains a salaried position's total pay, and where its salary goes", () => {
     expect(out.positions.find((p) => p.position_id === "director")?.total_pay_explanation.split("\n")).toEqual([
-      "$70,000.00 = $2,826.93 coaching + $2,692.31 Summer Camp + $50,480.77 Adults + $13,999.99 Program admin",
+      "$70,000.00 = $2,826.93 coaching + $2,692.31 Summer Camp + $50,480.76 Adults + $14,000.00 Program admin",
       "$673.08 = $70,000.00 salary × 20 hours ÷ 2,080 hours allocated",
       "$2,153.85 = $70,000.00 salary × 64 hours ÷ 2,080 hours allocated",
       "$2,692.31 = $70,000.00 salary × 80 hours ÷ 2,080 hours allocated",
-      "$50,480.77 = $70,000.00 salary × 1,500 hours ÷ 2,080 hours allocated",
-      "$13,999.99 = $70,000.00 salary × 416 hours ÷ 2,080 hours allocated − $0.01 rounding",
+      "$50,480.76 = $70,000.00 salary × 1,500 hours ÷ 2,080 hours allocated − $0.01 rounding",
+      "$14,000.00 = $70,000.00 salary × 416 hours ÷ 2,080 hours allocated",
     ]);
   });
 

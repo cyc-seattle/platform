@@ -735,7 +735,7 @@ erDiagram
         uuid plan_id FK "the plan it's charged in"
         string name
         int amount_cents
-        string split_by "target_enrollment|own_mtdc|mtdc|hours|revenue|boats|bonus_mtdc|indirect_costs|bonus_base|evenly"
+        string split_by "target_enrollment|own_mtdc|mtdc|revenue|boats|bonus_mtdc|indirect_costs|evenly"
         decimal split_total
         string calculated_as "entered|quantity_at_rate|percent_of_amount|share"
         decimal quantity "added up over a blend's parts"
@@ -808,6 +808,7 @@ erDiagram
         text shared_explanation
         text bonus_explanation
         decimal share_percent "its base / every base above zero"
+        int rounding_cents
     }
     plan_result_bonus_lines {
         uuid financial_plan_id FK

@@ -5,6 +5,7 @@ import {
   differenceStep,
   formatFormula,
   formatMoney,
+  formulaCents,
   money,
   percent,
   splitTerms,
@@ -166,6 +167,7 @@ export interface BonusDetail {
     shared_steps: string[];
     bonus_steps: string[];
     share_percent: number | null;
+    rounding: number;
   }[];
   offerings: { id: Id; product: Id; mtdc: number }[];
   counted: Map<string, Counted>;
@@ -231,6 +233,10 @@ function detailOf(ctx: Context, owner: PlanBonusOwner, base: Base, bonus: number
         shared_steps: sharedSteps,
         bonus_steps: bonusSteps,
         share_percent: part !== 0 && withOfferings.includes(p) ? baseCents(p) / carried : null,
+        rounding:
+          part !== 0 && withOfferings.includes(p)
+            ? part - formulaCents({ times: [money(bonus), money(baseCents(p))], per: [money(carried)] })
+            : 0,
       };
     }),
     offerings: base.offeringIds.map((id) => ({
@@ -327,7 +333,7 @@ function bonusSteps(base: Base, parts: Term[], whole: Term | undefined, sum: num
  * Each offering's share of a bonus, and its payroll taxes. The programs with a bonus base above zero carry it, by their
  * bases, as SailOps charges it; a program that lowered the bonus carries none. Within a program, its offerings carry
  * its part by revenue, or evenly when none has any. When no such program has an offering here, the base's offerings
- * carry it by revenue. Each split rounds its shares, with the rounding on the last, so a share is a percent of its
+ * carry it by revenue. Each split rounds its shares, as `splitTerms` does, so a share is a percent of its
  * program's part (cyc-seattle/platform#554).
  */
 function shares(
@@ -724,6 +730,7 @@ export function bonusRows(
         shared_explanation: p.shared_steps.join("\n"),
         bonus_explanation: p.bonus_steps.join("\n"),
         share_percent: p.share_percent,
+        rounding_cents: p.rounding,
       });
     }
     for (const [key, c] of d.counted) {
