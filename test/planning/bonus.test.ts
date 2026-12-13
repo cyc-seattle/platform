@@ -67,7 +67,7 @@ describe("bonus owners", () => {
     expect(total(out, { line: "bonus", cost_center_id: l.id })).toBe(0);
   });
 
-  it("charges the programs above zero by their bases, and says so in two steps", () => {
+  it("charges the programs above zero by their bases, each its base's share of the bonus", () => {
     // Bases: 100000 and 1000 − 400 = 600, so 10% of 100600 is 10060, 600/100600 of it on l.
     const { g, l, data } = twoProducts(400);
     data.products[0]!.name = "Gain";
@@ -75,15 +75,10 @@ describe("bonus owners", () => {
     const out = computePlan(data);
     expect(total(out, { line: "bonus", cost_center_id: g.id })).toBe(10_000);
     expect(total(out, { line: "bonus", cost_center_id: l.id })).toBe(60);
-    expect(out.lines.find((x) => x.line_key === "bonus:owner" && x.cost_center_id === g.id)?.explanation).toBe(
-      [
-        "$100.00 = $100.60 bonus × $1,000.00 Gain bonus base ÷ $1,006.00 bonus bases above zero",
-        "$100.60 = 10% × $1,006.00 bonus base",
-      ].join("\n"),
-    );
-    expect(out.lines.find((x) => x.line_key === "bonus:owner" && x.cost_center_id === l.id)?.explanation).toContain(
-      "× $6.00 Loss bonus base ÷ $1,006.00 bonus bases above zero",
-    );
+    expect(out.bonus_programs.map((p) => [p.base_cents, p.share_percent, p.bonus_cents])).toEqual([
+      [100_000, Number((100_000 / 100_600).toFixed(10)), 10_000],
+      [600, Number((600 / 100_600).toFixed(10)), 60],
+    ]);
   });
 
   it("charges a program's share to its offerings by revenue", () => {

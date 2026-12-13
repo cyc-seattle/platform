@@ -8,7 +8,7 @@ export function payrollTax(tax: PlanPayrollTax, amount: number, hours: number): 
   return tax.wage_share != null ? amount * tax.wage_share : hours * (tax.hourly_cents ?? 0);
 }
 
-/** A payroll tax on `wages` cents, or on `hours` paid hours, as a step: "6.2% × $4,926.13 wages". */
+/** A payroll tax on `wages` cents, or on `hours` paid hours, as a term: 6.2% × $4,926.13 wages. */
 export function payrollTaxTerm(
   tax: PlanPayrollTax,
   wages: number,

@@ -1,5 +1,5 @@
 import { addSharedCost, type Context, type EntryInput } from "./context.ts";
-import { count, explainTerms, mergeTerms, money, splitTerms, termCents, termSteps, type Term } from "./explain.ts";
+import { count, mergeTerms, money, splitTerms, termCents, type Term } from "./explain.ts";
 import { spreadWeights } from "./measures.ts";
 import type { CostCenterType, Id, PlanBudgetLine } from "./types.ts";
 import { atRate, entered, mergeHows, settledAt, shareOf } from "./values.ts";
@@ -8,8 +8,8 @@ import { atRate, entered, mergeHows, settledAt, shareOf } from "./values.ts";
  * Records amounts on their cost centers. Amounts on an offering, a pool or the organization are
  * recorded right away. Amounts on a product or program area wait until `flush`, then are divided
  * among its offerings by MTDC, so every offering's own costs are in first, whatever order the lines
- * come in. Each offering's share is explained by its own step, then the whole cost's, so a statement that adds the
- * shares back up can show the cost once (cyc-seattle/platform#552). The weight is the offering's MTDC before program
+ * come in. Each offering's share names the whole cost, a shared cost, so a statement that adds the shares back up can
+ * show the cost once (cyc-seattle/platform#554). The weight is the offering's MTDC before program
  * and area costs are spread, its "own MTDC".
  */
 export class CostCenterBooker {
@@ -58,7 +58,6 @@ export class CostCenterBooker {
       const terms = mergeTerms(entry.terms);
       const total = terms.reduce((t, term) => t + termCents(term), 0);
       if (total === 0) return;
-      const steps = explainTerms(terms);
       const base = [...w.values()].reduce((t, v) => t + v, 0);
       const offerings = [...w.keys()];
       const whole = addSharedCost(this.ctx, {
@@ -82,23 +81,21 @@ export class CostCenterBooker {
                   per: [money(base, `${name} own MTDC`)],
                 }
               : { times: [money(total, entry.line_name)], per: [count(offerings.length, "offerings")] },
-        })),
-      );
-      shares.forEach((share, j) => {
-        const amount = termCents(share);
-        this.ctx.book({
-          ...entry,
-          cost_center_type: "offering",
-          cost_center_id: offerings[j]!,
-          amount,
-          steps: [...termSteps(share, amount), ...steps],
           how: shareOf(
             { shared_cost_index: whole },
             wholeHow,
             total,
-            base > 0 ? w.get(offerings[j]!)! : 1,
+            base > 0 ? w.get(o)! : 1,
             base > 0 ? base : offerings.length,
           ),
+        })),
+      );
+      shares.forEach((share, j) => {
+        this.ctx.book({
+          ...entry,
+          cost_center_type: "offering",
+          cost_center_id: offerings[j]!,
+          terms: [share],
           paid_hours: (entry.paid_hours ?? 0) * (base > 0 ? w.get(offerings[j]!)! / base : 1 / offerings.length),
         });
       });
@@ -214,6 +211,6 @@ export function bookLaborLines(ctx: Context, booker: CostCenterBooker): void {
 }
 
 /** An amount a planner enters, such as a budget line's. */
-export function enteredTerm(key: string, cents: number, note = "entered as a fixed cost"): Term {
-  return { key, formula: { times: [money(cents)] }, note, how: entered() };
+export function enteredTerm(key: string, cents: number): Term {
+  return { key, formula: { times: [money(cents)] }, how: entered() };
 }

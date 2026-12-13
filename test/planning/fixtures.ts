@@ -1,6 +1,5 @@
 // Small invented fixtures. Every figure here is made up.
 import { computePlan as engine } from "../../src/planning/index.ts";
-import { explanationProblems } from "./explained.ts";
 import { valuesProblems } from "./values.ts";
 import type {
   Account,
@@ -129,10 +128,8 @@ export function computePlan(data: PlanData): EngineOutput {
       .map((o) => ({ id: o.offering_id!, product_id: o.product_id ?? "", name: o.name ?? null })),
   ];
   const out = engine({ ...data, offerings: [...new Map(offerings.map((o) => [o.id, o])).values()] });
-  // Every plan a test calculates also checks that its explanations add up exactly as written.
-  const problems = explanationProblems(out);
-  if (problems.length > 0) throw new Error(`Explanations don't add up:\n${problems.slice(0, 10).join("\n")}`);
-  // And that the values each result stores of how it's calculated hold together (cyc-seattle/platform#554).
+  // Every plan a test calculates also checks that the values each result stores of how it's calculated hold together
+  // (cyc-seattle/platform#554).
   const wrong = valuesProblems(out);
   if (wrong.length > 0) throw new Error(`Values don't hold together:\n${wrong.slice(0, 10).join("\n")}`);
   return out;

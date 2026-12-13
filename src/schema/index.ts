@@ -1164,9 +1164,9 @@ export interface PlanResultBonusLines {
   offering_id: string | null;
   /** What the base counts of the line: for an indirect cost, its part of the shared costs in its place. In cents: 12500 is $125.00. */
   counted_cents: number;
-  /** How the counted part is calculated, when it's neither all of the line nor none, the result first. */
+  /** How the amount was calculated, in words, kept only in results worked out before the engine stored its values in the fields beside it. Newer results leave it empty. */
   counted_explanation: string | null;
-  /** Why the rest of the line is left out, when any is, the amount first. */
+  /** How the amount was calculated, in words, kept only in results worked out before the engine stored its values in the fields beside it. Newer results leave it empty. */
   left_out_explanation: string | null;
   /** The Financial Plan these results are for. */
   financial_plan_id: string | FinancialPlans;
@@ -1205,10 +1205,10 @@ export interface PlanResultBonusPrograms {
   base_cents: number;
   /** Its part of the bonus, or nothing when its bonus base is at or below zero. In cents: 12500 is $125.00. */
   bonus_cents: number;
-  /** How its shared costs are calculated, the result first, one step a line. */
-  shared_explanation: string;
-  /** How its part of the bonus is calculated, the result first, one step a line. */
-  bonus_explanation: string;
+  /** How the amount was calculated, in words, kept only in results worked out before the engine stored its values in the fields beside it. Newer results leave it empty. */
+  shared_explanation: string | null;
+  /** How the amount was calculated, in words, kept only in results worked out before the engine stored its values in the fields beside it. Newer results leave it empty. */
+  bonus_explanation: string | null;
   /** The Financial Plan these results are for. */
   financial_plan_id: string | FinancialPlans;
   /** The plan it's charged in, or about. */
@@ -1241,7 +1241,7 @@ export interface PlanResultBonuses {
   financial_plan_id: string | FinancialPlans;
   /** The plan it's charged in, or about. */
   plan_id: string | Plans | null;
-  /** How the bonus is calculated from its bonus base, the result first, one step a line. */
+  /** How the amount was calculated, in words, kept only in results worked out before the engine stored its values in the fields beside it. Newer results leave it empty. */
   bonus_explanation: string | null;
 }
 
@@ -1274,6 +1274,7 @@ export interface PlanResultLines {
   amount_cents: number;
   /** The engine's key for the line. */
   line: string;
+  /** How the amount was calculated, in words, kept only in results worked out before the engine stored its values in the fields beside it. Newer results leave it empty. */
   explanation: string | null;
   /** The Financial Plan these results are for. */
   financial_plan_id: string | FinancialPlans;
@@ -1344,11 +1345,11 @@ export interface PlanResultPnl {
   allocated_capacity: number | null;
   /** The fewest enrollments, up to its capacity, at which an offering pays for itself, with its indirect costs at its rate. Empty when it doesn't even when full, and for a product or program area. */
   breakeven_enrollment: number | null;
-  /** How revenue is calculated, the result first, one step a line. */
+  /** How the amount was calculated, in words, kept only in results worked out before the engine stored its values in the fields beside it. Newer results leave it empty. */
   revenue_explanation: string | null;
-  /** How expenses are calculated, the result first, one step a line. */
+  /** How the amount was calculated, in words, kept only in results worked out before the engine stored its values in the fields beside it. Newer results leave it empty. */
   expense_explanation: string | null;
-  /** How an offering's break even is found, the fees at it and at one fewer against the costs. Empty without one, such as for a program. */
+  /** How the amount was calculated, in words, kept only in results worked out before the engine stored its values in the fields beside it. Newer results leave it empty. */
   breakeven_explanation: string | null;
   /** Its programs' MTDC (modified total direct costs) as a share of every program's, which its indirect costs are. 0.125 means 12.5%. */
   indirect_share_percent: string | null;
@@ -1390,7 +1391,7 @@ export interface PlanResultPositions {
   double_booked_hours: string | null;
   /** Dates this position coaches two or more groups at once. */
   double_booked_dates: number | null;
-  /** How total pay is calculated, and where the salary goes, one step a line. */
+  /** How the amount was calculated, in words, kept only in results worked out before the engine stored its values in the fields beside it. Newer results leave it empty. */
   total_pay_explanation: string | null;
 }
 

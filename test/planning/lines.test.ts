@@ -125,14 +125,14 @@ describe("labor lines", () => {
     expect(total(computePlan(data), { line: "labor", cost_center_id: spring.id })).toBe(100_000);
   });
 
-  it("names the staff level whose rate prices it", () => {
+  it("stores its hours at the staff level's rate", () => {
     const { data } = twoOfferings();
     const level = staffLevel({ staff_level_id: "head", hourly_rate_cents: 2500 });
     data.staff_levels = [{ id: "head", name: "Head Instructor", role_id: "instructor", grade: "head" }];
     data.plan_staff_levels = [level];
     data.plan_labor_lines = [laborLine("head", { name: "Training", hours: 4 })];
     const [line] = computePlan(data).lines.filter((l) => l.line_key.startsWith("labor:"));
-    expect(line?.explanation).toBe("$100.00 = 4 hours × $25.00 Head Instructor");
+    expect(line?.how).toMatchObject({ calculated_as: "quantity_at_rate", quantity: 4, unit_rate_cents: 2500 });
   });
 
   it("leaves out a line whose staff level has no rate in the Operations Plan, and says so", () => {

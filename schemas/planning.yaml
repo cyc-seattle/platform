@@ -7819,9 +7819,9 @@ fields:
       display_options: null
       field: explanation
       group: null
-      hidden: false
+      hidden: true
       interface: input-multiline
-      note: null
+      note: "How the amount was calculated, in words, kept only in results worked out before the engine stored its values in the fields beside it. Newer results leave it empty."
       options: null
       readonly: true
       required: false
@@ -9458,9 +9458,9 @@ fields:
       display_options: null
       field: revenue_explanation
       group: null
-      hidden: false
+      hidden: true
       interface: input-multiline
-      note: How revenue is calculated, the result first, one step a line.
+      note: "How the amount was calculated, in words, kept only in results worked out before the engine stored its values in the fields beside it. Newer results leave it empty."
       options: null
       readonly: true
       required: false
@@ -9500,9 +9500,9 @@ fields:
       display_options: null
       field: expense_explanation
       group: null
-      hidden: false
+      hidden: true
       interface: input-multiline
-      note: How expenses are calculated, the result first, one step a line.
+      note: "How the amount was calculated, in words, kept only in results worked out before the engine stored its values in the fields beside it. Newer results leave it empty."
       options: null
       readonly: true
       required: false
@@ -9542,9 +9542,9 @@ fields:
       display_options: null
       field: breakeven_explanation
       group: null
-      hidden: false
+      hidden: true
       interface: input-multiline
-      note: How an offering's break even is found, the fees at it and at one fewer against the costs. Empty without one, such as for a program.
+      note: "How the amount was calculated, in words, kept only in results worked out before the engine stored its values in the fields beside it. Newer results leave it empty."
       options: null
       readonly: true
       required: false
@@ -10291,9 +10291,9 @@ fields:
       display_options: null
       field: bonus_explanation
       group: null
-      hidden: false
+      hidden: true
       interface: input-multiline
-      note: How the bonus is calculated from its bonus base, the result first, one step a line.
+      note: "How the amount was calculated, in words, kept only in results worked out before the engine stored its values in the fields beside it. Newer results leave it empty."
       options: null
       readonly: true
       required: false
@@ -10712,12 +10712,12 @@ fields:
       display_options: null
       field: shared_explanation
       group: null
-      hidden: false
+      hidden: true
       interface: input-multiline
-      note: How its shared costs are calculated, the result first, one step a line.
+      note: "How the amount was calculated, in words, kept only in results worked out before the engine stored its values in the fields beside it. Newer results leave it empty."
       options: null
       readonly: true
-      required: true
+      required: false
       searchable: true
       sort: 11
       special: null
@@ -10735,7 +10735,7 @@ fields:
       max_length: null
       numeric_precision: null
       numeric_scale: null
-      is_nullable: false
+      is_nullable: true
       is_unique: false
       is_indexed: false
       is_primary_key: false
@@ -10754,12 +10754,12 @@ fields:
       display_options: null
       field: bonus_explanation
       group: null
-      hidden: false
+      hidden: true
       interface: input-multiline
-      note: How its part of the bonus is calculated, the result first, one step a line.
+      note: "How the amount was calculated, in words, kept only in results worked out before the engine stored its values in the fields beside it. Newer results leave it empty."
       options: null
       readonly: true
-      required: true
+      required: false
       searchable: true
       sort: 12
       special: null
@@ -10777,7 +10777,7 @@ fields:
       max_length: null
       numeric_precision: null
       numeric_scale: null
-      is_nullable: false
+      is_nullable: true
       is_unique: false
       is_indexed: false
       is_primary_key: false
@@ -11181,9 +11181,9 @@ fields:
       display_options: null
       field: counted_explanation
       group: null
-      hidden: false
+      hidden: true
       interface: input-multiline
-      note: How the counted part is calculated, when it's neither all of the line nor none, the result first.
+      note: "How the amount was calculated, in words, kept only in results worked out before the engine stored its values in the fields beside it. Newer results leave it empty."
       options: null
       readonly: true
       required: false
@@ -11223,9 +11223,9 @@ fields:
       display_options: null
       field: left_out_explanation
       group: null
-      hidden: false
+      hidden: true
       interface: input-multiline
-      note: Why the rest of the line is left out, when any is, the amount first.
+      note: "How the amount was calculated, in words, kept only in results worked out before the engine stored its values in the fields beside it. Newer results leave it empty."
       options: null
       readonly: true
       required: false
@@ -13224,9 +13224,9 @@ fields:
       display_options: null
       field: total_pay_explanation
       group: null
-      hidden: false
+      hidden: true
       interface: input-multiline
-      note: How total pay is calculated, and where the salary goes, one step a line.
+      note: "How the amount was calculated, in words, kept only in results worked out before the engine stored its values in the fields beside it. Newer results leave it empty."
       options: null
       readonly: true
       required: false

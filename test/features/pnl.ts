@@ -627,7 +627,7 @@ export class PnlPlan {
 async function resultsWhere(
   filter: Row,
   what: string,
-): Promise<{ lines: Row[]; pnl: Row[]; bonuses: Row[]; totals: Row }> {
+): Promise<{ lines: Row[]; pnl: Row[]; bonuses: Row[]; sharedCosts: Row[]; totals: Row }> {
   const planner = (await userFor({ policies: ["Plan Reader"] })).session;
   const read = (collection: string) =>
     planner.ok("GET", `/items/${collection}?limit=-1&filter=${encodeURIComponent(JSON.stringify(filter))}`) as Promise<
@@ -641,6 +641,7 @@ async function resultsWhere(
         lines: await read("plan_result_lines"),
         pnl: await read("plan_result_pnl"),
         bonuses: await read("plan_result_bonuses"),
+        sharedCosts: await read("plan_result_shared_costs"),
       };
     }
     await new Promise((resolve) => setTimeout(resolve, 1000));

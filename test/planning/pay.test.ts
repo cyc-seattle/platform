@@ -124,14 +124,9 @@ describe("bonus bases", () => {
     const out = computePlan(data);
     // 0.1 × 1000000 + 0.2 × (100000 − 500000 − 0.5 × 500000) is below zero.
     expect(total(out, { line: "bonus:" })).toBe(0);
-    expect(out.bonuses[0]!.bonus_explanation.split("\n")).toEqual([
-      "$0.00: its programs' parts come to −$300.00",
-      "−$300.00 = $1,000.00 Race team − $1,300.00 Clinic",
-      "$1,000.00 = 10% × $10,000.00 Race team bonus base",
-      "$10,000.00 Race team bonus base = $10,000.00 revenue − $0.00 direct costs",
-      "−$1,300.00 = 20% × −$6,500.00 Clinic bonus base",
-      "−$6,500.00 Clinic bonus base = $1,000.00 revenue − $5,000.00 direct costs − $2,500.00 shared costs",
-      "$2,500.00 Clinic shared costs = 50% shared cost rate × $5,000.00 bonus direct costs",
+    expect(out.bonus_programs.map((p) => [p.base_cents, p.shared_cents, p.bonus_cents])).toEqual([
+      [1_000_000, 0, 0],
+      [-650_000, 250_000, 0],
     ]);
     expect(out.bonuses.map((b) => [b.net_cents, b.bonus_rate])).toEqual([[350_000, null]]);
   });

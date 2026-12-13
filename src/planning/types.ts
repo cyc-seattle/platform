@@ -576,8 +576,6 @@ export interface CostLine {
   line_key: string;
   /** What the line is, in plain words, such as "Payroll tax". */
   line_name: string;
-  /** How the amount is calculated, the result first, one step a line. */
-  explanation: string;
   /** For indirect costs, the pool whose line it is. */
   pool_id: Id | null;
   /** The kind of line, the same on every offering, which lines summed across offerings are grouped by. */
@@ -627,14 +625,9 @@ export interface Pnl extends Totals {
    * area.
    */
   breakeven_enrollment: number | null;
-  /** How its revenue, expenses and break even are calculated, the result first, one step a line. */
-  revenue_explanation: string;
-  expense_explanation: string;
-  /** Null without a break even to explain: for a product or area, or an offering with no capacity. */
-  breakeven_explanation: string | null;
   /** Its programs' MTDC ÷ every program's MTDC, which its indirect costs are a share of. Null with none. */
   indirect_share_percent: number | null;
-  /** Revenue and costs at break even, or at capacity when it never breaks even. Null without a break even to explain. */
+  /** Revenue and costs at break even, or at capacity when it never breaks even. Null for a product or area, or an offering with no capacity. */
   breakeven_revenue_cents: number | null;
   breakeven_costs_cents: number | null;
   /** Revenue and costs at one enrollment fewer than break even. Null when break even is 1, or there's none. */
@@ -743,8 +736,6 @@ export interface PositionSummary {
   bonus_cents: number;
   /** Salary, hourly wages and bonus. */
   total_pay_cents: number;
-  /** How its total pay is calculated, and where its salary goes, one step a line. */
-  total_pay_explanation: string;
   /** The year's payroll taxes on its total pay and paid hours. */
   payroll_tax_cents: number;
   /** Hours another coach would need while it's on two or more groups at once: n − 1 for n groups. */
@@ -767,8 +758,6 @@ export interface BonusSummary {
   /** Its programs' bonus bases added up, which can be below zero. */
   net_cents: number;
   bonus_cents: number;
-  /** How the bonus is calculated, the result first, one step a line. */
-  bonus_explanation: string;
 }
 
 /** One program's part of a bonus: its bonus base, its shared costs, and its part of the bonus. */
@@ -787,10 +776,6 @@ export interface BonusProgram {
   base_cents: number;
   /** Its part of the bonus: nothing when its base is at or below zero. */
   bonus_cents: number;
-  /** How its shared costs are calculated, the result first, one step a line. */
-  shared_explanation: string;
-  /** How its part of the bonus is calculated. */
-  bonus_explanation: string;
   /** Its base ÷ every base above zero in its bonus. Null when its base carries none of the bonus. */
   share_percent: number | null;
   /** How far its part is from `share_percent` × the bonus, from the split's rounding. */
@@ -808,10 +793,6 @@ export interface BonusLine {
   offering_id: Id | null;
   /** What the base counts of it: for an indirect cost, its part of the shared costs in its place. */
   counted_cents: number;
-  /** How the counted part is calculated, when it's neither all of the line nor none. */
-  counted_explanation: string | null;
-  /** Why the rest is left out, when any is, the amount first. */
-  left_out_explanation: string | null;
   /** Why the rest is left out, when any is. */
   left_out_reason: LeftOutReason | null;
   /** For a part of the shared costs, how it's calculated as a share. */

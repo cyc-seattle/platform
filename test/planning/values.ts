@@ -88,7 +88,7 @@ export function valuesProblems(out: EngineOutput): string[] {
     if (p.level !== "offering") continue;
     const pooled = out.lines.some((l) => l.cost_center_id === p.subject_id && l.line_key.startsWith("pool:"));
     if (pooled && p.indirect_share_percent === null) problems.push(`offering ${p.subject_id}: no MTDC share`);
-    if (p.breakeven_explanation !== null && p.breakeven_revenue_cents === null) {
+    if (p.breakeven_enrollment !== null && p.breakeven_revenue_cents === null) {
       problems.push(`offering ${p.subject_id}: break even with no figures`);
     }
   }

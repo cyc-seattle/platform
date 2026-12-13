@@ -74,10 +74,11 @@ describe("what a bonus base counts", () => {
     expect(salary.length).toBeGreaterThan(0);
     expect(salary.every((b) => b.counted_cents === 0)).toBe(true);
     expect(leftOut("bonus:").every((b) => b.counted_cents === 0)).toBe(true);
-    const taxes = leftOut("payroll_tax:").filter((b) => b.left_out_explanation !== null);
+    expect(salary.every((b) => b.left_out_reason === "owner_pay")).toBe(true);
+    const taxes = leftOut("payroll_tax:").filter((b) => b.left_out_reason !== null);
     expect(taxes.length).toBeGreaterThan(0);
-    expect(taxes[0]!.left_out_explanation).toMatch(/Youth racing director's salary/);
-    expect(taxes[0]!.counted_explanation).toMatch(/^\$[\d,.]+ = \$[\d,.]+ .+ − \$[\d,.]+ /);
+    expect(taxes.every((b) => b.left_out_reason === "owner_pay_taxes")).toBe(true);
+    expect(taxes[0]!.counted_cents).toBeLessThan(out.lines[taxes[0]!.line_index!]!.amount_cents);
   });
 
   it("gives each program its part of the bonus, which add up to the bonus", () => {
@@ -86,11 +87,10 @@ describe("what a bonus base counts", () => {
     });
   });
 
-  it("explains a share of an area's cost by its own step, then the whole cost's", () => {
-    const share = out.lines.find((l) => l.line_key === "budget:youth-storage");
-    expect(share?.explanation.split("\n")).toEqual([
-      expect.stringMatching(/^\$[\d,.]+ = \$3,000\.00 Storage × \$[\d,.]+ own MTDC ÷ \$[\d,.]+ Youth own MTDC/),
-      "$3,000.00, entered as a fixed cost",
-    ]);
+  it("stores a share of an area's cost as its share, by own MTDC, of the whole cost", () => {
+    const share = out.lines.find((l) => l.line_key === "budget:youth-storage")!;
+    expect(share.how.calculated_as).toBe("share");
+    const whole = "shared_cost_index" in share.how.whole! ? out.shared_costs[share.how.whole.shared_cost_index] : null;
+    expect(whole).toMatchObject({ amount_cents: 300_000, split_by: "own_mtdc", how: { calculated_as: "entered" } });
   });
 });

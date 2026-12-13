@@ -25,7 +25,7 @@ export function bookCapitalItems(ctx: Context, booker: CostCenterBooker): void {
       function: ctx.functionFor(item.account_id, null, "org"),
       line_key: `capital:${item.id}`,
       line_name: item.name,
-      terms: [enteredTerm(`capital:${item.id}`, item.amount_cents, "entered as a capital purchase")],
+      terms: [enteredTerm(`capital:${item.id}`, item.amount_cents)],
     });
   }
 }

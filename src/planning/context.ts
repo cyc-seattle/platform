@@ -19,7 +19,7 @@ import type {
   WarningCategory,
   WarningSeverity,
 } from "./types.ts";
-import { explainTerms, mergeTerms, sumStep, termCents, type Term } from "./explain.ts";
+import { mergeTerms, termCents, type Term } from "./explain.ts";
 import { mergeHows } from "./values.ts";
 import { offeringNames, type OfferingNames } from "./names.ts";
 
@@ -70,13 +70,8 @@ export interface Entry {
   line_name: string;
   /** How the amount is calculated. Once settled, the amount is their sum. */
   terms: Term[];
-  /** With `steps`, the values its amount is calculated from; otherwise its terms'. */
+  /** Once settled, the values its amount is calculated from, its terms' merged. */
   how?: How | undefined;
-  /**
-   * In place of the terms' steps, a share's own step and then the steps of the cost it's a share of, such as a program
-   * cost's (cyc-seattle/platform#552). Its amount is set, not calculated.
-   */
-  steps?: string[] | undefined;
   stage: Stage;
   /** For indirect costs, the pool whose line it is. */
   pool_id: Id | null;
@@ -95,12 +90,9 @@ export interface Entry {
 
 export type EntryInput = Omit<
   Entry,
-  "amount" | "stage" | "pool_id" | "excluded_from_mtdc" | "wages" | "paid_hours" | "settled" | "line_kind"
+  "amount" | "how" | "stage" | "pool_id" | "excluded_from_mtdc" | "wages" | "paid_hours" | "settled" | "line_kind"
 > &
-  Partial<Pick<Entry, "stage" | "pool_id" | "excluded_from_mtdc" | "wages" | "paid_hours" | "line_kind">> & {
-    /** Only with `steps`: the share's whole cents. Otherwise the terms give the amount. */
-    amount?: number;
-  };
+  Partial<Pick<Entry, "stage" | "pool_id" | "excluded_from_mtdc" | "wages" | "paid_hours" | "line_kind">>;
 
 /** What makes entries one line: they merge when they're settled. */
 function lineId(e: Entry): string {
@@ -114,14 +106,6 @@ function lineId(e: Entry): string {
     e.pool_id,
     e.excluded_from_mtdc,
   ].join("|");
-}
-
-/** The steps of a line made of fixed shares and terms: their sum, then each one's. */
-function stepsOf(fixed: Entry[], terms: Term[]): string[] {
-  const termAmounts = terms.map((t) => termCents(t));
-  const parts = [...fixed.map((e) => ({ cents: e.amount })), ...termAmounts.map((cents) => ({ cents }))];
-  const total = parts.reduce((t, p) => t + p.cents, 0);
-  return [sumStep(total, parts), ...fixed.flatMap((e) => e.steps ?? []), ...terms.flatMap((t) => explainTerms([t]))];
 }
 
 /** Lookups over the input, and the entries recorded so far, shared by every step. */
@@ -234,9 +218,8 @@ export class Context {
    * function.
    */
   book(entry: EntryInput): void {
-    if (entry.steps !== undefined && (entry.amount === undefined || entry.amount === 0)) return;
-    if (entry.steps === undefined && entry.terms.length === 0) return;
-    if (entry.steps === undefined ? entry.terms.some((t) => t.how === undefined) : entry.how === undefined) {
+    if (entry.terms.length === 0) return;
+    if (entry.terms.some((t) => t.how === undefined)) {
       throw new Error(`${entry.line_key} is booked without the values its amount is calculated from`);
     }
     const pooled = entry.cost_center_type === "pool" && entry.function !== null;
@@ -249,7 +232,7 @@ export class Context {
       paid_hours: 0,
       line_kind: entry.line_key,
       ...entry,
-      amount: entry.amount ?? 0,
+      amount: 0,
       function: fn,
       settled: false,
     });
@@ -269,21 +252,14 @@ export class Context {
     }
     for (const list of lines.values()) {
       const first = list[0]!;
-      const fixed = list.filter((e) => e.steps !== undefined);
-      const terms = mergeTerms(list.flatMap((e) => (e.steps === undefined ? e.terms : [])));
-      const amount = fixed.reduce((t, e) => t + e.amount, 0) + terms.reduce((t, term) => t + termCents(term), 0);
+      const terms = mergeTerms(list.flatMap((e) => e.terms));
+      const amount = terms.reduce((t, term) => t + termCents(term), 0);
       if (amount === 0) continue;
       settled.push({
         ...first,
         amount,
         terms,
-        how: mergeHows([...fixed.map(entryHow), ...terms.map((t) => t.how!)]),
-        steps:
-          fixed.length === 0
-            ? undefined
-            : fixed.length === 1 && terms.length === 0
-              ? fixed[0]!.steps
-              : stepsOf(fixed, terms),
+        how: mergeHows(terms.map((t) => t.how!)),
         paid_hours: list.reduce((t, e) => t + e.paid_hours, 0),
         settled: true,
       });
@@ -368,9 +344,4 @@ export function addSharedCost(ctx: Context, cost: SharedCost): number {
 /** The values an entry's amount is calculated from: its own, or its terms'. */
 export function entryHow(e: Pick<Entry, "how" | "terms">): How {
   return e.how ?? mergeHows(e.terms.map((t) => t.how!));
-}
-
-/** An entry's steps, the result first, one a line. */
-export function entrySteps(e: Entry): string[] {
-  return e.steps ?? explainTerms(e.terms);
 }
