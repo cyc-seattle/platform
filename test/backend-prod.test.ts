@@ -214,6 +214,13 @@ describe("prod's Directus on the cluster", () => {
     });
   });
 
+  it("takes a request body as large as the schema apply's snapshot", () => {
+    const env = Object.fromEntries(
+      container().containers[0].env.map((e: { name: string; value?: unknown }) => [e.name, e.value]),
+    );
+    expect(env["MAX_PAYLOAD_SIZE"]).toBe("10mb");
+  });
+
   it("takes the pod out of service only after a minute of failed checks", () => {
     expect(container().containers[0].readinessProbe).toEqual({
       httpGet: { path: "/server/ping", port: 8055 },
