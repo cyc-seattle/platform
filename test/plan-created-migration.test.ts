@@ -16,6 +16,8 @@ async function before() {
     CREATE TABLE financial_plans (id uuid PRIMARY KEY, status varchar(255) NOT NULL, name varchar(255));
     CREATE TABLE directus_activity (id serial PRIMARY KEY, action varchar(45) NOT NULL, "user" uuid,
       "timestamp" timestamp with time zone NOT NULL, collection varchar(64) NOT NULL, item varchar(255) NOT NULL);
+    CREATE TABLE directus_fields (id serial PRIMARY KEY, collection varchar(255), field varchar(255));
+    INSERT INTO directus_fields (collection, field) VALUES ('financial_plans', 'name');
 
     INSERT INTO financial_plans VALUES ('${draft}', 'draft', 'Two coaches'), ('${frozen}', 'frozen', 'Budget'),
       ('${unrecorded}', 'draft', 'Old');
@@ -51,6 +53,16 @@ describe("the plan-created migration", { timeout: 30_000 }, () => {
       { id: frozen, user_created: alice, date_created: new Date("2026-01-05T10:00:00Z") },
       { id: unrecorded, user_created: null, date_created: null },
     ]);
+  });
+
+  // Without them, the schema apply fails making the columns again (cyc0065).
+  it("records the columns in directus_fields, once each", async () => {
+    const db = await before();
+    await migrate(db);
+    await migrate(db);
+    expect(
+      (await db.query("SELECT field FROM directus_fields WHERE collection = 'financial_plans' ORDER BY field")).rows,
+    ).toEqual([{ field: "date_created" }, { field: "name" }, { field: "user_created" }]);
   });
 
   it("leaves the frozen-plans trigger on", async () => {
