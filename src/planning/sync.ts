@@ -87,7 +87,7 @@ export interface SyncBlock {
 
 export interface SyncInput {
   /** The Financial Plan in force for the year, whose plans hold `planOfferings` and `planActivities`. */
-  financialPlan: { id: Id; status: "draft" | "frozen"; fiscal_year: number };
+  financialPlan: { id: Id; status: "draft" | "frozen" | "checkpoint"; fiscal_year: number };
   /** Its Operations Plan's terms, which Sync from plan makes first. */
   planTerms: (Pick<PlanTerm, "id" | "name" | "starts_on" | "ends_on"> & { term_id: Id | null })[];
   /** The catalog's terms for the year, archived ones included. */

@@ -612,7 +612,7 @@ export interface Events {
   feed_uid: string | null;
 }
 
-/** The organization's plan for a year: an Operations Plan and a Program Plan for any of the program areas. Change it while it's a draft. Freezing it keeps it, and its plans, from changing. Pick a parent when you add one, and its plans are copied in. */
+/** The organization's plan for a year: an Operations Plan and a Program Plan for any of the program areas. Change it while it's a draft. Freezing it keeps it, and its plans, from changing. Pick a parent when you add one to copy its plans in. A checkpoint is a saved copy of a draft. */
 export interface FinancialPlans {
   id: string;
   /** The organization the Financial Plan is for. */
@@ -621,16 +621,20 @@ export interface FinancialPlans {
   fiscal_year: number;
   /** Such as 2027 budget as adopted. You can change it after it's frozen. */
   name: string;
-  /** What it's for, such as "Reviewed with the board". Up to 280 characters. Bold, italic, code and links work. You can change it after it's frozen. */
+  /** What it's for, such as "Reviewed with the board", or for a checkpoint, what it was saved before, such as "Before Summer staffing changes". Up to 280 characters. Bold, italic, code and links work. You can change it after it's frozen. */
   note: string | null;
-  /** Set it to frozen to freeze the Financial Plan and its plans. A frozen one never changes, apart from its name, its note, the date it's active from, and whether it's archived. */
-  status: "draft" | "frozen";
+  /** Set it to frozen to freeze the Financial Plan and its plans. A frozen one never changes, apart from its name, its note, the date it's active from, and whether it's archived. A checkpoint, a saved copy of a draft, never changes either. */
+  status: "draft" | "frozen" | "checkpoint";
   /** The Financial Plan this one started as a copy of. Pick it when you add this one, and its plans are copied in. */
   parent_id: string | FinancialPlans | null;
   /** Set when the Financial Plan is frozen. */
   frozen_by: string | null;
   /** Set when the Financial Plan is frozen. */
   frozen_at: string | null;
+  /** Who added the Financial Plan, or saved the checkpoint. */
+  user_created: string | null;
+  /** When the Financial Plan was added, or the checkpoint saved. Empty for one added before it was recorded. */
+  date_created: string | null;
   /** The day the Financial Plan is in force from. Leave it empty for one that isn't active. On any day, the plan in force is the one for the year with the latest date on or before that day. A draft can be active. No two Financial Plans for a year can share a date. */
   effective_from: string | null;
   /** Set when the Financial Plan is archived, which hides it from Planning's list. Clear it to bring the plan back. The plan in force can't be archived. */

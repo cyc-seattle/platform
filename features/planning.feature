@@ -449,6 +449,31 @@ Feature: Plans
       Then they can change its name to "2027 budget as adopted"
       And its P&L stays the same
 
+  Rule: A planner can save a checkpoint of a draft, and start again from it if the draft goes wrong
+
+    Example: A planner starts again from the checkpoint they saved before a change
+      Given a user with the Plan Writer policy
+      And a draft Financial Plan with an offering at $1,000 a sailor
+      And they saved a checkpoint of it with the note "Before Summer staffing changes"
+      When they change the offering's price to $1 a sailor in the draft
+      And they start a new Financial Plan from the checkpoint
+      Then the new Financial Plan has the offering at $1,000 a sailor
+      And the checkpoint shows that they saved it, with its note and its P&L
+
+  Rule: A checkpoint never changes, apart from its name, its note, and whether it's archived
+
+    Example: A Plan Writer can't change a checkpoint
+      Given a user with the Plan Writer policy
+      And a checkpoint of a draft Financial Plan
+      Then they can't change the checkpoint or any of its plans
+      And they can't delete the checkpoint
+      And they can change the checkpoint's note to "Before the board meeting"
+
+    Example: A draft with a checkpoint can't be deleted
+      Given a user with the Plan Writer policy
+      And a checkpoint of a draft Financial Plan
+      Then they can't delete the draft
+
   Rule: A Program Plan holds only its own program area's programs
 
     Example: A plan with another program area's program gets a warning

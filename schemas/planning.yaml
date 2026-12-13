@@ -769,7 +769,7 @@ collections:
       hidden: false
       icon: workspaces
       item_duplication_fields: null
-      note: "The organization's plan for a year: an Operations Plan and a Program Plan for any of the program areas. Change it while it's a draft. Freezing it keeps it, and its plans, from changing. Pick a parent when you add one, and its plans are copied in."
+      note: "The organization's plan for a year: an Operations Plan and a Program Plan for any of the program areas. Change it while it's a draft. Freezing it keeps it, and its plans, from changing. Pick a parent when you add one to copy its plans in. A checkpoint is a saved copy of a draft."
       preview_url: null
       singleton: false
       sort: null
@@ -11120,7 +11120,7 @@ fields:
       group: null
       hidden: false
       interface: input
-      note: What it's for, such as "Reviewed with the board". Up to 280 characters. Bold, italic, code and links work. You can change it after it's frozen.
+      note: What it's for, such as "Reviewed with the board", or for a checkpoint, what it was saved before, such as "Before Summer staffing changes". Up to 280 characters. Bold, italic, code and links work. You can change it after it's frozen.
       options:
         trim: true
       readonly: false
@@ -11162,17 +11162,21 @@ fields:
             value: draft
           - text: Frozen
             value: frozen
+          - text: Checkpoint
+            value: checkpoint
       field: status
       group: null
       hidden: false
       interface: select-dropdown
-      note: Set it to frozen to freeze the Financial Plan and its plans. A frozen one never changes, apart from its name, its note, the date it's active from, and whether it's archived.
+      note: Set it to frozen to freeze the Financial Plan and its plans. A frozen one never changes, apart from its name, its note, the date it's active from, and whether it's archived. A checkpoint, a saved copy of a draft, never changes either.
       options:
         choices:
           - text: Draft
             value: draft
           - text: Frozen
             value: frozen
+          - text: Checkpoint
+            value: checkpoint
       readonly: false
       required: true
       searchable: true
@@ -11184,7 +11188,8 @@ fields:
           _in:
             - draft
             - frozen
-      validation_message: "Must be one of: draft, frozen."
+            - checkpoint
+      validation_message: "Must be one of: draft, frozen, checkpoint."
       width: full
     schema:
       name: status
@@ -11314,6 +11319,90 @@ fields:
       width: full
     schema:
       name: frozen_at
+      table: financial_plans
+      data_type: timestamp with time zone
+      default_value: null
+      max_length: null
+      numeric_precision: null
+      numeric_scale: null
+      is_nullable: true
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: null
+      foreign_key_column: null
+  - collection: financial_plans
+    field: user_created
+    type: uuid
+    meta:
+      collection: financial_plans
+      conditions: null
+      display: null
+      display_options: null
+      field: user_created
+      group: null
+      hidden: true
+      interface: input
+      note: Who added the Financial Plan, or saved the checkpoint.
+      options: null
+      readonly: true
+      required: false
+      searchable: true
+      sort: 13
+      special:
+        - user-created
+      translations: null
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: user_created
+      table: financial_plans
+      data_type: uuid
+      default_value: null
+      max_length: null
+      numeric_precision: null
+      numeric_scale: null
+      is_nullable: true
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: null
+      foreign_key_column: null
+  - collection: financial_plans
+    field: date_created
+    type: timestamp
+    meta:
+      collection: financial_plans
+      conditions: null
+      display: datetime
+      display_options: null
+      field: date_created
+      group: null
+      hidden: false
+      interface: datetime
+      note: When the Financial Plan was added, or the checkpoint saved. Empty for one added before it was recorded.
+      options: null
+      readonly: true
+      required: false
+      searchable: true
+      sort: 14
+      special:
+        - date-created
+      translations:
+        - language: en-US
+          translation: Created
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: date_created
       table: financial_plans
       data_type: timestamp with time zone
       default_value: null

@@ -15,6 +15,10 @@ import {
   RESULTS_BY_HOOK,
   SET_STAYS,
   ACTUAL_DATES,
+  CHECKPOINT_SAVED,
+  CHECKPOINT_STAYS,
+  checkpointNote,
+  HAS_CHECKPOINTS,
   ACTUAL_PRODUCT,
   ACTUAL_TERM,
   NOT_PLAN_WRITER,
@@ -30,6 +34,9 @@ const sets: Record<string, FinancialPlan> = {
   draft: { id: "draft", status: "draft", fiscal_year: 2027 },
   frozen: { id: "frozen", status: "frozen", fiscal_year: 2027 },
   archived: { id: "archived", status: "frozen", archived_at: "2027-01-01T00:00:00.000Z" },
+  checkpoint: { id: "checkpoint", status: "checkpoint", fiscal_year: 2027 },
+  // A draft with a checkpoint saved from it.
+  saved: { id: "saved", status: "draft", fiscal_year: 2027 },
 };
 // Each plan is named for its kind and the status of the Financial Plan it's in.
 const plans: Record<string, Plan> = {
@@ -37,6 +44,7 @@ const plans: Record<string, Plan> = {
   operations: { id: "operations", financial_plan_id: "draft", kind: "operations", program_area_id: null },
   draft: { id: "draft", financial_plan_id: "draft", kind: "operations", program_area_id: null },
   frozen: { id: "frozen", financial_plan_id: "frozen", kind: "operations", program_area_id: null },
+  checkpoint: { id: "checkpoint", financial_plan_id: "checkpoint", kind: "operations", program_area_id: null },
 };
 const config = {
   rows: ["plan_offerings", "plan_sessions", "plan_terms"],
@@ -64,6 +72,7 @@ function lookup(deletesFrozen = false, policies = ["Plan Writer", "Plan Admin"])
     planIds: async (_, keys) => keys,
     plans: async (ids) => ids.map((id) => plans[id]!).filter(Boolean),
     sets: async (ids) => ids.map((id) => sets[id]!).filter(Boolean),
+    checkpointsOf: async (ids) => (ids.includes("saved") ? [{ id: "checkpoint" }] : []),
     deletesFrozen: async () => deletesFrozen,
     holds: async (_, name) => policies.includes(name),
     rows: async (collection, keys) =>
@@ -245,6 +254,83 @@ describe("the frozen-plans hook", () => {
         (e: unknown) => e,
       );
       expect(error).toMatchObject({ name: "DirectusError", code: "FORBIDDEN", status: 403 });
+    });
+  });
+
+  describe("a checkpoint", () => {
+    it("can't be changed, apart from its name, its note, and whether it's archived", async () => {
+      for (const payload of [
+        { fiscal_year: 2028 },
+        { status: "draft" },
+        { status: "frozen" },
+        { effective_from: "2026-09-01" },
+        { note: "Before", parent_id: "frozen" },
+      ]) {
+        await expect(
+          check({ collection: "financial_plans", event: "update", payload, keys: ["checkpoint"] }),
+          JSON.stringify(payload),
+        ).rejects.toThrow(CHECKPOINT_STAYS);
+      }
+      for (const payload of [
+        { note: "Before Summer staffing changes" },
+        { name: "Two coaches" },
+        { archived_at: now },
+      ]) {
+        await expect(
+          check({ collection: "financial_plans", event: "update", payload, keys: ["checkpoint"] }),
+        ).resolves.toEqual(payload);
+      }
+    });
+
+    it("is never made by changing a status", async () => {
+      for (const key of ["draft", "frozen"]) {
+        await expect(
+          check({ collection: "financial_plans", event: "update", payload: { status: "checkpoint" }, keys: [key] }),
+        ).rejects.toThrow(key === "draft" ? CHECKPOINT_SAVED : SET_STAYS);
+      }
+      await expect(
+        check({ collection: "financial_plans", event: "create", payload: { status: "checkpoint" } }),
+      ).rejects.toThrow(/starts as a draft/);
+    });
+
+    it("can't be deleted, but where the CI stack's tests clean up", async () => {
+      await expect(
+        check({ collection: "financial_plans", event: "delete", payload: ["checkpoint"], keys: ["checkpoint"] }),
+      ).rejects.toThrow(CHECKPOINT_STAYS);
+      await expect(
+        check({ collection: "financial_plans", event: "delete", payload: ["checkpoint"], keys: ["checkpoint"] }, true),
+      ).resolves.toEqual(["checkpoint"]);
+    });
+
+    it("keeps its draft from being deleted", async () => {
+      await expect(
+        check({ collection: "financial_plans", event: "delete", payload: ["saved"], keys: ["saved"] }),
+      ).rejects.toThrow(HAS_CHECKPOINTS);
+    });
+
+    it("can't have its plans or their rows changed, nor an actual written back", async () => {
+      await expect(
+        check({
+          collection: "plans",
+          event: "create",
+          payload: { financial_plan_id: "checkpoint", kind: "operations" },
+        }),
+      ).rejects.toThrow(CHECKPOINT_STAYS);
+      await expect(
+        check({ collection: "plans", event: "update", payload: { notes: [] }, keys: ["checkpoint"] }),
+      ).rejects.toThrow(CHECKPOINT_STAYS);
+      for (const payload of [{ name: "Changed" }, { offering_id: "actual" }]) {
+        await expect(
+          check({ collection: "plan_offerings", event: "update", payload, keys: ["checkpoint"] }),
+        ).rejects.toThrow(CHECKPOINT_STAYS);
+      }
+    });
+
+    it("has a note of one line, up to 280 characters", () => {
+      expect(checkpointNote("  Before Summer staffing changes ")).toBe("Before Summer staffing changes");
+      for (const note of [undefined, 3, "", "   ", "a".repeat(281), "Before\nafter"]) {
+        expect(checkpointNote(note), JSON.stringify(note)).toBeUndefined();
+      }
     });
   });
 
