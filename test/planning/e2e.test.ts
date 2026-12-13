@@ -68,9 +68,12 @@ describe("a realistic plan, end to end", () => {
       const type = data.accounts.find((a) => a.id === l.account_id)?.type;
       return type === "revenue" ? t + l.amount_cents : type === "expense" ? t - l.amount_cents : t;
     }, 0);
-    const mtdc = [...owned].reduce((t, o) => t + pnlOf(out, o).mtdc_cents, 0);
-    // Its 25% shared cost rate on its MTDC, in place of its indirect costs.
-    expect(out.bonuses.map((b) => b.net_cents)).toEqual([net - Math.round(0.25 * mtdc)]);
+    const costs = direct.reduce(
+      (t, l) => (data.accounts.find((a) => a.id === l.account_id)?.type === "expense" ? t + l.amount_cents : t),
+      0,
+    );
+    // Its 25% shared cost rate on its direct costs, in place of its indirect costs.
+    expect(out.bonuses.map((b) => b.net_cents)).toEqual([net - Math.round(0.25 * costs)]);
     expect(sum(lines, (l) => l.line_key.startsWith("bonus:"))).toBe(
       Math.max(0, Math.round(0.05 * out.bonuses[0]!.net_cents)),
     );

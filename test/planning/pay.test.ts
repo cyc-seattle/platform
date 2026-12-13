@@ -131,7 +131,7 @@ describe("bonus bases", () => {
       "$10,000.00 Race team bonus base = $10,000.00 revenue − $0.00 direct costs",
       "−$1,300.00 = 20% × −$6,500.00 Clinic bonus base",
       "−$6,500.00 Clinic bonus base = $1,000.00 revenue − $5,000.00 direct costs − $2,500.00 shared costs",
-      "$2,500.00 Clinic shared costs = 50% shared cost rate × $5,000.00 bonus MTDC",
+      "$2,500.00 Clinic shared costs = 50% shared cost rate × $5,000.00 bonus direct costs",
     ]);
     expect(out.bonuses.map((b) => [b.net_cents, b.bonus_rate])).toEqual([[350_000, null]]);
   });

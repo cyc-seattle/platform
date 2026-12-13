@@ -519,7 +519,7 @@ export type SplitBy =
   | "hours"
   | "revenue"
   | "boats"
-  | "bonus_mtdc"
+  | "bonus_direct_costs"
   | "indirect_costs"
   | "bonus_base"
   | "evenly";
@@ -786,10 +786,11 @@ export interface BonusProgram {
   bonus_index: number;
   product_id: Id;
   revenue_cents: number;
-  /** As its base counts them: no scholarships, none of the owner's own salary or its taxes, and no bonus. */
+  /**
+   * As its base counts them: no scholarships, none of the owner's own salary or its taxes, and no bonus. Its shared
+   * costs are a rate of them.
+   */
   direct_cents: number;
-  /** Its offerings' MTDC less the owner's own salary and its taxes, which its shared costs are a rate of. */
-  bonus_mtdc_cents: number;
   shared_cost_rate: number;
   shared_cents: number;
   base_cents: number;
@@ -799,8 +800,6 @@ export interface BonusProgram {
   shared_explanation: string;
   /** How its part of the bonus is calculated. */
   bonus_explanation: string;
-  /** The owner's own salary and its taxes, which its bonus MTDC leaves out. */
-  owner_pay_cents: number;
   /** Its base ÷ every base above zero in its bonus. Null when its base carries none of the bonus. */
   share_percent: number | null;
 }

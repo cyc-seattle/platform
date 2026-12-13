@@ -32,7 +32,7 @@ export function valuesProblems(out: EngineOutput): string[] {
     const program = out.bonus_programs[whole.bonus_program_index];
     if (program === undefined) return undefined;
     return bonusBase
-      ? { cents: program.shared_cents, total: program.bonus_mtdc_cents }
+      ? { cents: program.shared_cents, total: program.direct_cents }
       : { cents: program.bonus_cents, total: program.revenue_cents };
   };
   const check = (what: string, how: How | null, cents: number, bonusBase = false) => {
