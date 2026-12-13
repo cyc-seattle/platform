@@ -53,7 +53,11 @@ describe("indirect costs", () => {
     // Named for the pooled line, with its pool in a field of its own.
     const share = out.lines.find((l) => l.cost_center_id === big.id && l.line_key.startsWith("pool:"));
     expect([share?.line_name, share?.pool_id]).toEqual(["A line", ga.id]);
-    expect(share?.explanation).toBe("$90.00 = $120.00 A line × $300.00 MTDC ÷ $400.00 programs' MTDC");
+    // The offering's MTDC share, which its P&L states once (cyc-seattle/platform#552).
+    expect(share?.explanation).toBe("$90.00 = $120.00 A line × MTDC share");
+    expect(out.pnl.find((p) => p.subject_id === big.id)?.expense_explanation).toContain(
+      "× $300.00 MTDC ÷ $400.00 programs' MTDC",
+    );
     expect(total(out, { account_id: A.insurance, cost_center_id: hire.id })).toBe(0);
   });
 

@@ -10,7 +10,9 @@ export type Operand =
   | { kind: "count"; value: number; label?: string | undefined }
   | { kind: "percent"; rate: number; label?: string | undefined }
   /** Operands added up, written in parentheses. */
-  | { kind: "sum"; parts: Operand[] };
+  | { kind: "sum"; parts: Operand[] }
+  /** A ratio of money stated once elsewhere, written only by its name, such as "MTDC share". */
+  | { kind: "share"; of: number; per: number; label: string };
 
 /** A step's arithmetic: its `times` multiplied, divided by each of `per`, then each of `minus` taken off. */
 export interface Formula {
@@ -38,6 +40,7 @@ export interface Term {
 export const money = (cents: number, label?: string): Operand => ({ kind: "money", cents, label });
 export const count = (value: number, label?: string): Operand => ({ kind: "count", value, label });
 export const percent = (rate: number, label?: string): Operand => ({ kind: "percent", rate, label });
+export const share = (of: number, per: number, label: string): Operand => ({ kind: "share", of, per, label });
 
 const withCommas = (digits: string): string => digits.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 
@@ -88,6 +91,8 @@ function formatOperand(o: Operand): string {
       return labelled(formatPercent(o.rate), o.label);
     case "sum":
       return `(${o.parts.map(formatOperand).join(" + ")})`;
+    case "share":
+      return o.label;
   }
 }
 
@@ -144,6 +149,8 @@ function valueOf(o: Operand): Ratio {
       return ratio(quantize(o.rate, RATE_PLACES), 10n ** BigInt(RATE_PLACES));
     case "sum":
       return o.parts.map(valueOf).reduce(add, ratio(0n, 1n));
+    case "share":
+      return div(valueOf(money(o.of)), valueOf(money(o.per)));
   }
 }
 

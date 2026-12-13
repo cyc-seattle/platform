@@ -25,12 +25,17 @@ describe("how a figure is explained", () => {
     ]);
   });
 
-  it("explains an indirect cost line as the offering's share of the pooled line", () => {
+  it("explains an indirect cost line as the pooled line × the MTDC share its offering's expenses state once", () => {
     const insurance = out.lines.find(
       (l) => l.cost_center_id === "camp-week-1" && l.line_key === "pool:pool-ga:budget:insurance",
     );
-    expect(insurance?.explanation).toBe(
-      "$1,537.92 = $24,000.00 Insurance × $6,480.50 MTDC ÷ $101,131.62 programs' MTDC",
+    expect(insurance?.explanation).toBe("$1,537.92 = $24,000.00 Insurance × MTDC share");
+  });
+
+  it("explains a product's and an area's indirect costs as their programs' share, with the rounding", () => {
+    const camp = out.pnl.find((p) => p.level === "product" && p.subject_id === "summer-camp");
+    expect(camp?.expense_explanation.split("\n")[1]).toMatch(
+      /^\$[\d,.]+ = \$142,000\.63 indirect costs × \$[\d,.]+ MTDC ÷ \$101,131\.62 programs' MTDC/,
     );
   });
 
@@ -71,11 +76,17 @@ describe("how a figure is explained", () => {
     expect(lineOf(out, "camp-week-1", "Camp scholarships")?.explanation).toBe("$4,000.00, entered as a fixed cost");
   });
 
-  it("gives a program cost's shares the whole cost's explanation, which they add up to", () => {
+  it("explains a program cost's share by its own step, then the whole cost's, which the shares add up to", () => {
     const shares = out.lines.filter((l) => l.line_key === "labor:camp-prep");
-    expect(shares.map((l) => l.explanation)).toEqual([
-      "$1,560.00 = 60 hours × $26.00 Senior Instructor",
-      "$1,560.00 = 60 hours × $26.00 Senior Instructor",
+    expect(shares.map((l) => l.explanation.split("\n"))).toEqual([
+      [
+        "$780.00 = $1,560.00 Camp head instructor prep × $3,869.20 own MTDC ÷ $7,738.40 Summer Camp own MTDC",
+        "$1,560.00 = 60 hours × $26.00 Senior Instructor",
+      ],
+      [
+        "$780.00 = $1,560.00 Camp head instructor prep × $3,869.20 own MTDC ÷ $7,738.40 Summer Camp own MTDC",
+        "$1,560.00 = 60 hours × $26.00 Senior Instructor",
+      ],
     ]);
     expect(shares.reduce((t, l) => t + l.amount_cents, 0)).toBe(156_000);
   });

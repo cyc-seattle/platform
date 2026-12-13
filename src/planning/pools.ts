@@ -1,5 +1,5 @@
 import type { Context, Entry } from "./context.ts";
-import { money, splitTerms, termCents, type Term } from "./explain.ts";
+import { money, share, splitTerms, termCents, type Term } from "./explain.ts";
 import { mtdc } from "./measures.ts";
 import type { Id } from "./types.ts";
 
@@ -15,6 +15,8 @@ export interface IndirectCosts {
   rate: number | null;
   /** Each program offering's indirect costs, and how they're calculated: null when it takes none. */
   charges: Map<Id, { cents: number; term: Term | null }>;
+  /** Each program offering's MTDC above zero, which its share is by. */
+  mtdc: Map<Id, number>;
 }
 
 /**
@@ -40,7 +42,7 @@ export function allocateIndirectCosts(ctx: Context): IndirectCosts {
   }
   const base = [...own.values()].reduce((t, m) => t + m, 0);
   const rate = base > 0 ? indirect / base : null;
-  if (pooled.length === 0) return { indirect, allocated: 0, base, rate, charges };
+  if (pooled.length === 0) return { indirect, allocated: 0, base, rate, charges, mtdc: own };
 
   ctx.entries.splice(0, ctx.entries.length, ...kept);
   const base_ = (e: Entry) => ({
@@ -66,16 +68,22 @@ export function allocateIndirectCosts(ctx: Context): IndirectCosts {
       });
     }
     ctx.settle();
-    return { indirect, allocated: 0, base, rate, charges };
+    return { indirect, allocated: 0, base, rate, charges, mtdc: own };
   }
 
   const offerings = [...own.keys()];
-  const share = (key: string, amount: number, label: string) =>
+  const shareOf = (key: string, amount: number, label: string) =>
     offerings.map((o): Term => ({
       key,
       formula: { times: [money(amount, label), money(own.get(o)!, "MTDC")], per: [money(base, "programs' MTDC")] },
     }));
-  const totals = splitTerms(indirect, share("indirect", indirect, "indirect costs"));
+  // A pool line names the offering's MTDC share, which its P&L states once (cyc-seattle/platform#552).
+  const lineShare = (key: string, amount: number, label: string) =>
+    offerings.map((o): Term => ({
+      key,
+      formula: { times: [money(amount, label), share(own.get(o)!, base, "MTDC share")] },
+    }));
+  const totals = splitTerms(indirect, shareOf("indirect", indirect, "indirect costs"));
   offerings.forEach((o, i) => charges.set(o, { cents: termCents(totals[i]!), term: totals[i]! }));
 
   // Each line but the last is split over the offerings, so it adds up. The last takes what's left of each offering's
@@ -85,8 +93,8 @@ export function allocateIndirectCosts(ctx: Context): IndirectCosts {
     const key = `pool:${e.cost_center_id}:${e.line_key}`;
     const terms =
       line < pooled.length - 1
-        ? splitTerms(e.amount, share(key, e.amount, e.line_name))
-        : share(key, e.amount, e.line_name).map((t, i) => {
+        ? splitTerms(e.amount, lineShare(key, e.amount, e.line_name))
+        : lineShare(key, e.amount, e.line_name).map((t, i) => {
             const rest = charges.get(offerings[i]!)!.cents - booked[i]!;
             return { ...t, rounding: rest - termCents(t) };
           });
@@ -102,5 +110,5 @@ export function allocateIndirectCosts(ctx: Context): IndirectCosts {
     });
   });
   ctx.settle();
-  return { indirect, allocated: indirect, base, rate, charges };
+  return { indirect, allocated: indirect, base, rate, charges, mtdc: own };
 }
