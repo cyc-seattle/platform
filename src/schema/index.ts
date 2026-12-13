@@ -1118,7 +1118,7 @@ export interface PlanPools {
   function: "program" | "management" | "fundraising";
 }
 
-/** A program's settings in a Program Plan: the staff level that coaches it, how many sailors each coach can take, and its notes. */
+/** A program's settings in a Program Plan: the staff level that coaches it, how many sailors each coach can take, and its note. */
 export interface PlanPrograms {
   id: string;
   /** The plan this row belongs to. */
@@ -1131,8 +1131,8 @@ export interface PlanPrograms {
   sailors_per_coach: string | null;
   /** How many of its sailboats on the water one powerboat can safely watch. US Sailing's ratios differ by the sailors' experience. Leave it empty if it needs no powerboats. */
   sailboats_per_powerboat: string | null;
-  /** The program's rules, for your AI to follow in each of its offerings. Short notes, one a line, each up to 280 characters. Bold, italic, code and links work. */
-  notes: string[] | null;
+  /** The program's rules and intent, for whoever plans it. */
+  note: string | null;
 }
 
 /** A standard price for the year, such as lodging a night or mileage a mile. An activity's cost can use one. */

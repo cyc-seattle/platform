@@ -485,7 +485,7 @@ export const builders: Record<string, (fixed: Row) => Promise<Row>> = {
       product_id: row["products"],
       staff_level_id: row["staff_levels"],
       sailors_per_coach: 6,
-      notes: ["Add a Junior Instructor when there are more than 12 sailors."],
+      note: "Add a Junior Instructor when there are more than 12 sailors.",
     }),
   plan_activity_blocks: async (fixed) => inPlan(fixed, { date: "2027-06-02", name: `Block ${key("block")}` }),
   plan_activities: async (fixed) =>

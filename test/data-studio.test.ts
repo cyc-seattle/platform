@@ -326,7 +326,8 @@ describe("the Data Studio", () => {
 
   // A note people write is short, on one line (.agents/skills/schema-review/SKILL.md).
   describe("keeps a note field short", () => {
-    const noteFields = schema.fields.filter((f) => f.field === "note");
+    // A program's note holds the list of notes it replaced, joined, so it has no limit (cyc-seattle/platform#549).
+    const noteFields = schema.fields.filter((f) => f.field === "note" && key(f) !== "plan_programs.note");
 
     it.each(noteFields.map((f) => [key(f), f] as const))("%s", (_, f) => {
       expect(f.type).toBe("string");

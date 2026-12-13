@@ -323,7 +323,7 @@ export function program(productId: string, overrides: Partial<PlanProgram> = {})
     staff_level_id: null,
     sailors_per_coach: null,
     sailboats_per_powerboat: null,
-    notes: null,
+    note: null,
     ...overrides,
   };
 }

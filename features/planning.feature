@@ -74,11 +74,11 @@ Feature: Plans
 
   Each plan can also hold the planner's notes: a list of short notes on what they want that the
   plan's numbers don't capture, for their AI to follow when it fills in the plan. Each note is one
-  line of at most 280 characters. A program has its own notes, such as "if there are more than 12
-  Guppies, add a Junior Instructor", or "Guppies can sail the Harpoon, up to 10 kids, instead of
-  Sailqubes". A Program Plan's notes cover all of its programs, such as "J-Pod and K-Pod share
-  coaches on Wednesdays". The Operations Plan's notes cover the whole organization, such as "keep
-  one powerboat ashore for repairs on summer weekdays". The P&L never reads the notes.
+  line of at most 280 characters. A Program Plan's notes cover all of its programs, such as "J-Pod
+  and K-Pod share coaches on Wednesdays". The Operations Plan's notes cover the whole organization,
+  such as "keep one powerboat ashore for repairs on summer weekdays". A program has one note of its
+  own, of any length, such as "if there are more than 12 Guppies, add a Junior Instructor; Guppies
+  can sail the Harpoon, up to 10 kids, instead of Sailqubes". The P&L never reads the notes.
 
   The schedule is planned in activities. Each activity lists its staff (the people who work it) and
   its boats of each class, sailboats and powerboats such as RIBs, and who provides them. Its staff
@@ -1400,17 +1400,17 @@ Feature: Plans
       Then they can't change a frozen Financial Plan's P&L
       And they can't add a P&L to a draft Financial Plan
 
-  Rule: A Plan Writer can write a plan's notes in a draft Financial Plan, and they never change once it's frozen
+  Rule: A Plan Writer can write a plan's notes and a program's note in a draft Financial Plan, and they never change once it's frozen
 
     Example: A Plan Writer writes a Program Plan's notes
       Given a user with the Plan Writer policy
       And a draft Financial Plan
       Then they can write a Program Plan's notes
 
-    Example: A Plan Writer writes a program's notes
+    Example: A Plan Writer writes a program's note
       Given a user with the Plan Writer policy
       And a draft Financial Plan
-      Then they can write the notes for one of a Program Plan's programs
+      Then they can write the note for one of a Program Plan's programs
 
     Example: A Plan Writer can't change the notes in a frozen Financial Plan
       Given a user with the Plan Writer policy
