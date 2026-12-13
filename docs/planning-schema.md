@@ -359,7 +359,7 @@ Together they refuse:
 - moving a plan to another Financial Plan, or a row to another plan
 - a row that links to a row in another Financial Plan, such as an offering whose `term_id` is another Financial Plan's term
 - a Program Plan without its program area, or an Operations Plan with one
-- a note in a plan's or a program's `notes` that isn't one line of at most 280 characters
+- a note in a plan's `notes` that isn't one line of at most 280 characters
 - writing a Financial Plan's results, except by the hook, a whole set at a time into one with none, or changing or deleting a frozen one's
 - two Financial Plans for an organization's year active from the same date, deleting an active one, archiving the plan in force or one active from a later date, or giving an archived one a date
 - a bonus, or a bonus's product, in a Program Plan
@@ -406,7 +406,7 @@ erDiagram
         uuid staff_level_id FK
         decimal sailors_per_coach
         decimal sailboats_per_powerboat
-        json notes "the planner's short notes"
+        string note "the program's rules and intent"
     }
     plan_sessions {
         string name "such as Week 8"
@@ -499,7 +499,7 @@ An offering can be in one of its Financial Plan's terms, by `term_id`, or in non
 
 Each activity is a dated row. The planner enters them, or a tool such as a scheduler or an agent writes them; nothing creates them automatically. Setup, clean up and travel are activities of their own, of kinds `setup`, `clean_up` and `travel`, so they show on the calendar and their staff are paid for them ([cyc-seattle/platform#471](https://github.com/cyc-seattle/platform/issues/471)). A travel day is linked to its trip.
 
-Each program has one `plan_programs` row in its area's Program Plan: the staff level that coaches it, how many sailors one coach at that level can take, how many of its sailboats one powerboat can watch (US Sailing's number differs by the sailors' experience), and its `notes`. Like a plan's own `notes`, a program's are the planner's short notes for their AI, and the engine never reads them ([cyc-seattle/platform#149](https://github.com/cyc-seattle/platform/issues/149)). Being in a plan, they're copied with it, so two drafts can try different settings. Directus can't make a pair of columns unique, so nothing stops a second row for a program, and the engine then uses whichever it reads last.
+Each program has one `plan_programs` row in its area's Program Plan: the staff level that coaches it, how many sailors one coach at that level can take, how many of its sailboats one powerboat can watch (US Sailing's number differs by the sailors' experience), and its `note`. A program's `note` is its rules and intent, in the planner's words, for whoever plans it, and the engine never reads it ([cyc-seattle/platform#149](https://github.com/cyc-seattle/platform/issues/149)). It's one note of at most 280 characters, where a plan's own `notes` are a list ([cyc-seattle/platform#549](https://github.com/cyc-seattle/platform/issues/549)). `cyc0066` joined each program's list of notes with "; ", frozen plans' included. Being in a plan, it's copied with it, so two drafts can try different settings. Directus can't make a pair of columns unique, so nothing stops a second row for a program, and the engine then uses whichever it reads last.
 
 Each activity's rows say what it's given: `plan_activity_staff`, a number at a staff level or one salaried position, paid out of the salary or by the hour; `plan_activity_boats`, its boats of a class, sailboats or powerboats such as RIBs, and the provider that supplies them; and `plan_activity_costs`, its other costs, such as airfare, lodging, miles, an entry fee or food: a quantity at one of the year's rates, or else the whole amount on one account, which the planner works out. Trips are gone ([cyc-seattle/platform#477](https://github.com/cyc-seattle/platform/issues/477)). An activity's `on_water_start_time` and `on_water_end_time` say when, within its times, its boats are on the water, such as the middle two hours of a practice ([cyc-seattle/platform#538](https://github.com/cyc-seattle/platform/issues/538)). Its boats are out for its whole time, and with neither time they aren't on the water, such as an overnight's boats at anchor ([cyc-seattle/platform#544](https://github.com/cyc-seattle/platform/issues/544)). The catalog-rules hook refuses only one of them. Its staff are on for its whole time. Directus can't compare them with the activity's times, so the [engine](planning-engine.md) warns about times outside them, and counts only the part within. They replace the activity's `on_water_minutes`, which `cyc0063` turned into times in the frozen plans ([cyc-seattle/platform#540](https://github.com/cyc-seattle/platform/issues/540)). The planner, or their AI, writes them. Nothing derives them.
 

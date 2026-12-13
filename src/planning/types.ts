@@ -207,8 +207,8 @@ export interface PlanProgram extends PlanRow {
   sailors_per_coach: number | null;
   /** How many of its sailboats on the water one powerboat can safely watch; none when it's empty. */
   sailboats_per_powerboat?: number | null;
-  /** The planner's short notes, which only their AI reads. */
-  notes: string[] | null;
+  /** The program's rules and intent, in the planner's words. The engine never reads it. */
+  note: string | null;
 }
 
 /** One dated activity, or a travel day, as the planner or a scheduling tool entered it. */

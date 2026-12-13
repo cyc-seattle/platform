@@ -2395,7 +2395,7 @@ Step("they can't start, freeze, or make a Financial Plan active", async () => {
   );
 });
 
-// A program's settings and notes in a Financial Plan started from another.
+// A program's settings and note in a Financial Plan started from another.
 let settings: string | undefined;
 onEachScenario(() => {
   settings = undefined;
@@ -2427,12 +2427,12 @@ Step(
     );
   },
 );
-Step("they can write the notes for one of a Program Plan's programs", async () => {
+Step("they can write the note for one of a Program Plan's programs", async () => {
   const area = p.areas[0]!;
   const id = await p.programSettings(area, await p.product("program", area), {});
   expectOk(
     await theyWrite("PATCH", itemPath("plan_programs", id), {
-      notes: ["If there are more than 12 Guppies, add a Junior Instructor."],
+      note: "If there are more than 12 Guppies, add a Junior Instructor.",
     }),
   );
 });

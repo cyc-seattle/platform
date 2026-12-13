@@ -464,7 +464,6 @@ BEGIN
   ) THEN
     ${raise(BONUS_IN_OPERATIONS)};
   END IF;
-  ${checkNotes("NEW")}
   IF TG_TABLE_NAME = ${literal(BUDGET_LINES)} AND EXISTS (
     SELECT 1 FROM accounts a WHERE a.id = (to_jsonb(NEW) ->> 'account_id')::uuid AND a.type = 'asset'
   ) THEN

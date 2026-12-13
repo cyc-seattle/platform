@@ -795,7 +795,7 @@ collections:
       hidden: false
       icon: school
       item_duplication_fields: null
-      note: "A program's settings in a Program Plan: the staff level that coaches it, how many sailors each coach can take, and its notes."
+      note: "A program's settings in a Program Plan: the staff level that coaches it, how many sailors each coach can take, and its note."
       preview_url: null
       singleton: false
       sort: null
@@ -11705,39 +11705,35 @@ fields:
       foreign_key_table: null
       foreign_key_column: null
   - collection: plan_programs
-    field: notes
-    type: json
+    field: note
+    type: string
     meta:
       collection: plan_programs
       conditions: null
-      display: labels
+      display: null
       display_options: null
-      field: notes
+      field: note
       group: null
       hidden: false
-      interface: tags
-      note: The program's rules, for your AI to follow in each of its offerings. Short notes, one a line, each up to 280 characters. Bold, italic, code and links work.
+      interface: input
+      note: The program's rules and intent, for whoever plans it. Up to 280 characters. Bold, italic, code and links work.
       options:
-        alphabetize: false
-        allowCustom: true
+        trim: true
       readonly: false
       required: false
       searchable: true
       sort: 9
-      special:
-        - cast-json
-      translations:
-        - language: en-US
-          translation: Notes
+      special: null
+      translations: null
       validation: null
       validation_message: null
       width: full
     schema:
-      name: notes
+      name: note
       table: plan_programs
-      data_type: json
+      data_type: character varying
       default_value: null
-      max_length: null
+      max_length: 280
       numeric_precision: null
       numeric_scale: null
       is_nullable: true

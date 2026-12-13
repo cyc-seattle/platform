@@ -55,7 +55,7 @@ it's empty, until its `disposed_on`.
 
 From each Program Plan:
 
-- `plan_programs`: each program's `staff_level_id`, `sailors_per_coach`, `sailboats_per_powerboat` and `notes`.
+- `plan_programs`: each program's `staff_level_id`, `sailors_per_coach`, `sailboats_per_powerboat` and `note`.
 - The plan's own `notes`: the planner's notes for the program area.
 - `plan_offerings` with their capacity (`capacity`, or the target enrollment when it's empty)
   and their target enrollment (`target_enrollment`), and each one's product and planned session
@@ -66,7 +66,8 @@ From each Program Plan:
 
 Then read the draft's warnings: `plan_result_warnings` filtered on the draft's `financial_plan_id`.
 
-Read the notes as a list of what the planner wants. A note is the planner's own words, so when one is
+Read the notes, and each program's note, as what the planner wants. An older program note may be
+several joined with "; ". A note is the planner's own words, so when one is
 unclear, or two disagree, ask the planner rather than guess.
 
 ## 3. Write the allocations
