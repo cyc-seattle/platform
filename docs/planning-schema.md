@@ -672,6 +672,15 @@ erDiagram
     plan_result_bonuses ||--o{ plan_result_bonus_programs : "programs' parts"
     plan_result_bonuses ||--o{ plan_result_bonus_lines : "what its base counts"
     plan_result_lines ||--o{ plan_result_bonus_lines : "counted in"
+    financial_plans |o--o{ plan_result_shared_costs : "costs split into shares"
+    plan_result_shared_costs |o--o{ plan_result_lines : "shares"
+    plan_result_shared_costs |o--o{ plan_result_shared_costs : "shares"
+    plan_result_shared_costs |o--o{ plan_result_bonus_lines : "shares"
+    plan_result_positions |o--o{ plan_result_lines : "salary shares"
+    plan_result_positions |o--o{ plan_result_shared_costs : "salary shares"
+    plan_result_bonus_programs |o--o{ plan_result_lines : "bonus shares"
+    plan_result_bonus_programs |o--o{ plan_result_shared_costs : "shared cost shares"
+    plan_result_bonus_programs |o--o{ plan_result_bonus_lines : "shared cost shares"
     financial_plans |o--o{ plan_result_capital : "capital, ranked"
     financial_plans |o--o{ plan_result_warnings : warnings
     plans |o--o{ plan_result_lines : "charged in"
@@ -706,6 +715,41 @@ erDiagram
         text line_name "such as Payroll tax"
         text explanation
         uuid pool_id "for indirect costs, the pool"
+        string line_kind "the same on every offering"
+        string calculated_as "entered|quantity_at_rate|percent_of_amount|share"
+        decimal quantity "added up over a blend's parts"
+        string quantity_unit "such as hours"
+        decimal unit_rate_cents "null for a blend of rates"
+        decimal percent_rate
+        int percent_of_cents
+        string percent_of "such as wages"
+        uuid shared_cost_id FK "a share's whole, when it's a shared cost"
+        uuid position_result_id FK "a share's whole, when it's a salary"
+        uuid bonus_program_id FK "a share's whole, when it's a program's part of a bonus"
+        decimal share_percent
+        decimal share_basis "such as 20 target enrollment"
+        int rounding_cents
+    }
+    plan_result_shared_costs {
+        uuid financial_plan_id FK
+        uuid plan_id FK "the plan it's charged in"
+        string name
+        int amount_cents
+        string split_by "target_enrollment|own_mtdc|mtdc|revenue|boats|bonus_mtdc|indirect_costs|evenly"
+        decimal split_total
+        string calculated_as "entered|quantity_at_rate|percent_of_amount|share"
+        decimal quantity "added up over a blend's parts"
+        string quantity_unit "such as hours"
+        decimal unit_rate_cents "null for a blend of rates"
+        decimal percent_rate
+        int percent_of_cents
+        string percent_of "such as wages"
+        uuid shared_cost_id FK "a share's whole, when it's a shared cost"
+        uuid position_result_id FK "a share's whole, when it's a salary"
+        uuid bonus_program_id FK "a bonus base's shared costs' program"
+        decimal share_percent
+        decimal share_basis "such as 20 target enrollment"
+        int rounding_cents
     }
     plan_result_pnl {
         uuid financial_plan_id FK
@@ -726,6 +770,11 @@ erDiagram
         text revenue_explanation
         text expense_explanation
         text breakeven_explanation "offerings with a capacity"
+        decimal indirect_share_percent "its programs' MTDC / every program's"
+        int breakeven_revenue_cents "at break even, or at capacity with none"
+        int breakeven_costs_cents
+        int short_revenue_cents "at one fewer"
+        int short_costs_cents
         uuid term_id "for program_area_term; null is no term"
         string term_name
         date term_starts_on
@@ -758,6 +807,8 @@ erDiagram
         int bonus_cents "its part of the bonus"
         text shared_explanation
         text bonus_explanation
+        decimal share_percent "its base / every base above zero"
+        int rounding_cents
     }
     plan_result_bonus_lines {
         uuid financial_plan_id FK
@@ -768,6 +819,12 @@ erDiagram
         int counted_cents "an indirect cost's part of the shared costs"
         text counted_explanation
         text left_out_explanation
+        string left_out_reason "scholarship|owner_pay|owner_pay_taxes|indirect_costs|bonus"
+        uuid shared_cost_id FK
+        uuid bonus_program_id FK
+        decimal share_percent
+        decimal share_basis
+        int rounding_cents
     }
     plan_result_positions {
         uuid financial_plan_id FK
@@ -819,6 +876,16 @@ Freezing a Financial Plan clears its draft results in the same statement, and th
 `plan_results` holds the organization's totals, with no dimension in their names: revenue, net of cost of goods sold, expenses, the change in net assets, capital purchases and the net change in cash. It also holds the year's indirect costs, every program offering's MTDC and the indirect cost rate they make, which results calculated before [cyc-seattle/platform#498](https://github.com/cyc-seattle/platform/issues/498) have empty. Breakdowns, such as revenue by source or expenses by function, come from the lines. Results calculated before cyc-seattle/platform#478 kept their totals, added together. Each line and P&L row names, in `plan_id`, the plan that holds what it's charged to: an offering goes with its own plan, and a product or program area with that area's Program Plan. Everything else, including pools and the organization, goes with the Operations Plan. So one Program Plan's P&L, with its wages, powerboats and indirect costs, is one filter. A warning names the plan it's about, if there is one, and the date. Its `category` is `allocation` when the blocks break a limit or run on a closed day, and `data` when a row is missing or wrong ([Warnings](planning-engine.md#warnings)). Its `severity` is `error` when the plan can't run as allocated for the sailors expected, and otherwise `warning`. A program area's P&L by term goes with the area's Program Plan, and a bonus with the plan that pays it. Each P&L by term and each bonus keeps its term's name and first day, as they were when it was worked out. Positions are the whole calculation's. The hook writes `plan_results` last, so a Financial Plan that has it has all its results. If the engine fails, it stays frozen with no results, and the hook logs why. An admin can fill them in with `POST /frozen-plans/results/<Financial Plan id>`. If copying a parent fails, `POST /frozen-plans/copy/<Financial Plan id>` tries again, and does nothing for one that already has plans.
 
 Only the hook writes results. Its filter refuses any write to them through the API, even an admin's, and the triggers refuse a result row unless the hook's transaction has set `cyc.writing_results`, and the Financial Plan has no results yet. They refuse to delete a draft's results without it too, apart from the delete of the draft, or of one of its plans, taking its results with it. No result row is ever changed, and a frozen one's are never deleted. Anyone with a Plan policy can see them, a draft's the same way as a frozen one's. A draft with no `plan_results` row is still being worked out, or the engine failed on it.
+
+Each result row stores the values its amount is calculated from, never text to parse
+([cyc-seattle/platform#554](https://github.com/cyc-seattle/platform/issues/554)). `calculated_as` says whether a
+line is entered, a quantity at a rate, a percent of an amount, or a share. A share names its whole: a
+`plan_result_shared_costs` row, a position's salary (`position_result_id`, by hours out of its coaching and booking
+hours), or a program's part of a bonus (`bonus_program_id`, by revenue out of its `revenue_cents`). On a bonus base's
+row or a shared cost, `bonus_program_id` names the program whose shared costs it's a share of, by bonus MTDC. A shared
+cost says what its shares are by, and their total. `line_kind` is the line's kind, the same on every offering, which
+an app groups lines by to add them up across offerings. [Values](planning-engine.md#values) has the rules. Results
+calculated before them have only the text.
 
 Each result line's `line_name` says in plain words what it is, such as "Coach wages" or "Payroll tax". `line` is the engine's name for it. An offering's indirect costs, and any left on the organization, name their pool in `pool_id`, so nothing reads it from a name. Like a result's other ids of plan rows, it has no foreign key, so deleting a draft's pool never has to change its results, which only the hook writes. Results calculated before it have it from their line keys, and keep the names they were calculated with.
 

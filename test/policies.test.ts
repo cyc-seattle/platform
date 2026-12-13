@@ -488,6 +488,7 @@ const plans = [
   "plan_result_bonuses",
   "plan_result_bonus_programs",
   "plan_result_bonus_lines",
+  "plan_result_shared_costs",
   "plan_result_capital",
   "plan_result_warnings",
   "financial_plans",

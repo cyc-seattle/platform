@@ -4,6 +4,9 @@
  * recorded, the accountant's way, so every written step adds up exactly (cyc-seattle/platform#475).
  */
 
+import type { How } from "./types.ts";
+import { mergeHows } from "./values.ts";
+
 /** One number in a step, with the words that say what it is. */
 export type Operand =
   | { kind: "money"; cents: number; label?: string | undefined }
@@ -35,6 +38,8 @@ export interface Term {
   named?: string;
   /** Steps that explain one of the formula's operands, written after it. */
   detail?: string[];
+  /** The values its amount is calculated from, which results store (cyc-seattle/platform#554). Every booked term has them. */
+  how?: How;
 }
 
 export const money = (cents: number, label?: string): Operand => ({ kind: "money", cents, label });
@@ -154,12 +159,17 @@ function valueOf(o: Operand): Ratio {
   }
 }
 
-/** A formula's result in whole cents: its `times` multiplied, divided by each of `per`, less each of `minus`. */
-export function formulaCents(f: Formula): number {
+/** A formula's result in dollars, exactly: its `times` multiplied, divided by each of `per`, less each of `minus`. */
+function formulaValue(f: Formula): Ratio {
   let value = f.times.map(valueOf).reduce(mul, ratio(1n, 1n));
   for (const o of f.per ?? []) value = div(value, valueOf(o));
   for (const o of f.minus ?? []) value = sub(value, valueOf(o));
-  return toCents(value);
+  return value;
+}
+
+/** A formula's result in whole cents. */
+export function formulaCents(f: Formula): number {
+  return toCents(formulaValue(f));
 }
 
 /** A term's amount: its formula as written, rounded to the cent, with any rounding a split put on it. */
@@ -180,7 +190,8 @@ export function mergeTerms(terms: Term[]): Term[] {
     const a = times[was.adds] as Extract<Operand, { kind: "count" }>;
     const b = t.formula.times[t.adds] as Extract<Operand, { kind: "count" }>;
     times[was.adds] = { ...a, value: a.value + b.value };
-    merged.set(t.key, { ...was, formula: { ...was.formula, times } });
+    const how = was.how === undefined || t.how === undefined ? {} : { how: mergeHows([was.how, t.how]) };
+    merged.set(t.key, { ...was, formula: { ...was.formula, times }, ...how });
   }
   return [...merged.values()];
 }
@@ -233,13 +244,19 @@ export function differenceStep(
 }
 
 /**
- * Splits whole cents into shares, each its formula rounded, with the rounding difference on the last, so the shares
- * add up to the total exactly.
+ * Splits whole cents into shares, each its formula rounded, with the rounding difference on the last share that isn't
+ * a whole number of cents already, or else the last, so the shares add up to the total exactly and an exact share,
+ * such as 20% of $70,000.00, carries no rounding.
  */
 export function splitTerms(total: number, shares: Term[]): Term[] {
   if (shares.length === 0) return [];
   const amounts = shares.map((s) => formulaCents(s.formula));
-  const rest = amounts.slice(0, -1).reduce((t, a) => t + a, 0);
-  const last = shares.length - 1;
-  return shares.map((s, i) => (i === last ? { ...s, rounding: total - rest - amounts[last]! } : s));
+  const exact = shares.map((s) => {
+    const cents = mul(formulaValue(s.formula), ratio(100n, 1n));
+    return cents.d === 1n;
+  });
+  const inexact = exact.lastIndexOf(false);
+  const at = inexact < 0 ? shares.length - 1 : inexact;
+  const rest = amounts.reduce((t, a, i) => (i === at ? t : t + a), 0);
+  return shares.map((s, i) => (i === at ? { ...s, rounding: total - rest - amounts[at]! } : s));
 }

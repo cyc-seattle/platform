@@ -728,6 +728,32 @@ collections:
       versioning: false
     schema:
       name: plan_result_bonus_lines
+  - collection: plan_result_shared_costs
+    meta:
+      accountability: all
+      archive_app_filter: true
+      archive_field: null
+      archive_value: null
+      autosave_revision_interval: null
+      collapse: open
+      collection: plan_result_shared_costs
+      color: null
+      display_template: "{{name}}"
+      group: Planning
+      hidden: false
+      icon: call_split
+      item_duplication_fields: null
+      note: Each cost the planning engine splits into shares, such as a shared activity's coach wages or a pool's insurance. A draft's are worked out again a moment after each change to it, and a frozen one's when it's frozen, and then never change.
+      preview_url: null
+      singleton: false
+      sort: null
+      sort_field: null
+      status: active
+      translations: null
+      unarchive_value: null
+      versioning: false
+    schema:
+      name: plan_result_shared_costs
   - collection: plan_result_positions
     meta:
       accountability: all
@@ -7993,6 +8019,624 @@ fields:
       has_auto_increment: false
       foreign_key_table: null
       foreign_key_column: null
+  - collection: plan_result_lines
+    field: line_kind
+    type: string
+    meta:
+      collection: plan_result_lines
+      conditions: null
+      display: null
+      display_options: null
+      field: line_kind
+      group: null
+      hidden: true
+      interface: input
+      note: "The kind of line, the same on every offering, which lines added up across offerings are grouped by."
+      options: null
+      readonly: true
+      required: false
+      searchable: true
+      sort: 16
+      special: null
+      translations:
+        - language: en-US
+          translation: Kind of line
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: line_kind
+      table: plan_result_lines
+      data_type: character varying
+      default_value: null
+      max_length: 255
+      numeric_precision: null
+      numeric_scale: null
+      is_nullable: true
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: null
+      foreign_key_column: null
+  - collection: plan_result_lines
+    field: calculated_as
+    type: string
+    meta:
+      collection: plan_result_lines
+      conditions: null
+      display: labels
+      display_options:
+        choices:
+          - text: Entered
+            value: entered
+          - text: Quantity at a rate
+            value: quantity_at_rate
+          - text: Percent of an amount
+            value: percent_of_amount
+          - text: Share
+            value: share
+      field: calculated_as
+      group: null
+      hidden: false
+      interface: select-dropdown
+      note: "How the amount is calculated: entered by a planner, a quantity at a rate, a percent of another amount, or a share of a cost split among several."
+      options:
+        choices:
+          - text: Entered
+            value: entered
+          - text: Quantity at a rate
+            value: quantity_at_rate
+          - text: Percent of an amount
+            value: percent_of_amount
+          - text: Share
+            value: share
+      readonly: true
+      required: false
+      searchable: true
+      sort: 17
+      special: null
+      translations:
+        - language: en-US
+          translation: How it's calculated
+      validation:
+        calculated_as:
+          _in:
+            - entered
+            - quantity_at_rate
+            - percent_of_amount
+            - share
+      validation_message: "Must be one of: entered, quantity_at_rate, percent_of_amount, share."
+      width: full
+    schema:
+      name: calculated_as
+      table: plan_result_lines
+      data_type: character varying
+      default_value: null
+      max_length: 255
+      numeric_precision: null
+      numeric_scale: null
+      is_nullable: true
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: null
+      foreign_key_column: null
+  - collection: plan_result_lines
+    field: quantity
+    type: decimal
+    meta:
+      collection: plan_result_lines
+      conditions: null
+      display: null
+      display_options: null
+      field: quantity
+      group: null
+      hidden: false
+      interface: input
+      note: "How many, such as 87.5 hours. A share holds its part of the whole's. Several parts at different rates add up their quantities, with no rate."
+      options: null
+      readonly: true
+      required: false
+      searchable: true
+      sort: 18
+      special: null
+      translations:
+        - language: en-US
+          translation: Quantity
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: quantity
+      table: plan_result_lines
+      data_type: numeric
+      default_value: null
+      max_length: null
+      numeric_precision: 16
+      numeric_scale: 4
+      is_nullable: true
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: null
+      foreign_key_column: null
+  - collection: plan_result_lines
+    field: quantity_unit
+    type: string
+    meta:
+      collection: plan_result_lines
+      conditions: null
+      display: null
+      display_options: null
+      field: quantity_unit
+      group: null
+      hidden: false
+      interface: input
+      note: "What the quantity counts, such as hours, boat hours, boat days or enrollments."
+      options: null
+      readonly: true
+      required: false
+      searchable: true
+      sort: 19
+      special: null
+      translations:
+        - language: en-US
+          translation: Unit
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: quantity_unit
+      table: plan_result_lines
+      data_type: character varying
+      default_value: null
+      max_length: 255
+      numeric_precision: null
+      numeric_scale: null
+      is_nullable: true
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: null
+      foreign_key_column: null
+  - collection: plan_result_lines
+    field: unit_rate_cents
+    type: decimal
+    meta:
+      collection: plan_result_lines
+      conditions: null
+      display: cents-as-dollars
+      display_options: null
+      field: unit_rate_cents
+      group: null
+      hidden: false
+      interface: input
+      note: "The rate for one unit, when every part has the same one. Empty for a blend of rates, which reads as an average. In cents: 2000 is $20.00, and 45.235 is $0.45235."
+      options: null
+      readonly: true
+      required: false
+      searchable: true
+      sort: 20
+      special: null
+      translations:
+        - language: en-US
+          translation: Rate
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: unit_rate_cents
+      table: plan_result_lines
+      data_type: numeric
+      default_value: null
+      max_length: null
+      numeric_precision: 16
+      numeric_scale: 4
+      is_nullable: true
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: null
+      foreign_key_column: null
+  - collection: plan_result_lines
+    field: percent_rate
+    type: decimal
+    meta:
+      collection: plan_result_lines
+      conditions: null
+      display: null
+      display_options: null
+      field: percent_rate
+      group: null
+      hidden: false
+      interface: input
+      note: "For a percent of an amount, the percent. 0.062 means 6.2%."
+      options: null
+      readonly: true
+      required: false
+      searchable: true
+      sort: 21
+      special: null
+      translations:
+        - language: en-US
+          translation: Percent
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: percent_rate
+      table: plan_result_lines
+      data_type: numeric
+      default_value: null
+      max_length: null
+      numeric_precision: 14
+      numeric_scale: 10
+      is_nullable: true
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: null
+      foreign_key_column: null
+  - collection: plan_result_lines
+    field: percent_of_cents
+    type: integer
+    meta:
+      collection: plan_result_lines
+      conditions: null
+      display: cents-as-dollars
+      display_options: null
+      field: percent_of_cents
+      group: null
+      hidden: false
+      interface: input
+      note: "For a percent of an amount, that amount. In cents: 12500 is $125.00."
+      options: null
+      readonly: true
+      required: false
+      searchable: true
+      sort: 22
+      special: null
+      translations:
+        - language: en-US
+          translation: Percent of
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: percent_of_cents
+      table: plan_result_lines
+      data_type: integer
+      default_value: null
+      max_length: null
+      numeric_precision: 32
+      numeric_scale: 0
+      is_nullable: true
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: null
+      foreign_key_column: null
+  - collection: plan_result_lines
+    field: percent_of
+    type: string
+    meta:
+      collection: plan_result_lines
+      conditions: null
+      display: null
+      display_options: null
+      field: percent_of
+      group: null
+      hidden: false
+      interface: input
+      note: "What the amount a percent is of is, such as wages or revenue."
+      options: null
+      readonly: true
+      required: false
+      searchable: true
+      sort: 23
+      special: null
+      translations:
+        - language: en-US
+          translation: Percent of what
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: percent_of
+      table: plan_result_lines
+      data_type: character varying
+      default_value: null
+      max_length: 255
+      numeric_precision: null
+      numeric_scale: null
+      is_nullable: true
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: null
+      foreign_key_column: null
+  - collection: plan_result_lines
+    field: shared_cost_id
+    type: uuid
+    meta:
+      collection: plan_result_lines
+      conditions: null
+      display: related-values
+      display_options:
+        template: "{{name}}"
+      field: shared_cost_id
+      group: null
+      hidden: false
+      interface: select-dropdown-m2o
+      note: "For a share, the cost it's a share of."
+      options: null
+      readonly: true
+      required: false
+      searchable: true
+      sort: 24
+      special:
+        - m2o
+      translations:
+        - language: en-US
+          translation: Shared cost
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: shared_cost_id
+      table: plan_result_lines
+      data_type: uuid
+      default_value: null
+      max_length: null
+      numeric_precision: null
+      numeric_scale: null
+      is_nullable: true
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: plan_result_shared_costs
+      foreign_key_column: id
+  - collection: plan_result_lines
+    field: position_result_id
+    type: uuid
+    meta:
+      collection: plan_result_lines
+      conditions: null
+      display: related-values
+      display_options:
+        template: "{{name}}"
+      field: position_result_id
+      group: null
+      hidden: false
+      interface: select-dropdown-m2o
+      note: "For a share of a salary, the position whose salary it is."
+      options: null
+      readonly: true
+      required: false
+      searchable: true
+      sort: 25
+      special:
+        - m2o
+      translations:
+        - language: en-US
+          translation: Position
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: position_result_id
+      table: plan_result_lines
+      data_type: uuid
+      default_value: null
+      max_length: null
+      numeric_precision: null
+      numeric_scale: null
+      is_nullable: true
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: plan_result_positions
+      foreign_key_column: id
+  - collection: plan_result_lines
+    field: bonus_program_id
+    type: uuid
+    meta:
+      collection: plan_result_lines
+      conditions: null
+      display: related-values
+      display_options:
+        template: "{{bonus_id.name}} · {{bonus_id.term_name}}"
+      field: bonus_program_id
+      group: null
+      hidden: false
+      interface: select-dropdown-m2o
+      note: "For a share of a bonus, the program whose part of the bonus it is."
+      options: null
+      readonly: true
+      required: false
+      searchable: true
+      sort: 26
+      special:
+        - m2o
+      translations:
+        - language: en-US
+          translation: Bonus program
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: bonus_program_id
+      table: plan_result_lines
+      data_type: uuid
+      default_value: null
+      max_length: null
+      numeric_precision: null
+      numeric_scale: null
+      is_nullable: true
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: plan_result_bonus_programs
+      foreign_key_column: id
+  - collection: plan_result_lines
+    field: share_percent
+    type: decimal
+    meta:
+      collection: plan_result_lines
+      conditions: null
+      display: null
+      display_options: null
+      field: share_percent
+      group: null
+      hidden: false
+      interface: input
+      note: "For a share, its share of the whole. 0.125 means 12.5%."
+      options: null
+      readonly: true
+      required: false
+      searchable: true
+      sort: 27
+      special: null
+      translations:
+        - language: en-US
+          translation: Share
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: share_percent
+      table: plan_result_lines
+      data_type: numeric
+      default_value: null
+      max_length: null
+      numeric_precision: 14
+      numeric_scale: 10
+      is_nullable: true
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: null
+      foreign_key_column: null
+  - collection: plan_result_lines
+    field: share_basis
+    type: decimal
+    meta:
+      collection: plan_result_lines
+      conditions: null
+      display: null
+      display_options: null
+      field: share_basis
+      group: null
+      hidden: false
+      interface: input
+      note: "For a share, what its share is by, such as 20 target enrollment, or an MTDC in cents."
+      options: null
+      readonly: true
+      required: false
+      searchable: true
+      sort: 28
+      special: null
+      translations:
+        - language: en-US
+          translation: Share by
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: share_basis
+      table: plan_result_lines
+      data_type: numeric
+      default_value: null
+      max_length: null
+      numeric_precision: 16
+      numeric_scale: 4
+      is_nullable: true
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: null
+      foreign_key_column: null
+  - collection: plan_result_lines
+    field: rounding_cents
+    type: integer
+    meta:
+      collection: plan_result_lines
+      conditions: null
+      display: cents-as-dollars
+      display_options: null
+      field: rounding_cents
+      group: null
+      hidden: false
+      interface: input
+      note: "How far the amount is from what its values give, from rounding to the cent. In cents: 1 is $0.01."
+      options: null
+      readonly: true
+      required: false
+      searchable: true
+      sort: 29
+      special: null
+      translations:
+        - language: en-US
+          translation: Rounding
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: rounding_cents
+      table: plan_result_lines
+      data_type: integer
+      default_value: null
+      max_length: null
+      numeric_precision: 32
+      numeric_scale: 0
+      is_nullable: true
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: null
+      foreign_key_column: null
   - collection: plan_result_pnl
     field: id
     type: uuid
@@ -8921,6 +9565,216 @@ fields:
       max_length: null
       numeric_precision: null
       numeric_scale: null
+      is_nullable: true
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: null
+      foreign_key_column: null
+  - collection: plan_result_pnl
+    field: indirect_share_percent
+    type: decimal
+    meta:
+      collection: plan_result_pnl
+      conditions: null
+      display: null
+      display_options: null
+      field: indirect_share_percent
+      group: null
+      hidden: false
+      interface: input
+      note: "Its programs' MTDC (modified total direct costs) as a share of every program's, which its indirect costs are. 0.125 means 12.5%."
+      options: null
+      readonly: true
+      required: false
+      searchable: true
+      sort: 25
+      special: null
+      translations:
+        - language: en-US
+          translation: MTDC share
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: indirect_share_percent
+      table: plan_result_pnl
+      data_type: numeric
+      default_value: null
+      max_length: null
+      numeric_precision: 14
+      numeric_scale: 10
+      is_nullable: true
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: null
+      foreign_key_column: null
+  - collection: plan_result_pnl
+    field: breakeven_revenue_cents
+    type: integer
+    meta:
+      collection: plan_result_pnl
+      conditions: null
+      display: cents-as-dollars
+      display_options: null
+      field: breakeven_revenue_cents
+      group: null
+      hidden: false
+      interface: input
+      note: "Revenue at break even, or at capacity when it never breaks even. In cents: 12500 is $125.00."
+      options: null
+      readonly: true
+      required: false
+      searchable: true
+      sort: 26
+      special: null
+      translations:
+        - language: en-US
+          translation: Revenue at break even
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: breakeven_revenue_cents
+      table: plan_result_pnl
+      data_type: integer
+      default_value: null
+      max_length: null
+      numeric_precision: 32
+      numeric_scale: 0
+      is_nullable: true
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: null
+      foreign_key_column: null
+  - collection: plan_result_pnl
+    field: breakeven_costs_cents
+    type: integer
+    meta:
+      collection: plan_result_pnl
+      conditions: null
+      display: cents-as-dollars
+      display_options: null
+      field: breakeven_costs_cents
+      group: null
+      hidden: false
+      interface: input
+      note: "Costs at break even, or at capacity when it never breaks even. In cents: 12500 is $125.00."
+      options: null
+      readonly: true
+      required: false
+      searchable: true
+      sort: 27
+      special: null
+      translations:
+        - language: en-US
+          translation: Costs at break even
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: breakeven_costs_cents
+      table: plan_result_pnl
+      data_type: integer
+      default_value: null
+      max_length: null
+      numeric_precision: 32
+      numeric_scale: 0
+      is_nullable: true
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: null
+      foreign_key_column: null
+  - collection: plan_result_pnl
+    field: short_revenue_cents
+    type: integer
+    meta:
+      collection: plan_result_pnl
+      conditions: null
+      display: cents-as-dollars
+      display_options: null
+      field: short_revenue_cents
+      group: null
+      hidden: false
+      interface: input
+      note: "Revenue at one enrollment fewer than break even. In cents: 12500 is $125.00."
+      options: null
+      readonly: true
+      required: false
+      searchable: true
+      sort: 28
+      special: null
+      translations:
+        - language: en-US
+          translation: Revenue one short
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: short_revenue_cents
+      table: plan_result_pnl
+      data_type: integer
+      default_value: null
+      max_length: null
+      numeric_precision: 32
+      numeric_scale: 0
+      is_nullable: true
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: null
+      foreign_key_column: null
+  - collection: plan_result_pnl
+    field: short_costs_cents
+    type: integer
+    meta:
+      collection: plan_result_pnl
+      conditions: null
+      display: cents-as-dollars
+      display_options: null
+      field: short_costs_cents
+      group: null
+      hidden: false
+      interface: input
+      note: "Costs at one enrollment fewer than break even. In cents: 12500 is $125.00."
+      options: null
+      readonly: true
+      required: false
+      searchable: true
+      sort: 29
+      special: null
+      translations:
+        - language: en-US
+          translation: Costs one short
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: short_costs_cents
+      table: plan_result_pnl
+      data_type: integer
+      default_value: null
+      max_length: null
+      numeric_precision: 32
+      numeric_scale: 0
       is_nullable: true
       is_unique: false
       is_indexed: false
@@ -10062,6 +10916,90 @@ fields:
       has_auto_increment: false
       foreign_key_table: plans
       foreign_key_column: id
+  - collection: plan_result_bonus_programs
+    field: share_percent
+    type: decimal
+    meta:
+      collection: plan_result_bonus_programs
+      conditions: null
+      display: null
+      display_options: null
+      field: share_percent
+      group: null
+      hidden: false
+      interface: input
+      note: "Its bonus base as a share of every bonus base above zero in the bonus, which its part of the bonus is. 0.4 means 40%."
+      options: null
+      readonly: true
+      required: false
+      searchable: true
+      sort: 16
+      special: null
+      translations:
+        - language: en-US
+          translation: Share
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: share_percent
+      table: plan_result_bonus_programs
+      data_type: numeric
+      default_value: null
+      max_length: null
+      numeric_precision: 14
+      numeric_scale: 10
+      is_nullable: true
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: null
+      foreign_key_column: null
+  - collection: plan_result_bonus_programs
+    field: rounding_cents
+    type: integer
+    meta:
+      collection: plan_result_bonus_programs
+      conditions: null
+      display: cents-as-dollars
+      display_options: null
+      field: rounding_cents
+      group: null
+      hidden: false
+      interface: input
+      note: "How far its part is from its share of the bonus, from rounding to the cent. In cents: 1 is $0.01."
+      options: null
+      readonly: true
+      required: false
+      searchable: true
+      sort: 17
+      special: null
+      translations:
+        - language: en-US
+          translation: Rounding
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: rounding_cents
+      table: plan_result_bonus_programs
+      data_type: integer
+      default_value: null
+      max_length: null
+      numeric_precision: 32
+      numeric_scale: 0
+      is_nullable: true
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: null
+      foreign_key_column: null
   - collection: plan_result_bonus_lines
     field: id
     type: uuid
@@ -10433,6 +11371,1208 @@ fields:
     schema:
       name: plan_id
       table: plan_result_bonus_lines
+      data_type: uuid
+      default_value: null
+      max_length: null
+      numeric_precision: null
+      numeric_scale: null
+      is_nullable: true
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: plans
+      foreign_key_column: id
+  - collection: plan_result_bonus_lines
+    field: left_out_reason
+    type: string
+    meta:
+      collection: plan_result_bonus_lines
+      conditions: null
+      display: labels
+      display_options:
+        choices:
+          - text: Scholarship
+            value: scholarship
+          - text: Owner's salary
+            value: owner_pay
+          - text: Taxes on the owner's salary
+            value: owner_pay_taxes
+          - text: Indirect costs
+            value: indirect_costs
+          - text: Bonus
+            value: bonus
+      field: left_out_reason
+      group: null
+      hidden: false
+      interface: select-dropdown
+      note: "Why the base leaves out the rest of the line, when it leaves out any."
+      options:
+        choices:
+          - text: Scholarship
+            value: scholarship
+          - text: Owner's salary
+            value: owner_pay
+          - text: Taxes on the owner's salary
+            value: owner_pay_taxes
+          - text: Indirect costs
+            value: indirect_costs
+          - text: Bonus
+            value: bonus
+      readonly: true
+      required: false
+      searchable: true
+      sort: 10
+      special: null
+      translations:
+        - language: en-US
+          translation: Why left out
+      validation:
+        left_out_reason:
+          _in:
+            - scholarship
+            - owner_pay
+            - owner_pay_taxes
+            - indirect_costs
+            - bonus
+      validation_message: "Must be one of: scholarship, owner_pay, owner_pay_taxes, indirect_costs, bonus."
+      width: full
+    schema:
+      name: left_out_reason
+      table: plan_result_bonus_lines
+      data_type: character varying
+      default_value: null
+      max_length: 255
+      numeric_precision: null
+      numeric_scale: null
+      is_nullable: true
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: null
+      foreign_key_column: null
+  - collection: plan_result_bonus_lines
+    field: shared_cost_id
+    type: uuid
+    meta:
+      collection: plan_result_bonus_lines
+      conditions: null
+      display: related-values
+      display_options:
+        template: "{{name}}"
+      field: shared_cost_id
+      group: null
+      hidden: false
+      interface: select-dropdown-m2o
+      note: "For a share, the cost it's a share of."
+      options: null
+      readonly: true
+      required: false
+      searchable: true
+      sort: 11
+      special:
+        - m2o
+      translations:
+        - language: en-US
+          translation: Shared cost
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: shared_cost_id
+      table: plan_result_bonus_lines
+      data_type: uuid
+      default_value: null
+      max_length: null
+      numeric_precision: null
+      numeric_scale: null
+      is_nullable: true
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: plan_result_shared_costs
+      foreign_key_column: id
+  - collection: plan_result_bonus_lines
+    field: bonus_program_id
+    type: uuid
+    meta:
+      collection: plan_result_bonus_lines
+      conditions: null
+      display: related-values
+      display_options:
+        template: "{{bonus_id.name}} · {{bonus_id.term_name}}"
+      field: bonus_program_id
+      group: null
+      hidden: false
+      interface: select-dropdown-m2o
+      note: "For a share of a program's shared costs, the program."
+      options: null
+      readonly: true
+      required: false
+      searchable: true
+      sort: 12
+      special:
+        - m2o
+      translations:
+        - language: en-US
+          translation: Bonus program
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: bonus_program_id
+      table: plan_result_bonus_lines
+      data_type: uuid
+      default_value: null
+      max_length: null
+      numeric_precision: null
+      numeric_scale: null
+      is_nullable: true
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: plan_result_bonus_programs
+      foreign_key_column: id
+  - collection: plan_result_bonus_lines
+    field: share_percent
+    type: decimal
+    meta:
+      collection: plan_result_bonus_lines
+      conditions: null
+      display: null
+      display_options: null
+      field: share_percent
+      group: null
+      hidden: false
+      interface: input
+      note: "For a share, its share of the whole. 0.125 means 12.5%."
+      options: null
+      readonly: true
+      required: false
+      searchable: true
+      sort: 13
+      special: null
+      translations:
+        - language: en-US
+          translation: Share
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: share_percent
+      table: plan_result_bonus_lines
+      data_type: numeric
+      default_value: null
+      max_length: null
+      numeric_precision: 14
+      numeric_scale: 10
+      is_nullable: true
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: null
+      foreign_key_column: null
+  - collection: plan_result_bonus_lines
+    field: share_basis
+    type: decimal
+    meta:
+      collection: plan_result_bonus_lines
+      conditions: null
+      display: null
+      display_options: null
+      field: share_basis
+      group: null
+      hidden: false
+      interface: input
+      note: "For a share, what its share is by, such as 20 target enrollment, or an MTDC in cents."
+      options: null
+      readonly: true
+      required: false
+      searchable: true
+      sort: 14
+      special: null
+      translations:
+        - language: en-US
+          translation: Share by
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: share_basis
+      table: plan_result_bonus_lines
+      data_type: numeric
+      default_value: null
+      max_length: null
+      numeric_precision: 16
+      numeric_scale: 4
+      is_nullable: true
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: null
+      foreign_key_column: null
+  - collection: plan_result_bonus_lines
+    field: rounding_cents
+    type: integer
+    meta:
+      collection: plan_result_bonus_lines
+      conditions: null
+      display: cents-as-dollars
+      display_options: null
+      field: rounding_cents
+      group: null
+      hidden: false
+      interface: input
+      note: "How far the amount is from what its values give, from rounding to the cent. In cents: 1 is $0.01."
+      options: null
+      readonly: true
+      required: false
+      searchable: true
+      sort: 15
+      special: null
+      translations:
+        - language: en-US
+          translation: Rounding
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: rounding_cents
+      table: plan_result_bonus_lines
+      data_type: integer
+      default_value: null
+      max_length: null
+      numeric_precision: 32
+      numeric_scale: 0
+      is_nullable: true
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: null
+      foreign_key_column: null
+  - collection: plan_result_shared_costs
+    field: id
+    type: uuid
+    meta:
+      collection: plan_result_shared_costs
+      conditions: null
+      display: null
+      display_options: null
+      field: id
+      group: null
+      hidden: true
+      interface: input
+      note: null
+      options: null
+      readonly: true
+      required: false
+      searchable: true
+      sort: 1
+      special:
+        - uuid
+      translations: null
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: id
+      table: plan_result_shared_costs
+      data_type: uuid
+      default_value: null
+      max_length: null
+      numeric_precision: null
+      numeric_scale: null
+      is_nullable: false
+      is_unique: true
+      is_indexed: false
+      is_primary_key: true
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: null
+      foreign_key_column: null
+  - collection: plan_result_shared_costs
+    field: name
+    type: string
+    meta:
+      collection: plan_result_shared_costs
+      conditions: null
+      display: null
+      display_options: null
+      field: name
+      group: null
+      hidden: false
+      interface: input
+      note: "What the cost is, such as Coach wages or Insurance."
+      options: null
+      readonly: true
+      required: false
+      searchable: true
+      sort: 2
+      special: null
+      translations:
+        - language: en-US
+          translation: Name
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: name
+      table: plan_result_shared_costs
+      data_type: character varying
+      default_value: null
+      max_length: 255
+      numeric_precision: null
+      numeric_scale: null
+      is_nullable: true
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: null
+      foreign_key_column: null
+  - collection: plan_result_shared_costs
+    field: amount_cents
+    type: integer
+    meta:
+      collection: plan_result_shared_costs
+      conditions: null
+      display: cents-as-dollars
+      display_options: null
+      field: amount_cents
+      group: null
+      hidden: false
+      interface: input
+      note: "The whole cost, before it's split. In cents: 12500 is $125.00."
+      options: null
+      readonly: true
+      required: false
+      searchable: true
+      sort: 3
+      special: null
+      translations:
+        - language: en-US
+          translation: Amount
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: amount_cents
+      table: plan_result_shared_costs
+      data_type: integer
+      default_value: null
+      max_length: null
+      numeric_precision: 32
+      numeric_scale: 0
+      is_nullable: true
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: null
+      foreign_key_column: null
+  - collection: plan_result_shared_costs
+    field: split_by
+    type: string
+    meta:
+      collection: plan_result_shared_costs
+      conditions: null
+      display: labels
+      display_options:
+        choices:
+          - text: Target enrollment
+            value: target_enrollment
+          - text: Own MTDC
+            value: own_mtdc
+          - text: MTDC
+            value: mtdc
+          - text: Revenue
+            value: revenue
+          - text: Boats
+            value: boats
+          - text: Bonus MTDC
+            value: bonus_mtdc
+          - text: Indirect costs
+            value: indirect_costs
+          - text: Evenly
+            value: evenly
+      field: split_by
+      group: null
+      hidden: false
+      interface: select-dropdown
+      note: "What its shares are by."
+      options:
+        choices:
+          - text: Target enrollment
+            value: target_enrollment
+          - text: Own MTDC
+            value: own_mtdc
+          - text: MTDC
+            value: mtdc
+          - text: Revenue
+            value: revenue
+          - text: Boats
+            value: boats
+          - text: Bonus MTDC
+            value: bonus_mtdc
+          - text: Indirect costs
+            value: indirect_costs
+          - text: Evenly
+            value: evenly
+      readonly: true
+      required: false
+      searchable: true
+      sort: 4
+      special: null
+      translations:
+        - language: en-US
+          translation: Split by
+      validation:
+        split_by:
+          _in:
+            - target_enrollment
+            - own_mtdc
+            - mtdc
+            - revenue
+            - boats
+            - bonus_mtdc
+            - indirect_costs
+            - evenly
+      validation_message: "Must be one of: target_enrollment, own_mtdc, mtdc, revenue, boats, bonus_mtdc, indirect_costs, evenly."
+      width: full
+    schema:
+      name: split_by
+      table: plan_result_shared_costs
+      data_type: character varying
+      default_value: null
+      max_length: 255
+      numeric_precision: null
+      numeric_scale: null
+      is_nullable: true
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: null
+      foreign_key_column: null
+  - collection: plan_result_shared_costs
+    field: split_total
+    type: decimal
+    meta:
+      collection: plan_result_shared_costs
+      conditions: null
+      display: null
+      display_options: null
+      field: split_total
+      group: null
+      hidden: false
+      interface: input
+      note: "Everything its shares are by, such as 160 target enrollment, or every program's MTDC in cents."
+      options: null
+      readonly: true
+      required: false
+      searchable: true
+      sort: 5
+      special: null
+      translations:
+        - language: en-US
+          translation: Split total
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: split_total
+      table: plan_result_shared_costs
+      data_type: numeric
+      default_value: null
+      max_length: null
+      numeric_precision: 16
+      numeric_scale: 4
+      is_nullable: true
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: null
+      foreign_key_column: null
+  - collection: plan_result_shared_costs
+    field: calculated_as
+    type: string
+    meta:
+      collection: plan_result_shared_costs
+      conditions: null
+      display: labels
+      display_options:
+        choices:
+          - text: Entered
+            value: entered
+          - text: Quantity at a rate
+            value: quantity_at_rate
+          - text: Percent of an amount
+            value: percent_of_amount
+          - text: Share
+            value: share
+      field: calculated_as
+      group: null
+      hidden: false
+      interface: select-dropdown
+      note: "How the amount is calculated: entered by a planner, a quantity at a rate, a percent of another amount, or a share of a cost split among several."
+      options:
+        choices:
+          - text: Entered
+            value: entered
+          - text: Quantity at a rate
+            value: quantity_at_rate
+          - text: Percent of an amount
+            value: percent_of_amount
+          - text: Share
+            value: share
+      readonly: true
+      required: false
+      searchable: true
+      sort: 6
+      special: null
+      translations:
+        - language: en-US
+          translation: How it's calculated
+      validation:
+        calculated_as:
+          _in:
+            - entered
+            - quantity_at_rate
+            - percent_of_amount
+            - share
+      validation_message: "Must be one of: entered, quantity_at_rate, percent_of_amount, share."
+      width: full
+    schema:
+      name: calculated_as
+      table: plan_result_shared_costs
+      data_type: character varying
+      default_value: null
+      max_length: 255
+      numeric_precision: null
+      numeric_scale: null
+      is_nullable: true
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: null
+      foreign_key_column: null
+  - collection: plan_result_shared_costs
+    field: quantity
+    type: decimal
+    meta:
+      collection: plan_result_shared_costs
+      conditions: null
+      display: null
+      display_options: null
+      field: quantity
+      group: null
+      hidden: false
+      interface: input
+      note: "How many, such as 87.5 hours. A share holds its part of the whole's. Several parts at different rates add up their quantities, with no rate."
+      options: null
+      readonly: true
+      required: false
+      searchable: true
+      sort: 7
+      special: null
+      translations:
+        - language: en-US
+          translation: Quantity
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: quantity
+      table: plan_result_shared_costs
+      data_type: numeric
+      default_value: null
+      max_length: null
+      numeric_precision: 16
+      numeric_scale: 4
+      is_nullable: true
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: null
+      foreign_key_column: null
+  - collection: plan_result_shared_costs
+    field: quantity_unit
+    type: string
+    meta:
+      collection: plan_result_shared_costs
+      conditions: null
+      display: null
+      display_options: null
+      field: quantity_unit
+      group: null
+      hidden: false
+      interface: input
+      note: "What the quantity counts, such as hours, boat hours, boat days or enrollments."
+      options: null
+      readonly: true
+      required: false
+      searchable: true
+      sort: 8
+      special: null
+      translations:
+        - language: en-US
+          translation: Unit
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: quantity_unit
+      table: plan_result_shared_costs
+      data_type: character varying
+      default_value: null
+      max_length: 255
+      numeric_precision: null
+      numeric_scale: null
+      is_nullable: true
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: null
+      foreign_key_column: null
+  - collection: plan_result_shared_costs
+    field: unit_rate_cents
+    type: decimal
+    meta:
+      collection: plan_result_shared_costs
+      conditions: null
+      display: cents-as-dollars
+      display_options: null
+      field: unit_rate_cents
+      group: null
+      hidden: false
+      interface: input
+      note: "The rate for one unit, when every part has the same one. Empty for a blend of rates, which reads as an average. In cents: 2000 is $20.00, and 45.235 is $0.45235."
+      options: null
+      readonly: true
+      required: false
+      searchable: true
+      sort: 9
+      special: null
+      translations:
+        - language: en-US
+          translation: Rate
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: unit_rate_cents
+      table: plan_result_shared_costs
+      data_type: numeric
+      default_value: null
+      max_length: null
+      numeric_precision: 16
+      numeric_scale: 4
+      is_nullable: true
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: null
+      foreign_key_column: null
+  - collection: plan_result_shared_costs
+    field: percent_rate
+    type: decimal
+    meta:
+      collection: plan_result_shared_costs
+      conditions: null
+      display: null
+      display_options: null
+      field: percent_rate
+      group: null
+      hidden: false
+      interface: input
+      note: "For a percent of an amount, the percent. 0.062 means 6.2%."
+      options: null
+      readonly: true
+      required: false
+      searchable: true
+      sort: 10
+      special: null
+      translations:
+        - language: en-US
+          translation: Percent
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: percent_rate
+      table: plan_result_shared_costs
+      data_type: numeric
+      default_value: null
+      max_length: null
+      numeric_precision: 14
+      numeric_scale: 10
+      is_nullable: true
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: null
+      foreign_key_column: null
+  - collection: plan_result_shared_costs
+    field: percent_of_cents
+    type: integer
+    meta:
+      collection: plan_result_shared_costs
+      conditions: null
+      display: cents-as-dollars
+      display_options: null
+      field: percent_of_cents
+      group: null
+      hidden: false
+      interface: input
+      note: "For a percent of an amount, that amount. In cents: 12500 is $125.00."
+      options: null
+      readonly: true
+      required: false
+      searchable: true
+      sort: 11
+      special: null
+      translations:
+        - language: en-US
+          translation: Percent of
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: percent_of_cents
+      table: plan_result_shared_costs
+      data_type: integer
+      default_value: null
+      max_length: null
+      numeric_precision: 32
+      numeric_scale: 0
+      is_nullable: true
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: null
+      foreign_key_column: null
+  - collection: plan_result_shared_costs
+    field: percent_of
+    type: string
+    meta:
+      collection: plan_result_shared_costs
+      conditions: null
+      display: null
+      display_options: null
+      field: percent_of
+      group: null
+      hidden: false
+      interface: input
+      note: "What the amount a percent is of is, such as wages or revenue."
+      options: null
+      readonly: true
+      required: false
+      searchable: true
+      sort: 12
+      special: null
+      translations:
+        - language: en-US
+          translation: Percent of what
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: percent_of
+      table: plan_result_shared_costs
+      data_type: character varying
+      default_value: null
+      max_length: 255
+      numeric_precision: null
+      numeric_scale: null
+      is_nullable: true
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: null
+      foreign_key_column: null
+  - collection: plan_result_shared_costs
+    field: shared_cost_id
+    type: uuid
+    meta:
+      collection: plan_result_shared_costs
+      conditions: null
+      display: related-values
+      display_options:
+        template: "{{name}}"
+      field: shared_cost_id
+      group: null
+      hidden: false
+      interface: select-dropdown-m2o
+      note: "For a share, the cost it's a share of."
+      options: null
+      readonly: true
+      required: false
+      searchable: true
+      sort: 13
+      special:
+        - m2o
+      translations:
+        - language: en-US
+          translation: Shared cost
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: shared_cost_id
+      table: plan_result_shared_costs
+      data_type: uuid
+      default_value: null
+      max_length: null
+      numeric_precision: null
+      numeric_scale: null
+      is_nullable: true
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: plan_result_shared_costs
+      foreign_key_column: id
+  - collection: plan_result_shared_costs
+    field: position_result_id
+    type: uuid
+    meta:
+      collection: plan_result_shared_costs
+      conditions: null
+      display: related-values
+      display_options:
+        template: "{{name}}"
+      field: position_result_id
+      group: null
+      hidden: false
+      interface: select-dropdown-m2o
+      note: "For a share of a salary, the position whose salary it is."
+      options: null
+      readonly: true
+      required: false
+      searchable: true
+      sort: 14
+      special:
+        - m2o
+      translations:
+        - language: en-US
+          translation: Position
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: position_result_id
+      table: plan_result_shared_costs
+      data_type: uuid
+      default_value: null
+      max_length: null
+      numeric_precision: null
+      numeric_scale: null
+      is_nullable: true
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: plan_result_positions
+      foreign_key_column: id
+  - collection: plan_result_shared_costs
+    field: bonus_program_id
+    type: uuid
+    meta:
+      collection: plan_result_shared_costs
+      conditions: null
+      display: related-values
+      display_options:
+        template: "{{bonus_id.name}} · {{bonus_id.term_name}}"
+      field: bonus_program_id
+      group: null
+      hidden: false
+      interface: select-dropdown-m2o
+      note: "For a bonus base's shared costs, the program whose shared costs they are."
+      options: null
+      readonly: true
+      required: false
+      searchable: true
+      sort: 15
+      special:
+        - m2o
+      translations:
+        - language: en-US
+          translation: Bonus program
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: bonus_program_id
+      table: plan_result_shared_costs
+      data_type: uuid
+      default_value: null
+      max_length: null
+      numeric_precision: null
+      numeric_scale: null
+      is_nullable: true
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: plan_result_bonus_programs
+      foreign_key_column: id
+  - collection: plan_result_shared_costs
+    field: share_percent
+    type: decimal
+    meta:
+      collection: plan_result_shared_costs
+      conditions: null
+      display: null
+      display_options: null
+      field: share_percent
+      group: null
+      hidden: false
+      interface: input
+      note: "For a share, its share of the whole. 0.125 means 12.5%."
+      options: null
+      readonly: true
+      required: false
+      searchable: true
+      sort: 16
+      special: null
+      translations:
+        - language: en-US
+          translation: Share
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: share_percent
+      table: plan_result_shared_costs
+      data_type: numeric
+      default_value: null
+      max_length: null
+      numeric_precision: 14
+      numeric_scale: 10
+      is_nullable: true
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: null
+      foreign_key_column: null
+  - collection: plan_result_shared_costs
+    field: share_basis
+    type: decimal
+    meta:
+      collection: plan_result_shared_costs
+      conditions: null
+      display: null
+      display_options: null
+      field: share_basis
+      group: null
+      hidden: false
+      interface: input
+      note: "For a share, what its share is by, such as 20 target enrollment, or an MTDC in cents."
+      options: null
+      readonly: true
+      required: false
+      searchable: true
+      sort: 17
+      special: null
+      translations:
+        - language: en-US
+          translation: Share by
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: share_basis
+      table: plan_result_shared_costs
+      data_type: numeric
+      default_value: null
+      max_length: null
+      numeric_precision: 16
+      numeric_scale: 4
+      is_nullable: true
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: null
+      foreign_key_column: null
+  - collection: plan_result_shared_costs
+    field: rounding_cents
+    type: integer
+    meta:
+      collection: plan_result_shared_costs
+      conditions: null
+      display: cents-as-dollars
+      display_options: null
+      field: rounding_cents
+      group: null
+      hidden: false
+      interface: input
+      note: "How far the amount is from what its values give, from rounding to the cent. In cents: 1 is $0.01."
+      options: null
+      readonly: true
+      required: false
+      searchable: true
+      sort: 18
+      special: null
+      translations:
+        - language: en-US
+          translation: Rounding
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: rounding_cents
+      table: plan_result_shared_costs
+      data_type: integer
+      default_value: null
+      max_length: null
+      numeric_precision: 32
+      numeric_scale: 0
+      is_nullable: true
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: null
+      foreign_key_column: null
+  - collection: plan_result_shared_costs
+    field: financial_plan_id
+    type: uuid
+    meta:
+      collection: plan_result_shared_costs
+      conditions: null
+      display: related-values
+      display_options:
+        template: "{{name}}"
+      field: financial_plan_id
+      group: null
+      hidden: false
+      interface: select-dropdown-m2o
+      note: "The Financial Plan these results are for."
+      options: null
+      readonly: true
+      required: true
+      searchable: true
+      sort: 19
+      special:
+        - m2o
+      translations:
+        - language: en-US
+          translation: Financial Plan
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: financial_plan_id
+      table: plan_result_shared_costs
+      data_type: uuid
+      default_value: null
+      max_length: null
+      numeric_precision: null
+      numeric_scale: null
+      is_nullable: false
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: financial_plans
+      foreign_key_column: id
+  - collection: plan_result_shared_costs
+    field: plan_id
+    type: uuid
+    meta:
+      collection: plan_result_shared_costs
+      conditions: null
+      display: related-values
+      display_options:
+        template: "{{kind}} {{program_area_id.name}}"
+      field: plan_id
+      group: null
+      hidden: false
+      interface: select-dropdown-m2o
+      note: "The plan it's charged in."
+      options: null
+      readonly: true
+      required: false
+      searchable: true
+      sort: 20
+      special:
+        - m2o
+      translations:
+        - language: en-US
+          translation: Plan
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: plan_id
+      table: plan_result_shared_costs
       data_type: uuid
       default_value: null
       max_length: null
@@ -15253,6 +17393,69 @@ relations:
       constraint_name: plan_result_lines_plan_id_foreign
       on_update: NO ACTION
       on_delete: CASCADE
+  - collection: plan_result_lines
+    field: shared_cost_id
+    related_collection: plan_result_shared_costs
+    meta:
+      junction_field: null
+      many_collection: plan_result_lines
+      many_field: shared_cost_id
+      one_allowed_collections: null
+      one_collection: plan_result_shared_costs
+      one_collection_field: null
+      one_deselect_action: nullify
+      one_field: null
+      sort_field: null
+    schema:
+      table: plan_result_lines
+      column: shared_cost_id
+      foreign_key_table: plan_result_shared_costs
+      foreign_key_column: id
+      constraint_name: plan_result_lines_shared_cost_id_foreign
+      on_update: NO ACTION
+      on_delete: CASCADE
+  - collection: plan_result_lines
+    field: position_result_id
+    related_collection: plan_result_positions
+    meta:
+      junction_field: null
+      many_collection: plan_result_lines
+      many_field: position_result_id
+      one_allowed_collections: null
+      one_collection: plan_result_positions
+      one_collection_field: null
+      one_deselect_action: nullify
+      one_field: null
+      sort_field: null
+    schema:
+      table: plan_result_lines
+      column: position_result_id
+      foreign_key_table: plan_result_positions
+      foreign_key_column: id
+      constraint_name: plan_result_lines_position_result_id_foreign
+      on_update: NO ACTION
+      on_delete: CASCADE
+  - collection: plan_result_lines
+    field: bonus_program_id
+    related_collection: plan_result_bonus_programs
+    meta:
+      junction_field: null
+      many_collection: plan_result_lines
+      many_field: bonus_program_id
+      one_allowed_collections: null
+      one_collection: plan_result_bonus_programs
+      one_collection_field: null
+      one_deselect_action: nullify
+      one_field: null
+      sort_field: null
+    schema:
+      table: plan_result_lines
+      column: bonus_program_id
+      foreign_key_table: plan_result_bonus_programs
+      foreign_key_column: id
+      constraint_name: plan_result_lines_bonus_program_id_foreign
+      on_update: NO ACTION
+      on_delete: CASCADE
   - collection: plan_result_pnl
     field: financial_plan_id
     related_collection: financial_plans
@@ -15482,6 +17685,153 @@ relations:
       foreign_key_table: plans
       foreign_key_column: id
       constraint_name: plan_result_bonus_lines_plan_id_foreign
+      on_update: NO ACTION
+      on_delete: CASCADE
+  - collection: plan_result_bonus_lines
+    field: shared_cost_id
+    related_collection: plan_result_shared_costs
+    meta:
+      junction_field: null
+      many_collection: plan_result_bonus_lines
+      many_field: shared_cost_id
+      one_allowed_collections: null
+      one_collection: plan_result_shared_costs
+      one_collection_field: null
+      one_deselect_action: nullify
+      one_field: null
+      sort_field: null
+    schema:
+      table: plan_result_bonus_lines
+      column: shared_cost_id
+      foreign_key_table: plan_result_shared_costs
+      foreign_key_column: id
+      constraint_name: plan_result_bonus_lines_shared_cost_id_foreign
+      on_update: NO ACTION
+      on_delete: CASCADE
+  - collection: plan_result_bonus_lines
+    field: bonus_program_id
+    related_collection: plan_result_bonus_programs
+    meta:
+      junction_field: null
+      many_collection: plan_result_bonus_lines
+      many_field: bonus_program_id
+      one_allowed_collections: null
+      one_collection: plan_result_bonus_programs
+      one_collection_field: null
+      one_deselect_action: nullify
+      one_field: null
+      sort_field: null
+    schema:
+      table: plan_result_bonus_lines
+      column: bonus_program_id
+      foreign_key_table: plan_result_bonus_programs
+      foreign_key_column: id
+      constraint_name: plan_result_bonus_lines_bonus_program_id_foreign
+      on_update: NO ACTION
+      on_delete: CASCADE
+  - collection: plan_result_shared_costs
+    field: shared_cost_id
+    related_collection: plan_result_shared_costs
+    meta:
+      junction_field: null
+      many_collection: plan_result_shared_costs
+      many_field: shared_cost_id
+      one_allowed_collections: null
+      one_collection: plan_result_shared_costs
+      one_collection_field: null
+      one_deselect_action: nullify
+      one_field: null
+      sort_field: null
+    schema:
+      table: plan_result_shared_costs
+      column: shared_cost_id
+      foreign_key_table: plan_result_shared_costs
+      foreign_key_column: id
+      constraint_name: plan_result_shared_costs_shared_cost_id_foreign
+      on_update: NO ACTION
+      on_delete: CASCADE
+  - collection: plan_result_shared_costs
+    field: position_result_id
+    related_collection: plan_result_positions
+    meta:
+      junction_field: null
+      many_collection: plan_result_shared_costs
+      many_field: position_result_id
+      one_allowed_collections: null
+      one_collection: plan_result_positions
+      one_collection_field: null
+      one_deselect_action: nullify
+      one_field: null
+      sort_field: null
+    schema:
+      table: plan_result_shared_costs
+      column: position_result_id
+      foreign_key_table: plan_result_positions
+      foreign_key_column: id
+      constraint_name: plan_result_shared_costs_position_result_id_foreign
+      on_update: NO ACTION
+      on_delete: CASCADE
+  - collection: plan_result_shared_costs
+    field: bonus_program_id
+    related_collection: plan_result_bonus_programs
+    meta:
+      junction_field: null
+      many_collection: plan_result_shared_costs
+      many_field: bonus_program_id
+      one_allowed_collections: null
+      one_collection: plan_result_bonus_programs
+      one_collection_field: null
+      one_deselect_action: nullify
+      one_field: null
+      sort_field: null
+    schema:
+      table: plan_result_shared_costs
+      column: bonus_program_id
+      foreign_key_table: plan_result_bonus_programs
+      foreign_key_column: id
+      constraint_name: plan_result_shared_costs_bonus_program_id_foreign
+      on_update: NO ACTION
+      on_delete: CASCADE
+  - collection: plan_result_shared_costs
+    field: financial_plan_id
+    related_collection: financial_plans
+    meta:
+      junction_field: null
+      many_collection: plan_result_shared_costs
+      many_field: financial_plan_id
+      one_allowed_collections: null
+      one_collection: financial_plans
+      one_collection_field: null
+      one_deselect_action: nullify
+      one_field: null
+      sort_field: null
+    schema:
+      table: plan_result_shared_costs
+      column: financial_plan_id
+      foreign_key_table: financial_plans
+      foreign_key_column: id
+      constraint_name: plan_result_shared_costs_financial_plan_id_foreign
+      on_update: NO ACTION
+      on_delete: CASCADE
+  - collection: plan_result_shared_costs
+    field: plan_id
+    related_collection: plans
+    meta:
+      junction_field: null
+      many_collection: plan_result_shared_costs
+      many_field: plan_id
+      one_allowed_collections: null
+      one_collection: plans
+      one_collection_field: null
+      one_deselect_action: nullify
+      one_field: null
+      sort_field: null
+    schema:
+      table: plan_result_shared_costs
+      column: plan_id
+      foreign_key_table: plans
+      foreign_key_column: id
+      constraint_name: plan_result_shared_costs_plan_id_foreign
       on_update: NO ACTION
       on_delete: CASCADE
   - collection: plan_result_positions

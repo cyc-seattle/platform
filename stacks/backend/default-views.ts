@@ -385,6 +385,11 @@ export const defaultViews: DefaultView[] = [
     fields: ["bonus_id", "line_id", "counted_cents", "financial_plan_id"],
   },
   {
+    collection: "plan_result_shared_costs",
+    sort: ["financial_plan_id.name", "name"],
+    fields: ["name", "amount_cents", "split_by", "financial_plan_id"],
+  },
+  {
     collection: "plan_result_capital",
     sort: ["financial_plan_id.name", "rank"],
     fields: ["rank", "name", "amount_cents", "running_cents", "funded", "financial_plan_id"],

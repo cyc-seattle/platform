@@ -3,6 +3,7 @@ import type { CostCenterBooker } from "./lines.ts";
 import type { SalariedCoaching } from "./staffing.ts";
 import { count, money, splitTerms, termCents, termSteps, type Term } from "./explain.ts";
 import type { CostCenterType, Id, PlanSalariedBooking } from "./types.ts";
+import { entered, shareOf } from "./values.ts";
 
 /** Where a position's salary went, by position id, for its summary. */
 export interface PositionCharges {
@@ -12,7 +13,7 @@ export interface PositionCharges {
   booking_cents: number;
   /** Each booking's charge, with its product's, program area's or pool's name. */
   bookings: { name: string; cents: number; steps: string[] }[];
-  /** How the coaching charge is calculated. */
+  /** How each offering's and area's coaching charge is calculated. */
   coaching_steps: string[];
   /** Its coaching hours and booked hours: the hours its salary pays for. */
   allocated_hours: number;
@@ -34,9 +35,8 @@ function costCenterOf(b: PlanSalariedBooking): { type: CostCenterType; key: Id }
 /**
  * Charges each salaried position's salary to what its hours are allocated to: the offerings it coaches on salary, the
  * program areas of blocks with no offerings it works, and the products, program areas and pools its hours are booked
- * to. Each gets salary × its hours ÷ all of them, so the charges add up to the salary. Its coaching share is then split
- * among the offerings and areas it coached by their hours. A position with no hours allocated stays on the
- * organization, with an error.
+ * to. Each, every offering and area it coached included, gets salary × its hours ÷ all of them, so the charges add up
+ * to the salary. A position with no hours allocated stays on the organization, with an error.
  */
 export function bookSalaries(
   ctx: Context,
@@ -116,59 +116,53 @@ export function bookSalaries(
         function: ctx.functionFor(account, null, "org"),
         line_key: `salary:${position.id}:unallocated`,
         line_name: `${position.name}: salary`,
-        terms: [{ key: `salary:${position.id}:unallocated`, formula: { times: [money(salary, "salary")] } }],
+        terms: [
+          {
+            key: `salary:${position.id}:unallocated`,
+            formula: { times: [money(salary, "salary")] },
+            how: entered(),
+          },
+        ],
         wages: true,
         paid_hours: 0,
       });
       continue;
     }
 
+    // One split, so every share is its hours' share of the salary (cyc-seattle/platform#554). Each holds its hours, so
+    // salary lines add up to hours at an average rate.
+    const salaryHow = { ...entered(), quantity: allHours, quantity_unit: "hours" };
     const share = (key: string, hours: number): Term => ({
       key,
       formula: {
         times: [money(salary, "salary"), count(hours, "hours")],
         per: [count(allHours, "hours allocated")],
       },
+      how: shareOf({ position_id: position.id }, salaryHow, salary, hours, allHours),
     });
     const shares = splitTerms(salary, [
-      ...(coachingHours > 0 ? [share(`salary:${position.id}:coaching`, coachingHours)] : []),
+      ...coachedHours.map((c) => share(`salary:${position.id}:coaching`, c.hours)),
       ...bookings.map((b) => share(`salary:${position.id}:${b.type}:${b.booking.id}`, b.booking.hours)),
     ]);
-    const coachingTerm = coachingHours > 0 ? shares[0]! : null;
-    const bookingTerms = coachingTerm === null ? shares : shares.slice(1);
+    const coachingTerms = shares.slice(0, coachedHours.length);
+    const bookingTerms = shares.slice(coachedHours.length);
 
-    const coachingCents = coachingTerm === null ? 0 : termCents(coachingTerm);
-    const coachingSteps = coachingTerm === null ? [] : termSteps(coachingTerm, coachingCents);
-    if (coachingTerm !== null && coachingCents !== 0) {
-      const offeringShares =
-        coachedHours.length === 1
-          ? [coachingTerm]
-          : splitTerms(
-              coachingCents,
-              coachedHours.map(({ hours }) => ({
-                key: `salary:${position.id}:coaching`,
-                formula: {
-                  times: [money(coachingCents, "coaching"), count(hours, "hours")],
-                  per: [count(coachingHours, "hours")],
-                },
-                detail: coachingSteps,
-              })),
-            );
-      offeringShares.forEach((term, i) => {
-        const { type, key, hours } = coachedHours[i]!;
-        booker.add({
-          cost_center_type: type,
-          cost_center_id: key,
-          account_id: account,
-          function: ctx.functionFor(account, null, type),
-          line_key: `salary:${position.id}:coaching`,
-          line_name: `${position.name}: coaching`,
-          terms: [term],
-          wages: true,
-          paid_hours: hours,
-        });
+    const coachingCents = coachingTerms.reduce((t, term) => t + termCents(term), 0);
+    const coachingSteps = coachingTerms.flatMap((term) => termSteps(term));
+    coachingTerms.forEach((term, i) => {
+      const { type, key, hours } = coachedHours[i]!;
+      booker.add({
+        cost_center_type: type,
+        cost_center_id: key,
+        account_id: account,
+        function: ctx.functionFor(account, null, type),
+        line_key: `salary:${position.id}:coaching`,
+        line_name: `${position.name}: coaching`,
+        terms: [term],
+        wages: true,
+        paid_hours: hours,
       });
-    }
+    });
 
     const booked: PositionCharges["bookings"] = [];
     bookings.forEach(({ booking, type, key }, i) => {

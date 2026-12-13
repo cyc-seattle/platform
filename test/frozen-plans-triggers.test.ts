@@ -1430,6 +1430,52 @@ describe("working out a Financial Plan's results", { timeout: 30_000 }, () => {
     expect(lines.some((l) => l["counted_cents"] === 40_000)).toBe(true);
   });
 
+  it("writes the values each line is calculated from, and links each share to its whole", async () => {
+    const db = await database(config(false));
+    const { draftSet, draftOffering, draftOperations, area, product, w } = await draft(db, 2814);
+    const revenue = await w.insert("accounts", { number: "4100", name: "Programs", type: "revenue" });
+    const wages = await w.insert("accounts", { number: "7210", name: "Wages", type: "expense" });
+    await db.query(`UPDATE program_areas SET revenue_account_id = $1 WHERE id = $2`, [revenue, area]);
+    expect(
+      await w.update("plan_offerings", draftOffering, { target_enrollment: 4, price_cents: 10_000 }),
+    ).toBeUndefined();
+    const owner = await w.insert("plan_bonus_owners", {
+      plan_id: draftOperations,
+      role_name: "Director",
+      account_id: wages,
+    });
+    await w.insert("plan_bonus_owner_products", {
+      plan_id: draftOperations,
+      bonus_owner_id: owner,
+      product_id: product,
+      bonus_rate: 0.1,
+      shared_cost_rate: 0,
+    });
+    expect(await writeDraftResults(config(false), knexOver(db), draftSet, engine)).toBe(true);
+    const { rows: lines } = await db.query<Values>(
+      `SELECT line_name, line_kind, calculated_as, quantity::float, quantity_unit, unit_rate_cents::float,
+           share_percent::float, bonus_program_id
+         FROM plan_result_lines WHERE financial_plan_id = $1 ORDER BY line_name`,
+      [draftSet],
+    );
+    expect(lines).toContainEqual({
+      line_name: "Revenue",
+      line_kind: "revenue",
+      calculated_as: "quantity_at_rate",
+      quantity: 4,
+      quantity_unit: "enrollments",
+      unit_rate_cents: 10_000,
+      share_percent: null,
+      bonus_program_id: null,
+    });
+    const bonus = lines.find((l) => l["line_name"] === "Bonus: Director")!;
+    const { rows: programs } = await db.query<Values>(
+      `SELECT id FROM plan_result_bonus_programs WHERE financial_plan_id = $1`,
+      [draftSet],
+    );
+    expect(bonus).toMatchObject({ calculated_as: "share", share_percent: 1, bonus_program_id: programs[0]!["id"] });
+  });
+
   it("names an offering by its planned session, after its own product, when it has no catalog offering", async () => {
     const db = await database(config(false));
     const { draftSet, draftOffering, w } = await draft(db, 2812);

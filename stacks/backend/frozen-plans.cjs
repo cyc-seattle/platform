@@ -845,6 +845,34 @@ async function loadPlan(config, db, set, plans) {
 }
 
 /**
+ * A share's values, with the whole it names as the engine's output names it, by index or position, which `calculate`
+ * turns into the row's link (cyc-seattle/platform#554).
+ */
+function shareFields(how) {
+  const whole = how?.calculated_as === "share" ? how.whole : null;
+  return {
+    whole: whole ?? null,
+    share_percent: whole ? how.share_percent : null,
+    share_basis: whole ? how.share_basis : null,
+    rounding_cents: how && how.rounding_cents !== 0 ? how.rounding_cents : null,
+  };
+}
+
+/** The values an amount is calculated from, as a line or shared cost stores them. */
+function howFields(how) {
+  return {
+    calculated_as: how?.calculated_as ?? null,
+    quantity: how?.quantity ?? null,
+    quantity_unit: how?.quantity_unit ?? null,
+    unit_rate_cents: how?.unit_rate_cents ?? null,
+    percent_rate: how?.percent_rate ?? null,
+    percent_of_cents: how?.percent_of_cents ?? null,
+    percent_of: how?.percent_of ?? null,
+    ...shareFields(how),
+  };
+}
+
+/**
  * The engine's results for `data`, as rows. Each line and P&L row names `owner`, the plan that
  * holds what it's charged to: an offering's plan, an area's plan for its products and the area,
  * and the Operations Plan for the rest.
@@ -894,6 +922,14 @@ function resultRows(data, out, operations) {
     })[type]?.() ?? "Organization";
   const totals = out.organization;
   return {
+    plan_result_shared_costs: (out.shared_costs ?? []).map((c) => ({
+      owner: ownerOf(c.cost_center_type, c.cost_center_id),
+      name: c.name,
+      amount_cents: c.amount_cents,
+      ...howFields(c.how),
+      split_by: c.split_by,
+      split_total: c.split_total,
+    })),
     plan_result_lines: out.lines.map((l) => ({
       owner: ownerOf(l.cost_center_type, l.cost_center_id),
       cost_center_type: l.cost_center_type,
@@ -906,6 +942,8 @@ function resultRows(data, out, operations) {
       line_name: l.line_name,
       explanation: l.explanation,
       pool_id: l.pool_id ?? null,
+      line_kind: l.line_kind,
+      ...howFields(l.how),
     })),
     plan_result_pnl: out.pnl.map((p) => ({
       owner: ownerOf(p.level, p.subject_id),
@@ -925,6 +963,11 @@ function resultRows(data, out, operations) {
       revenue_explanation: p.revenue_explanation ?? null,
       expense_explanation: p.expense_explanation ?? null,
       breakeven_explanation: p.breakeven_explanation ?? null,
+      indirect_share_percent: p.indirect_share_percent ?? null,
+      breakeven_revenue_cents: p.breakeven_revenue_cents ?? null,
+      breakeven_costs_cents: p.breakeven_costs_cents ?? null,
+      short_revenue_cents: p.short_revenue_cents ?? null,
+      short_costs_cents: p.short_costs_cents ?? null,
       ...termOf(p.term_id),
     })),
     plan_result_positions: out.positions.map((p) => ({
@@ -968,6 +1011,8 @@ function resultRows(data, out, operations) {
       bonus_cents: p.bonus_cents,
       shared_explanation: p.shared_explanation,
       bonus_explanation: p.bonus_explanation,
+      share_percent: p.share_percent ?? null,
+      rounding_cents: p.rounding_cents ? p.rounding_cents : null,
     })),
     plan_result_bonus_lines: (out.bonus_lines ?? []).map((b) => ({
       owner: owners.get(out.bonuses[b.bonus_index]?.bonus_owner_id),
@@ -977,6 +1022,8 @@ function resultRows(data, out, operations) {
       counted_cents: b.counted_cents,
       counted_explanation: b.counted_explanation ?? null,
       left_out_explanation: b.left_out_explanation ?? null,
+      left_out_reason: b.left_out_reason ?? null,
+      ...shareFields(b.how ?? null),
     })),
     plan_result_capital: out.capital.map((c) => ({
       rank: c.rank,
@@ -1039,21 +1086,38 @@ async function calculate(config, db, set, engine, timing = {}) {
   timing.engine = performance.now() - started;
   const row = (fields) => ({ id: crypto.randomUUID(), financial_plan_id: set.id, ...withoutOwner(fields) });
   const owned = (fields) => ({ ...row(fields), plan_id: fields.owner ?? null });
-  const lines = all.plan_result_lines.map(owned);
+  const positions = all.plan_result_positions.map(row);
   const bonuses = all.plan_result_bonuses.map(owned);
   // A bonus's programs and lines name their bonus and line by index in the engine's output, so they get those rows' ids.
   const bonusOf = ({ bonus_index, ...fields }) => ({ ...owned(fields), bonus_id: bonuses[bonus_index].id });
-  // In insert order: a bonus's programs and lines after the bonuses and lines they name.
+  const programs = all.plan_result_bonus_programs.map(bonusOf);
+  // A share names its whole by index or position, so it gets that row's id. A whole always comes before its shares.
+  const sharedIds = all.plan_result_shared_costs.map(() => crypto.randomUUID());
+  const positionIds = new Map(positions.map((p) => [p.position_id, p.id]));
+  const linked = ({ whole, ...fields }) => ({
+    ...fields,
+    shared_cost_id: whole != null && "shared_cost_index" in whole ? sharedIds[whole.shared_cost_index] : null,
+    position_result_id: whole != null && "position_id" in whole ? (positionIds.get(whole.position_id) ?? null) : null,
+    bonus_program_id: whole != null && "bonus_program_index" in whole ? programs[whole.bonus_program_index].id : null,
+  });
+  const lines = all.plan_result_lines.map((fields) => linked(owned(fields)));
+  // In insert order: each row after the rows it names.
   const rows = {
+    plan_result_positions: positions,
+    plan_result_bonuses: bonuses,
+    plan_result_bonus_programs: programs,
+    plan_result_shared_costs: all.plan_result_shared_costs.map((fields, i) => ({
+      ...linked(owned(fields)),
+      id: sharedIds[i],
+    })),
     plan_result_lines: lines,
     plan_result_pnl: all.plan_result_pnl.map(owned),
-    plan_result_positions: all.plan_result_positions.map(row),
-    plan_result_bonuses: bonuses,
-    plan_result_bonus_programs: all.plan_result_bonus_programs.map(bonusOf),
-    plan_result_bonus_lines: all.plan_result_bonus_lines.map(({ line_index, ...fields }) => ({
-      ...bonusOf(fields),
-      line_id: line_index === null ? null : lines[line_index].id,
-    })),
+    plan_result_bonus_lines: all.plan_result_bonus_lines.map(({ line_index, ...fields }) => {
+      // A bonus base's share is of a shared cost or a bonus program's shared costs, never a salary.
+      const share = linked(bonusOf(fields));
+      delete share.position_result_id;
+      return { ...share, line_id: line_index === null ? null : lines[line_index].id };
+    }),
     plan_result_capital: all.plan_result_capital.map(row),
     plan_result_warnings: all.plan_result_warnings.map(owned),
   };

@@ -1,4 +1,4 @@
-import type { Context, EntryInput, WarningScope } from "./context.ts";
+import { addSharedCost, type Context, type EntryInput, type WarningScope } from "./context.ts";
 import type { CostCenterBooker } from "./lines.ts";
 import { count, explainTerms, mergeTerms, money, splitTerms, termCents, termSteps, type Term } from "./explain.ts";
 import { activityName, AROUND, type ScheduledActivity } from "./activities.ts";
@@ -16,6 +16,7 @@ import type {
 } from "./types.ts";
 import { dayOf, daysOf, nextDay, timesOf } from "./dates.ts";
 import { termName } from "./names.ts";
+import { atRate, entered, mergeHows, settledAt, shareOf } from "./values.ts";
 
 /** Hours a salaried position coached, on an offering or, in a block with none, its program area. */
 export interface SalariedCoaching {
@@ -560,7 +561,14 @@ export class Staffing {
     };
     const own = block.activity.offering;
     if (own !== null) {
-      this.ctx.book({ ...input, cost_center_id: own.id, line_key: `${line}:${own.id}`, terms, paid_hours: paidHours });
+      this.ctx.book({
+        ...input,
+        cost_center_id: own.id,
+        line_key: `${line}:${own.id}`,
+        line_kind: line,
+        terms,
+        paid_hours: paidHours,
+      });
       return;
     }
     const weights = new Map<Id, number>();
@@ -586,7 +594,7 @@ export class Staffing {
 
   /**
    * Splits each line of shared activities' costs among the offerings that share them, by target enrollment, or evenly
-   * when none has any, with the rounding on the last. A program area's line goes to the booker, which divides it among
+   * when none has any, rounded as `splitTerms` rounds. A program area's line goes to the booker, which divides it among
    * the area's offerings by MTDC.
    */
   private bookShared(): void {
@@ -608,6 +616,16 @@ export class Staffing {
       const detail = explainTerms(merged);
       const offerings = [...weights.keys()];
       const enrolled = sum(weights.values());
+      const whole = addSharedCost(this.ctx, {
+        name: input.line_name,
+        amount_cents: total,
+        how: settledAt(mergeHows(merged.map((term) => term.how!)), total),
+        split_by: enrolled > 0 ? "target_enrollment" : "evenly",
+        split_total: enrolled > 0 ? enrolled : offerings.length,
+        cost_center_type: "offering",
+        cost_center_id: offerings[0] ?? null,
+      });
+      const wholeHow = this.ctx.sharedCosts[whole]!.how;
       const shares = splitTerms(
         total,
         offerings.map((o) => ({
@@ -620,6 +638,13 @@ export class Staffing {
                 }
               : { times: [money(total, "shared activities")], per: [count(offerings.length, "offerings")] },
           detail,
+          how: shareOf(
+            { shared_cost_index: whole },
+            wholeHow,
+            total,
+            enrolled > 0 ? weights.get(o)! : 1,
+            enrolled > 0 ? enrolled : offerings.length,
+          ),
         })),
       );
       shares.forEach((term, i) => {
@@ -628,6 +653,7 @@ export class Staffing {
           ...input,
           cost_center_id: o,
           line_key: `${input.line_key}:${o}`,
+          line_kind: input.line_key,
           terms: [term],
           paid_hours: hours * (enrolled > 0 ? weights.get(o)! / enrolled : 1 / offerings.length),
         });
@@ -663,6 +689,7 @@ export class Staffing {
           key: line,
           formula: { times: [count(most, `${name} days`), money(rate.per_day_cents)] },
           adds: 0,
+          how: atRate(most, "boat days", rate.per_day_cents),
         };
         const total = sum(uses.map((u) => u.n));
         const account = ctx.costAccount("resources");
@@ -672,6 +699,20 @@ export class Staffing {
         }
         // Activities using the provider's boats of the class that day share their cost by how many each uses.
         const dayCents = termCents(day);
+        const first = uses[0]!.block;
+        const whole = addSharedCost(ctx, {
+          name: `${lineName} on ${dayOf(list[0]!.date)}`,
+          amount_cents: dayCents,
+          how: settledAt(day.how!, dayCents),
+          split_by: "boats",
+          split_total: total,
+          ...(first.area !== null
+            ? { cost_center_type: "program_area" as const, cost_center_id: first.area }
+            : {
+                cost_center_type: "offering" as const,
+                cost_center_id: first.activity.offering?.id ?? first.members[0]?.offering?.id ?? null,
+              }),
+        });
         const shares = splitTerms(
           dayCents,
           uses.map(({ n }) => ({
@@ -681,6 +722,7 @@ export class Staffing {
               per: [count(total, `${pluralOf(name)} out`)],
             },
             detail: termSteps(day, dayCents),
+            how: shareOf({ shared_cost_index: whole }, ctx.sharedCosts[whole]!.how, dayCents, n, total),
           })),
         );
         uses.forEach(({ block }, i) =>
@@ -1163,6 +1205,7 @@ export class Staffing {
                 key: `position:${position.id}`,
                 formula: { times: [count(hours, `${position.name} hours`), money(rate!)] },
                 adds: 0,
+                how: atRate(hours, "hours", rate!),
               });
               paid += hours;
             }
@@ -1226,6 +1269,7 @@ export class Staffing {
               times: [count(s.count * paidHours, `${levelNames.get(s.staff_level_id!) ?? "staff"} hours`), money(rate)],
             },
             adds: 0,
+            how: atRate(s.count * paidHours, "hours", rate),
           });
           paid += s.count * paidHours;
         }
@@ -1254,6 +1298,7 @@ export class Staffing {
                 ],
               },
               adds: 0,
+              how: atRate(b.ours * waterHours, "boat hours", upkeep),
             },
           ],
           `boats:${b.boat_class_id}`,
@@ -1336,10 +1381,12 @@ export class Staffing {
               key: `cost:${cost.id}`,
               formula: { times: [money(cost.amount_cents!)] },
               named: `${cost.name} on ${dayOf(block.date)}`,
+              how: entered(),
             }
           : {
               key: `cost:${cost.id}`,
               formula: { times: [count(cost.quantity ?? 1, rate.unit), money(rate.amount_cents, rate.name)] },
+              how: atRate(cost.quantity ?? 1, rate.unit, rate.amount_cents),
             };
       this.book(block, rate?.account_id ?? cost.account_id!, [term], `costs:${cost.name}`, cost.name);
     }
