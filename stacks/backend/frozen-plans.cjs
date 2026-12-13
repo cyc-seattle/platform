@@ -955,6 +955,28 @@ function resultRows(data, out, operations) {
       bonus_owner_id: b.bonus_owner_id,
       program_area_id: b.program_area_id,
     })),
+    plan_result_bonus_programs: (out.bonus_programs ?? []).map((p) => ({
+      owner: owners.get(out.bonuses[p.bonus_index]?.bonus_owner_id),
+      bonus_index: p.bonus_index,
+      product_id: p.product_id,
+      revenue_cents: p.revenue_cents,
+      direct_cents: p.direct_cents,
+      bonus_mtdc_cents: p.bonus_mtdc_cents,
+      shared_cost_rate: p.shared_cost_rate,
+      shared_cents: p.shared_cents,
+      base_cents: p.base_cents,
+      bonus_cents: p.bonus_cents,
+      shared_explanation: p.shared_explanation,
+      bonus_explanation: p.bonus_explanation,
+    })),
+    plan_result_bonus_lines: (out.bonus_lines ?? []).map((b) => ({
+      owner: owners.get(out.bonuses[b.bonus_index]?.bonus_owner_id),
+      bonus_index: b.bonus_index,
+      line_index: b.line_index,
+      counted_cents: b.counted_cents,
+      counted_explanation: b.counted_explanation ?? null,
+      left_out_explanation: b.left_out_explanation ?? null,
+    })),
     plan_result_capital: out.capital.map((c) => ({
       rank: c.rank,
       item_id: c.item_id,
@@ -1016,11 +1038,21 @@ async function calculate(config, db, set, engine, timing = {}) {
   timing.engine = performance.now() - started;
   const row = (fields) => ({ id: crypto.randomUUID(), financial_plan_id: set.id, ...withoutOwner(fields) });
   const owned = (fields) => ({ ...row(fields), plan_id: fields.owner ?? null });
+  const lines = all.plan_result_lines.map(owned);
+  const bonuses = all.plan_result_bonuses.map(owned);
+  // A bonus's programs and lines name their bonus and line by index in the engine's output, so they get those rows' ids.
+  const bonusOf = ({ bonus_index, ...fields }) => ({ ...owned(fields), bonus_id: bonuses[bonus_index].id });
+  // In insert order: a bonus's programs and lines after the bonuses and lines they name.
   const rows = {
-    plan_result_lines: all.plan_result_lines.map(owned),
+    plan_result_lines: lines,
     plan_result_pnl: all.plan_result_pnl.map(owned),
     plan_result_positions: all.plan_result_positions.map(row),
-    plan_result_bonuses: all.plan_result_bonuses.map(owned),
+    plan_result_bonuses: bonuses,
+    plan_result_bonus_programs: all.plan_result_bonus_programs.map(bonusOf),
+    plan_result_bonus_lines: all.plan_result_bonus_lines.map(({ line_index, ...fields }) => ({
+      ...bonusOf(fields),
+      line_id: lines[line_index].id,
+    })),
     plan_result_capital: all.plan_result_capital.map(row),
     plan_result_warnings: all.plan_result_warnings.map(owned),
   };

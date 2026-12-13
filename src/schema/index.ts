@@ -67,6 +67,8 @@ export interface Schema {
   plan_pools: PlanPools[];
   plan_programs: PlanPrograms[];
   plan_rates: PlanRates[];
+  plan_result_bonus_lines: PlanResultBonusLines[];
+  plan_result_bonus_programs: PlanResultBonusPrograms[];
   plan_result_bonuses: PlanResultBonuses[];
   plan_result_capital: PlanResultCapital[];
   plan_result_lines: PlanResultLines[];
@@ -1148,6 +1150,56 @@ export interface PlanRates {
   account_id: string | Accounts;
   /** What the rate is for, as it reads after a number, such as nights, miles or people. */
   unit: string;
+}
+
+/** What a bonus base counts of each line on its offerings, and what it leaves out. A draft's are worked out again a moment after each change to it, and a frozen one's when it's frozen, and then never change. */
+export interface PlanResultBonusLines {
+  id: string;
+  /** The bonus, in its term, whose base reads the line. */
+  bonus_id: string | PlanResultBonuses;
+  /** The line the base reads. */
+  line_id: string | PlanResultLines;
+  /** What the base counts of the line: for an indirect cost, its part of the shared costs in its place. In cents: 12500 is $125.00. */
+  counted_cents: number;
+  /** How the counted part is calculated, when it's neither all of the line nor none, the result first. */
+  counted_explanation: string | null;
+  /** Why the rest of the line is left out, when any is, the amount first. */
+  left_out_explanation: string | null;
+  /** The Financial Plan these results are for. */
+  financial_plan_id: string | FinancialPlans;
+  /** The plan it's charged in, or about. */
+  plan_id: string | Plans | null;
+}
+
+/** Each program's part of a bonus in a Financial Plan: its bonus base, its shared costs, and its part of the bonus. A draft's are worked out again a moment after each change to it, and a frozen one's when it's frozen, and then never change. */
+export interface PlanResultBonusPrograms {
+  id: string;
+  /** The bonus, in its term, that this is a program's part of. */
+  bonus_id: string | PlanResultBonuses;
+  /** The program, by id. */
+  product_id: string | null;
+  /** Its offerings' revenue, and anything on the program. In cents: 12500 is $125.00. */
+  revenue_cents: number;
+  /** Its direct costs as its bonus base counts them: no scholarships, none of the owner's own salary or its taxes, and no bonus. In cents: 12500 is $125.00. */
+  direct_cents: number;
+  /** Its offerings' MTDC before any bonus, less the owner's own salary and its taxes. In cents: 12500 is $125.00. */
+  bonus_mtdc_cents: number;
+  /** Its shared cost rate. 0.35 means 35%. */
+  shared_cost_rate: string;
+  /** Its shared cost rate × its bonus MTDC, which its bonus base takes in place of indirect costs. In cents: 12500 is $125.00. */
+  shared_cents: number;
+  /** Revenue − direct costs − shared costs, which can be below zero. In cents: 12500 is $125.00. */
+  base_cents: number;
+  /** Its part of the bonus, or nothing when its bonus base is at or below zero. In cents: 12500 is $125.00. */
+  bonus_cents: number;
+  /** How its shared costs are calculated, the result first, one step a line. */
+  shared_explanation: string;
+  /** How its part of the bonus is calculated, the result first, one step a line. */
+  bonus_explanation: string;
+  /** The Financial Plan these results are for. */
+  financial_plan_id: string | FinancialPlans;
+  /** The plan it's charged in, or about. */
+  plan_id: string | Plans | null;
 }
 
 /** Each bonus in a Financial Plan, for each term, and for the offerings in no term on the year. A draft's are worked out again a moment after each change to it, and a frozen one's when it's frozen, and then never change. */

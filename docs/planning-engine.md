@@ -60,6 +60,8 @@ It returns:
   [A full program](#a-full-program).
   Last come each program area's terms. See [Terms](#terms).
 - `bonuses`: each bonus owner's bonus base and bonus in each term. See [Bonuses](#bonuses).
+- `bonus_programs` and `bonus_lines`: each bonus's programs, and what its base counts of each line on its offerings.
+  See [What a bonus base counts](#what-a-bonus-base-counts).
 - `organization`: the organization's year. See [The organization's totals](#the-organizations-totals).
 - `perDay(p)` and `perSailorDay(p)`: an offering's, product's or area's P&L for one day it runs, and
   for one sailor on one day.
@@ -638,6 +640,23 @@ other program's MTDC, so no other program's year changes a director's bonus.
   by the hour is charged on it.
 - A bonus owner in a program area's plan counts only that area's products. The engine warns about
   any other, and leaves it out.
+
+#### What a bonus base counts
+
+So a report can show a bonus base line by line beside the net
+([cyc-seattle/platform#552](https://github.com/cyc-seattle/platform/issues/552)):
+
+- `bonus_programs` has a row for each program in each bonus (`bonus_index`, into `bonuses`): its revenue and direct
+  costs as its base counts them, its bonus MTDC (its offerings' MTDC before any bonus, less the owner's own salary
+  and its taxes), its shared cost rate and shared costs, its bonus base, and its part of the bonus, each with its
+  explanation (`shared_explanation`, `bonus_explanation`).
+- `bonus_lines` has a row for each line on a bonus's offerings (`line_index`, into `lines`): what its base counts of
+  it (`counted_cents`), how, when that's neither all of it nor none, and why the rest is left out. Scholarships, the
+  owner's own salary, the bonus and its taxes count for nothing, and a payroll tax line counts all but its tax on the
+  owner's salary.
+- An indirect cost line counts for none of itself: in its place, its part of the shared costs. A program's shared
+  costs are split over its offerings by their bonus MTDC, and an offering's over its indirect cost lines by their
+  share of its indirect costs, rounding on the last of each.
 - Results calculated before cyc-seattle/platform#498 set one `bonus_rate` for each owner, and a `basis`: after
   indirect costs, the default, charged the base each product's indirect cost rate × (its MTDC + the bonus's), so the
   bonus carried its own indirect costs; before them, it took none.
@@ -698,10 +717,15 @@ $6,480.50 MTDC = $10,480.50 direct costs − $4,000.00 excluded direct costs
 - An activity cost names itself and its date: "$900.00 = Lodging on October 16".
 - An activity its activity block's offerings share is costed with the rest of what they share, then split by target
   enrollment: "$4,992.00 = $6,552.00 shared activities × 16 target enrollment ÷ 21 target enrollment".
-- A program cost or program area cost is split among its offerings, but each share's `explanation` is the whole
-  cost's, such as "$1,560.00 = 60 hours × $26.00 Senior Instructor", since a statement shows it once at its full
-  amount.
-- An indirect cost line: "$3,383.02 = $24,000.00 Insurance × $6,480.50 MTDC ÷ $45,974.24 programs' MTDC".
+- A program cost or program area cost is split among its offerings by their own MTDC, their MTDC before program and
+  area costs are spread. Each share's `explanation` is its own step, then the whole cost's, so a statement that adds
+  the shares back up can show the cost once
+  ([cyc-seattle/platform#552](https://github.com/cyc-seattle/platform/issues/552)): "$780.00 = $1,560.00 Camp head
+  instructor prep × $3,869.20 own MTDC ÷ $7,738.40 Summer Camp own MTDC", then "$1,560.00 = 60 hours × $26.00 Senior
+  Instructor".
+- An indirect cost line names its offering's MTDC share, which the offering's `expense_explanation` states once:
+  "$3,383.02 = $24,000.00 Insurance × MTDC share". A product's, area's or term's `expense_explanation` states its
+  programs' share the same way, with the rounding its offerings' shares add.
 - A bonus line: its offering's share, then the bonus: "$1,350.00 = $1,800.00 bonus × $15,000.00 Youth Racing
   bonus base in Fall ÷ $20,000.00 bonus bases above zero", then "$1,800.00 = 10% × $18,000.00 bonus base in Fall".
 - A bonus: each program's part, its bonus rate × its bonus base, then the base and its shared costs:

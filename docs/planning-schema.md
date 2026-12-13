@@ -669,6 +669,9 @@ erDiagram
     financial_plans |o--o{ plan_result_pnl : "P&L"
     financial_plans |o--o{ plan_result_positions : pay
     financial_plans |o--o{ plan_result_bonuses : "bonuses, by term"
+    plan_result_bonuses ||--o{ plan_result_bonus_programs : "programs' parts"
+    plan_result_bonuses ||--o{ plan_result_bonus_lines : "what its base counts"
+    plan_result_lines ||--o{ plan_result_bonus_lines : "counted in"
     financial_plans |o--o{ plan_result_capital : "capital, ranked"
     financial_plans |o--o{ plan_result_warnings : warnings
     plans |o--o{ plan_result_lines : "charged in"
@@ -740,6 +743,30 @@ erDiagram
         int bonus_cents
         text bonus_explanation
         uuid program_area_id "null when its products span areas"
+    }
+    plan_result_bonus_programs {
+        uuid financial_plan_id FK
+        uuid plan_id FK
+        uuid bonus_id FK
+        uuid product_id "the program"
+        int revenue_cents
+        int direct_cents "as its base counts them"
+        int bonus_mtdc_cents "MTDC less the owner's salary and its taxes"
+        decimal shared_cost_rate
+        int shared_cents
+        int base_cents
+        int bonus_cents "its part of the bonus"
+        text shared_explanation
+        text bonus_explanation
+    }
+    plan_result_bonus_lines {
+        uuid financial_plan_id FK
+        uuid plan_id FK
+        uuid bonus_id FK
+        uuid line_id FK
+        int counted_cents "an indirect cost's part of the shared costs"
+        text counted_explanation
+        text left_out_explanation
     }
     plan_result_positions {
         uuid financial_plan_id FK

@@ -375,6 +375,16 @@ export const defaultViews: DefaultView[] = [
     fields: ["name", "term_name", "net_cents", "bonus_cents", "financial_plan_id"],
   },
   {
+    collection: "plan_result_bonus_programs",
+    sort: ["financial_plan_id.name", "bonus_id.name", "bonus_id.term_starts_on"],
+    fields: ["bonus_id", "base_cents", "shared_cents", "bonus_cents", "financial_plan_id"],
+  },
+  {
+    collection: "plan_result_bonus_lines",
+    sort: ["financial_plan_id.name", "bonus_id.name", "bonus_id.term_starts_on"],
+    fields: ["bonus_id", "line_id", "counted_cents", "financial_plan_id"],
+  },
+  {
     collection: "plan_result_capital",
     sort: ["financial_plan_id.name", "rank"],
     fields: ["rank", "name", "amount_cents", "running_cents", "funded", "financial_plan_id"],

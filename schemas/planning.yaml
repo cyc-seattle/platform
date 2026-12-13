@@ -676,6 +676,58 @@ collections:
       versioning: false
     schema:
       name: plan_result_bonuses
+  - collection: plan_result_bonus_programs
+    meta:
+      accountability: all
+      archive_app_filter: true
+      archive_field: null
+      archive_value: null
+      autosave_revision_interval: null
+      collapse: open
+      collection: plan_result_bonus_programs
+      color: null
+      display_template: "{{bonus_id.name}} · {{bonus_id.term_name}}"
+      group: Planning
+      hidden: false
+      icon: account_tree
+      item_duplication_fields: null
+      note: "Each program's part of a bonus in a Financial Plan: its bonus base, its shared costs, and its part of the bonus. A draft's are worked out again a moment after each change to it, and a frozen one's when it's frozen, and then never change."
+      preview_url: null
+      singleton: false
+      sort: null
+      sort_field: null
+      status: active
+      translations: null
+      unarchive_value: null
+      versioning: false
+    schema:
+      name: plan_result_bonus_programs
+  - collection: plan_result_bonus_lines
+    meta:
+      accountability: all
+      archive_app_filter: true
+      archive_field: null
+      archive_value: null
+      autosave_revision_interval: null
+      collapse: open
+      collection: plan_result_bonus_lines
+      color: null
+      display_template: "{{bonus_id.name}} · {{line_id.line_name}}"
+      group: Planning
+      hidden: false
+      icon: rule
+      item_duplication_fields: null
+      note: What a bonus base counts of each line on its offerings, and what it leaves out. A draft's are worked out again a moment after each change to it, and a frozen one's when it's frozen, and then never change.
+      preview_url: null
+      singleton: false
+      sort: null
+      sort_field: null
+      status: active
+      translations: null
+      unarchive_value: null
+      versioning: false
+    schema:
+      name: plan_result_bonus_lines
   - collection: plan_result_positions
     meta:
       accountability: all
@@ -9417,6 +9469,942 @@ fields:
       has_auto_increment: false
       foreign_key_table: null
       foreign_key_column: null
+  - collection: plan_result_bonus_programs
+    field: id
+    type: uuid
+    meta:
+      collection: plan_result_bonus_programs
+      conditions: null
+      display: null
+      display_options: null
+      field: id
+      group: null
+      hidden: true
+      interface: input
+      note: null
+      options: null
+      readonly: true
+      required: false
+      searchable: true
+      sort: 1
+      special:
+        - uuid
+      translations: null
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: id
+      table: plan_result_bonus_programs
+      data_type: uuid
+      default_value: null
+      max_length: null
+      numeric_precision: null
+      numeric_scale: null
+      is_nullable: false
+      is_unique: true
+      is_indexed: false
+      is_primary_key: true
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: null
+      foreign_key_column: null
+  - collection: plan_result_bonus_programs
+    field: bonus_id
+    type: uuid
+    meta:
+      collection: plan_result_bonus_programs
+      conditions: null
+      display: related-values
+      display_options:
+        template: "{{name}} · {{term_name}}"
+      field: bonus_id
+      group: null
+      hidden: false
+      interface: select-dropdown-m2o
+      note: The bonus, in its term, that this is a program's part of.
+      options: null
+      readonly: true
+      required: true
+      searchable: true
+      sort: 2
+      special:
+        - m2o
+      translations:
+        - language: en-US
+          translation: Bonus
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: bonus_id
+      table: plan_result_bonus_programs
+      data_type: uuid
+      default_value: null
+      max_length: null
+      numeric_precision: null
+      numeric_scale: null
+      is_nullable: false
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: plan_result_bonuses
+      foreign_key_column: id
+  - collection: plan_result_bonus_programs
+    field: product_id
+    type: uuid
+    meta:
+      collection: plan_result_bonus_programs
+      conditions: null
+      display: null
+      display_options: null
+      field: product_id
+      group: null
+      hidden: true
+      interface: input
+      note: The program, by id.
+      options: null
+      readonly: true
+      required: false
+      searchable: true
+      sort: 3
+      special: null
+      translations:
+        - language: en-US
+          translation: Program
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: product_id
+      table: plan_result_bonus_programs
+      data_type: uuid
+      default_value: null
+      max_length: null
+      numeric_precision: null
+      numeric_scale: null
+      is_nullable: true
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: null
+      foreign_key_column: null
+  - collection: plan_result_bonus_programs
+    field: revenue_cents
+    type: integer
+    meta:
+      collection: plan_result_bonus_programs
+      conditions: null
+      display: cents-as-dollars
+      display_options: null
+      field: revenue_cents
+      group: null
+      hidden: false
+      interface: input
+      note: "Its offerings' revenue, and anything on the program. In cents: 12500 is $125.00."
+      options: null
+      readonly: true
+      required: true
+      searchable: true
+      sort: 4
+      special: null
+      translations:
+        - language: en-US
+          translation: Revenue
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: revenue_cents
+      table: plan_result_bonus_programs
+      data_type: integer
+      default_value: null
+      max_length: null
+      numeric_precision: 32
+      numeric_scale: 0
+      is_nullable: false
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: null
+      foreign_key_column: null
+  - collection: plan_result_bonus_programs
+    field: direct_cents
+    type: integer
+    meta:
+      collection: plan_result_bonus_programs
+      conditions: null
+      display: cents-as-dollars
+      display_options: null
+      field: direct_cents
+      group: null
+      hidden: false
+      interface: input
+      note: "Its direct costs as its bonus base counts them: no scholarships, none of the owner's own salary or its taxes, and no bonus. In cents: 12500 is $125.00."
+      options: null
+      readonly: true
+      required: true
+      searchable: true
+      sort: 5
+      special: null
+      translations:
+        - language: en-US
+          translation: Direct costs
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: direct_cents
+      table: plan_result_bonus_programs
+      data_type: integer
+      default_value: null
+      max_length: null
+      numeric_precision: 32
+      numeric_scale: 0
+      is_nullable: false
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: null
+      foreign_key_column: null
+  - collection: plan_result_bonus_programs
+    field: bonus_mtdc_cents
+    type: integer
+    meta:
+      collection: plan_result_bonus_programs
+      conditions: null
+      display: cents-as-dollars
+      display_options: null
+      field: bonus_mtdc_cents
+      group: null
+      hidden: false
+      interface: input
+      note: "Its offerings' MTDC before any bonus, less the owner's own salary and its taxes. In cents: 12500 is $125.00."
+      options: null
+      readonly: true
+      required: true
+      searchable: true
+      sort: 6
+      special: null
+      translations:
+        - language: en-US
+          translation: Bonus MTDC
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: bonus_mtdc_cents
+      table: plan_result_bonus_programs
+      data_type: integer
+      default_value: null
+      max_length: null
+      numeric_precision: 32
+      numeric_scale: 0
+      is_nullable: false
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: null
+      foreign_key_column: null
+  - collection: plan_result_bonus_programs
+    field: shared_cost_rate
+    type: decimal
+    meta:
+      collection: plan_result_bonus_programs
+      conditions: null
+      display: null
+      display_options: null
+      field: shared_cost_rate
+      group: null
+      hidden: false
+      interface: input
+      note: Its shared cost rate. 0.35 means 35%.
+      options: null
+      readonly: true
+      required: true
+      searchable: true
+      sort: 7
+      special: null
+      translations:
+        - language: en-US
+          translation: Shared cost rate
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: shared_cost_rate
+      table: plan_result_bonus_programs
+      data_type: numeric
+      default_value: null
+      max_length: null
+      numeric_precision: 12
+      numeric_scale: 4
+      is_nullable: false
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: null
+      foreign_key_column: null
+  - collection: plan_result_bonus_programs
+    field: shared_cents
+    type: integer
+    meta:
+      collection: plan_result_bonus_programs
+      conditions: null
+      display: cents-as-dollars
+      display_options: null
+      field: shared_cents
+      group: null
+      hidden: false
+      interface: input
+      note: "Its shared cost rate × its bonus MTDC, which its bonus base takes in place of indirect costs. In cents: 12500 is $125.00."
+      options: null
+      readonly: true
+      required: true
+      searchable: true
+      sort: 8
+      special: null
+      translations:
+        - language: en-US
+          translation: Shared costs
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: shared_cents
+      table: plan_result_bonus_programs
+      data_type: integer
+      default_value: null
+      max_length: null
+      numeric_precision: 32
+      numeric_scale: 0
+      is_nullable: false
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: null
+      foreign_key_column: null
+  - collection: plan_result_bonus_programs
+    field: base_cents
+    type: integer
+    meta:
+      collection: plan_result_bonus_programs
+      conditions: null
+      display: cents-as-dollars
+      display_options: null
+      field: base_cents
+      group: null
+      hidden: false
+      interface: input
+      note: "Revenue − direct costs − shared costs, which can be below zero. In cents: 12500 is $125.00."
+      options: null
+      readonly: true
+      required: true
+      searchable: true
+      sort: 9
+      special: null
+      translations:
+        - language: en-US
+          translation: Bonus base
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: base_cents
+      table: plan_result_bonus_programs
+      data_type: integer
+      default_value: null
+      max_length: null
+      numeric_precision: 32
+      numeric_scale: 0
+      is_nullable: false
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: null
+      foreign_key_column: null
+  - collection: plan_result_bonus_programs
+    field: bonus_cents
+    type: integer
+    meta:
+      collection: plan_result_bonus_programs
+      conditions: null
+      display: cents-as-dollars
+      display_options: null
+      field: bonus_cents
+      group: null
+      hidden: false
+      interface: input
+      note: "Its part of the bonus, or nothing when its bonus base is at or below zero. In cents: 12500 is $125.00."
+      options: null
+      readonly: true
+      required: true
+      searchable: true
+      sort: 10
+      special: null
+      translations:
+        - language: en-US
+          translation: Bonus
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: bonus_cents
+      table: plan_result_bonus_programs
+      data_type: integer
+      default_value: null
+      max_length: null
+      numeric_precision: 32
+      numeric_scale: 0
+      is_nullable: false
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: null
+      foreign_key_column: null
+  - collection: plan_result_bonus_programs
+    field: shared_explanation
+    type: text
+    meta:
+      collection: plan_result_bonus_programs
+      conditions: null
+      display: null
+      display_options: null
+      field: shared_explanation
+      group: null
+      hidden: false
+      interface: input-multiline
+      note: How its shared costs are calculated, the result first, one step a line.
+      options: null
+      readonly: true
+      required: true
+      searchable: true
+      sort: 11
+      special: null
+      translations:
+        - language: en-US
+          translation: Shared costs explanation
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: shared_explanation
+      table: plan_result_bonus_programs
+      data_type: text
+      default_value: null
+      max_length: null
+      numeric_precision: null
+      numeric_scale: null
+      is_nullable: false
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: null
+      foreign_key_column: null
+  - collection: plan_result_bonus_programs
+    field: bonus_explanation
+    type: text
+    meta:
+      collection: plan_result_bonus_programs
+      conditions: null
+      display: null
+      display_options: null
+      field: bonus_explanation
+      group: null
+      hidden: false
+      interface: input-multiline
+      note: How its part of the bonus is calculated, the result first, one step a line.
+      options: null
+      readonly: true
+      required: true
+      searchable: true
+      sort: 12
+      special: null
+      translations:
+        - language: en-US
+          translation: Bonus explanation
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: bonus_explanation
+      table: plan_result_bonus_programs
+      data_type: text
+      default_value: null
+      max_length: null
+      numeric_precision: null
+      numeric_scale: null
+      is_nullable: false
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: null
+      foreign_key_column: null
+  - collection: plan_result_bonus_programs
+    field: financial_plan_id
+    type: uuid
+    meta:
+      collection: plan_result_bonus_programs
+      conditions: null
+      display: related-values
+      display_options:
+        template: "{{name}}"
+      field: financial_plan_id
+      group: null
+      hidden: false
+      interface: select-dropdown-m2o
+      note: The Financial Plan these results are for.
+      options: null
+      readonly: true
+      required: true
+      searchable: true
+      sort: 13
+      special:
+        - m2o
+      translations:
+        - language: en-US
+          translation: Financial Plan
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: financial_plan_id
+      table: plan_result_bonus_programs
+      data_type: uuid
+      default_value: null
+      max_length: null
+      numeric_precision: null
+      numeric_scale: null
+      is_nullable: false
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: financial_plans
+      foreign_key_column: id
+  - collection: plan_result_bonus_programs
+    field: plan_id
+    type: uuid
+    meta:
+      collection: plan_result_bonus_programs
+      conditions: null
+      display: related-values
+      display_options:
+        template: "{{kind}} {{program_area_id.name}}"
+      field: plan_id
+      group: null
+      hidden: false
+      interface: select-dropdown-m2o
+      note: The plan it's charged in, or about.
+      options: null
+      readonly: true
+      required: false
+      searchable: true
+      sort: 14
+      special:
+        - m2o
+      translations:
+        - language: en-US
+          translation: Plan
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: plan_id
+      table: plan_result_bonus_programs
+      data_type: uuid
+      default_value: null
+      max_length: null
+      numeric_precision: null
+      numeric_scale: null
+      is_nullable: true
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: plans
+      foreign_key_column: id
+  - collection: plan_result_bonus_lines
+    field: id
+    type: uuid
+    meta:
+      collection: plan_result_bonus_lines
+      conditions: null
+      display: null
+      display_options: null
+      field: id
+      group: null
+      hidden: true
+      interface: input
+      note: null
+      options: null
+      readonly: true
+      required: false
+      searchable: true
+      sort: 1
+      special:
+        - uuid
+      translations: null
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: id
+      table: plan_result_bonus_lines
+      data_type: uuid
+      default_value: null
+      max_length: null
+      numeric_precision: null
+      numeric_scale: null
+      is_nullable: false
+      is_unique: true
+      is_indexed: false
+      is_primary_key: true
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: null
+      foreign_key_column: null
+  - collection: plan_result_bonus_lines
+    field: bonus_id
+    type: uuid
+    meta:
+      collection: plan_result_bonus_lines
+      conditions: null
+      display: related-values
+      display_options:
+        template: "{{name}} · {{term_name}}"
+      field: bonus_id
+      group: null
+      hidden: false
+      interface: select-dropdown-m2o
+      note: The bonus, in its term, whose base reads the line.
+      options: null
+      readonly: true
+      required: true
+      searchable: true
+      sort: 2
+      special:
+        - m2o
+      translations:
+        - language: en-US
+          translation: Bonus
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: bonus_id
+      table: plan_result_bonus_lines
+      data_type: uuid
+      default_value: null
+      max_length: null
+      numeric_precision: null
+      numeric_scale: null
+      is_nullable: false
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: plan_result_bonuses
+      foreign_key_column: id
+  - collection: plan_result_bonus_lines
+    field: line_id
+    type: uuid
+    meta:
+      collection: plan_result_bonus_lines
+      conditions: null
+      display: related-values
+      display_options:
+        template: "{{cost_center_name}}: {{line_name}}"
+      field: line_id
+      group: null
+      hidden: false
+      interface: select-dropdown-m2o
+      note: The line the base reads.
+      options: null
+      readonly: true
+      required: true
+      searchable: true
+      sort: 3
+      special:
+        - m2o
+      translations:
+        - language: en-US
+          translation: Line
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: line_id
+      table: plan_result_bonus_lines
+      data_type: uuid
+      default_value: null
+      max_length: null
+      numeric_precision: null
+      numeric_scale: null
+      is_nullable: false
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: plan_result_lines
+      foreign_key_column: id
+  - collection: plan_result_bonus_lines
+    field: counted_cents
+    type: integer
+    meta:
+      collection: plan_result_bonus_lines
+      conditions: null
+      display: cents-as-dollars
+      display_options: null
+      field: counted_cents
+      group: null
+      hidden: false
+      interface: input
+      note: "What the base counts of the line: for an indirect cost, its part of the shared costs in its place. In cents: 12500 is $125.00."
+      options: null
+      readonly: true
+      required: true
+      searchable: true
+      sort: 4
+      special: null
+      translations:
+        - language: en-US
+          translation: Counted
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: counted_cents
+      table: plan_result_bonus_lines
+      data_type: integer
+      default_value: null
+      max_length: null
+      numeric_precision: 32
+      numeric_scale: 0
+      is_nullable: false
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: null
+      foreign_key_column: null
+  - collection: plan_result_bonus_lines
+    field: counted_explanation
+    type: text
+    meta:
+      collection: plan_result_bonus_lines
+      conditions: null
+      display: null
+      display_options: null
+      field: counted_explanation
+      group: null
+      hidden: false
+      interface: input-multiline
+      note: How the counted part is calculated, when it's neither all of the line nor none, the result first.
+      options: null
+      readonly: true
+      required: false
+      searchable: true
+      sort: 5
+      special: null
+      translations:
+        - language: en-US
+          translation: Counted explanation
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: counted_explanation
+      table: plan_result_bonus_lines
+      data_type: text
+      default_value: null
+      max_length: null
+      numeric_precision: null
+      numeric_scale: null
+      is_nullable: true
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: null
+      foreign_key_column: null
+  - collection: plan_result_bonus_lines
+    field: left_out_explanation
+    type: text
+    meta:
+      collection: plan_result_bonus_lines
+      conditions: null
+      display: null
+      display_options: null
+      field: left_out_explanation
+      group: null
+      hidden: false
+      interface: input-multiline
+      note: Why the rest of the line is left out, when any is, the amount first.
+      options: null
+      readonly: true
+      required: false
+      searchable: true
+      sort: 6
+      special: null
+      translations:
+        - language: en-US
+          translation: Left out explanation
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: left_out_explanation
+      table: plan_result_bonus_lines
+      data_type: text
+      default_value: null
+      max_length: null
+      numeric_precision: null
+      numeric_scale: null
+      is_nullable: true
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: null
+      foreign_key_column: null
+  - collection: plan_result_bonus_lines
+    field: financial_plan_id
+    type: uuid
+    meta:
+      collection: plan_result_bonus_lines
+      conditions: null
+      display: related-values
+      display_options:
+        template: "{{name}}"
+      field: financial_plan_id
+      group: null
+      hidden: false
+      interface: select-dropdown-m2o
+      note: The Financial Plan these results are for.
+      options: null
+      readonly: true
+      required: true
+      searchable: true
+      sort: 7
+      special:
+        - m2o
+      translations:
+        - language: en-US
+          translation: Financial Plan
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: financial_plan_id
+      table: plan_result_bonus_lines
+      data_type: uuid
+      default_value: null
+      max_length: null
+      numeric_precision: null
+      numeric_scale: null
+      is_nullable: false
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: financial_plans
+      foreign_key_column: id
+  - collection: plan_result_bonus_lines
+    field: plan_id
+    type: uuid
+    meta:
+      collection: plan_result_bonus_lines
+      conditions: null
+      display: related-values
+      display_options:
+        template: "{{kind}} {{program_area_id.name}}"
+      field: plan_id
+      group: null
+      hidden: false
+      interface: select-dropdown-m2o
+      note: The plan it's charged in, or about.
+      options: null
+      readonly: true
+      required: false
+      searchable: true
+      sort: 8
+      special:
+        - m2o
+      translations:
+        - language: en-US
+          translation: Plan
+      validation: null
+      validation_message: null
+      width: full
+    schema:
+      name: plan_id
+      table: plan_result_bonus_lines
+      data_type: uuid
+      default_value: null
+      max_length: null
+      numeric_precision: null
+      numeric_scale: null
+      is_nullable: true
+      is_unique: false
+      is_indexed: false
+      is_primary_key: false
+      is_generated: false
+      generation_expression: null
+      has_auto_increment: false
+      foreign_key_table: plans
+      foreign_key_column: id
   - collection: plan_result_positions
     field: id
     type: uuid
@@ -14305,6 +15293,153 @@ relations:
       foreign_key_table: plans
       foreign_key_column: id
       constraint_name: plan_result_bonuses_plan_id_foreign
+      on_update: NO ACTION
+      on_delete: CASCADE
+  - collection: plan_result_bonus_programs
+    field: bonus_id
+    related_collection: plan_result_bonuses
+    meta:
+      junction_field: null
+      many_collection: plan_result_bonus_programs
+      many_field: bonus_id
+      one_allowed_collections: null
+      one_collection: plan_result_bonuses
+      one_collection_field: null
+      one_deselect_action: nullify
+      one_field: null
+      sort_field: null
+    schema:
+      table: plan_result_bonus_programs
+      column: bonus_id
+      foreign_key_table: plan_result_bonuses
+      foreign_key_column: id
+      constraint_name: plan_result_bonus_programs_bonus_id_foreign
+      on_update: NO ACTION
+      on_delete: CASCADE
+  - collection: plan_result_bonus_programs
+    field: financial_plan_id
+    related_collection: financial_plans
+    meta:
+      junction_field: null
+      many_collection: plan_result_bonus_programs
+      many_field: financial_plan_id
+      one_allowed_collections: null
+      one_collection: financial_plans
+      one_collection_field: null
+      one_deselect_action: nullify
+      one_field: null
+      sort_field: null
+    schema:
+      table: plan_result_bonus_programs
+      column: financial_plan_id
+      foreign_key_table: financial_plans
+      foreign_key_column: id
+      constraint_name: plan_result_bonus_programs_financial_plan_id_foreign
+      on_update: NO ACTION
+      on_delete: CASCADE
+  - collection: plan_result_bonus_programs
+    field: plan_id
+    related_collection: plans
+    meta:
+      junction_field: null
+      many_collection: plan_result_bonus_programs
+      many_field: plan_id
+      one_allowed_collections: null
+      one_collection: plans
+      one_collection_field: null
+      one_deselect_action: nullify
+      one_field: null
+      sort_field: null
+    schema:
+      table: plan_result_bonus_programs
+      column: plan_id
+      foreign_key_table: plans
+      foreign_key_column: id
+      constraint_name: plan_result_bonus_programs_plan_id_foreign
+      on_update: NO ACTION
+      on_delete: CASCADE
+  - collection: plan_result_bonus_lines
+    field: bonus_id
+    related_collection: plan_result_bonuses
+    meta:
+      junction_field: null
+      many_collection: plan_result_bonus_lines
+      many_field: bonus_id
+      one_allowed_collections: null
+      one_collection: plan_result_bonuses
+      one_collection_field: null
+      one_deselect_action: nullify
+      one_field: null
+      sort_field: null
+    schema:
+      table: plan_result_bonus_lines
+      column: bonus_id
+      foreign_key_table: plan_result_bonuses
+      foreign_key_column: id
+      constraint_name: plan_result_bonus_lines_bonus_id_foreign
+      on_update: NO ACTION
+      on_delete: CASCADE
+  - collection: plan_result_bonus_lines
+    field: line_id
+    related_collection: plan_result_lines
+    meta:
+      junction_field: null
+      many_collection: plan_result_bonus_lines
+      many_field: line_id
+      one_allowed_collections: null
+      one_collection: plan_result_lines
+      one_collection_field: null
+      one_deselect_action: nullify
+      one_field: null
+      sort_field: null
+    schema:
+      table: plan_result_bonus_lines
+      column: line_id
+      foreign_key_table: plan_result_lines
+      foreign_key_column: id
+      constraint_name: plan_result_bonus_lines_line_id_foreign
+      on_update: NO ACTION
+      on_delete: CASCADE
+  - collection: plan_result_bonus_lines
+    field: financial_plan_id
+    related_collection: financial_plans
+    meta:
+      junction_field: null
+      many_collection: plan_result_bonus_lines
+      many_field: financial_plan_id
+      one_allowed_collections: null
+      one_collection: financial_plans
+      one_collection_field: null
+      one_deselect_action: nullify
+      one_field: null
+      sort_field: null
+    schema:
+      table: plan_result_bonus_lines
+      column: financial_plan_id
+      foreign_key_table: financial_plans
+      foreign_key_column: id
+      constraint_name: plan_result_bonus_lines_financial_plan_id_foreign
+      on_update: NO ACTION
+      on_delete: CASCADE
+  - collection: plan_result_bonus_lines
+    field: plan_id
+    related_collection: plans
+    meta:
+      junction_field: null
+      many_collection: plan_result_bonus_lines
+      many_field: plan_id
+      one_allowed_collections: null
+      one_collection: plans
+      one_collection_field: null
+      one_deselect_action: nullify
+      one_field: null
+      sort_field: null
+    schema:
+      table: plan_result_bonus_lines
+      column: plan_id
+      foreign_key_table: plans
+      foreign_key_column: id
+      constraint_name: plan_result_bonus_lines_plan_id_foreign
       on_update: NO ACTION
       on_delete: CASCADE
   - collection: plan_result_positions
