@@ -508,6 +508,72 @@ export type CalcData = Omit<PlanData, "plan_offerings"> & { plan_offerings: Offe
 
 // Output
 
+/** How an amount is calculated (cyc-seattle/platform#554). */
+export type CalculatedAs = "entered" | "quantity_at_rate" | "percent_of_amount" | "share";
+
+/** What a shared cost's shares are by. */
+export type SplitBy =
+  | "target_enrollment"
+  | "own_mtdc"
+  | "mtdc"
+  | "hours"
+  | "revenue"
+  | "boats"
+  | "bonus_mtdc"
+  | "indirect_costs"
+  | "bonus_base"
+  | "evenly";
+
+/**
+ * The whole a share is of: a shared cost, a position's salary, or a bonus program's part of its bonus (or, for a
+ * bonus base's shares, its shared costs). Shared costs and bonus programs are named by their index in the output.
+ */
+export type Whole = { shared_cost_index: number } | { position_id: Id } | { bonus_program_index: number };
+
+/**
+ * The values an amount is calculated from, which results store in place of text (cyc-seattle/platform#554). An amount
+ * that blends rates or parts holds their quantities added up, with no `unit_rate_cents`, so it reads as an average.
+ */
+export interface How {
+  calculated_as: CalculatedAs;
+  quantity: number | null;
+  /** What `quantity` counts, such as "hours", "boat hours" or a rate's own unit. */
+  quantity_unit: string | null;
+  /** The rate for one unit, when every part has the same one. */
+  unit_rate_cents: number | null;
+  /** A percent, as a fraction: 0.062 is 6.2%. */
+  percent_rate: number | null;
+  percent_of_cents: number | null;
+  /** What `percent_of_cents` is, such as "wages" or "revenue". */
+  percent_of: string | null;
+  whole: Whole | null;
+  /** Its share, as a fraction: `share_basis` / the whole's total. */
+  share_percent: number | null;
+  /** What its share is by, such as 20 target enrollment, or an MTDC in cents. */
+  share_basis: number | null;
+  /** How far the amount is from its values' product, from rounding. */
+  rounding_cents: number;
+  /** For a share, the whole's amount and what all its shares are by, which the rounding is found from. Not stored. */
+  whole_cents: number | null;
+  split_total: number | null;
+}
+
+/** A cost split among shares, which each share's `how.whole` names (cyc-seattle/platform#554). */
+export interface SharedCost {
+  name: string;
+  amount_cents: number;
+  how: How;
+  split_by: SplitBy;
+  /** What all its shares are by: target enrollment, hours, or money in cents. */
+  split_total: number;
+  /** Where it's charged, which says which plan holds it. */
+  cost_center_type: CostCenterType;
+  cost_center_id: Id | null;
+}
+
+/** Why a bonus base leaves out some of a line. */
+export type LeftOutReason = "scholarship" | "owner_pay" | "owner_pay_taxes" | "indirect_costs" | "bonus";
+
 /** One line of cost or revenue for the plan year, on one offering, product, pool or the organization. */
 export interface CostLine {
   cost_center_type: CostCenterType;
@@ -523,6 +589,9 @@ export interface CostLine {
   explanation: string;
   /** For indirect costs, the pool whose line it is. */
   pool_id: Id | null;
+  /** The kind of line, the same on every offering, which lines summed across offerings are grouped by. */
+  line_kind: string;
+  how: How;
 }
 
 /** Revenue, expenses and net, in cents. */
@@ -572,6 +641,14 @@ export interface Pnl extends Totals {
   expense_explanation: string;
   /** Null without a break even to explain: for a product or area, or an offering with no capacity. */
   breakeven_explanation: string | null;
+  /** Its programs' MTDC ÷ every program's MTDC, which its indirect costs are a share of. Null with none. */
+  indirect_share_percent: number | null;
+  /** Revenue and costs at break even, or at capacity when it never breaks even. Null without a break even to explain. */
+  breakeven_revenue_cents: number | null;
+  breakeven_costs_cents: number | null;
+  /** Revenue and costs at one enrollment fewer than break even. Null when break even is 1, or there's none. */
+  short_revenue_cents: number | null;
+  short_costs_cents: number | null;
 }
 
 /** An activity with the staffing the engine gave it. */
@@ -722,6 +799,10 @@ export interface BonusProgram {
   shared_explanation: string;
   /** How its part of the bonus is calculated. */
   bonus_explanation: string;
+  /** The owner's own salary and its taxes, which its bonus MTDC leaves out. */
+  owner_pay_cents: number;
+  /** Its base ÷ every base above zero in its bonus. Null when its base carries none of the bonus. */
+  share_percent: number | null;
 }
 
 /** What a bonus base counts of one line on its offerings (cyc-seattle/platform#552). */
@@ -739,6 +820,10 @@ export interface BonusLine {
   counted_explanation: string | null;
   /** Why the rest is left out, when any is, the amount first. */
   left_out_explanation: string | null;
+  /** Why the rest is left out, when any is. */
+  left_out_reason: LeftOutReason | null;
+  /** For a part of the shared costs, how it's calculated as a share. */
+  how: How | null;
 }
 
 export interface EngineOutput {
@@ -751,6 +836,8 @@ export interface EngineOutput {
   bonus_programs: BonusProgram[];
   /** What each bonus's base counts of each line on its offerings. */
   bonus_lines: BonusLine[];
+  /** Each cost split among shares, which the shares name by index. */
+  shared_costs: SharedCost[];
   organization: OrganizationTotals;
   activities: ComputedActivity[];
   /** Each salaried position's pay for the year. */

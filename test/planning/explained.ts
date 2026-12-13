@@ -139,7 +139,9 @@ function mtdcShares(out: EngineOutput): Map<string, string> {
   const shares = new Map<string, string>();
   for (const p of out.pnl) {
     if (p.level !== "offering") continue;
-    const step = /× (\$[\d,.]+ MTDC ÷ \$[\d,.]+ programs' MTDC)$/m.exec(p.expense_explanation);
+    const step = /× (\$[\d,.]+ MTDC ÷ \$[\d,.]+ programs' MTDC)(?: [+−] \$[\d,.]+ rounding)?$/m.exec(
+      p.expense_explanation,
+    );
     if (step !== null) shares.set(p.subject_id, step[1]!);
   }
   return shares;

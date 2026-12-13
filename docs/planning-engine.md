@@ -477,9 +477,10 @@ The engine warns about:
   ```
 
   Its coaching hours are the hours it spends coaching on a block out of its salary, and its booked hours its
-  `plan_salaried_bookings` hours. The allocations get all of the salary, however many or few hours they have. Its
-  coaching share is then split among the offerings it coached by their hours. Its hours on a block a program area
-  pays for are coaching hours too, and their share goes to the area, divided among its offerings by MTDC.
+  `plan_salaried_bookings` hours. The allocations get all of the salary, however many or few hours they have. Each
+  offering it coached is an allocation of its own, by its hours, so every share is a share of the salary
+  ([cyc-seattle/platform#554](https://github.com/cyc-seattle/platform/issues/554)). Its hours on a block a program
+  area pays for are coaching hours too, and their share goes to the area, divided among its offerings by MTDC.
 
 - A booking names one of a product, a program area or a pool. A product's or an area's offerings share it by MTDC,
   as they share any cost on it (see [Budget and labor lines](#budget-and-labor-lines)). Hours for management and general are booked to its pool. A booking
@@ -628,7 +629,8 @@ other program's MTDC, so no other program's year changes a director's bonus.
   program_share = bonus * bonus_base / sum of the term's bonus bases above zero
   ```
 
-  Within a program, its offerings carry its share by revenue. If none has revenue, they share it evenly, and the
+  Each program's share is rounded to the cent, with the rounding on the last. Within a program, its offerings carry
+  its share by revenue, again with the rounding on the last. If none has revenue, they share it evenly, and the
   engine warns (`bonus_without_revenue`). If no program above zero has an offering in the term, the term's offerings
   carry the bonus by revenue. If the term has no offerings, it's left out, with a warning (`bonus_without_offerings`).
 
@@ -741,6 +743,37 @@ $6,480.50 MTDC = $10,480.50 direct costs − $4,000.00 excluded direct costs
 
 Results calculated before cyc-seattle/platform#475 rounded each line once, at the end, so they may differ by a cent,
 and their explanations are in an older style, such as "40000¢ × 12 enrolled".
+
+### Values
+
+Each result stores the values its amount is calculated from, so an app writes the words and never parses them
+([cyc-seattle/platform#554](https://github.com/cyc-seattle/platform/issues/554)). `src/planning/values.ts` makes them.
+
+- `calculated_as` is one of four:
+  - `entered`: a budget line, a capital purchase, an activity cost entered for a date, or a salary.
+  - `quantity_at_rate`: `quantity` `quantity_unit` at `unit_rate_cents` each, such as 140 hours at $20.00.
+  - `percent_of_amount`: `percent_rate` of `percent_of_cents` `percent_of`, such as 6.2% of $4,926.16 wages.
+  - `share`: `share_percent` of a whole, by `share_basis` out of the whole's total.
+- A line made of parts with quantities in one unit, such as an offering's coach wages from its own activities and a
+  shared one, adds up their quantities. It keeps `unit_rate_cents` only when every part has the same rate, so a
+  blend reads as an average. Parts that are all entered stay entered.
+- A share holds its share of the whole's quantity, so shares add up to quantities as well as amounts. A salary share
+  holds its hours.
+- A share's whole is one of:
+  - A shared cost, which says what its shares are by (`split_by`) and their total (`split_total`): a shared
+    activity's line by target enrollment, a program or area cost by own MTDC, a pool line by MTDC, a provider's boats
+    on a day by how many each activity uses, and a bonus base's shared costs by bonus MTDC, then by indirect costs.
+  - A position's salary, by hours out of its coaching and booking hours.
+  - A program's part of a bonus, by revenue out of its revenue. A part split another way is a shared cost.
+- `rounding_cents` is how far the amount is from its values' product, rounded to the cent: a split's last share, or a
+  line whose parts were each rounded.
+- A line's `line_kind` is its kind, the same on every offering, which lines summed across offerings are grouped by.
+- A P&L's `indirect_share_percent` is its programs' MTDC out of every program's. Break even keeps the revenue and
+  costs at it, or at capacity with none, and at one fewer.
+- A bonus program keeps its owner's pay, which its bonus MTDC leaves out, and its `share_percent` of the bonus. A
+  bonus base's row says why it leaves part of a line out (`left_out_reason`).
+- Every unit test's plan checks that each share's whole and total are its whole's, and that its values give its
+  amount within a few cents of rounding.
 
 ### The organization's totals
 

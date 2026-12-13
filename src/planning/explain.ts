@@ -4,6 +4,9 @@
  * recorded, the accountant's way, so every written step adds up exactly (cyc-seattle/platform#475).
  */
 
+import type { How } from "./types.ts";
+import { mergeHows } from "./values.ts";
+
 /** One number in a step, with the words that say what it is. */
 export type Operand =
   | { kind: "money"; cents: number; label?: string | undefined }
@@ -35,6 +38,8 @@ export interface Term {
   named?: string;
   /** Steps that explain one of the formula's operands, written after it. */
   detail?: string[];
+  /** The values its amount is calculated from, which results store (cyc-seattle/platform#554). Every booked term has them. */
+  how?: How;
 }
 
 export const money = (cents: number, label?: string): Operand => ({ kind: "money", cents, label });
@@ -180,7 +185,8 @@ export function mergeTerms(terms: Term[]): Term[] {
     const a = times[was.adds] as Extract<Operand, { kind: "count" }>;
     const b = t.formula.times[t.adds] as Extract<Operand, { kind: "count" }>;
     times[was.adds] = { ...a, value: a.value + b.value };
-    merged.set(t.key, { ...was, formula: { ...was.formula, times } });
+    const how = was.how === undefined || t.how === undefined ? {} : { how: mergeHows([was.how, t.how]) };
+    merged.set(t.key, { ...was, formula: { ...was.formula, times }, ...how });
   }
   return [...merged.values()];
 }

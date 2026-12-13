@@ -1,7 +1,7 @@
 import { scheduleActivities } from "./activities.ts";
 import { bonusRows, bookBonuses } from "./bonus.ts";
 import { bookCapitalItems, rankCapital } from "./capital.ts";
-import { Context, entrySteps, type Entry } from "./context.ts";
+import { Context, entryHow, entrySteps, type Entry } from "./context.ts";
 import {
   count,
   differenceStep,
@@ -18,6 +18,7 @@ import { mtdc } from "./measures.ts";
 import { bookPayrollTax, payrollTax } from "./payroll.ts";
 import { allocateIndirectCosts, type IndirectCosts } from "./pools.ts";
 import { bookRevenue, countDays } from "./revenue.ts";
+import { mergeHows, settledAt } from "./values.ts";
 import { bookSalaries, type PositionCharges } from "./salaried.ts";
 import { compareTerms, offeringTerms, type OfferingTerms } from "./terms.ts";
 import { enrollmentOf, capacityOf, round2, Staffing, type DoubleBooked, type SalariedCoaching } from "./staffing.ts";
@@ -56,6 +57,10 @@ export function computePlan(input: PlanData): EngineOutput {
     const found = breakeven(data, offering, row.net_cents, rate, fees);
     row.breakeven_enrollment = found.enrollment;
     row.breakeven_explanation = found.steps === null ? null : found.steps.join("\n");
+    row.breakeven_revenue_cents = found.at?.revenue ?? null;
+    row.breakeven_costs_cents = found.at?.costs ?? null;
+    row.short_revenue_cents = found.short?.revenue ?? null;
+    row.short_costs_cents = found.short?.costs ?? null;
     output.warnings.push(...offeringWarnings(offering, names.offeringName(offering), row));
   }
   return output;
@@ -130,14 +135,9 @@ function offeringWarnings(offering: OfferingInPlan, name: string, row: Pnl): Eng
  * once it pays for itself, more enrollments still do.
  * That lets a bisection find the number in a few calculations, not one for each (cyc-seattle/platform#426).
  */
-function breakeven(
-  data: CalcData,
-  offering: OfferingInPlan,
-  planned: number,
-  rate: number,
-  fees: string,
-): { enrollment: number | null; steps: string[] | null } {
-  if (offering.capacity == null) return { enrollment: null, steps: null };
+function breakeven(data: CalcData, offering: OfferingInPlan, planned: number, rate: number, fees: string): BreakEven {
+  const none: BreakEven = { enrollment: null, steps: null, at: null, short: null };
+  if (offering.capacity == null) return none;
   const slice = sliceOf(data, offering);
   const at = new Map<number, { revenue: number; net: number }>();
   const resultAt = (n: number) => {
@@ -157,18 +157,24 @@ function breakeven(
   const outside = planned - resultAt(enrollmentOf(offering)).net;
   const netAt = (n: number) => resultAt(n).net + outside;
   const pays = (n: number) => netAt(n) >= 0;
+  /** What `n` enrollment brings in, and what it costs. */
+  const figures = (n: number) => ({ revenue: resultAt(n).revenue, costs: resultAt(n).revenue - netAt(n) });
   /** What `n` enrollment brings in, against what it costs. */
   const step = (n: number, label = `${n} enrollment`) => {
-    const revenue = resultAt(n).revenue;
-    const costs = revenue - netAt(n);
+    const { revenue, costs } = figures(n);
     return revenue >= costs
       ? `${label}: ${formatMoney(revenue)} in ${fees} covers ${formatMoney(costs)} in costs`
       : `${label}: ${formatMoney(revenue)} in ${fees} is ${formatMoney(costs - revenue)} short of ${formatMoney(costs)}`;
   };
-  if (offering.capacity < 1) return { enrollment: null, steps: null };
-  if (pays(1)) return { enrollment: 1, steps: [step(1)] };
+  if (offering.capacity < 1) return none;
+  if (pays(1)) return { enrollment: 1, steps: [step(1)], at: figures(1), short: null };
   if (!pays(offering.capacity)) {
-    return { enrollment: null, steps: [step(offering.capacity, `${offering.capacity} enrollment, its capacity`)] };
+    return {
+      enrollment: null,
+      steps: [step(offering.capacity, `${offering.capacity} enrollment, its capacity`)],
+      at: figures(offering.capacity),
+      short: null,
+    };
   }
   // It doesn't pay at `low`, and does at `high`.
   let low = 1;
@@ -178,7 +184,15 @@ function breakeven(
     if (pays(mid)) high = mid;
     else low = mid;
   }
-  return { enrollment: high, steps: [step(high), step(high - 1)] };
+  return { enrollment: high, steps: [step(high), step(high - 1)], at: figures(high), short: figures(high - 1) };
+}
+
+/** Break even, and the revenue and costs at it, or at capacity with none, and at one fewer. */
+interface BreakEven {
+  enrollment: number | null;
+  steps: string[] | null;
+  at: { revenue: number; costs: number } | null;
+  short: { revenue: number; costs: number } | null;
 }
 
 /**
@@ -263,6 +277,7 @@ function calculate(data: CalcData, enrollment: Map<Id, number>, checks = true): 
     bonuses,
     bonus_programs: bonusParts.programs,
     bonus_lines: bonusParts.lines,
+    shared_costs: ctx.sharedCosts,
     capital: rankCapital(ctx, organization),
     warnings: ctx.warnings,
   };
@@ -468,6 +483,8 @@ function sumLines(ctx: Context): CostLine[] {
         line_name: e.line_name,
         explanation: "",
         pool_id: e.pool_id,
+        line_kind: e.line_kind,
+        how: entryHow(e),
       },
       entries: [e],
     });
@@ -484,7 +501,8 @@ function sumLines(ctx: Context): CostLine[] {
               ),
               ...entries.flatMap(entrySteps),
             ];
-      return { ...line, explanation: steps.join("\n") };
+      const how = settledAt(mergeHows(entries.map(entryHow)), line.amount_cents);
+      return { ...line, explanation: steps.join("\n"), how };
     })
     .sort(
       (a, b) =>
@@ -553,7 +571,18 @@ function summarize(
         shareOf === null ? undefined : { mtdc: shareOf, indirect: indirect.indirect, base: indirect.base },
       ).join("\n"),
       breakeven_explanation: null,
+      indirect_share_percent: indirectShare(level, key, own, shareOf),
+      breakeven_revenue_cents: null,
+      breakeven_costs_cents: null,
+      short_revenue_cents: null,
+      short_costs_cents: null,
     };
+  };
+  /** Its programs' MTDC ÷ every program's MTDC, when it has indirect costs. */
+  const indirectShare = (level: Pnl["level"], key: Id, own: CostLine[], group: number | null): number | null => {
+    if (indirect.base <= 0 || !own.some((l) => l.line_key.startsWith("pool:") && l.amount_cents !== 0)) return null;
+    const mtdc = level === "offering" ? (indirect.mtdc.get(key) ?? 0) : (group ?? 0);
+    return Math.round((mtdc / indirect.base) * 1e10) / 1e10;
   };
 
   const offerings = [...ctx.data.plan_offerings].sort((a, b) => a.id.localeCompare(b.id));

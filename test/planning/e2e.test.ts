@@ -137,8 +137,8 @@ describe("a realistic plan, end to end", () => {
     expect(pnl).toMatchInlineSnapshot(`
       {
         "Adult Learn to Sail": {
-          "expenses": 13802113,
-          "net": -13442113,
+          "expenses": 13802111,
+          "net": -13442111,
           "revenue": 360000,
         },
         "Charters": {
@@ -167,8 +167,8 @@ describe("a realistic plan, end to end", () => {
           "revenue": 2268000,
         },
         "Youth Racing": {
-          "expenses": 7455138,
-          "net": -4265138,
+          "expenses": 7455140,
+          "net": -4265140,
           "revenue": 3190000,
         },
       }

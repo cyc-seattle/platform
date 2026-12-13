@@ -74,6 +74,7 @@ export interface Schema {
   plan_result_lines: PlanResultLines[];
   plan_result_pnl: PlanResultPnl[];
   plan_result_positions: PlanResultPositions[];
+  plan_result_shared_costs: PlanResultSharedCosts[];
   plan_result_warnings: PlanResultWarnings[];
   plan_results: PlanResults[];
   plan_revenue_charges: PlanRevenueCharges[];
@@ -1171,6 +1172,18 @@ export interface PlanResultBonusLines {
   financial_plan_id: string | FinancialPlans;
   /** The plan it's charged in, or about. */
   plan_id: string | Plans | null;
+  /** Why the base leaves out the rest of the line, when it leaves out any. */
+  left_out_reason: "scholarship" | "owner_pay" | "owner_pay_taxes" | "indirect_costs" | "bonus" | null;
+  /** For a share, the cost it's a share of. */
+  shared_cost_id: string | PlanResultSharedCosts | null;
+  /** For a share of a program's shared costs, the program. */
+  bonus_program_id: string | PlanResultBonusPrograms | null;
+  /** For a share, its share of the whole. 0.125 means 12.5%. */
+  share_percent: string | null;
+  /** For a share, what its share is by, such as 20 target enrollment, or an MTDC in cents. */
+  share_basis: string | null;
+  /** How far the amount is from what its values give, from rounding to the cent. In cents: 1 is $0.01. */
+  rounding_cents: number | null;
 }
 
 /** Each program's part of a bonus in a Financial Plan: its bonus base, its shared costs, and its part of the bonus. A draft's are worked out again a moment after each change to it, and a frozen one's when it's frozen, and then never change. */
@@ -1202,6 +1215,10 @@ export interface PlanResultBonusPrograms {
   financial_plan_id: string | FinancialPlans;
   /** The plan it's charged in, or about. */
   plan_id: string | Plans | null;
+  /** The bonus owner's own salary and its taxes, which its bonus MTDC leaves out. In cents: 12500 is $125.00. */
+  owner_pay_cents: number | null;
+  /** Its bonus base as a share of every bonus base above zero in the bonus, which its part of the bonus is. 0.4 means 40%. */
+  share_percent: string | null;
 }
 
 /** Each bonus in a Financial Plan, for each term, and for the offerings in no term on the year. A draft's are worked out again a moment after each change to it, and a frozen one's when it's frozen, and then never change. */
@@ -1267,6 +1284,34 @@ export interface PlanResultLines {
   /** What the line is, in plain words, such as Payroll tax. */
   line_name: string | null;
   pool_id: string | null;
+  /** The kind of line, the same on every offering, which lines added up across offerings are grouped by. */
+  line_kind: string | null;
+  /** How the amount is calculated: entered by a planner, a quantity at a rate, a percent of another amount, or a share of a cost split among several. */
+  calculated_as: "entered" | "quantity_at_rate" | "percent_of_amount" | "share" | null;
+  /** How many, such as 87.5 hours. A share holds its part of the whole's. Several parts at different rates add up their quantities, with no rate. */
+  quantity: string | null;
+  /** What the quantity counts, such as hours, boat hours, boat days or enrollments. */
+  quantity_unit: string | null;
+  /** The rate for one unit, when every part has the same one. Empty for a blend of rates, which reads as an average. In cents: 2000 is $20.00, and 45.235 is $0.45235. */
+  unit_rate_cents: string | null;
+  /** For a percent of an amount, the percent. 0.062 means 6.2%. */
+  percent_rate: string | null;
+  /** For a percent of an amount, that amount. In cents: 12500 is $125.00. */
+  percent_of_cents: number | null;
+  /** What the amount a percent is of is, such as wages or revenue. */
+  percent_of: string | null;
+  /** For a share, the cost it's a share of. */
+  shared_cost_id: string | PlanResultSharedCosts | null;
+  /** For a share of a salary, the position whose salary it is. */
+  position_result_id: string | PlanResultPositions | null;
+  /** For a share of a bonus, the program whose part of the bonus it is. */
+  bonus_program_id: string | PlanResultBonusPrograms | null;
+  /** For a share, its share of the whole. 0.125 means 12.5%. */
+  share_percent: string | null;
+  /** For a share, what its share is by, such as 20 target enrollment, or an MTDC in cents. */
+  share_basis: string | null;
+  /** How far the amount is from what its values give, from rounding to the cent. In cents: 1 is $0.01. */
+  rounding_cents: number | null;
 }
 
 /** A Financial Plan's P&L for each offering, product, and program area. A draft's are worked out again a moment after each change to it, and a frozen one's when it's frozen, and then never change. */
@@ -1307,6 +1352,16 @@ export interface PlanResultPnl {
   expense_explanation: string | null;
   /** How an offering's break even is found, the fees at it and at one fewer against the costs. Empty without one, such as for a program. */
   breakeven_explanation: string | null;
+  /** Its programs' MTDC (modified total direct costs) as a share of every program's, which its indirect costs are. 0.125 means 12.5%. */
+  indirect_share_percent: string | null;
+  /** Revenue at break even, or at capacity when it never breaks even. In cents: 12500 is $125.00. */
+  breakeven_revenue_cents: number | null;
+  /** Costs at break even, or at capacity when it never breaks even. In cents: 12500 is $125.00. */
+  breakeven_costs_cents: number | null;
+  /** Revenue at one enrollment fewer than break even. In cents: 12500 is $125.00. */
+  short_revenue_cents: number | null;
+  /** Costs at one enrollment fewer than break even. In cents: 12500 is $125.00. */
+  short_costs_cents: number | null;
 }
 
 /** Each salaried position's pay for the year, in a Financial Plan. A draft's are worked out again a moment after each change to it, and a frozen one's when it's frozen, and then never change. */
@@ -1339,6 +1394,60 @@ export interface PlanResultPositions {
   double_booked_dates: number | null;
   /** How total pay is calculated, and where the salary goes, one step a line. */
   total_pay_explanation: string | null;
+}
+
+/** Each cost the planning engine splits into shares, such as a shared activity's coach wages or a pool's insurance. A draft's are worked out again a moment after each change to it, and a frozen one's when it's frozen, and then never change. */
+export interface PlanResultSharedCosts {
+  id: string;
+  /** What the cost is, such as Coach wages or Insurance. */
+  name: string | null;
+  /** The whole cost, before it's split. In cents: 12500 is $125.00. */
+  amount_cents: number | null;
+  /** What its shares are by. */
+  split_by:
+    | "target_enrollment"
+    | "own_mtdc"
+    | "mtdc"
+    | "hours"
+    | "revenue"
+    | "boats"
+    | "bonus_mtdc"
+    | "indirect_costs"
+    | "bonus_base"
+    | "evenly"
+    | null;
+  /** Everything its shares are by, such as 160 target enrollment, or every program's MTDC in cents. */
+  split_total: string | null;
+  /** How the amount is calculated: entered by a planner, a quantity at a rate, a percent of another amount, or a share of a cost split among several. */
+  calculated_as: "entered" | "quantity_at_rate" | "percent_of_amount" | "share" | null;
+  /** How many, such as 87.5 hours. A share holds its part of the whole's. Several parts at different rates add up their quantities, with no rate. */
+  quantity: string | null;
+  /** What the quantity counts, such as hours, boat hours, boat days or enrollments. */
+  quantity_unit: string | null;
+  /** The rate for one unit, when every part has the same one. Empty for a blend of rates, which reads as an average. In cents: 2000 is $20.00, and 45.235 is $0.45235. */
+  unit_rate_cents: string | null;
+  /** For a percent of an amount, the percent. 0.062 means 6.2%. */
+  percent_rate: string | null;
+  /** For a percent of an amount, that amount. In cents: 12500 is $125.00. */
+  percent_of_cents: number | null;
+  /** What the amount a percent is of is, such as wages or revenue. */
+  percent_of: string | null;
+  /** For a share, the cost it's a share of. */
+  shared_cost_id: string | PlanResultSharedCosts | null;
+  /** For a share of a salary, the position whose salary it is. */
+  position_result_id: string | PlanResultPositions | null;
+  /** For a bonus base's shared costs, the program whose shared costs they are. */
+  bonus_program_id: string | PlanResultBonusPrograms | null;
+  /** For a share, its share of the whole. 0.125 means 12.5%. */
+  share_percent: string | null;
+  /** For a share, what its share is by, such as 20 target enrollment, or an MTDC in cents. */
+  share_basis: string | null;
+  /** How far the amount is from what its values give, from rounding to the cent. In cents: 1 is $0.01. */
+  rounding_cents: number | null;
+  /** The Financial Plan these results are for. */
+  financial_plan_id: string | FinancialPlans;
+  /** The plan it's charged in. */
+  plan_id: string | Plans | null;
 }
 
 /** What a Financial Plan's P&L warns about. A draft's are worked out again a moment after each change to it, and a frozen one's when it's frozen, and then never change. */
@@ -1384,6 +1493,8 @@ export interface PlanResults {
   indirect_cost_rate: string | null;
   /** The Financial Plan these results are for. */
   financial_plan_id: string | FinancialPlans;
+  /** When the engine worked out the values its results are calculated from, or checked a frozen one's from before it stored them. */
+  values_checked_at: string | null;
 }
 
 /** A charge set as a share of each offering's revenue, such as scholarships or card fees. Operations Plan only. */

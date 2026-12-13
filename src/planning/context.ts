@@ -14,10 +14,13 @@ import type {
   Plan,
   Product,
   ProgramArea,
+  How,
+  SharedCost,
   WarningCategory,
   WarningSeverity,
 } from "./types.ts";
 import { explainTerms, mergeTerms, sumStep, termCents, type Term } from "./explain.ts";
+import { mergeHows } from "./values.ts";
 import { offeringNames, type OfferingNames } from "./names.ts";
 
 /** The warnings about what the blocks are given, or when they run. The rest are about the data. */
@@ -61,10 +64,14 @@ export interface Entry {
   function: AccountFunction | null;
   amount: number;
   line_key: string;
+  /** The kind of line, the same on every offering: `line_key` without the offering it's on. */
+  line_kind: string;
   /** What the line is, in plain words. */
   line_name: string;
   /** How the amount is calculated. Once settled, the amount is their sum. */
   terms: Term[];
+  /** With `steps`, the values its amount is calculated from; otherwise its terms'. */
+  how?: How | undefined;
   /**
    * In place of the terms' steps, a share's own step and then the steps of the cost it's a share of, such as a program
    * cost's (cyc-seattle/platform#552). Its amount is set, not calculated.
@@ -88,9 +95,9 @@ export interface Entry {
 
 export type EntryInput = Omit<
   Entry,
-  "amount" | "stage" | "pool_id" | "excluded_from_mtdc" | "wages" | "paid_hours" | "settled"
+  "amount" | "stage" | "pool_id" | "excluded_from_mtdc" | "wages" | "paid_hours" | "settled" | "line_kind"
 > &
-  Partial<Pick<Entry, "stage" | "pool_id" | "excluded_from_mtdc" | "wages" | "paid_hours">> & {
+  Partial<Pick<Entry, "stage" | "pool_id" | "excluded_from_mtdc" | "wages" | "paid_hours" | "line_kind">> & {
     /** Only with `steps`: the share's whole cents. Otherwise the terms give the amount. */
     amount?: number;
   };
@@ -121,6 +128,8 @@ function stepsOf(fixed: Entry[], terms: Term[]): string[] {
 export class Context {
   readonly entries: Entry[] = [];
   readonly warnings: EngineWarning[] = [];
+  /** Each cost split among shares, which a share names by its index. */
+  readonly sharedCosts: SharedCost[] = [];
 
   readonly accounts: Map<Id, Account>;
   readonly form990Lines: Map<Id, Form990Line>;
@@ -227,6 +236,9 @@ export class Context {
   book(entry: EntryInput): void {
     if (entry.steps !== undefined && (entry.amount === undefined || entry.amount === 0)) return;
     if (entry.steps === undefined && entry.terms.length === 0) return;
+    if (entry.steps === undefined ? entry.terms.some((t) => t.how === undefined) : entry.how === undefined) {
+      throw new Error(`${entry.line_key} is booked without the values its amount is calculated from`);
+    }
     const pooled = entry.cost_center_type === "pool" && entry.function !== null;
     const fn = pooled ? (this.pools.get(entry.cost_center_id ?? "")?.function ?? "management") : entry.function;
     this.entries.push({
@@ -235,6 +247,7 @@ export class Context {
       excluded_from_mtdc: false,
       wages: false,
       paid_hours: 0,
+      line_kind: entry.line_key,
       ...entry,
       amount: entry.amount ?? 0,
       function: fn,
@@ -264,6 +277,7 @@ export class Context {
         ...first,
         amount,
         terms,
+        how: mergeHows([...fixed.map(entryHow), ...terms.map((t) => t.how!)]),
         steps:
           fixed.length === 0
             ? undefined
@@ -343,6 +357,17 @@ export class Context {
     }
     return area.revenue_account_id;
   }
+}
+
+/** Records a cost split among shares, returning the index its shares name it by. */
+export function addSharedCost(ctx: Context, cost: SharedCost): number {
+  ctx.sharedCosts.push(cost);
+  return ctx.sharedCosts.length - 1;
+}
+
+/** The values an entry's amount is calculated from: its own, or its terms'. */
+export function entryHow(e: Pick<Entry, "how" | "terms">): How {
+  return e.how ?? mergeHows(e.terms.map((t) => t.how!));
 }
 
 /** An entry's steps, the result first, one a line. */

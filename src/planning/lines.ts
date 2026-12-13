@@ -1,7 +1,8 @@
-import type { Context, EntryInput } from "./context.ts";
+import { addSharedCost, type Context, type EntryInput } from "./context.ts";
 import { count, explainTerms, mergeTerms, money, splitTerms, termCents, termSteps, type Term } from "./explain.ts";
 import { spreadWeights } from "./measures.ts";
 import type { CostCenterType, Id, PlanBudgetLine } from "./types.ts";
+import { atRate, entered, mergeHows, settledAt, shareOf } from "./values.ts";
 
 /**
  * Records amounts on their cost centers. Amounts on an offering, a pool or the organization are
@@ -60,6 +61,16 @@ export class CostCenterBooker {
       const steps = explainTerms(terms);
       const base = [...w.values()].reduce((t, v) => t + v, 0);
       const offerings = [...w.keys()];
+      const whole = addSharedCost(this.ctx, {
+        name: entry.line_name,
+        amount_cents: total,
+        how: settledAt(mergeHows(terms.map((t) => t.how!)), total),
+        split_by: base > 0 ? "own_mtdc" : "evenly",
+        split_total: base > 0 ? base : offerings.length,
+        cost_center_type: entry.cost_center_type,
+        cost_center_id: entry.cost_center_id,
+      });
+      const wholeHow = this.ctx.sharedCosts[whole]!.how;
       const shares = splitTerms(
         total,
         offerings.map((o) => ({
@@ -81,6 +92,13 @@ export class CostCenterBooker {
           cost_center_id: offerings[j]!,
           amount,
           steps: [...termSteps(share, amount), ...steps],
+          how: shareOf(
+            { shared_cost_index: whole },
+            wholeHow,
+            total,
+            base > 0 ? w.get(offerings[j]!)! : 1,
+            base > 0 ? base : offerings.length,
+          ),
           paid_hours: (entry.paid_hours ?? 0) * (base > 0 ? w.get(offerings[j]!)! / base : 1 / offerings.length),
         });
       });
@@ -186,6 +204,7 @@ export function bookLaborLines(ctx: Context, booker: CostCenterBooker): void {
         {
           key: `labor:${line.id}`,
           formula: { times: [count(line.hours, "hours"), money(rate, names.get(level) ?? "an hour")] },
+          how: atRate(line.hours, "hours", rate),
         },
       ],
       wages: true,
@@ -196,5 +215,5 @@ export function bookLaborLines(ctx: Context, booker: CostCenterBooker): void {
 
 /** An amount a planner enters, such as a budget line's. */
 export function enteredTerm(key: string, cents: number, note = "entered as a fixed cost"): Term {
-  return { key, formula: { times: [money(cents)] }, note };
+  return { key, formula: { times: [money(cents)] }, note, how: entered() };
 }

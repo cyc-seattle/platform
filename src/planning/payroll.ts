@@ -1,6 +1,7 @@
 import type { Context, Entry } from "./context.ts";
 import { count, money, percent, type Term } from "./explain.ts";
 import type { PlanPayrollTax } from "./types.ts";
+import { atRate, percentOf } from "./values.ts";
 
 /** What a payroll tax charges on wages of `amount` cents behind `hours` paid hours. */
 export function payrollTax(tax: PlanPayrollTax, amount: number, hours: number): number {
@@ -8,12 +9,23 @@ export function payrollTax(tax: PlanPayrollTax, amount: number, hours: number): 
 }
 
 /** A payroll tax on `wages` cents, or on `hours` paid hours, as a step: "6.2% × $4,926.13 wages". */
-export function payrollTaxTerm(tax: PlanPayrollTax, wages: number, hours: number, wagesLabel = "wages"): Term {
+export function payrollTaxTerm(
+  tax: PlanPayrollTax,
+  wages: number,
+  hours: number,
+  wagesLabel = "wages",
+  of = "wages",
+): Term {
   return tax.wage_share != null
-    ? { key: `payroll_tax:${tax.id}`, formula: { times: [percent(tax.wage_share), money(wages, wagesLabel)] } }
+    ? {
+        key: `payroll_tax:${tax.id}`,
+        formula: { times: [percent(tax.wage_share), money(wages, wagesLabel)] },
+        how: percentOf(tax.wage_share, wages, of),
+      }
     : {
         key: `payroll_tax:${tax.id}`,
         formula: { times: [count(Number(hours.toFixed(4)), "paid hours"), money(tax.hourly_cents ?? 0)] },
+        how: atRate(Number(hours.toFixed(4)), "paid hours", tax.hourly_cents ?? 0),
       };
 }
 

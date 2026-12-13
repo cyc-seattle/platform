@@ -845,6 +845,34 @@ async function loadPlan(config, db, set, plans) {
 }
 
 /**
+ * A share's values, with the whole it names as the engine's output names it, by index or position, which `calculate`
+ * turns into the row's link (cyc-seattle/platform#554).
+ */
+function shareFields(how) {
+  const whole = how?.calculated_as === "share" ? how.whole : null;
+  return {
+    whole: whole ?? null,
+    share_percent: whole ? how.share_percent : null,
+    share_basis: whole ? how.share_basis : null,
+    rounding_cents: how && how.rounding_cents !== 0 ? how.rounding_cents : null,
+  };
+}
+
+/** The values an amount is calculated from, as a line or shared cost stores them. */
+function howFields(how) {
+  return {
+    calculated_as: how?.calculated_as ?? null,
+    quantity: how?.quantity ?? null,
+    quantity_unit: how?.quantity_unit ?? null,
+    unit_rate_cents: how?.unit_rate_cents ?? null,
+    percent_rate: how?.percent_rate ?? null,
+    percent_of_cents: how?.percent_of_cents ?? null,
+    percent_of: how?.percent_of ?? null,
+    ...shareFields(how),
+  };
+}
+
+/**
  * The engine's results for `data`, as rows. Each line and P&L row names `owner`, the plan that
  * holds what it's charged to: an offering's plan, an area's plan for its products and the area,
  * and the Operations Plan for the rest.
@@ -894,6 +922,14 @@ function resultRows(data, out, operations) {
     })[type]?.() ?? "Organization";
   const totals = out.organization;
   return {
+    plan_result_shared_costs: (out.shared_costs ?? []).map((c) => ({
+      owner: ownerOf(c.cost_center_type, c.cost_center_id),
+      name: c.name,
+      amount_cents: c.amount_cents,
+      ...howFields(c.how),
+      split_by: c.split_by,
+      split_total: c.split_total,
+    })),
     plan_result_lines: out.lines.map((l) => ({
       owner: ownerOf(l.cost_center_type, l.cost_center_id),
       cost_center_type: l.cost_center_type,
@@ -906,6 +942,8 @@ function resultRows(data, out, operations) {
       line_name: l.line_name,
       explanation: l.explanation,
       pool_id: l.pool_id ?? null,
+      line_kind: l.line_kind,
+      ...howFields(l.how),
     })),
     plan_result_pnl: out.pnl.map((p) => ({
       owner: ownerOf(p.level, p.subject_id),
@@ -925,6 +963,11 @@ function resultRows(data, out, operations) {
       revenue_explanation: p.revenue_explanation ?? null,
       expense_explanation: p.expense_explanation ?? null,
       breakeven_explanation: p.breakeven_explanation ?? null,
+      indirect_share_percent: p.indirect_share_percent ?? null,
+      breakeven_revenue_cents: p.breakeven_revenue_cents ?? null,
+      breakeven_costs_cents: p.breakeven_costs_cents ?? null,
+      short_revenue_cents: p.short_revenue_cents ?? null,
+      short_costs_cents: p.short_costs_cents ?? null,
       ...termOf(p.term_id),
     })),
     plan_result_positions: out.positions.map((p) => ({
@@ -968,6 +1011,8 @@ function resultRows(data, out, operations) {
       bonus_cents: p.bonus_cents,
       shared_explanation: p.shared_explanation,
       bonus_explanation: p.bonus_explanation,
+      owner_pay_cents: p.owner_pay_cents ?? 0,
+      share_percent: p.share_percent ?? null,
     })),
     plan_result_bonus_lines: (out.bonus_lines ?? []).map((b) => ({
       owner: owners.get(out.bonuses[b.bonus_index]?.bonus_owner_id),
@@ -977,6 +1022,8 @@ function resultRows(data, out, operations) {
       counted_cents: b.counted_cents,
       counted_explanation: b.counted_explanation ?? null,
       left_out_explanation: b.left_out_explanation ?? null,
+      left_out_reason: b.left_out_reason ?? null,
+      ...shareFields(b.how ?? null),
     })),
     plan_result_capital: out.capital.map((c) => ({
       rank: c.rank,
@@ -1009,6 +1056,278 @@ function resultRows(data, out, operations) {
   };
 }
 
+// The result tables whose rows the backfill gives values, and the one it adds rows to.
+const VALUE_TABLES = [
+  "plan_result_lines",
+  "plan_result_pnl",
+  "plan_result_positions",
+  "plan_result_bonuses",
+  "plan_result_bonus_programs",
+  "plan_result_bonus_lines",
+];
+const SHARED_COSTS = "plan_result_shared_costs";
+// The fields `howFields` writes, but the link to a share's whole.
+const HOW_FIELDS = [
+  "calculated_as",
+  "quantity",
+  "quantity_unit",
+  "unit_rate_cents",
+  "percent_rate",
+  "percent_of_cents",
+  "percent_of",
+  "share_percent",
+  "share_basis",
+  "rounding_cents",
+];
+
+const same = (a, b) => a === b || (a != null && b != null && Number(a) === Number(b));
+const sameAll = (a, b, fields) => fields.every((f) => same(a[f], b[f]));
+const lineKeyOf = (l) => [l.cost_center_type, l.cost_center_id, l.account_id, l.function, l.line, l.pool_id].join("|");
+
+/**
+ * The values a Financial Plan's results from before cyc-seattle/platform#554 gain from `fresh`, the current engine's
+ * rows for it, as `resultRows` gives them. A row gains values only where the engine gives its stored amounts exactly,
+ * and a share only where its whole is a row whose amounts match too. A whole that's a shared cost goes in only when
+ * every share of it matched, and they add up to it. No stored amount changes. Returns each table's updates, by id,
+ * the shared costs to insert, and how many of each table's rows gain values.
+ */
+function valuesFor(stored, fresh, setId) {
+  const updates = Object.fromEntries(VALUE_TABLES.map((table) => [table, []]));
+  const counts = Object.fromEntries([...VALUE_TABLES, SHARED_COSTS].map((table) => [table, { rows: 0, matched: 0 }]));
+  for (const table of VALUE_TABLES) counts[table].rows = stored[table].length;
+  counts[SHARED_COSTS].rows = fresh.plan_result_shared_costs.length;
+  const index = (rows, key) => new Map(rows.map((r) => [key(r), r]));
+
+  // Each fresh row's stored match, by its index, when its amounts are the same.
+  const matchAll = (table, key, fields) => {
+    const byKey = index(stored[table], key);
+    return fresh[table].map((r) => {
+      const was = byKey.get(key(r));
+      return was !== undefined && sameAll(was, r, fields) ? was : undefined;
+    });
+  };
+  const lines = matchAll("plan_result_lines", lineKeyOf, ["amount_cents"]);
+  const positions = matchAll("plan_result_positions", (p) => p.position_id, [
+    "salary_cents",
+    "salaried_coaching_hours",
+    "booking_hours",
+  ]);
+  const positionOf = new Map(positions.flatMap((p) => (p === undefined ? [] : [[p.position_id, p]])));
+  const bonuses = matchAll("plan_result_bonuses", (b) => `${b.bonus_owner_id}|${b.term_id}`, [
+    "bonus_cents",
+    "net_cents",
+  ]);
+  const programs = fresh.plan_result_bonus_programs.map((p) => {
+    const bonus = bonuses[p.bonus_index];
+    const was =
+      bonus && stored.plan_result_bonus_programs.find((s) => s.bonus_id === bonus.id && s.product_id === p.product_id);
+    const amounts = [
+      "revenue_cents",
+      "direct_cents",
+      "bonus_mtdc_cents",
+      "shared_cost_rate",
+      "shared_cents",
+      "base_cents",
+      "bonus_cents",
+    ];
+    return was && sameAll(was, p, amounts) ? was : undefined;
+  });
+  const bonusLines = fresh.plan_result_bonus_lines.map((b) => {
+    const bonus = bonuses[b.bonus_index];
+    const line = b.line_index === null ? null : lines[b.line_index];
+    if (bonus === undefined || line === undefined) return undefined;
+    const was = stored.plan_result_bonus_lines.find(
+      (s) =>
+        s.bonus_id === bonus.id &&
+        (line === null ? s.line_id === null && s.offering_id === b.offering_id : s.line_id === line.id),
+    );
+    return was && same(was.counted_cents, b.counted_cents) ? was : undefined;
+  });
+
+  // A shared cost is a whole only once each share of it matched, they add up to it, and its own whole is one too.
+  const costs = fresh.plan_result_shared_costs;
+  const shares = costs.map(() => []);
+  const note = (rows, matched, amount) =>
+    rows.forEach((r, i) => {
+      if (r.whole != null && "shared_cost_index" in r.whole) {
+        shares[r.whole.shared_cost_index].push({ matched: matched(i), cents: r[amount], cost: null });
+      }
+    });
+  note(fresh.plan_result_lines, (i) => lines[i] !== undefined, "amount_cents");
+  note(fresh.plan_result_bonus_lines, (i) => bonusLines[i] !== undefined, "counted_cents");
+  costs.forEach((c, i) => {
+    if (c.whole != null && "shared_cost_index" in c.whole) {
+      shares[c.whole.shared_cost_index].push({ matched: null, cents: c.amount_cents, cost: i });
+    }
+  });
+  const whole = (w, sharedCosts) => {
+    if (w == null) return { ok: true, link: {} };
+    if ("shared_cost_index" in w) return { ok: sharedCosts[w.shared_cost_index], link: {} };
+    if ("position_id" in w) {
+      const p = positionOf.get(w.position_id);
+      return { ok: p !== undefined, link: { position_result_id: p?.id } };
+    }
+    const p = programs[w.bonus_program_index];
+    return { ok: p !== undefined, link: { bonus_program_id: p?.id } };
+  };
+  let ok = costs.map(() => true);
+  for (let changed = true; changed;) {
+    changed = false;
+    ok = costs.map((c, i) => {
+      const own = shares[i];
+      const fine =
+        ok[i] &&
+        own.length > 0 &&
+        own.every((s) => (s.cost === null ? s.matched : ok[s.cost])) &&
+        own.reduce((t, s) => t + s.cents, 0) === c.amount_cents &&
+        whole(c.whole, ok).ok;
+      if (fine !== ok[i]) changed = true;
+      return fine;
+    });
+  }
+  const costIds = costs.map((c, i) => (ok[i] ? crypto.randomUUID() : null));
+  const linkOf = (w) => {
+    const found = whole(w, ok);
+    if (!found.ok) return null;
+    return {
+      shared_cost_id: w != null && "shared_cost_index" in w ? costIds[w.shared_cost_index] : null,
+      position_result_id: found.link.position_result_id ?? null,
+      bonus_program_id: found.link.bonus_program_id ?? null,
+    };
+  };
+  const inserts = costs.flatMap((c, i) => {
+    if (!ok[i]) return [];
+    const { owner, whole: w, ...fields } = c;
+    return [{ ...fields, ...linkOf(w), id: costIds[i], financial_plan_id: setId, plan_id: owner ?? null }];
+  });
+  counts[SHARED_COSTS].matched = inserts.length;
+
+  fresh.plan_result_lines.forEach((r, i) => {
+    const was = lines[i];
+    if (was === undefined || was.line_kind != null) return;
+    const link = linkOf(r.whole);
+    const fields = { line_kind: r.line_kind };
+    if (link !== null) {
+      for (const f of HOW_FIELDS) fields[f] = r[f];
+      Object.assign(fields, link);
+      counts.plan_result_lines.matched++;
+    }
+    updates.plan_result_lines.push({ id: was.id, fields });
+  });
+  fresh.plan_result_pnl.forEach((r) => {
+    const was = stored.plan_result_pnl.find(
+      (s) => s.level === r.level && s.subject_id === r.subject_id && (s.term_id ?? null) === (r.term_id ?? null),
+    );
+    if (was === undefined || was.indirect_share_percent != null || was.breakeven_revenue_cents != null) return;
+    if (!sameAll(was, r, ["revenue_cents", "expense_cents", "net_cents", "mtdc_cents", "breakeven_enrollment"])) return;
+    updates.plan_result_pnl.push({
+      id: was.id,
+      fields: {
+        indirect_share_percent: r.indirect_share_percent,
+        breakeven_revenue_cents: r.breakeven_revenue_cents,
+        breakeven_costs_cents: r.breakeven_costs_cents,
+        short_revenue_cents: r.short_revenue_cents,
+        short_costs_cents: r.short_costs_cents,
+      },
+    });
+    counts.plan_result_pnl.matched++;
+  });
+  counts.plan_result_positions.matched = positions.filter(Boolean).length;
+  counts.plan_result_bonuses.matched = bonuses.filter(Boolean).length;
+  fresh.plan_result_bonus_programs.forEach((r, i) => {
+    const was = programs[i];
+    if (was === undefined || was.owner_pay_cents != null) return;
+    updates.plan_result_bonus_programs.push({
+      id: was.id,
+      fields: { owner_pay_cents: r.owner_pay_cents, share_percent: r.share_percent },
+    });
+    counts.plan_result_bonus_programs.matched++;
+  });
+  fresh.plan_result_bonus_lines.forEach((r, i) => {
+    const was = bonusLines[i];
+    if (was === undefined || was.left_out_reason != null || was.share_percent != null) return;
+    const link = linkOf(r.whole);
+    if (link === null) return;
+    updates.plan_result_bonus_lines.push({
+      id: was.id,
+      fields: {
+        left_out_reason: r.left_out_reason,
+        share_percent: r.share_percent,
+        share_basis: r.share_basis,
+        rounding_cents: r.rounding_cents,
+        shared_cost_id: link.shared_cost_id,
+        bonus_program_id: link.bonus_program_id,
+      },
+    });
+    counts.plan_result_bonus_lines.matched++;
+  });
+  return { updates, inserts, counts };
+}
+
+/** A Financial Plan's results from the engine, as `resultRows` gives them, before they have ids. */
+async function freshRows(config, db, set, engine, timing = {}) {
+  let started = performance.now();
+  const plans = await db(PLANS).where("financial_plan_id", set.id).select("id", "kind", "program_area_id");
+  const operations = plans.find((plan) => plan.kind === "operations")?.id;
+  const data = await loadPlan(config, db, set, plans);
+  timing.reads = performance.now() - started;
+  started = performance.now();
+  const rows = resultRows(data, await engine.computePlan(data), operations);
+  timing.engine = performance.now() - started;
+  return rows;
+}
+
+/**
+ * Gives the results of one frozen Financial Plan or checkpoint from before cyc-seattle/platform#554 the values the
+ * current engine calculates, where it gives their stored amounts exactly (`valuesFor`), once: it marks the plan's
+ * `plan_results` row checked, whatever matched. The triggers refuse every change to a frozen plan's results, so each
+ * table's is off for just its write, in one transaction. Returns each table's counts, or nothing when there was
+ * nothing to do.
+ */
+async function backfillValues(config, db, setId, engine) {
+  const set = await db(SETS).where("id", setId).first();
+  if (!isKept(set?.status)) return undefined;
+  const totals = await db(RESULTS).where("financial_plan_id", setId).first();
+  if (totals === undefined || totals.values_checked_at != null) return undefined;
+  const fresh = await freshRows(config, db, set, engine);
+  return db.transaction(async (trx) => {
+    await trx.raw("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))", [`cyc_set|${setId}`]);
+    const again = await trx(RESULTS).where("financial_plan_id", setId).forUpdate().first();
+    if (again === undefined || again.values_checked_at != null) return undefined;
+    const stored = {};
+    for (const table of VALUE_TABLES) stored[table] = await trx(table).where("financial_plan_id", setId);
+    const { updates, inserts, counts } = valuesFor(stored, fresh, setId);
+    const unguarded = async (table, write) => {
+      // `table` is one of this file's own names, never input.
+      await trx.raw(`ALTER TABLE ${table} DISABLE TRIGGER cyc_frozen_plans`);
+      await write();
+      await trx.raw(`ALTER TABLE ${table} ENABLE TRIGGER cyc_frozen_plans`);
+    };
+    if (inserts.length > 0) {
+      await unguarded(SHARED_COSTS, async () => {
+        for (let i = 0; i < inserts.length; i += 500) await trx(SHARED_COSTS).insert(inserts.slice(i, i + 500));
+      });
+    }
+    for (const [table, list] of Object.entries(updates)) {
+      if (list.length === 0) continue;
+      await unguarded(table, async () => {
+        for (const { id, fields } of list) await trx(table).where("id", id).update(fields);
+      });
+    }
+    await unguarded(RESULTS, () => trx(RESULTS).where("id", again.id).update({ values_checked_at: new Date() }));
+    return counts;
+  });
+}
+
+/** The frozen Financial Plans and checkpoints whose results the backfill hasn't checked. */
+function keptWithoutValues(db) {
+  return db(SETS)
+    .join(RESULTS, `${RESULTS}.financial_plan_id`, `${SETS}.id`)
+    .whereIn(`${SETS}.status`, ["frozen", CHECKPOINT])
+    .whereNull(`${RESULTS}.values_checked_at`)
+    .select(`${SETS}.id`);
+}
+
 /** Writes one set of results, inside the caller's transaction, with `plan_results` last. */
 async function insertResults(trx, { rows, totals }) {
   await trx.raw("SET LOCAL cyc.writing_results = 'on'");
@@ -1029,35 +1348,49 @@ function withoutOwner(fields) {
  * row names the plan that holds what it's charged to, and each warning the plan it's about.
  */
 async function calculate(config, db, set, engine, timing = {}) {
-  let started = performance.now();
-  const plans = await db(PLANS).where("financial_plan_id", set.id).select("id", "kind", "program_area_id");
-  const operations = plans.find((plan) => plan.kind === "operations")?.id;
-  const data = await loadPlan(config, db, set, plans);
-  timing.reads = performance.now() - started;
-  started = performance.now();
-  const { totals, ...all } = resultRows(data, await engine.computePlan(data), operations);
-  timing.engine = performance.now() - started;
+  const { totals, ...all } = await freshRows(config, db, set, engine, timing);
   const row = (fields) => ({ id: crypto.randomUUID(), financial_plan_id: set.id, ...withoutOwner(fields) });
   const owned = (fields) => ({ ...row(fields), plan_id: fields.owner ?? null });
-  const lines = all.plan_result_lines.map(owned);
+  const positions = all.plan_result_positions.map(row);
   const bonuses = all.plan_result_bonuses.map(owned);
   // A bonus's programs and lines name their bonus and line by index in the engine's output, so they get those rows' ids.
   const bonusOf = ({ bonus_index, ...fields }) => ({ ...owned(fields), bonus_id: bonuses[bonus_index].id });
-  // In insert order: a bonus's programs and lines after the bonuses and lines they name.
+  const programs = all.plan_result_bonus_programs.map(bonusOf);
+  // A share names its whole by index or position, so it gets that row's id. A whole always comes before its shares.
+  const sharedIds = all.plan_result_shared_costs.map(() => crypto.randomUUID());
+  const positionIds = new Map(positions.map((p) => [p.position_id, p.id]));
+  const linked = ({ whole, ...fields }) => ({
+    ...fields,
+    shared_cost_id: whole != null && "shared_cost_index" in whole ? sharedIds[whole.shared_cost_index] : null,
+    position_result_id: whole != null && "position_id" in whole ? (positionIds.get(whole.position_id) ?? null) : null,
+    bonus_program_id: whole != null && "bonus_program_index" in whole ? programs[whole.bonus_program_index].id : null,
+  });
+  const lines = all.plan_result_lines.map((fields) => linked(owned(fields)));
+  // In insert order: each row after the rows it names.
   const rows = {
+    plan_result_positions: positions,
+    plan_result_bonuses: bonuses,
+    plan_result_bonus_programs: programs,
+    plan_result_shared_costs: all.plan_result_shared_costs.map((fields, i) => ({
+      ...linked(owned(fields)),
+      id: sharedIds[i],
+    })),
     plan_result_lines: lines,
     plan_result_pnl: all.plan_result_pnl.map(owned),
-    plan_result_positions: all.plan_result_positions.map(row),
-    plan_result_bonuses: bonuses,
-    plan_result_bonus_programs: all.plan_result_bonus_programs.map(bonusOf),
-    plan_result_bonus_lines: all.plan_result_bonus_lines.map(({ line_index, ...fields }) => ({
-      ...bonusOf(fields),
-      line_id: line_index === null ? null : lines[line_index].id,
-    })),
+    plan_result_bonus_lines: all.plan_result_bonus_lines.map(({ line_index, ...fields }) => {
+      // A bonus base's share is of a shared cost or a bonus program's shared costs, never a salary.
+      const share = linked(bonusOf(fields));
+      delete share.position_result_id;
+      return { ...share, line_id: line_index === null ? null : lines[line_index].id };
+    }),
     plan_result_capital: all.plan_result_capital.map(row),
     plan_result_warnings: all.plan_result_warnings.map(owned),
   };
-  return { rows, totals: row({ ...totals, platform_version: config.platformVersion }) };
+  // Results worked out now have their values, so the backfill never checks them.
+  return {
+    rows,
+    totals: row({ ...totals, platform_version: config.platformVersion, values_checked_at: totals.calculated_at }),
+  };
 }
 
 // Runs in the worker: loads the engine, and answers each message with its results or its error.
@@ -1614,6 +1947,21 @@ function register({ filter, action, init }, { services, env, database, getSchema
       throw error;
     }
   };
+  // One at a time, so two schema applies close together don't check the same plan twice at once.
+  let backfilling = Promise.resolve();
+  const backfill = () =>
+    (backfilling = backfilling.then(async () => {
+      try {
+        for (const { id } of await keptWithoutValues(database)) {
+          const counts = await backfillValues(config, database, id, engine);
+          if (counts === undefined) continue;
+          const text = Object.entries(counts).map(([table, c]) => `${table} ${c.matched}/${c.rows}`);
+          logger.info(`frozen-plans: gave the results of ${id} the values that match: ${text.join(", ")}`);
+        }
+      } catch (error) {
+        logger.error(error, "frozen-plans: couldn't give the frozen plans' results their values");
+      }
+    }));
   const drafts = draftQueue(
     async (id) => {
       try {
@@ -1644,6 +1992,7 @@ function register({ filter, action, init }, { services, env, database, getSchema
     } catch (error) {
       logger.error(error, "frozen-plans: couldn't list the drafts to work out their results");
     }
+    await backfill();
   });
   const changed = async (collection, keys) => {
     try {
@@ -1869,6 +2218,9 @@ module.exports.onSchema = onSchema;
 module.exports.engineWorker = engineWorker;
 module.exports.copyParent = copyParent;
 module.exports.saveCheckpoint = saveCheckpoint;
+module.exports.valuesFor = valuesFor;
+module.exports.backfillValues = backfillValues;
+module.exports.resultRows = resultRows;
 module.exports.checkpointNote = checkpointNote;
 module.exports.CHECKPOINT_STAYS = CHECKPOINT_STAYS;
 module.exports.HAS_CHECKPOINTS = HAS_CHECKPOINTS;
