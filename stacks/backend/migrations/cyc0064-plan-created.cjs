@@ -24,6 +24,14 @@ BEGIN
 
   ALTER TABLE financial_plans ADD COLUMN user_created uuid, ADD COLUMN date_created timestamp with time zone;
 
+  -- Directus's apply fails making a column again that it has no record of, so each gets a bare record, which the
+  -- apply fills in (cyc0065). Nested, because PL/pgSQL prepares a statement only when it reaches it.
+  IF to_regclass('directus_fields') IS NOT NULL THEN
+    INSERT INTO directus_fields (collection, field)
+      SELECT 'financial_plans', f FROM unnest(ARRAY['user_created', 'date_created']) f
+        WHERE NOT EXISTS (SELECT 1 FROM directus_fields WHERE collection = 'financial_plans' AND field = f);
+  END IF;
+
   IF to_regclass('directus_activity') IS NULL THEN
     RETURN;
   END IF;
