@@ -66,8 +66,8 @@ export interface Entry {
   /** How the amount is calculated. Once settled, the amount is their sum. */
   terms: Term[];
   /**
-   * In place of the terms' steps, the steps of the cost this is a share of, such as a program cost's, which a
-   * statement shows once at its full amount (cyc-seattle/platform#475). Its amount is set, not calculated.
+   * In place of the terms' steps, a share's own step and then the steps of the cost it's a share of, such as a program
+   * cost's (cyc-seattle/platform#552). Its amount is set, not calculated.
    */
   steps?: string[] | undefined;
   stage: Stage;

@@ -134,9 +134,20 @@ export function stepProblems(explanation: string): string[] {
   return problems;
 }
 
+/** Each offering's MTDC share, as its P&L states it once: "$1,224.34 MTDC ÷ $455,354.64 programs' MTDC". */
+function mtdcShares(out: EngineOutput): Map<string, string> {
+  const shares = new Map<string, string>();
+  for (const p of out.pnl) {
+    if (p.level !== "offering") continue;
+    const step = /× (\$[\d,.]+ MTDC ÷ \$[\d,.]+ programs' MTDC)$/m.exec(p.expense_explanation);
+    if (step !== null) shares.set(p.subject_id, step[1]!);
+  }
+  return shares;
+}
+
 /**
- * Every explanation's problems: each step must add up, and each explanation must start with its figure. A share of a
- * program cost starts with the whole cost, which its shares add up to.
+ * Every explanation's problems: each step must add up, and each explanation must start with its figure, a share of a
+ * program cost included (cyc-seattle/platform#552). A pool line's "MTDC share" is its offering's, as its P&L states it.
  */
 export function explanationProblems(out: EngineOutput): string[] {
   const problems: string[] = [];
@@ -148,15 +159,16 @@ export function explanationProblems(out: EngineOutput): string[] {
       problems.push(`${what}: starts with ${first}, not ${figure}: ${explanation.split("\n")[0]}`);
     }
   };
-  const shares = new Map<string, number>();
+  const mtdc = mtdcShares(out);
   for (const l of out.lines) {
-    const id = `${l.line_key}|${l.explanation}`;
-    shares.set(id, (shares.get(id) ?? 0) + l.amount_cents);
-  }
-  for (const l of out.lines) {
-    const first = resultOf(l.explanation);
-    const whole = first !== l.amount_cents && first === shares.get(`${l.line_key}|${l.explanation}`);
-    check(`line ${l.line_key} on ${l.cost_center_id}`, l.explanation, whole ? first : l.amount_cents);
+    const what = `line ${l.line_key} on ${l.cost_center_id}`;
+    let explanation = l.explanation;
+    if (explanation.includes("MTDC share")) {
+      const share = l.cost_center_id === null ? undefined : mtdc.get(l.cost_center_id);
+      if (share === undefined) problems.push(`${what}: an MTDC share its offering's P&L doesn't state`);
+      else explanation = explanation.replaceAll("MTDC share", `(${share})`);
+    }
+    check(what, explanation, l.amount_cents);
   }
   for (const p of out.pnl) {
     const what = `${p.level} ${p.subject_id}${p.term_id === undefined ? "" : ` ${p.term_id}`}`;
@@ -168,6 +180,22 @@ export function explanationProblems(out: EngineOutput): string[] {
     check(`${what} break even`, p.breakeven_explanation, null);
   }
   for (const b of out.bonuses) check(`bonus ${b.bonus_owner_id} ${b.term_id}`, b.bonus_explanation, b.bonus_cents);
+  for (const p of out.bonus_programs) {
+    const what = `bonus ${p.bonus_index} program ${p.product_id}`;
+    check(`${what} shared costs`, p.shared_explanation, p.shared_cents);
+    check(`${what} part`, p.bonus_explanation, p.bonus_cents);
+  }
+  for (const b of out.bonus_lines) {
+    if (b.line_index === null) {
+      check(`bonus ${b.bonus_index} shared costs on ${b.offering_id}`, b.counted_explanation, b.counted_cents);
+      continue;
+    }
+    const line = out.lines[b.line_index]!;
+    const what = `bonus ${b.bonus_index} line ${line.line_key} on ${line.cost_center_id}`;
+    const pooled = line.line_key.startsWith("pool:");
+    check(`${what} counted`, b.counted_explanation, b.counted_cents);
+    check(`${what} left out`, b.left_out_explanation, pooled ? line.amount_cents : line.amount_cents - b.counted_cents);
+  }
   for (const p of out.positions) check(`position ${p.position_id}`, p.total_pay_explanation, p.total_pay_cents);
   return problems;
 }

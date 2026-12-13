@@ -1393,6 +1393,43 @@ describe("working out a Financial Plan's results", { timeout: 30_000 }, () => {
     expect(timing.rows).toBe(written);
   });
 
+  it("writes each bonus's programs and what its base counts of each line, naming their bonus and line", async () => {
+    const db = await database(config(false));
+    const { draftSet, draftOffering, draftOperations, area, product, w } = await draft(db, 2813);
+    const revenue = await w.insert("accounts", { number: "4100", name: "Programs", type: "revenue" });
+    const wages = await w.insert("accounts", { number: "7210", name: "Wages", type: "expense" });
+    await db.query(`UPDATE program_areas SET revenue_account_id = $1 WHERE id = $2`, [revenue, area]);
+    expect(
+      await w.update("plan_offerings", draftOffering, { target_enrollment: 4, price_cents: 10_000 }),
+    ).toBeUndefined();
+    const owner = await w.insert("plan_bonus_owners", {
+      plan_id: draftOperations,
+      role_name: "Director",
+      account_id: wages,
+    });
+    await w.insert("plan_bonus_owner_products", {
+      plan_id: draftOperations,
+      bonus_owner_id: owner,
+      product_id: product,
+      bonus_rate: 0.1,
+      shared_cost_rate: 0,
+    });
+    expect(await writeDraftResults(config(false), knexOver(db), draftSet, engine)).toBe(true);
+    const { rows: programs } = await db.query<Values>(
+      `SELECT p.product_id, p.revenue_cents, p.bonus_cents FROM plan_result_bonus_programs p
+         JOIN plan_result_bonuses b ON b.id = p.bonus_id WHERE p.financial_plan_id = $1`,
+      [draftSet],
+    );
+    expect(programs).toEqual([{ product_id: product, revenue_cents: 40_000, bonus_cents: 4_000 }]);
+    const { rows: lines } = await db.query<Values>(
+      `SELECT l.line_name, c.counted_cents FROM plan_result_bonus_lines c
+         JOIN plan_result_lines l ON l.id = c.line_id WHERE c.financial_plan_id = $1 ORDER BY l.line_name`,
+      [draftSet],
+    );
+    expect(lines).toContainEqual({ line_name: "Bonus: Director", counted_cents: 0 });
+    expect(lines.some((l) => l["counted_cents"] === 40_000)).toBe(true);
+  });
+
   it("names an offering by its planned session, after its own product, when it has no catalog offering", async () => {
     const db = await database(config(false));
     const { draftSet, draftOffering, w } = await draft(db, 2812);

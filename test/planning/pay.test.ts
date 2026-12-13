@@ -131,7 +131,7 @@ describe("bonus bases", () => {
       "$10,000.00 Race team bonus base = $10,000.00 revenue − $0.00 direct costs",
       "−$1,300.00 = 20% × −$6,500.00 Clinic bonus base",
       "−$6,500.00 Clinic bonus base = $1,000.00 revenue − $5,000.00 direct costs − $2,500.00 shared costs",
-      "$2,500.00 Clinic shared costs = 50% shared cost rate × $5,000.00 MTDC",
+      "$2,500.00 Clinic shared costs = 50% shared cost rate × $5,000.00 bonus MTDC",
     ]);
     expect(out.bonuses.map((b) => [b.net_cents, b.bonus_rate])).toEqual([[350_000, null]]);
   });
@@ -529,5 +529,26 @@ describe("the review's edge cases", () => {
       }),
     );
     expect(out.warnings.filter((w) => w.code === "unknown_position")).toHaveLength(1);
+  });
+});
+
+describe("what a bonus base counts, with no indirect cost lines (cyc-seattle/platform#552)", () => {
+  it("counts the shared costs in a row of their own, so what it counts adds up to the base", () => {
+    const data = programs([{ revenue: 1_000_000, cost: 100_000 }], { plan_bonus_owners: [owner()] });
+    data.plan_bonus_owner_products = [owns(data.products[0]!.id, "owner", 0.5, 0.5)];
+    const out = computePlan(data);
+    const types = new Map(data.accounts.map((a) => [a.id, a.type]));
+    out.bonuses.forEach((bonus, i) => {
+      const rows = out.bonus_lines.filter((b) => b.bonus_index === i);
+      const counted = rows.reduce((t, b) => {
+        if (b.line_index === null) return t - b.counted_cents;
+        return types.get(out.lines[b.line_index]!.account_id) === "revenue" ? t + b.counted_cents : t - b.counted_cents;
+      }, 0);
+      const program = out.bonus_programs.find((p) => p.bonus_index === i)!;
+      expect(program.shared_cents).toBe(50_000);
+      expect(counted).toBe(program.revenue_cents - program.direct_cents - program.shared_cents);
+      expect(counted).toBe(bonus.net_cents);
+      expect(rows.find((b) => b.line_index === null)?.counted_cents).toBe(50_000);
+    });
   });
 });

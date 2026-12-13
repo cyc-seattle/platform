@@ -16,14 +16,41 @@ import {
 } from "./explain.ts";
 import { payrollTax, payrollTaxTerm } from "./payroll.ts";
 import { compareTerms, type OfferingTerms } from "./terms.ts";
-import type { BonusSummary, Id, PlanBonusOwner, PlanBonusOwnerProduct, PlanPayrollTax, PlanTerm } from "./types.ts";
+import type {
+  BonusLine,
+  BonusProgram,
+  BonusSummary,
+  CostLine,
+  Id,
+  PlanBonusOwner,
+  PlanBonusOwnerProduct,
+  PlanPayrollTax,
+  PlanTerm,
+} from "./types.ts";
 
 interface Base {
   term: PlanTerm | null;
   /** Each of its programs, in the order the owner names them. */
   programs: Program[];
   offeringIds: Id[];
+  /** Each offering's MTDC less the owner's own salary and its taxes, above zero. */
+  offeringMtdc: Map<Id, number>;
+  /** What the base counts of each line it reads, by `lineKey`. */
+  counted: Map<string, Counted>;
 }
+
+/** What a bonus base counts of one line, and what it leaves out, with why. */
+export interface Counted {
+  amount: number;
+  name: string;
+  counted: number;
+  left: { cents: number; label: string; steps: string[] }[];
+}
+
+/** The line a step's entry is in: what `sumLines` merges by. */
+export const lineKey = (
+  l: Pick<Entry, "cost_center_type" | "cost_center_id" | "account_id" | "function" | "line_key">,
+) => [l.cost_center_type, l.cost_center_id, l.account_id, l.function, l.line_key].join("|");
 
 /** One program's part of a base, and the rates the owner earns on it. */
 interface Program {
@@ -35,8 +62,11 @@ interface Program {
   revenue: number;
   /** Its direct costs, with scholarships left out, before any bonus. */
   direct: number;
-  /** Its offerings' MTDC, before any bonus. */
+  /** Its offerings' MTDC, before any bonus, less the owner's own salary and its taxes. */
   mtdc: number;
+  /** Its offerings' MTDC before any bonus, and the owner's own salary and its taxes in it. */
+  mtdc_before: number;
+  own_pay: number;
 }
 
 /** One offering's share of a bonus, and its payroll taxes. */
@@ -56,12 +86,13 @@ interface Share {
  * calculated before any bonus is booked, so no bonus counts in one. A bonus pays for no hours, so no tax by the hour is
  * charged on it. Returns each bonus, by owner and term.
  */
-export function bookBonuses(ctx: Context, terms: OfferingTerms): BonusSummary[] {
+export function bookBonuses(ctx: Context, terms: OfferingTerms): { summaries: BonusSummary[]; details: BonusDetail[] } {
   ctx.settle();
   const bonuses = ctx.data.plan_bonus_owners.map((owner) => ({ owner, bases: basesOf(ctx, owner, terms) }));
   const taxes = ctx.payrollTaxes.filter((t) => t.wage_share != null);
   const taxAccount = taxes.length > 0 && bonuses.length > 0 ? ctx.costAccount("payroll_tax") : undefined;
   const summaries: BonusSummary[] = [];
+  const details: BonusDetail[] = [];
 
   for (const { owner, bases } of bonuses) {
     const area = areaOf(ctx, owner);
@@ -71,6 +102,7 @@ export function bookBonuses(ctx: Context, terms: OfferingTerms): BonusSummary[] 
       const sum = whole === undefined ? parts.reduce((t, p) => t + termCents(p), 0) : termCents(whole);
       const offerings = base.offeringIds.length > 0;
       const bonus = offerings ? Math.max(0, sum) : 0;
+      let list: Share[] = [];
       if (!offerings && sum > 0) {
         ctx.warn(
           "bonus_without_offerings",
@@ -90,7 +122,7 @@ export function bookBonuses(ctx: Context, terms: OfferingTerms): BonusSummary[] 
                     base.programs.map((p, i) => ({ cents: termCents(parts[i]!), label: p.name })),
                   ),
                 ];
-        const list = shares(ctx, owner, base, bonus, detail, taxAccount === undefined ? [] : taxes);
+        list = shares(ctx, owner, base, bonus, detail, taxAccount === undefined ? [] : taxes);
         bookShares(ctx, owner, list, taxAccount);
       }
       const rates = new Set(base.programs.map((p) => p.bonus_rate));
@@ -105,9 +137,95 @@ export function bookBonuses(ctx: Context, terms: OfferingTerms): BonusSummary[] 
         bonus_cents: bonus,
         bonus_explanation: bonusSteps(base, parts, whole, sum, offerings).join("\n"),
       });
+      details.push(detailOf(ctx, owner, base, bonus, list));
     }
   }
-  return summaries;
+  return { summaries, details };
+}
+
+/** One bonus's programs and what its base counts of each line, for `bonusRows`. */
+export interface BonusDetail {
+  role_name: string;
+  programs: {
+    product: Id;
+    name: string;
+    revenue: number;
+    direct: number;
+    mtdc: number;
+    shared_cost_rate: number;
+    shared: number;
+    base: number;
+    bonus: number;
+    shared_steps: string[];
+    bonus_steps: string[];
+  }[];
+  offerings: { id: Id; product: Id; mtdc: number }[];
+  counted: Map<string, Counted>;
+}
+
+/** Each program's part of a bonus, and how its shared costs and its part are calculated. */
+function detailOf(ctx: Context, owner: PlanBonusOwner, base: Base, bonus: number, list: Share[]): BonusDetail {
+  const label = baseLabel(base.term);
+  const carrying = base.programs.filter((p) => baseCents(p) > 0);
+  const bases = carrying.reduce((t, p) => t + baseCents(p), 0);
+  const partOf = (product: Id) =>
+    list
+      .filter((s) => ctx.offeringsById.get(s.offering)?.product_id === product)
+      .reduce((t, s) => t + termCents(s.bonus), 0);
+  const term = base.term?.name ? ` in ${base.term.name}` : "";
+  return {
+    role_name: owner.role_name,
+    programs: base.programs.map((p) => {
+      const shared = termCents(sharedTerm(p));
+      const part = partOf(p.product);
+      const sharedSteps = [`${formatMoney(shared)} ${p.name} shared costs = ${formatFormula(sharedTerm(p).formula)}`];
+      if (p.own_pay !== 0 && p.mtdc_before - p.own_pay === p.mtdc) {
+        sharedSteps.push(
+          differenceStep({ cents: p.mtdc, label: `${p.name} bonus MTDC` }, { cents: p.mtdc_before, label: "MTDC" }, [
+            { cents: p.own_pay, label: `${owner.role_name}'s salary and its taxes` },
+          ]),
+        );
+      }
+      let bonusSteps: string[];
+      if (part === 0) {
+        bonusSteps = [
+          baseCents(p) <= 0
+            ? `${formatMoney(0)}: its ${label} is ${formatMoney(baseCents(p))}`
+            : `${formatMoney(0)}: there's no bonus${term}`,
+        ];
+      } else if (part === bonus) {
+        bonusSteps = [`${formatMoney(part)}, the whole bonus${term}`];
+      } else if (carrying.length > 1 && baseCents(p) > 0) {
+        const f: Term = {
+          key: "part",
+          formula: {
+            times: [money(bonus, "bonus"), money(baseCents(p), `${p.name} ${label}`)],
+            per: [money(bases, "bonus bases above zero")],
+          },
+        };
+        bonusSteps = termSteps({ ...f, rounding: part - termCents(f) }, part);
+      } else bonusSteps = [`${formatMoney(part)}, its offerings' shares of the bonus by revenue`];
+      return {
+        product: p.product,
+        name: p.name,
+        revenue: p.revenue,
+        direct: p.direct,
+        mtdc: p.mtdc,
+        shared_cost_rate: p.shared_cost_rate,
+        shared,
+        base: baseCents(p),
+        bonus: part,
+        shared_steps: sharedSteps,
+        bonus_steps: bonusSteps,
+      };
+    }),
+    offerings: base.offeringIds.map((id) => ({
+      id,
+      product: ctx.offeringsById.get(id)?.product_id ?? "",
+      mtdc: base.offeringMtdc.get(id) ?? 0,
+    })),
+    counted: base.counted,
+  };
 }
 
 /** A base's name in a step, such as "bonus base in Spring". */
@@ -117,7 +235,7 @@ const baseLabel = (term: PlanTerm | null) =>
 /** A program's shared costs: its shared cost rate × its MTDC. */
 const sharedTerm = (p: Program): Term => ({
   key: "shared",
-  formula: { times: [percent(p.shared_cost_rate, "shared cost rate"), money(p.mtdc, "MTDC")] },
+  formula: { times: [percent(p.shared_cost_rate, "shared cost rate"), money(p.mtdc, "bonus MTDC")] },
 });
 
 /** A program's bonus base: revenue − direct costs − shared costs. */
@@ -315,19 +433,38 @@ const isOwnSalary = (e: Entry, position: Id | null) =>
  * The bonus's own position's salary on each offering, and the payroll taxes on it, which its bonus base leaves out, so
  * a bonus doesn't pay for its own salary.
  */
-function ownSalaryOn(ctx: Context, position: Id | null): Map<Id, { cents: number; taxes: number }> {
-  const pay = new Map<Id, { cents: number; taxes: number }>();
+function ownSalaryOn(
+  ctx: Context,
+  position: Id | null,
+  role: string,
+): Map<Id, { cents: number; taxes: number; parts: { line: string; cents: number; label: string; steps: string[] }[] }> {
+  const pay = new Map<
+    Id,
+    { cents: number; taxes: number; parts: { line: string; cents: number; label: string; steps: string[] }[] }
+  >();
   if (position === null) return pay;
+  const account = ctx.costAccount("payroll_tax");
   for (const e of ctx.entries) {
     if (e.stage !== "direct" || e.cost_center_type !== "offering" || e.cost_center_id == null) continue;
     if (!isOwnSalary(e, position)) continue;
-    // Whole cents, as the tax lines are booked, so a bonus base never carries a fraction of a cent.
-    const taxes = ctx.payrollTaxes.reduce((t, tax) => t + Math.round(payrollTax(tax, e.amount, e.paid_hours)), 0);
-    const sum = pay.get(e.cost_center_id) ?? { cents: 0, taxes: 0 };
-    sum.taxes += taxes;
-    sum.cents += e.amount + taxes;
+    const sum = pay.get(e.cost_center_id) ?? { cents: 0, taxes: 0, parts: [] };
+    for (const tax of ctx.payrollTaxes) {
+      // Whole cents, as the tax lines are booked, so a bonus base never carries a fraction of a cent.
+      const cents = Math.round(payrollTax(tax, e.amount, e.paid_hours));
+      sum.taxes += cents;
+      if (account === undefined || cents === 0) continue;
+      const term = payrollTaxTerm(tax, e.amount, e.paid_hours, `${role}'s salary`);
+      sum.parts.push({
+        line: lineKey({ ...e, account_id: account, line_key: `payroll_tax:${tax.id}` }),
+        cents,
+        label: `${tax.name} on ${role}'s salary`,
+        steps: termSteps({ ...term, rounding: cents - termCents(term) }, cents),
+      });
+    }
+    sum.cents += e.amount;
     pay.set(e.cost_center_id, sum);
   }
+  for (const sum of pay.values()) sum.cents += sum.taxes;
   return pay;
 }
 
@@ -361,7 +498,14 @@ function basesOf(ctx: Context, owner: PlanBonusOwner, terms: OfferingTerms): Bas
 
   const bases = new Map<Id | null, Base & { byProduct: Map<Id, Program> }>();
   const programOf = (term: PlanTerm | null, product: Id): Program => {
-    const base = bases.get(term?.id ?? null) ?? { term, programs: [], offeringIds: [], byProduct: new Map() };
+    const base = bases.get(term?.id ?? null) ?? {
+      term,
+      programs: [],
+      offeringIds: [],
+      offeringMtdc: new Map(),
+      counted: new Map(),
+      byProduct: new Map(),
+    };
     bases.set(term?.id ?? null, base);
     let program = base.byProduct.get(product);
     if (program === undefined) {
@@ -374,37 +518,91 @@ function basesOf(ctx: Context, owner: PlanBonusOwner, terms: OfferingTerms): Bas
         revenue: 0,
         direct: 0,
         mtdc: 0,
+        mtdc_before: 0,
+        own_pay: 0,
       };
       base.byProduct.set(product, program);
     }
     return program;
   };
-  const ownPay = ownSalaryOn(ctx, owner.position_id ?? null);
+  const ownPay = ownSalaryOn(ctx, owner.position_id ?? null, owner.role_name);
   const owned = new Map<Id, Id>();
   for (const o of ctx.data.plan_offerings) {
     if (!rows.has(o.product_id)) continue;
     owned.set(o.id, o.product_id);
     const term = terms.get(o.id) ?? null;
-    programOf(term, o.product_id).mtdc += Math.max(0, mtdc(ctx, o.id) - (ownPay.get(o.id)?.cents ?? 0));
-    bases.get(term?.id ?? null)!.offeringIds.push(o.id);
+    const before = mtdc(ctx, o.id);
+    const own = ownPay.get(o.id)?.cents ?? 0;
+    const program = programOf(term, o.product_id);
+    program.mtdc += Math.max(0, before - own);
+    program.mtdc_before += before;
+    program.own_pay += own;
+    const base = bases.get(term?.id ?? null)!;
+    base.offeringIds.push(o.id);
+    base.offeringMtdc.set(o.id, Math.max(0, before - own));
   }
+  const left = (cents: number, label: string, steps: string[]) => ({ cents, label, steps });
   for (const e of ctx.entries) {
-    if (e.stage !== "direct" || e.cost_center_id == null || ctx.isScholarship(e.account_id)) continue;
-    if (isOwnSalary(e, owner.position_id ?? null)) continue;
-    let program: Program;
-    if (e.cost_center_type === "offering" && owned.has(e.cost_center_id)) {
-      program = programOf(terms.get(e.cost_center_id) ?? null, owned.get(e.cost_center_id)!);
-    } else if (e.cost_center_type === "product" && rows.has(e.cost_center_id)) {
-      program = programOf(null, e.cost_center_id);
-    } else continue;
+    if (e.stage !== "direct" || e.cost_center_id == null) continue;
     const type = ctx.accountType(e.account_id);
-    if (type === "revenue") program.revenue += e.amount;
-    else if (type === "expense") program.direct += e.amount;
+    if (type !== "revenue" && type !== "expense") continue;
+    const scholarship = ctx.isScholarship(e.account_id);
+    const ownSalary = isOwnSalary(e, owner.position_id ?? null);
+    let base: Base;
+    let program: Program | undefined;
+    if (e.cost_center_type === "offering" && owned.has(e.cost_center_id)) {
+      const term = terms.get(e.cost_center_id) ?? null;
+      base = bases.get(term?.id ?? null)!;
+      if (!scholarship && !ownSalary) program = programOf(term, owned.get(e.cost_center_id)!);
+    } else if (e.cost_center_type === "product" && rows.has(e.cost_center_id)) {
+      if (scholarship || ownSalary) continue;
+      program = programOf(null, e.cost_center_id);
+      base = bases.get(null)!;
+    } else continue;
+    const line = base.counted.get(lineKey(e)) ?? { amount: 0, name: e.line_name, counted: 0, left: [] };
+    base.counted.set(lineKey(e), line);
+    line.amount += e.amount;
+    if (scholarship) {
+      line.left.push(
+        left(e.amount, "scholarships", [`${formatMoney(e.amount)}: scholarships never count in a bonus base`]),
+      );
+      continue;
+    }
+    if (ownSalary) {
+      line.left.push(
+        left(e.amount, `${owner.role_name}'s salary`, [
+          `${formatMoney(e.amount)}: ${owner.role_name}'s own salary never counts in their bonus base`,
+        ]),
+      );
+      continue;
+    }
+    line.counted += e.amount;
+    if (type === "revenue") program!.revenue += e.amount;
+    else program!.direct += e.amount;
   }
   // Its salary's taxes are booked with every other wage's, so they come off by what they charge on it.
   for (const [offering, pay] of ownPay) {
     const product = owned.get(offering);
-    if (product !== undefined) programOf(terms.get(offering) ?? null, product).direct -= pay.taxes;
+    if (product === undefined) continue;
+    const term = terms.get(offering) ?? null;
+    programOf(term, product).direct -= pay.taxes;
+    const counted = bases.get(term?.id ?? null)!.counted;
+    for (const part of pay.parts) {
+      const line = counted.get(part.line);
+      if (line === undefined) {
+        // Every wage on an offering has each payroll tax booked on it, so this means the books and the base disagree.
+        ctx.warn(
+          "bonus_tax_without_line",
+          `${part.label} on ${ctx.offeringName(ctx.offeringsById.get(offering)!)} has no payroll tax line to take it ` +
+            `from, so ${owner.role_name}'s bonus base counts it.`,
+          owner.id,
+          { severity: "error" },
+        );
+        continue;
+      }
+      line.counted -= part.cents;
+      line.left.push(left(part.cents, part.label, part.steps));
+    }
   }
   for (const base of bases.values()) {
     base.programs = order.flatMap((product) => {
@@ -418,5 +616,149 @@ function basesOf(ctx: Context, owner: PlanBonusOwner, terms: OfferingTerms): Bas
     ctx.warn("unknown_bonus_term", `${owner.role_name}'s bonus term isn't in the plan, so it isn't paid.`, owner.id);
     return [];
   }
-  return [bases.get(term.id) ?? { term, programs: [], offeringIds: [] }];
+  return [bases.get(term.id) ?? { term, programs: [], offeringIds: [], offeringMtdc: new Map(), counted: new Map() }];
+}
+
+/** Steps that add parts up: their sum first, when there's more than one, then each one's. */
+function partsSteps(total: number, parts: { cents: number; label: string; steps: string[] }[]): string[] {
+  if (parts.length === 1) return parts[0]!.steps;
+  return [sumStep(total, parts), ...parts.flatMap((p) => p.steps)];
+}
+
+/**
+ * Each bonus's programs, and what its base counts of each line on its offerings (cyc-seattle/platform#552). A base
+ * reads revenue and direct costs less what it leaves out, and in place of indirect costs takes shared costs: each
+ * program's are split over its offerings by their bonus MTDC, and an offering's over its indirect cost lines by their
+ * share of its indirect costs, so each line shows its part. Lines booked after the bases, the bonuses and their taxes,
+ * count for nothing.
+ */
+export function bonusRows(
+  ctx: Context,
+  lines: CostLine[],
+  details: BonusDetail[],
+): { programs: BonusProgram[]; lines: BonusLine[] } {
+  const index = new Map(lines.map((l, i) => [lineKey(l), i]));
+  const onOffering = new Map<Id, number[]>();
+  lines.forEach((l, i) => {
+    if (l.cost_center_type !== "offering" || l.cost_center_id === null) return;
+    onOffering.set(l.cost_center_id, [...(onOffering.get(l.cost_center_id) ?? []), i]);
+  });
+  const programs: BonusProgram[] = [];
+  const rows: BonusLine[] = [];
+  details.forEach((d, bonus_index) => {
+    const seen = new Set<number>();
+    for (const p of d.programs) {
+      programs.push({
+        bonus_index,
+        product_id: p.product,
+        revenue_cents: p.revenue,
+        direct_cents: p.direct,
+        bonus_mtdc_cents: p.mtdc,
+        shared_cost_rate: p.shared_cost_rate,
+        shared_cents: p.shared,
+        base_cents: p.base,
+        bonus_cents: p.bonus,
+        shared_explanation: p.shared_steps.join("\n"),
+        bonus_explanation: p.bonus_steps.join("\n"),
+      });
+    }
+    for (const [key, c] of d.counted) {
+      const line_index = index.get(key);
+      if (line_index === undefined) continue;
+      seen.add(line_index);
+      const amount = lines[line_index]!.amount_cents;
+      const leftOut = c.left.reduce((t, l) => t + l.cents, 0);
+      rows.push({
+        bonus_index,
+        line_index,
+        offering_id: null,
+        counted_cents: c.counted,
+        counted_explanation:
+          leftOut === 0 || c.counted === 0
+            ? null
+            : differenceStep(
+                { cents: c.counted },
+                { cents: amount, label: c.name },
+                c.left.map((l) => ({ cents: l.cents, label: l.label })),
+              ),
+        left_out_explanation: leftOut === 0 ? null : partsSteps(leftOut, c.left).join("\n"),
+      });
+    }
+    for (const p of d.programs) {
+      const offerings = d.offerings.filter((o) => o.product === p.product);
+      const shares =
+        offerings.length === 1
+          ? [{ cents: p.shared, steps: [] as string[] }]
+          : splitTerms(
+              p.shared,
+              offerings.map((o): Term => ({
+                key: "shared",
+                formula:
+                  p.mtdc > 0
+                    ? {
+                        times: [money(p.shared, `${p.name} shared costs`), money(o.mtdc, "bonus MTDC")],
+                        per: [money(p.mtdc, `${p.name} bonus MTDC`)],
+                      }
+                    : { times: [money(0)] },
+              })),
+            ).map((t) => ({ cents: termCents(t), steps: termSteps(t) }));
+      offerings.forEach((o, j) => {
+        const own = (onOffering.get(o.id) ?? []).filter((i) => !seen.has(i));
+        const pooled = own.filter((i) => lines[i]!.line_key.startsWith("pool:"));
+        const indirect = pooled.reduce((t, i) => t + lines[i]!.amount_cents, 0);
+        const shared = shares[j]!;
+        if (indirect === 0 && shared.cents !== 0) {
+          // No indirect cost lines to split them over, so the shared costs are a row of their own.
+          rows.push({
+            bonus_index,
+            line_index: null,
+            offering_id: o.id,
+            counted_cents: shared.cents,
+            counted_explanation: [...shared.steps, ...p.shared_steps].join("\n"),
+            left_out_explanation: null,
+          });
+        }
+        const parts =
+          indirect > 0
+            ? splitTerms(
+                shared.cents,
+                pooled.map((i): Term => ({
+                  key: "part",
+                  formula: {
+                    times: [money(shared.cents, "shared costs"), money(lines[i]!.amount_cents, lines[i]!.line_name)],
+                    per: [money(indirect, "indirect costs")],
+                  },
+                })),
+              )
+            : [];
+        pooled.forEach((line_index, k) => {
+          const amount = lines[line_index]!.amount_cents;
+          const part = parts[k]!;
+          rows.push({
+            bonus_index,
+            line_index,
+            offering_id: null,
+            counted_cents: termCents(part),
+            counted_explanation: [...termSteps(part), ...shared.steps, ...p.shared_steps].join("\n"),
+            left_out_explanation: `${formatMoney(amount)}: indirect costs never count in a bonus base; shared costs take their place`,
+          });
+        });
+        for (const line_index of own) {
+          if (pooled.includes(line_index)) continue;
+          const l = lines[line_index]!;
+          const type = ctx.accountType(l.account_id);
+          if (type !== "revenue" && type !== "expense") continue;
+          rows.push({
+            bonus_index,
+            line_index,
+            offering_id: null,
+            counted_cents: 0,
+            counted_explanation: null,
+            left_out_explanation: `${formatMoney(l.amount_cents)}: bonuses and their taxes never count in a bonus base`,
+          });
+        }
+      });
+    }
+  });
+  return { programs, lines: rows };
 }

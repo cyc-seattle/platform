@@ -1,5 +1,5 @@
 import { scheduleActivities } from "./activities.ts";
-import { bookBonuses } from "./bonus.ts";
+import { bonusRows, bookBonuses } from "./bonus.ts";
 import { bookCapitalItems, rankCapital } from "./capital.ts";
 import { Context, entrySteps, type Entry } from "./context.ts";
 import {
@@ -241,7 +241,7 @@ function calculate(data: CalcData, enrollment: Map<Id, number>, checks = true): 
   booker.flush();
   bookPayrollTax(ctx);
 
-  const bonuses = bookBonuses(ctx, terms);
+  const { summaries: bonuses, details } = bookBonuses(ctx, terms);
   const mtdcByOffering = new Map(ctx.data.plan_offerings.map((o) => [o.id, mtdc(ctx, o.id)]));
   const indirect = allocateIndirectCosts(ctx);
   const bonusByPosition = new Map<Id, number>();
@@ -253,13 +253,16 @@ function calculate(data: CalcData, enrollment: Map<Id, number>, checks = true): 
   const lines = sumLines(ctx);
   checkForm990Lines(ctx, lines);
   const organization = organizationTotals(ctx, lines, indirect);
+  const bonusParts = bonusRows(ctx, lines, details);
   return {
     lines,
-    pnl: summarize(ctx, lines, mtdcByOffering, allocated, terms, indirect.charges),
+    pnl: summarize(ctx, lines, mtdcByOffering, allocated, terms, indirect),
     organization,
     activities,
     positions: summarizePositions(ctx, coaching, charged, bonusByPosition, doubleBooked),
     bonuses,
+    bonus_programs: bonusParts.programs,
+    bonus_lines: bonusParts.lines,
     capital: rankCapital(ctx, organization),
     warnings: ctx.warnings,
   };
@@ -503,14 +506,18 @@ function summarize(
   mtdcByOffering: Map<Id, number>,
   allocated: Map<Id, number>,
   terms: OfferingTerms,
-  charges: IndirectCosts["charges"],
+  indirect: IndirectCosts,
 ): Pnl[] {
+  const { charges } = indirect;
+  /** The MTDC of offerings' programs, which their indirect costs are a share of. */
+  const programMtdc = (offerings: Pnl[]) => offerings.reduce((t, s) => t + (indirect.mtdc.get(s.subject_id) ?? 0), 0);
   const pnl = (
     level: Pnl["level"],
     key: Id,
     own: CostLine[],
     counts: Pick<Pnl, "mtdc_cents" | "enrollment" | "days" | "sailor_days" | "activity_hours">,
     limits: Pick<Pnl, "capacity" | "allocated_capacity"> = { capacity: null, allocated_capacity: null },
+    shareOf: number | null = null,
   ): Pnl => {
     const byAccount = new Map<Id, number>();
     let revenue = 0;
@@ -543,6 +550,7 @@ function summarize(
         level === "offering" ? charges.get(key) : undefined,
         level === "offering" ? ctx.products.get(ctx.offeringsById.get(key)?.product_id ?? "")?.name : undefined,
         level === "offering",
+        shareOf === null ? undefined : { mtdc: shareOf, indirect: indirect.indirect, base: indirect.base },
       ).join("\n"),
       breakeven_explanation: null,
     };
@@ -591,6 +599,8 @@ function summarize(
         sailor_days: add("sailor_days"),
         activity_hours: hours(add("activity_hours")),
       },
+      undefined,
+      programMtdc(own),
     );
   });
   const areaIds = new Set<Id>();
@@ -629,6 +639,8 @@ function summarize(
           sailor_days: add("sailor_days"),
           activity_hours: hours(add("activity_hours")),
         },
+        undefined,
+        programMtdc(offerings),
       );
     };
     areaPnl.push(rollup("program_area", own, true));
@@ -680,8 +692,9 @@ function revenueSteps(ctx: Context, level: Pnl["level"], own: CostLine[], revenu
 }
 
 /**
- * How a P&L's expenses are calculated: direct costs + indirect costs, an offering's indirect costs as its share of
- * the programs' MTDC, and MTDC as direct costs − excluded direct costs.
+ * How a P&L's expenses are calculated: direct costs + indirect costs, its indirect costs as its programs' share of the
+ * programs' MTDC, and MTDC as direct costs − excluded direct costs. A product's or area's share adds up its offerings',
+ * each rounded, so it says how far that is from the share calculated whole.
  */
 function expenseSteps(
   ctx: Context,
@@ -691,6 +704,7 @@ function expenseSteps(
   charge: { cents: number; term: Term | null } | undefined,
   product: string | undefined,
   offering: boolean,
+  group?: { mtdc: number; indirect: number; base: number },
 ): string[] {
   const expenses = own.filter((l) => ctx.accountType(l.account_id) === "expense");
   const indirect = expenses.filter((l) => l.line_key.startsWith("pool:")).reduce((t, l) => t + l.amount_cents, 0);
@@ -707,6 +721,19 @@ function expenseSteps(
     else if (mtdc <= 0) steps.push(`${formatMoney(0)} indirect costs: it has no MTDC`);
     else steps.push(`${formatMoney(0)} indirect costs: there are no indirect costs to allocate`);
   } else if (charge?.term != null && charge.cents === indirect) steps.push(...termSteps(charge.term, indirect));
+  else if (group !== undefined && indirect !== 0 && group.base > 0) {
+    const whole: Term = {
+      key: "indirect",
+      formula: {
+        times: [
+          money(group.indirect, "indirect costs"),
+          money(group.mtdc, mtdc === group.mtdc ? "MTDC" : "program MTDC"),
+        ],
+        per: [money(group.base, "programs' MTDC")],
+      },
+    };
+    steps.push(...termSteps({ ...whole, rounding: indirect - termCents(whole) }, indirect));
+  }
   steps.push(
     differenceStep({ cents: mtdc, label: "MTDC" }, { cents: direct, label: "direct costs" }, [
       { cents: direct - mtdc, label: "excluded direct costs" },

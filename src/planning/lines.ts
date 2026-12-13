@@ -1,5 +1,5 @@
 import type { Context, EntryInput } from "./context.ts";
-import { count, explainTerms, mergeTerms, money, splitTerms, termCents, type Term } from "./explain.ts";
+import { count, explainTerms, mergeTerms, money, splitTerms, termCents, termSteps, type Term } from "./explain.ts";
 import { spreadWeights } from "./measures.ts";
 import type { CostCenterType, Id, PlanBudgetLine } from "./types.ts";
 
@@ -7,8 +7,9 @@ import type { CostCenterType, Id, PlanBudgetLine } from "./types.ts";
  * Records amounts on their cost centers. Amounts on an offering, a pool or the organization are
  * recorded right away. Amounts on a product or program area wait until `flush`, then are divided
  * among its offerings by MTDC, so every offering's own costs are in first, whatever order the lines
- * come in. Each offering's share keeps the cost's own steps, at its full amount, since a statement shows a program
- * cost once (cyc-seattle/platform#475).
+ * come in. Each offering's share is explained by its own step, then the whole cost's, so a statement that adds the
+ * shares back up can show the cost once (cyc-seattle/platform#552). The weight is the offering's MTDC before program
+ * and area costs are spread, its "own MTDC".
  */
 export class CostCenterBooker {
   private readonly ctx: Context;
@@ -65,8 +66,11 @@ export class CostCenterBooker {
           key: o,
           formula:
             base > 0
-              ? { times: [money(total), money(w.get(o)!, "MTDC")], per: [money(base, `${name} MTDC`)] }
-              : { times: [money(total)], per: [count(offerings.length, "offerings")] },
+              ? {
+                  times: [money(total, entry.line_name), money(w.get(o)!, "own MTDC")],
+                  per: [money(base, `${name} own MTDC`)],
+                }
+              : { times: [money(total, entry.line_name)], per: [count(offerings.length, "offerings")] },
         })),
       );
       shares.forEach((share, j) => {
@@ -76,7 +80,7 @@ export class CostCenterBooker {
           cost_center_type: "offering",
           cost_center_id: offerings[j]!,
           amount,
-          steps,
+          steps: [...termSteps(share, amount), ...steps],
           paid_hours: (entry.paid_hours ?? 0) * (base > 0 ? w.get(offerings[j]!)! / base : 1 / offerings.length),
         });
       });
