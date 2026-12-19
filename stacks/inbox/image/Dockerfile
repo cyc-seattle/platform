@@ -9,7 +9,7 @@ RUN apk add --no-cache nginx icu-libs libpng libjpeg-turbo freetype libzip libpq
   && docker-php-ext-install -j"$(nproc)" gd intl pcntl pdo_pgsql zip \
   && apk del .build
 
-FROM alpine:3.24 AS source
+FROM alpine:3.25 AS source
 # renovate: datasource=github-tags depName=freescout-help-desk/freescout
 ARG FREESCOUT_VERSION=1.8.252
 RUN wget -qO- "https://github.com/freescout-help-desk/freescout/archive/refs/tags/${FREESCOUT_VERSION}.tar.gz" \

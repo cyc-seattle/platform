@@ -42,7 +42,7 @@ jobs:
         with:
           # The planning engine is stamped with the latest release tag (stacks/backend/engine-files.ts).
           fetch-depth: 0
-      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         if: steps.license.outputs.skip != 'true'
       - run: mise run install
         if: steps.license.outputs.skip != 'true'
