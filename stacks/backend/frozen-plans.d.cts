@@ -76,13 +76,25 @@ export function fingerprint(config: FrozenPlansConfig): string;
 /** The statements that install the triggers. */
 export function triggerStatements(config: FrozenPlansConfig): string[];
 
-/** The engine's `computePlan`, as the hook loads it, or on a worker thread. */
+/** The engine's `computePlan`, as the hook loads it, or on a worker thread, and its `loadPlan`. */
 export interface Engine {
   computePlan(data: unknown): unknown;
+  loadPlan(
+    read: (table: string, where?: { field: string; in: readonly string[] } | { field: string; eq: string }) => unknown,
+    set: { organization_id: string; fiscal_year: number },
+    plans: { id: string; kind: string; program_area_id: string | null }[],
+    tables: { rows: readonly string[]; decimals: Readonly<Record<string, readonly string[]>> },
+  ): Promise<unknown>;
 }
+
+/** The catalog tables a draft's results are calculated from. */
+export const CATALOG: readonly string[];
 
 /** The engine module at `engineUrl`, whose `computePlan` runs on a worker thread. */
 export function engineWorker(engineUrl: string): { computePlan(data: unknown): Promise<unknown> };
+
+/** The engine files `backend` writes in `dir`, as the hook runs them. */
+export function bundledEngine(dir: string): Engine;
 
 export const REFUSED: string;
 export const RESULTS_BY_HOOK: string;

@@ -4,6 +4,8 @@ export { PROGRAM_PALETTE, programColor } from "./colors.ts";
 export { revenueSource, topLine } from "./form-990.ts";
 export type { RevenueSource } from "./form-990.ts";
 export { planInForce } from "./in-force.ts";
+export { CATALOG, engineRows, loadPlan } from "./load.ts";
+export type { PlanTables, ReadRows, Where } from "./load.ts";
 export { offeringNames, termName } from "./names.ts";
 export type { NamedOffering, OfferingNames } from "./names.ts";
 export { STAFF_GRADES, sortStaffLevels } from "./staff.ts";

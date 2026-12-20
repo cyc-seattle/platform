@@ -779,7 +779,7 @@ async function installTriggers(config, db) {
   return { missing: [], installed: true };
 }
 
-// The catalog the engine reads as it is now.
+// The catalog the engine reads as it is now: the planning engine's `loadPlan` reads the same.
 const CATALOG = [
   "products",
   "program_areas",
@@ -803,45 +803,6 @@ function dateString(value) {
   if (value.getUTCHours() === 0 && value.getUTCMinutes() === 0) return value.toISOString().slice(0, 10);
   const pad = (n) => String(n).padStart(2, "0");
   return `${value.getFullYear()}-${pad(value.getMonth() + 1)}-${pad(value.getDate())}`;
-}
-
-/** Rows as the engine reads them: decimals as numbers, dates as strings, JSON parsed. */
-function engineRows(config, table, rows) {
-  const decimals = new Set(config.decimals[table] ?? []);
-  return rows.map((row) =>
-    Object.fromEntries(
-      Object.entries(row).map(([field, value]) => {
-        if (value === null) return [field, value];
-        if (decimals.has(field)) return [field, Number(value)];
-        if (value instanceof Date) return [field, dateString(value)];
-        return [field, value];
-      }),
-    ),
-  );
-}
-
-/**
- * Everything `computePlan` reads, for `plans`, a Financial Plan's. `set` is the Financial Plan: its
- * organization and year are the calculation's.
- */
-async function loadPlan(config, db, set, plans) {
-  const read = async (table, query = (q) => q) => engineRows(config, table, await query(db(table).select("*")));
-  const data = Object.fromEntries(await Promise.all(CATALOG.map(async (table) => [table, await read(table)])));
-  // A catalog offering's name is its session's (cyc-seattle/platform#430).
-  const sessions = new Map((await read("sessions")).map((s) => [s.id, s.name]));
-  data.offerings = data.offerings.map((o) => ({ ...o, name: sessions.get(o.session_id) ?? null }));
-  const ids = plans.map((plan) => plan.id);
-  for (const table of config.rows) data[table] = await read(table, (q) => q.whereIn("plan_id", ids));
-  const [organization] = await read("organizations", (q) => q.where("id", set.organization_id));
-  return {
-    ...data,
-    fiscal_year: set.fiscal_year,
-    organization,
-    organization_cost_accounts: await read("organization_cost_accounts", (q) =>
-      q.where("organization_id", set.organization_id),
-    ),
-    plans,
-  };
 }
 
 /**
@@ -1068,7 +1029,12 @@ async function calculate(config, db, set, engine, timing = {}) {
   let started = performance.now();
   const plans = await db(PLANS).where("financial_plan_id", set.id).select("id", "kind", "program_area_id");
   const operations = plans.find((plan) => plan.kind === "operations")?.id;
-  const data = await loadPlan(config, db, set, plans);
+  const read = (table, where) => {
+    const query = db(table).select("*");
+    if (where === undefined) return query;
+    return "in" in where ? query.whereIn(where.field, where.in) : query.where(where.field, where.eq);
+  };
+  const data = await engine.loadPlan(read, set, plans, config);
   timing.reads = performance.now() - started;
   started = performance.now();
   const { totals, ...all } = resultRows(data, await engine.computePlan(data), operations);
@@ -1632,6 +1598,20 @@ const CATALOG_TIMING = { delayMs: 30_000, maxWaitMs: 120_000 };
 // How long a write's drafts wait for its action, which never comes if the write fails.
 const BEFORE_TTL_MS = 60_000;
 
+/**
+ * The engine files in `dir`, as the hook runs them: it calculates on a worker thread, and loads a plan's rows on this
+ * one, where the database is.
+ */
+function bundledEngine(dir) {
+  const worker = engineWorker(url.pathToFileURL(path.join(dir, "planning-index.mjs")).href);
+  let load;
+  return {
+    computePlan: (data) => worker.computePlan(data),
+    loadPlan: async (...args) =>
+      (await (load ??= import(url.pathToFileURL(path.join(dir, "planning-load.mjs")).href))).loadPlan(...args),
+  };
+}
+
 function register({ filter, action, init }, { services, env, database, getSchema, logger }) {
   // Written beside this file by `backend`, from ./policies.ts.
   // eslint-disable-next-line @typescript-eslint/no-require-imports -- Directus loads this file as CommonJS.
@@ -1658,7 +1638,7 @@ function register({ filter, action, init }, { services, env, database, getSchema
   filter("database.error", (error) => databaseError(error));
 
   // The engine, bundled beside this file by `backend` (./engine-files.ts).
-  const engine = engineWorker(url.pathToFileURL(path.join(__dirname, "planning-index.mjs")).href);
+  const engine = bundledEngine(__dirname);
   const results = async (id) => {
     try {
       return await writeSetResults(config, database, id, engine);
@@ -1920,6 +1900,8 @@ module.exports.draftQueue = draftQueue;
 module.exports.markStale = markStale;
 module.exports.onSchema = onSchema;
 module.exports.engineWorker = engineWorker;
+module.exports.bundledEngine = bundledEngine;
+module.exports.CATALOG = CATALOG;
 module.exports.copyParent = copyParent;
 module.exports.saveCheckpoint = saveCheckpoint;
 module.exports.checkpointNote = checkpointNote;
