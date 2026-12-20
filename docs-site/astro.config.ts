@@ -18,6 +18,7 @@ const platform = [
   "inbox",
   "newsletter",
   "manual-setup",
+  "ops",
   "testing",
 ];
 const dataModel = [

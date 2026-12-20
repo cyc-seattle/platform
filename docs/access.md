@@ -3,6 +3,21 @@
 `features/authentication.feature` and `features/authorization.feature` give the rules. This page says
 how `backend` builds them.
 
+## Principles
+
+- The platform is the source of truth for who has access. A provider, such as Google Groups, is a sync target: the
+  platform writes to it and never reads access from it.
+- Who has access is data an admin edits in the Data Studio: groups, their members, and the policies they give. Code
+  defines only the roles and policies.
+- Keep policies coarse, such as read or write on whole collections, and name each for what it grants, app and
+  capability: "Catalog Writer", "Listmonk Send", never "Newsletter" or "Inbox".
+- Access is the same everywhere. Directus applies the same policies in the Data Studio, through the API, and through
+  MCP, so nothing is built for MCP alone.
+- A sync reads whatever it needs, whole rows included. Limit what it writes.
+- Anything the public sees, such as the website, its forms and the newsletter's pages and links, is on
+  `cyccommunitysailing.org`. The apps people sign in to, such as Directus, Sail Team and FreeScout, are on
+  `cycsail.team`.
+
 ## Roles
 
 Everyone who signs in has one of five roles. A role gives base access. The `group-policies` hook
