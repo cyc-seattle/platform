@@ -23,8 +23,9 @@ export const uptimeTargets: UptimeTarget[] = [
   { host: `login.${internalDomain}`, path: "/-/health/live/" },
   { host: externalDomain, path: "/", redirect: true },
   { host: `www.${externalDomain}`, path: "/", redirect: true },
-  // Listmonk's `mail.` comes back once the domain moves to Cloud DNS (#150): its record is only in
-  // that zone, so its check failed until then. Its /health doesn't touch the database.
+  // Listmonk (#180). Its record is only in the Cloud DNS zone, so this waits on the domain's move there (#210).
+  // Its /health doesn't touch the database.
+  { host: `mail.${externalDomain}`, path: "/health" },
 ];
 
 /** The days a certificate may have left before it alerts. Google renews at 30. */

@@ -460,6 +460,7 @@ describe("uptime checks", () => {
       "login.example.team": "/-/health/live/",
       "example.org": "/",
       "www.example.org": "/",
+      "mail.example.org": "/health",
     });
     for (const { inputs } of checks()) {
       expect(inputs.httpCheck).toMatchObject({ port: 443, useSsl: true, validateSsl: true });
