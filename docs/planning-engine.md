@@ -11,7 +11,7 @@ loads the rows, calls `computePlan`, and shows the answer. The `frozen-plans` ho
 deployed with `backend` and stores each Financial Plan's results
 ([docs/planning-schema.md](planning-schema.md#a-financial-plans-results)): a draft's again after
 each change to it, and a frozen one's when it's frozen. Each records which version of the engine
-calculated it. When Directus starts with a new engine, it works out every draft's again, and leaves
+calculated it. When Directus starts with a new engine, it calculates every draft's again, and leaves
 the frozen ones as they were. So an app reads a Financial Plan's P&L from its results, and needn't run the engine itself.
 
 ```ts
@@ -77,8 +77,8 @@ It returns:
 An AI working over Directus's MCP server can change a draft's rows but can't run the engine. It
 doesn't need to. Change the draft's inputs, wait about a second, then read the draft's
 `plan_results` and `plan_result_*` rows, filtered on its `financial_plan_id`. `plan_results.calculated_at`
-says when they were worked out, so a time before the last change means they aren't in yet. A draft
-with no `plan_results` row is still being worked out, or the engine failed on it. Anyone with a
+says when they were calculated, so a time before the last change means they aren't in yet. A draft
+with no `plan_results` row is still being calculated, or the engine failed on it. Anyone with a
 Plan policy can read them.
 
 ## Terms
@@ -162,7 +162,7 @@ Plan policy can read them.
 
 ### Staff and boats
 
-The engine never works out how many coaches or boats an activity needs: the planner, or their AI,
+The engine never calculates how many coaches or boats an activity needs: the planner, or their AI,
 decides that from the program settings and the planner's notes, and writes it on the activities
 ([cyc-seattle/platform#149](https://github.com/cyc-seattle/platform/issues/149)). An activity costs
 everything it's given, however many participants are expected
@@ -209,7 +209,7 @@ such as Summer Camp's setup, clean up and powerboats on July 13.
 - An activity's costs (`plan_activity_costs`), such as airfare, lodging, miles, an entry fee or food, are each a
   line named for it: its `quantity` at one of the year's rates (`plan_rates`), booked to the rate's account, such
   as "$900.00 = 6 nights × $150.00 Lodging, a night", or else the whole `amount_cents` the planner enters, on its own
-  `account_id`. The engine doesn't count people for them: the planner works out the number, such as 3 nights for
+  `account_id`. The engine doesn't count people for them: the planner sets the number, such as 3 nights for
   2 staff, 6. A cost at a rate the Operations Plan doesn't have warns (`unknown_rate`), and so does one with
   neither a rate nor an amount and account (`cost_without_amount`); each costs nothing.
   They're split like its staff and boats, and count toward MTDC as their account says. A cost on an activity
@@ -294,7 +294,7 @@ Allocation warnings:
   9:30 am-3:30 pm: 8 powerboats out at once. CSC has 6."
 - Results frozen before boats were counted by class may also have `over_inventory_resource`, for
   RIBs and other equipment.
-- Results worked out before cyc-seattle/platform#313 may have `unallocated_activity`, for an activity
+- Results calculated before cyc-seattle/platform#313 may have `unallocated_activity`, for an activity
   with no staff. The engine no longer checks it: a program such as open boating runs without staff.
 - `short_of_boats`: too few of the organization's sailboats of one class on a date for every
   offering to run full, when the boats given aren't already more than it has
@@ -366,19 +366,19 @@ Allocation warnings:
   that's short, joined while it's short without a break, with the most needed in it. One about staff: "Tue
   July 13, 9:00 am-12:00 pm: Summer Camp needs 2 staff. It has 1."
 
-- Results worked out before cyc-seattle/platform#539 count boats out for their activity's whole time, and each boat's
-  upkeep for its activity's minutes on the water, which `cyc0063` made its on-water times. Results worked out from #539 until #538 count each staff and boat row
+- Results calculated before cyc-seattle/platform#539 count boats out for their activity's whole time, and each boat's
+  upkeep for its activity's minutes on the water, which `cyc0063` made its on-water times. Results calculated from #539 until #538 count each staff and boat row
   for its own times, and may have `allocation_outside_activity`, about a row's times outside its activity's. Results
-  worked out from #538 until #544 count an activity's boats out only while on the water, and empty on-water times as
+  calculated from #538 until #544 count an activity's boats out only while on the water, and empty on-water times as
   its whole time.
-- Results worked out before cyc-seattle/platform#535 name no block in `subject_id`, but "boats", "staff",
+- Results calculated before cyc-seattle/platform#535 name no block in `subject_id`, but "boats", "staff",
   "powerboats" or a boat class. Their `short_of_powerboats` counts every block's powerboats on the water at once,
-  and a run of days short the same way is one warning, dated its first day. Results worked out from #535 until
+  and a run of days short the same way is one warning, dated its first day. Results calculated from #535 until
   cyc-seattle/platform#537 give `over_inventory_boats`, `short_of_boats` and the `short_of_powerboats` warning on
   each block out, with its part and the other blocks' together: "Summer Camp needs 7 powerboats when full, and
   other blocks 1 more. CSC has 6."
-- Results worked out before `short_of_powerboats` may have a `short_of_boats` about powerboats,
-  which needed one for each coach. Results worked out before cyc-seattle/platform#471 may have a
+- Results calculated before `short_of_powerboats` may have a `short_of_boats` about powerboats,
+  which needed one for each coach. Results calculated before cyc-seattle/platform#471 may have a
   `short_of_staff` warning "when full", and a `short_of_powerboats` warning "when full" against the
   powerboats given.
 
@@ -386,7 +386,7 @@ Allocation warnings:
   or boats were too few for every offering at its capacity.
 - Results frozen before cyc-seattle/platform#318 may have `no_program_settings`, for a program in a
   block with no staff level or sailors per coach.
-- Results worked out before cyc-seattle/platform#323 may have `capacity_below_max`, for an offering
+- Results calculated before cyc-seattle/platform#323 may have `capacity_below_max`, for an offering
   whose blocks' boats seat fewer sailors than its max. `short_of_boats` covers it, with the organization's spare
   boats counted.
 - `position_double_booked`: a salaried position on two activities whose times overlap.
@@ -398,7 +398,7 @@ Data warnings about staff and boats:
   aren't scaled.
 - `no_sailboats_per_powerboat`: a program with an activity that uses boats and no `sailboats_per_powerboat`.
   It needs no powerboats.
-- Results worked out before boat providers (cyc-seattle/platform#532) may have `no_charter_rate`, for chartered
+- Results calculated before boat providers (cyc-seattle/platform#532) may have `no_charter_rate`, for chartered
   boats whose class had no charter rate. A class a provider has no rate for is now free. Older results call it
   `no_sailors_per_boat`, and may also have `no_fleet_quantity`, which the engine no longer gives.
 - `unknown_staff_level`: an activity's staff, or a labor line, at a staff level with no rate in the
@@ -687,7 +687,7 @@ Each line's `line_name` says what it is:
 
 - revenue is "Revenue", COGS "Cost of goods sold", and a revenue charge its own name
 - coaches' wages are "Coach wages", the organization's boats "Boats: <boat class>", and another provider's
-  "Boats from <provider>: <boat class>", such as "Boats from Charter: J/22". Results worked out before
+  "Boats from <provider>: <boat class>", such as "Boats from Charter: J/22". Results calculated before
   cyc-seattle/platform#532 call a charter "Boat charters: <boat class>".
 - an activity's cost, a budget line or a labor line has its own name, as a trip did before costs were on
   activities
