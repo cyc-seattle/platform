@@ -265,7 +265,8 @@ export const WEBSITE_CATALOG_READS: {
   {
     collection: "offering_schedule",
     fields: ["id", "offering_id", "weekday", "start_time", "end_time"],
-    permissions: { offering_id: SHOWN_OFFERING },
+    // A program page shows the days and times of a season planned before its Clubspot camp exists.
+    permissions: { offering_id: { _or: [SHOWN_OFFERING, PAGE_OFFERING] } },
     watch: [],
   },
   {

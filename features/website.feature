@@ -20,7 +20,8 @@ Feature: The public website
   camp's name, whether it's public in Clubspot, and whether it takes registrations, and its
   Clubspot class, with when that class takes registrations, its schedule (the days and times it meets each week), and each day it meets
   that isn't cancelled. It also sees each upcoming day, not cancelled, of an offering of a program
-  with a page, on sale or not, so the website's calendar shows our own sessions. And it sees the
+  with a page, on sale or not, so the website's calendar shows our own sessions, and the schedule of each of its
+  offerings, so the program's page shows a season planned before its camp exists, with its days and times. And it sees the
   calendars marked on the website that aren't archived, such as regional regattas, with their
   events, cancelled ones included, the program groups that follow each, and the names of the
   organizations, venues and boat classes they name. It can see nothing else. The website shows only the first name unless staff choose the full name.
@@ -154,6 +155,11 @@ Feature: The public website
       And an offering in no Clubspot camp, of a program with a page, which met last week and meets next week
       Then it can see the day it meets next week
       But it can't see the day it met last week
+
+    Example: The website build sees the schedule of a program with a page, even when it isn't on sale
+      Given the website build's service account
+      And an offering in no Clubspot camp, of a program with a page, which meets on Tuesdays from 4:15 to 7:30 pm
+      Then it can see the offering's schedule
 
   Rule: The website build can't see anything else
 
