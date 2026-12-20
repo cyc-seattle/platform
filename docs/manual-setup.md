@@ -177,7 +177,9 @@ during a newsletter send.
 
 1. [ ] Apply prod `infra` with the records, then compare the zone with Porkbun. It queries both for
        every record name the zone declares and the common ones it might lack, and exits 1 on any
-       difference. A record only Porkbun has goes into `external-records.ts` before you go on.
+       difference the switch would lose or change. A record only Porkbun has goes into
+       `external-records.ts` before you go on. A record only the zone has, such as Listmonk's `mail.`,
+       is listed but doesn't fail it.
 
    ```sh
    mise run compare-dns

@@ -1,6 +1,6 @@
 import type dns from "node:dns/promises";
 import { describe, expect, it } from "vitest";
-import { compare, lookup, normalize } from "../scripts/dns-diff.ts";
+import { compare, isAddition, lookup, normalize } from "../scripts/dns-diff.ts";
 
 /** A resolver that answers from a table keyed by "fqdn TYPE", and fails like Node's otherwise. */
 function fakeResolver(answers: Record<string, unknown[] | string>): dns.Resolver {
@@ -66,5 +66,11 @@ describe("compare", () => {
     expect(await compare("example.org", ["", "www", ""], zone, delegated)).toEqual([
       { name: "www", type: "CNAME", zone: [], delegated: ["site.example.net"] },
     ]);
+  });
+
+  it("counts a record only the zone has as an addition, and anything Porkbun answers otherwise as a loss", () => {
+    expect(isAddition({ name: "mail", type: "A", zone: ["192.0.2.1"], delegated: [] })).toBe(true);
+    expect(isAddition({ name: "www", type: "CNAME", zone: [], delegated: ["site.example.net"] })).toBe(false);
+    expect(isAddition({ name: "", type: "A", zone: ["192.0.2.1"], delegated: ["192.0.2.2"] })).toBe(false);
   });
 });
