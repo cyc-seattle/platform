@@ -50,7 +50,8 @@ Run `mise tasks` to list every task. `mise run ci` runs the checks and the tests
 
 ## Working in this repo
 
-- Plans live on GitHub issues. `.plans/` is git-ignored, for local drafts.
+- Plans live on GitHub issues. `.plans/` is git-ignored, for local drafts. One-off prod scripts and their output go in
+  the git-ignored `.scratch/<task>/`, deleted after the task ([`docs/ops.md`](https://cyc-seattle.github.io/platform/ops/)).
 - `.agents/skills/` holds this repo's own skills. `cleanup-duplicate-people` and `cleanup-schools`
   each work through one kind of CRM data problem, proposing a code fix that stops it recurring,
   then per-row edits for the user to approve. `allocate-plan` fills in a Financial Plan's blocks in
@@ -104,6 +105,9 @@ Run `mise tasks` to list every task. `mise run ci` runs the checks and the tests
 
 - Never `pulumi destroy` a shared stack.
 - Prod's Pulumi state is read-only: preview and read it, never write it.
+- Two Pulumi projects with the same `name` in `Pulumi.yaml`, on the same backend, are one stack, whichever repo's code
+  points at it. Before removing a stack whose code moved between repos, compare the names and backends, and
+  `pulumi stack export` it first (cyc-seattle/platform#183).
 - Run `kubectl` only under the workplace's mise env, from the workplace or a checkout in it. Its
   `KUBECONFIG` holds only CYC's cluster. Never change the machine's current kube context.
 - Read prod's Directus logs with `mise exec -- kubectl -n prod logs deploy/directus`, from the

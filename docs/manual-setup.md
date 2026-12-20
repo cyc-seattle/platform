@@ -439,6 +439,39 @@ account's Billing Account Administrators and Users.
       (`roles/billing.costsManager`) on the billing account, under **Billing → Account management**. It
       manages budgets and reads costs, and can't change payment or link projects.
 
+## 14. Long gcloud sessions for deployers
+
+Google makes everyone sign in again every 16 hours. An Access Context Manager binding exempts the Cloud SDK (`gcloud`
+and Application Default Credentials) and the Cloud console from that for one group's members, so a deploy or a long
+script isn't cut off part way. [Google's guide](https://docs.cloud.google.com/access-context-manager/docs/session-controls-for-reauthentication)
+explains the settings.
+
+- [x] As an Access Context Manager admin on the org, bind the group that deploys with this file:
+
+```yaml
+scopedAccessSettings:
+  - scope:
+      clientScope:
+        restrictedClientApplication:
+          name: Google Cloud SDK
+    activeSettings:
+      sessionSettings:
+        sessionLength: 0s
+        sessionLengthEnabled: false
+  - scope:
+      clientScope:
+        restrictedClientApplication:
+          name: Cloud Console
+    activeSettings:
+      sessionSettings:
+        sessionLength: 0s
+        sessionLengthEnabled: false
+```
+
+```sh
+gcloud access-context-manager cloud-bindings create --organization=<ORG_ID> --group-key=<group-key> --binding-file=<file>
+```
+
 ## When you add a new manual step
 
 If you add infrastructure that needs an out-of-band action, add it here.
