@@ -7,8 +7,7 @@ maintainer approves each change, and no prod id or figure goes in the repo.
 ## Scratch files
 
 Put a one-off script, its dry runs and their output in `.scratch/<task>/` in your checkout, which git ignores. Delete
-the folder when the task is done. A script worth keeping goes in [`scripts/ops/`](#scripts), once the maintainer agrees
-to it, with no prod ids or figures: they're its arguments.
+the folder when the task is done. A script worth keeping goes in `scripts/ops/`, once the maintainer agrees to it, with no prod ids or figures: they're its arguments.
 
 ## A script in the Directus pod
 
