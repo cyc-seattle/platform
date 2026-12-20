@@ -99,6 +99,14 @@ export interface Difference {
   delegated: string[];
 }
 
+/**
+ * A record only the zone has, such as Listmonk's `mail.` (#180): switching name servers adds it and
+ * loses nothing, so it doesn't block the switch.
+ */
+export function isAddition(d: Difference): boolean {
+  return d.delegated.length === 0 && d.zone.length > 0;
+}
+
 /** Each name and type the two resolvers answer differently. */
 export async function compare(
   domain: string,

@@ -177,7 +177,9 @@ during a newsletter send.
 
 1. [ ] Apply prod `infra` with the records, then compare the zone with Porkbun. It queries both for
        every record name the zone declares and the common ones it might lack, and exits 1 on any
-       difference. A record only Porkbun has goes into `external-records.ts` before you go on.
+       difference the switch would lose or change. A record only Porkbun has goes into
+       `external-records.ts` before you go on. A record only the zone has, such as Listmonk's `mail.`,
+       is listed but doesn't fail it.
 
    ```sh
    mise run compare-dns
@@ -201,15 +203,17 @@ during a newsletter send.
    - `host -t NS cyccommunitysailing.org` lists `ns-cloud-*.googledomains.com`.
    - `mise run compare-dns` now compares the zone with itself, so also ask public resolvers:
      `host -t MX cyccommunitysailing.org 8.8.8.8`, and the same at `1.1.1.1`.
-   - Mail from outside reaches a Workspace inbox, and mail sent out shows `spf=pass` and
-     `dmarc=pass` in its headers at the recipient.
+   - Mail from outside reaches a Workspace inbox, and mail sent out shows `spf=pass`,
+     `dkim=pass` (selector `dkim`) and `dmarc=pass` in its headers at the recipient.
    - The website loads at the bare domain and at `www`.
 
 6. [ ] Leave Porkbun's records in place for at least 2 days. To roll back, put Porkbun's name servers
        back.
-7. [ ] Add Google's DKIM: generate the key in the Admin console under **Apps → Google Workspace →
-       Gmail → Authenticate email**, add its `google._domainkey` TXT record to `external-records.ts`,
-       deploy, then press **Start authentication**.
+
+Google's DKIM needs no step of its own: Workspace already signs with selector `dkim`, and its
+`dkim._domainkey` key is in `external-records.ts` with the rest (#210). To rotate it, generate a new
+key in the Admin console under **Apps → Google Workspace → Gmail → Authenticate email** with a new
+selector, add that TXT record to `external-records.ts`, deploy, then press **Start authentication**.
 
 From then on, the domain's records change only in `external-records.ts`, never at Porkbun.
 
