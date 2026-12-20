@@ -6,7 +6,7 @@ import { artifactRepository, artifactRepositoryUrl } from "./artifact-repository
 import { cluster, clusterEndpoint } from "./cluster.ts";
 import { address } from "./gateway.ts";
 import { prodOutputs } from "./prod.ts";
-import { websiteSite } from "./website.ts";
+import { websiteApexDomain, websiteSite, websiteWwwDomain } from "./website.ts";
 import "./alerts.ts";
 import "./backups.ts";
 import "./directus-alerts.ts";
@@ -42,6 +42,17 @@ export const prodPlatformOutputs = pulumi.interpolate`gs://${prodOutputs.bucket}
 // csc-website's Firebase Hosting site.
 export const websiteSiteId = websiteSite.siteId;
 export const websiteDefaultUrl = websiteSite.defaultUrl;
+
+// For the cutover from Wix, a manual step: what each custom domain's DNS needs, and whether Hosting
+// serves it yet (docs/manual-setup.md).
+export const websiteDnsUpdates = [websiteApexDomain, websiteWwwDomain].map((d) => ({
+  domain: d.customDomain,
+  ownershipState: d.ownershipState,
+  hostState: d.hostState,
+  requiredDnsUpdates: d.requiredDnsUpdates,
+  certs: d.certs,
+  issues: d.issues,
+}));
 
 // For the Workspace SMTP relay's allowlist, a manual step.
 export const natAddress = clusterNatAddress.address;
