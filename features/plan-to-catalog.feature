@@ -1,6 +1,7 @@
 Feature: The plan-to-catalog sync
-  After the board approves a Financial Plan, a Catalog Writer brings it into the catalog with a sync. The sync
-  compares the frozen Financial Plan in force for a year with the catalog, and shows each difference: a term, session or
+  A Catalog Writer brings the Financial Plan in force for a year into the catalog with a sync, a draft as well as one
+  the board approved and froze, so the website can show a season while its plan is still changing. The sync
+  compares the Financial Plan in force with the catalog, and shows each difference: a term, session or
   offering the catalog doesn't have yet, a term's dates, a session's name and dates, an offering's term, capacity and
   price, its schedule, and its activities. Terms come first, since every offering is in one. The Catalog Writer reviews the differences in Sail Team and applies the ones they choose. Nothing
   is kept between syncs, so a difference shows every time until the plan and the catalog agree.
@@ -82,12 +83,13 @@ Feature: The plan-to-catalog sync
       When the sync compares the plan with the catalog
       Then it shows the offering's schedule as Tuesdays and Thursdays
 
-  Rule: The sync reads only a frozen Financial Plan, whose numbers the board approved
+  Rule: The sync reads a draft Financial Plan in force as it reads a frozen one
 
-    Example: A draft
+    Example: A price in a draft the board hasn't approved yet
       Given a draft Financial Plan that plans an offering at $395 a sailor
+      And its catalog offering is $350 a sailor
       When the sync compares the plan with the catalog
-      Then it refuses, since the plan is a draft
+      Then it shows the offering's price changing from $350 to $395
 
   Rule: A catalog offering another of the year's Financial Plans plans, but the plan in force doesn't, is archived
 
