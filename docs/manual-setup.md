@@ -450,7 +450,7 @@ and Application Default Credentials) and the Cloud console from that for one gro
 script isn't cut off part way. [Google's guide](https://docs.cloud.google.com/access-context-manager/docs/session-controls-for-reauthentication)
 explains the settings.
 
-- [x] As an Access Context Manager admin on the org, bind the `cyc-admin` Workspace group with this file:
+- [x] As an Access Context Manager admin on the org, bind the group whose members deploy with this file:
 
 ```yaml
 scopedAccessSettings:
@@ -474,7 +474,7 @@ scopedAccessSettings:
 
 ```sh
 # The group key is the group's id, the last part of its name: groups/<id>.
-gcloud identity groups describe <cyc-admin group email> --format='value(name)'
+gcloud identity groups describe <group email> --format='value(name)'
 gcloud access-context-manager cloud-bindings create --organization=<ORG_ID> --group-key=<id> --binding-file=<file>
 ```
 
