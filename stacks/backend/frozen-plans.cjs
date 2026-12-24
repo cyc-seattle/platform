@@ -40,12 +40,12 @@ const POOLS = "plan_pools";
 
 const REFUSED = "A frozen plan can't be changed. Start a new Financial Plan from the one it's in.";
 const NOT_EDITOR = "Only someone who can edit this Financial Plan can do this.";
-const NOT_DRAFT = "Only a draft's numbers can be worked out again.";
+const NOT_DRAFT = "Only a draft's numbers can be calculated again.";
 const PLAN_STAYS = "A plan can't move to another Financial Plan.";
 const ROW_STAYS = "A plan row can't move to another plan. Copy it into that plan instead.";
 const SAME_PLAN = "A plan row can only link to rows in its own Financial Plan.";
 const AREA_NAMED = "A program area's plan names its program area, and an Operations Plan names none.";
-const RESULTS_BY_HOOK = "A Financial Plan's results are worked out from its plans, and can't be written by hand.";
+const RESULTS_BY_HOOK = "A Financial Plan's results are calculated from its plans, and can't be written by hand.";
 const NEW_SET_DRAFT = "A new Financial Plan starts as a draft.";
 const SET_STAYS =
   "A frozen Financial Plan can't be changed, apart from its name, its note, the date it's active from, and whether it's archived. Start a new one from it.";
@@ -1655,13 +1655,13 @@ function register({ filter, action, init }, { services, env, database, getSchema
         if (await writeDraftResults(config, database, id, engine, timing)) {
           const ms = (n) => `${Math.round(n)} ms`;
           logger.info(
-            `frozen-plans: worked out the draft results of ${id} in ${ms(performance.now() - started)}` +
+            `frozen-plans: calculated the draft results of ${id} in ${ms(performance.now() - started)}` +
               ` (clear ${ms(timing.clear)}, reads ${ms(timing.reads)}, engine ${ms(timing.engine)},` +
               ` writes ${ms(timing.writes)}, ${timing.rows} rows)`,
           );
         }
       } catch (error) {
-        logger.error(error, `frozen-plans: couldn't work out the draft results of ${id}`);
+        logger.error(error, `frozen-plans: couldn't calculate the draft results of ${id}`);
       }
     },
     DRAFT_DELAY_MS,
@@ -1675,7 +1675,7 @@ function register({ filter, action, init }, { services, env, database, getSchema
         logger.info(`frozen-plans: working out the results of ${count} drafts that have none from this engine`);
       }
     } catch (error) {
-      logger.error(error, "frozen-plans: couldn't list the drafts to work out their results");
+      logger.error(error, "frozen-plans: couldn't list the drafts to calculate their results");
     }
   });
   const changed = async (collection, keys) => {
@@ -1760,8 +1760,8 @@ function register({ filter, action, init }, { services, env, database, getSchema
         if (status === 200) res.json({ written: true });
         else res.status(status).json({ errors: [{ message: status === 403 ? NOT_EDITOR : NOT_DRAFT }] });
       } catch (error) {
-        logger.error(error, `frozen-plans: couldn't work out the draft results of ${id}`);
-        res.status(500).json({ errors: [{ message: "Couldn't work out the draft's results." }] });
+        logger.error(error, `frozen-plans: couldn't calculate the draft results of ${id}`);
+        res.status(500).json({ errors: [{ message: "Couldn't calculate the draft's results." }] });
       }
     });
     // Saves a checkpoint of a draft, for anyone who may edit it, with a note such as "Before Summer staffing changes".
@@ -1793,7 +1793,7 @@ function register({ filter, action, init }, { services, env, database, getSchema
         try {
           res.json({ written: await results(req.params.id) });
         } catch {
-          res.status(500).json({ errors: [{ message: "Couldn't work out the frozen results." }] });
+          res.status(500).json({ errors: [{ message: "Couldn't calculate the frozen results." }] });
         }
       }),
     );

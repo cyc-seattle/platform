@@ -9,6 +9,13 @@ maintainer approves each change, and no prod id or figure goes in the repo.
 Put a one-off script, its dry runs and their output in `.scratch/<task>/` in your checkout, which git ignores. Delete
 the folder when the task is done. A script worth keeping goes in `scripts/ops/`, once the maintainer agrees to it, with no prod ids or figures: they're its arguments.
 
+## Load a plan
+
+`mise run plan -- <Financial Plan id>` loads a Financial Plan from `DIRECTUS_URL`, with a Plan Reader's token in
+`DIRECTUS_TOKEN`, as the frozen-plans hook does. It calculates it with your checkout's engine, and prints the totals,
+each area's net, and the count of errors and warnings. Use it for the dry run of a change to a plan's rows, or to the
+engine. It only reads. `--out .scratch/<task>/plan.json` also writes what it loaded, which holds prod rows.
+
 ## A script in the Directus pod
 
 SQL on prod Postgres, such as a fix to a frozen plan's rows, runs from the Directus pod, which has the database's
