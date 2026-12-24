@@ -101,6 +101,11 @@ run = "node scripts/compare-dns.ts"
 description = "Load the website's proof of concept into $DIRECTUS_URL, after asking"
 run = "node scripts/load-website.ts"
 
+# By hand, read-only: a dry run of a change to a Financial Plan's rows or to the engine (docs/ops.md).
+[tasks.plan]
+description = "Load a Financial Plan from $DIRECTUS_URL as the frozen-plans hook does, and calculate it with this checkout's engine"
+run = "node scripts/plan.ts"
+
 # By hand, each quarter, with Owner on csc-backups (docs/backups.md).
 [tasks.restore-drill]
 description = "Restore the latest prod backups into a throwaway instance, check Directus starts on them, and delete it"

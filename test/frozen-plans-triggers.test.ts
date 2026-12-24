@@ -3,7 +3,6 @@ import fs from "node:fs";
 import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
-import url from "node:url";
 import { PGlite, type Transaction } from "@electric-sql/pglite";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { frozenPlansConfig } from "../stacks/backend/policies.ts";
@@ -43,13 +42,13 @@ import {
   triggerStatements,
   triggerStatus,
   writeDraftResults,
-  engineWorker,
+  bundledEngine,
   workOutAgain,
   writeSetResults,
   holdsPolicy,
   type DraftTiming,
 } from "../stacks/backend/frozen-plans.cjs";
-import { computePlan } from "../src/planning/index.ts";
+import { computePlan, loadPlan } from "../src/planning/index.ts";
 import { engineFiles } from "../stacks/backend/engine-files.ts";
 import { connect, database, schemas, tables } from "./planning-database.ts";
 
@@ -1350,7 +1349,7 @@ describe("a plan offering made with only its catalog offering", { timeout: 30_00
 });
 
 describe("working out a Financial Plan's results", { timeout: 30_000 }, () => {
-  const engine = { computePlan };
+  const engine = { computePlan, loadPlan };
   const count = async (db: PGlite, table: string, set: string) =>
     (await db.query(`SELECT 1 FROM "${table}" WHERE financial_plan_id = $1`, [set])).rows.length;
   const totals = async (db: PGlite, set: string) =>
@@ -1635,7 +1634,7 @@ describe("working out a Financial Plan's results", { timeout: 30_000 }, () => {
   it("works out the same results on the engine's worker, as Directus runs it", async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "frozen-plans-"));
     for (const [name, source] of Object.entries(engineFiles())) fs.writeFileSync(path.join(dir, name), source);
-    const worker = engineWorker(url.pathToFileURL(path.join(dir, "planning-index.mjs")).href);
+    const worker = bundledEngine(dir);
     const db = await database(config(false));
     const { draftSet, draftOffering, w } = await draft(db, 2810);
     expect(await w.update("plan_offerings", draftOffering, { target_enrollment: 4, price_cents: 100 })).toBeUndefined();
@@ -1689,6 +1688,7 @@ describe("working out a Financial Plan's results", { timeout: 30_000 }, () => {
     const { draftSet } = await draft(db, 2802);
     await writeDraftResults(config(false), knexOver(db), draftSet, engine);
     const broken = {
+      loadPlan,
       computePlan: () => {
         throw new Error("No rates");
       },
@@ -1703,6 +1703,7 @@ describe("working out a Financial Plan's results", { timeout: 30_000 }, () => {
     await writeDraftResults(config(false), knexOver(db), draftSet, engine);
     // A line booked to an account that doesn't exist, which the foreign key refuses.
     const unbookable = {
+      loadPlan,
       computePlan: (data: Parameters<typeof computePlan>[0]) => {
         const out = computePlan(data);
         const line = {
@@ -1808,7 +1809,7 @@ describe("working out a Financial Plan's results", { timeout: 30_000 }, () => {
 });
 
 describe("saving a checkpoint of a draft", { timeout: 30_000 }, () => {
-  const engine = { computePlan };
+  const engine = { computePlan, loadPlan };
   const stamp = { note: "Before Summer staffing changes", user: randomUUID(), now: "2027-03-01T12:00:00.000Z" };
 
   /** A draft holding an Operations Plan and the program area's plan, and a checkpoint saved from it. */
