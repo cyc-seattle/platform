@@ -450,7 +450,7 @@ and Application Default Credentials) and the Cloud console from that for one gro
 script isn't cut off part way. [Google's guide](https://docs.cloud.google.com/access-context-manager/docs/session-controls-for-reauthentication)
 explains the settings.
 
-- [x] As an Access Context Manager admin on the org, bind the group whose members deploy with this file:
+- [x] As an Access Context Manager admin on the org, bind a group with this file:
 
 ```yaml
 scopedAccessSettings:
