@@ -274,7 +274,7 @@ program, and whose session is in a Clubspot camp that isn't (its product, sessio
 registrations), each session that isn't archived (its name, dates and Clubspot camp), those offerings' schedules and the days they meet that aren't archived, and, of each Clubspot camp that isn't archived, its name, whether it's
 public, takes registrations, and hides spots left, and its registration setting and window, and of each class in one,
 its own window and whether it takes registrations now. It also reads each upcoming day that isn't archived of an
-offering of a program with a page that isn't archived, on sale or not, and that offering and its schedule, for the
+offering of a program that isn't archived and has a page, or is in a group with one, on sale or not, and that offering and its schedule, for the
 website's calendar and for a season planned before its Clubspot camp exists.
 Of the calendars it reads each one marked on the website that isn't archived, all its events, cancelled
 ones included, but not an event's feed ID, which groups follow it, and the names of the organizations,

@@ -65,8 +65,8 @@ registration, no session's link to Clubspot, no race team's Google Group, and no
 
 The website's calendar shows our own sessions and the calendars marked on the website
 (cyc-seattle/platform#124, [calendar-schema.md](calendar-schema.md)). For our own, the build reads each
-upcoming day that isn't archived of every offering of a program with a page, on sale or not, so a race
-team's practices show too. An offering it reads isn't necessarily on sale: one is on sale only when its
+upcoming day that isn't archived of every offering of a program with a page, or in a group with one, on sale or
+not, so a race team's practices show too. An offering it reads isn't necessarily on sale: one is on sale only when its
 session's Clubspot camp is set and isn't archived. For the rest, it reads each calendar on the website that
 isn't archived, its events, cancelled ones included, which program groups follow it, so the calendar
 can filter by group, and the names of its organization and its events' venues and boat classes.
