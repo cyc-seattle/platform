@@ -161,6 +161,11 @@ Feature: The public website
       And an offering in no Clubspot camp, of a program with a page, which meets on Tuesdays from 4:15 to 7:30 pm
       Then it can see the offering's schedule
 
+    Example: The website build sees the schedule of a program in a race team with a page, even when it isn't on sale
+      Given the website build's service account
+      And an offering in no Clubspot camp, of a program in a group in a race team with a page, which meets on Tuesdays from 4:15 to 7:30 pm
+      Then it can see the offering's schedule
+
   Rule: The website build can't see anything else
 
     Example: The website build can't see anything outside the website, crew's public profiles, what's on sale, and the calendars

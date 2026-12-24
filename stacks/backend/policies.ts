@@ -204,14 +204,35 @@ const SHOWN_OFFERING = {
   ],
 };
 
+/** A program group with its own page, that isn't archived. */
+const PAGE_GROUP = { _and: [{ website_slug: { _nnull: true } }, { archived_at: { _null: true } }] };
+
 /**
- * An offering of a program with its own page, which the website's calendar shows the days of whether
- * or not it's on sale. Only `SHOWN_OFFERING` is on sale.
+ * An offering of a program that shows on a page, its own or one of a group it's in, such as a race team's:
+ * the website's calendar shows its days whether or not it's on sale, and its page a season planned before
+ * its Clubspot camp exists. Only `SHOWN_OFFERING` is on sale. A filter can't climb the whole tree, so this
+ * goes as deep as groups do: a program in J Pod, in Doublehanded Race Team, in Junior Race Teams.
  */
 const PAGE_OFFERING = {
   _and: [
     { archived_at: { _null: true } },
-    { product_id: { programs: { _and: [{ website_slug: { _nnull: true } }, { archived_at: { _null: true } }] } } },
+    {
+      product_id: {
+        programs: {
+          _and: [
+            { archived_at: { _null: true } },
+            {
+              _or: [
+                { website_slug: { _nnull: true } },
+                { program_group_id: PAGE_GROUP },
+                { program_group_id: { parent_id: PAGE_GROUP } },
+                { program_group_id: { parent_id: { parent_id: PAGE_GROUP } } },
+              ],
+            },
+          ],
+        },
+      },
+    },
   ],
 };
 
