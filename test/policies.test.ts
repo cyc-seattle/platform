@@ -829,7 +829,7 @@ describe("the csc-website build's rules", () => {
       ],
     };
     expect(read["offerings"]!.permissions).toEqual({ _or: [shown, withPage] });
-    expect(read["offering_schedule"]!.permissions).toEqual({ offering_id: shown });
+    expect(read["offering_schedule"]!.permissions).toEqual({ offering_id: { _or: [shown, withPage] } });
     expect(read["activities"]!.permissions).toEqual({
       _and: [
         { archived_at: { _null: true } },

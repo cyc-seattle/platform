@@ -38,6 +38,15 @@ export const externalRecords: DnsRecord[] = [
     ],
   },
   { name: "_dmarc", type: "TXT", ttl: 300, rrdatas: ['"v=DMARC1; p=none;"'] },
+  // Google Workspace's DKIM key, selector `dkim`: Workspace already signs with it (#210).
+  {
+    name: "dkim._domainkey",
+    type: "TXT",
+    ttl: 3600,
+    rrdatas: [
+      '"v=DKIM1; k=rsa; p=MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQDYuvAoyG5PDrZ/DjvaHzTIMBomgTo/RdDdz1cu0FAjKSUJ9RUsu3Be5knJJtoaVo6zf+QwPZqpX6vplf/C8ATMvXnHtPMvSuDJO9Wjbam6iMvQ8S3PJUM7DzWPCbCuMwXGGaq9JwNGKHQjPWsx8x50NmM+IJyfbzWwYoecr46xTwIDAQAB"',
+    ],
+  },
 
   // Mailchimp's DKIM keys, for the newsletter until Listmonk replaces it (#180).
   { name: "k2._domainkey", type: "CNAME", ttl: 300, rrdatas: ["dkim2.mcsv.net."] },

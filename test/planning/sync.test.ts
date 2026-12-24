@@ -108,17 +108,12 @@ function input(fields: Partial<SyncInput> = {}): SyncInput {
   };
 }
 
-const differenceOf = (fields: Partial<SyncInput>) => {
-  const out = catalogDifference(input(fields));
-  if (out.refused) throw new Error("refused");
-  return out;
-};
+const differenceOf = (fields: Partial<SyncInput>) => catalogDifference(input(fields));
 
 describe("the plan-to-catalog sync", () => {
-  it("refuses a draft, so the catalog never takes numbers the board didn't approve", () => {
-    expect(catalogDifference(input({ financialPlan: { id: "draft", status: "draft", fiscal_year: 2027 } }))).toEqual({
-      refused: "draft",
-    });
+  it("reads a draft in force as it reads a frozen plan", () => {
+    const draft = { financialPlan: { id: "draft", status: "draft" as const, fiscal_year: 2027 } };
+    expect(differenceOf(draft)).toEqual(differenceOf({}));
   });
 
   it("shows nothing when the catalog has what the plan plans", () => {

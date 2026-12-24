@@ -593,7 +593,7 @@ describe("external zone", () => {
     );
   });
 
-  it("answers what Porkbun does: Wix's web records, Google mail, and Mailchimp's DKIM", () => {
+  it("answers what Porkbun does: Wix's web records, Google mail and its DKIM, and Mailchimp's DKIM", () => {
     expect(Object.fromEntries(records().map((r) => [`${r.inputs.name} ${r.inputs.type}`, r.inputs.rrdatas]))).toEqual({
       "example.org. A": ["185.230.63.107"],
       "www.example.org. CNAME": ["pointing.wixdns.net."],
@@ -609,6 +609,9 @@ describe("external zone", () => {
         '"v=spf1 include:_spf.google.com include:amazonses.com ~all"',
       ],
       "_dmarc.example.org. TXT": ['"v=DMARC1; p=none;"'],
+      "dkim._domainkey.example.org. TXT": [
+        '"v=DKIM1; k=rsa; p=MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQDYuvAoyG5PDrZ/DjvaHzTIMBomgTo/RdDdz1cu0FAjKSUJ9RUsu3Be5knJJtoaVo6zf+QwPZqpX6vplf/C8ATMvXnHtPMvSuDJO9Wjbam6iMvQ8S3PJUM7DzWPCbCuMwXGGaq9JwNGKHQjPWsx8x50NmM+IJyfbzWwYoecr46xTwIDAQAB"',
+      ],
       "k2._domainkey.example.org. CNAME": ["dkim2.mcsv.net."],
       "k3._domainkey.example.org. CNAME": ["dkim3.mcsv.net."],
     });
