@@ -1607,8 +1607,14 @@ function bundledEngine(dir) {
   let load;
   return {
     computePlan: (data) => worker.computePlan(data),
-    loadPlan: async (...args) =>
-      (await (load ??= import(url.pathToFileURL(path.join(dir, "planning-load.mjs")).href))).loadPlan(...args),
+    loadPlan: async (...args) => {
+      // Cached once it loads, so a failed import is tried again on the next plan.
+      load ??= import(url.pathToFileURL(path.join(dir, "planning-load.mjs")).href).catch((error) => {
+        load = undefined;
+        throw error;
+      });
+      return (await load).loadPlan(...args);
+    },
   };
 }
 

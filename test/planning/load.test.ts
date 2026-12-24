@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { CATALOG as HOOK_CATALOG } from "../../stacks/backend/frozen-plans.cjs";
-import { CATALOG, engineRows, loadPlan, type ReadRows, type Where } from "../../src/planning/index.ts";
+import { loadPlan, type ReadRows, type Where } from "../../src/planning/index.ts";
+import { CATALOG, engineRows } from "../../src/planning/load.ts";
 
 const ORG = "00000000-0000-4000-8000-000000000001";
 const PLAN = "00000000-0000-4000-8000-000000000002";

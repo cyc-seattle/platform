@@ -13,22 +13,44 @@ import { frozenPlansConfig } from "../stacks/backend/policies.ts";
 
 type Row = Record<string, unknown>;
 
-/** A Directus timestamp as the hook's driver gives it to the engine: the date alone. */
-const TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;
+interface SchemaField {
+  collection: string;
+  field: string;
+  type: string;
+}
 
-/** Reads every matching row over the Directus API. */
-export function apiReader(client: DirectusClient): ReadRows {
+/** Each collection's fields in the schemas, without aliases, which aren't columns, and its timestamp fields. */
+function columnsOf(schemas: { schema: unknown }[]): Map<string, { fields: string[]; timestamps: Set<string> }> {
+  const columns = new Map<string, { fields: string[]; timestamps: Set<string> }>();
+  for (const { schema } of schemas)
+    for (const { collection, field, type } of (schema as { fields?: SchemaField[] }).fields ?? []) {
+      if (type === "alias") continue;
+      const of = columns.get(collection) ?? { fields: [], timestamps: new Set<string>() };
+      of.fields.push(field);
+      if (type === "timestamp") of.timestamps.add(field);
+      columns.set(collection, of);
+    }
+  return columns;
+}
+
+/**
+ * Reads every matching row's columns over the Directus API, as the hook reads them from the database. A timestamp is
+ * the date alone, as the hook's driver gives the engine one.
+ */
+function apiReader(client: DirectusClient, columns: ReturnType<typeof columnsOf>): ReadRows {
   return async (table, where) => {
+    const of = columns.get(table);
+    if (of === undefined) throw new Error(`No collection ${table} in the schemas.`);
     const filter =
       where === undefined
         ? undefined
         : { [where.field]: "in" in where ? { _in: where.in.join(",") } : { _eq: where.eq } };
-    const rows = await client.readItems<Row>(table, { limit: -1, sort: ["id"], ...(filter && { filter }) });
+    const rows = await client.readItems<Row>(table, { limit: -1, fields: of.fields, ...(filter && { filter }) });
     return rows.map((row) =>
       Object.fromEntries(
         Object.entries(row).map(([field, value]) => [
           field,
-          typeof value === "string" && TIMESTAMP.test(value) ? value.slice(0, 10) : value,
+          of.timestamps.has(field) && typeof value === "string" ? value.slice(0, 10) : value,
         ]),
       ),
     );
@@ -70,7 +92,7 @@ async function main() {
   }));
   const tables = frozenPlansConfig(schemas, false, "");
   const client = new DirectusClient(baseUrl, token);
-  const read = apiReader(client);
+  const read = apiReader(client, columnsOf(schemas));
 
   const [set] = await read("financial_plans", { field: "id", eq: id });
   if (set === undefined) throw new Error(`No Financial Plan ${id}.`);
@@ -79,6 +101,7 @@ async function main() {
   );
   const data = await loadPlan(read, set as { organization_id: string; fiscal_year: number }, plans, tables);
   if (out !== undefined) {
+    fs.mkdirSync(path.dirname(out), { recursive: true });
     fs.writeFileSync(out, JSON.stringify(data));
     console.log(`Wrote what it loaded to ${out}.`);
   }
