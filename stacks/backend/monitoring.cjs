@@ -264,7 +264,8 @@ function website(config, api, logger, now) {
   async function visits(weeks) {
     const start = firstDay(weeks, now());
     const dateRanges = [{ startDate: start, endDate: "today" }];
-    const everRanges = [{ startDate: "365daysAgo", endDate: "today" }];
+    // The earliest day Google Analytics takes, so a domain with no last visitor has never had one.
+    const everRanges = [{ startDate: "2015-08-14", endDate: "today" }];
     const users = [{ name: "activeUsers" }];
     const byUsers = [{ metric: { metricName: "activeUsers" }, desc: true }];
     const byDate = [{ dimension: { dimensionName: "date" }, desc: true }];
