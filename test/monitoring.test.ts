@@ -14,7 +14,7 @@ import {
 const site = "https://example.org";
 const config: MonitoringConfig = {
   project: "example-project",
-  serviceAccount: "website-monitor@example-project.iam.gserviceaccount.com",
+  serviceAccount: "website-monitor@example.com",
   logView: "projects/example-project/locations/global/buckets/website-problems/views/_AllLogs",
   domains: ["example.org", "example.com"],
 };
