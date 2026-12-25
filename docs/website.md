@@ -4,6 +4,10 @@ The public website, cyccommunitysailing.org, is a static site in cyc-seattle/csc
 Directus (cyc-seattle/platform#150). Staff don't edit it. Coding agents change its content through
 Directus's API and MCP, as an admin, so every text field is Markdown.
 
+Before you write or change any text visitors read, including a program's or group's summary and page, follow the
+website's [content style guide](https://github.com/cyc-seattle/csc-website/blob/main/docs/content-style.md). Above
+all, never type a date, time or price into text: the site shows them from the catalog.
+
 ## The collections
 
 `schemas/website.yaml` holds them, in the Data Studio's Website folder:
