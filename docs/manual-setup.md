@@ -502,14 +502,15 @@ each step below that does is a PR to `stacks/infra/external-records.ts`, deploye
 The domains can prove ownership and get their certificate before any visitor reaches Firebase, so
 the switch itself has no downtime.
 
-4. [ ] Read what Hosting asks for:
+4. [ ] Read what Hosting asks for. The stack's `websiteDnsUpdates` output is only as fresh as the last
+       refresh, and is empty right after the domains are created, so ask Hosting's API. It only reads:
 
    ```sh
-   pulumi stack output websiteDnsUpdates --json --cwd stacks/infra --stack prod
+   mise exec -- bash -c 'curl -s -H "Authorization: Bearer $(gcloud auth print-access-token)" -H "x-goog-user-project: cyc-admin-scripts" https://firebasehosting.googleapis.com/v1beta1/projects/cyc-admin-scripts/sites/csc-website/customDomains'
    ```
 
-   Each domain's `requiredDnsUpdates[].desireds` lists the records Hosting wants, and
-   `certs[].verification.dns` the ACME challenge for its certificate. Hosting deletes a domain whose
+   Each domain's `requiredDnsUpdates.desired` lists the records Hosting wants, and
+   `cert.verification.dns.desired` the ACME challenge for its certificate. Hosting deletes a domain whose
    ownership it hasn't seen within 30 days, and a refreshed apply adds it back with a new challenge.
 
 5. [ ] Add only the TXT records to `external-records.ts`: the bare domain's `hosting-site=csc-website`

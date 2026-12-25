@@ -35,9 +35,18 @@ export const externalRecords: DnsRecord[] = [
     rrdatas: [
       '"google-site-verification=ljnCtIm2Fg6jW45IWhaoJa2arfDh9Bw1y5_Kua9I3uM"',
       '"v=spf1 include:_spf.google.com include:amazonses.com ~all"',
+      // Gives the csc-website Firebase Hosting site ownership of the domain and its subdomains, ahead
+      // of the cutover from Wix (#211). It changes nothing that visitors see.
+      '"hosting-site=csc-website"',
     ],
   },
   { name: "_dmarc", type: "TXT", ttl: 300, rrdatas: ['"v=DMARC1; p=none;"'] },
+
+  // Firebase Hosting's ACME challenges, so it can issue the website's certificate before the A and www
+  // records point at it (#211). Hosting's customDomains API lists them under cert.verification.dns.
+  { name: "_acme-challenge", type: "TXT", ttl: 300, rrdatas: ['"T124lm6FqE4dUdYqsLX9sqeBwBctdcpOxVW28RoMY3E"'] },
+  { name: "_acme-challenge.www", type: "TXT", ttl: 300, rrdatas: ['"jCA4CEqh85ntIdLfhoJc6N1h5S5B6uk5M9auHabjI1g"'] },
+
   // Google Workspace's DKIM key, selector `dkim`: Workspace already signs with it (#210).
   {
     name: "dkim._domainkey",
