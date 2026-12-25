@@ -41,6 +41,12 @@ export const externalRecords: DnsRecord[] = [
     ],
   },
   { name: "_dmarc", type: "TXT", ttl: 300, rrdatas: ['"v=DMARC1; p=none;"'] },
+
+  // Firebase Hosting's ACME challenges, so it can issue the website's certificate before the A and www
+  // records point at it (#211). Hosting's customDomains API lists them under cert.verification.dns.
+  { name: "_acme-challenge", type: "TXT", ttl: 300, rrdatas: ['"T124lm6FqE4dUdYqsLX9sqeBwBctdcpOxVW28RoMY3E"'] },
+  { name: "_acme-challenge.www", type: "TXT", ttl: 300, rrdatas: ['"jCA4CEqh85ntIdLfhoJc6N1h5S5B6uk5M9auHabjI1g"'] },
+
   // Google Workspace's DKIM key, selector `dkim`: Workspace already signs with it (#210).
   {
     name: "dkim._domainkey",
