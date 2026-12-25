@@ -15,10 +15,9 @@ export const websiteSite = new gcp.firebase.HostingSite(
   { protect: true },
 );
 
-// The site's custom domains (#211). Adding one changes no DNS record, so the domain keeps serving Wix
-// until `external-records.ts` points it here. Hosting lists the records it wants in each domain's
-// `requiredDnsUpdates` and its certificate's ACME challenge in `certs`, which the stack outputs as
-// `websiteDnsUpdates` (docs/manual-setup.md, "Move the website off Wix"). Hosting deletes a domain that
+// The site's custom domains (#211), which `external-records.ts` points here. Hosting lists the records
+// it wants in each domain's `requiredDnsUpdates` and its certificate's ACME challenge in `certs`, which
+// the stack outputs as `websiteDnsUpdates` (docs/manual-setup.md, "Move the website off Wix"). Hosting deletes a domain that
 // it hasn't seen ownership records for within 30 days, and a refreshed apply adds it again.
 const customDomain = (name: string, domain: string, redirectTarget?: string) =>
   new gcp.firebase.HostingCustomDomain(

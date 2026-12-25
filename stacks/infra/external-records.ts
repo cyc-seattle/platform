@@ -11,9 +11,10 @@ export interface DnsRecord {
 }
 
 export const externalRecords: DnsRecord[] = [
-  // The website, on Wix until the cutover to Firebase Hosting.
-  { name: "", type: "A", ttl: 600, rrdatas: ["185.230.63.107"] },
-  { name: "www", type: "CNAME", ttl: 600, rrdatas: ["pointing.wixdns.net."] },
+  // The website, on Firebase Hosting's csc-website site (#211). `www` answers 301 to the bare domain.
+  // To roll back to Wix: A 185.230.63.107, and www CNAME pointing.wixdns.net.
+  { name: "", type: "A", ttl: 300, rrdatas: ["199.36.158.100"] },
+  { name: "www", type: "CNAME", ttl: 300, rrdatas: ["csc-website.web.app."] },
 
   // Google Workspace mail.
   {
@@ -36,7 +37,7 @@ export const externalRecords: DnsRecord[] = [
       '"google-site-verification=ljnCtIm2Fg6jW45IWhaoJa2arfDh9Bw1y5_Kua9I3uM"',
       '"v=spf1 include:_spf.google.com include:amazonses.com ~all"',
       // Gives the csc-website Firebase Hosting site ownership of the domain and its subdomains, ahead
-      // of the cutover from Wix (#211). It changes nothing that visitors see.
+      // of the cutover from Wix (#211).
       '"hosting-site=csc-website"',
     ],
   },

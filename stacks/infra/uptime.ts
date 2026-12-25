@@ -21,7 +21,7 @@ export const uptimeTargets: UptimeTarget[] = [
   // Reads Directus's settings, so it fails when the database does. /server/health needs an admin.
   { host: `directus.${internalDomain}`, path: "/server/info" },
   { host: `login.${internalDomain}`, path: "/-/health/live/" },
-  { host: externalDomain, path: "/", redirect: true },
+  { host: externalDomain, path: "/" },
   { host: `www.${externalDomain}`, path: "/", redirect: true },
   // Listmonk's `mail.` comes back once the domain moves to Cloud DNS (#150): its record is only in
   // that zone, so its check failed until then. Its /health doesn't touch the database.
