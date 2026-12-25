@@ -35,6 +35,9 @@ export const externalRecords: DnsRecord[] = [
     rrdatas: [
       '"google-site-verification=ljnCtIm2Fg6jW45IWhaoJa2arfDh9Bw1y5_Kua9I3uM"',
       '"v=spf1 include:_spf.google.com include:amazonses.com ~all"',
+      // Gives the csc-website Firebase Hosting site ownership of the domain and its subdomains, ahead
+      // of the cutover from Wix (#211). It changes nothing that visitors see.
+      '"hosting-site=csc-website"',
     ],
   },
   { name: "_dmarc", type: "TXT", ttl: 300, rrdatas: ['"v=DMARC1; p=none;"'] },
