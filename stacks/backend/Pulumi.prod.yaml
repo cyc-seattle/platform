@@ -12,6 +12,11 @@ config:
   backend:directusAdmins:
     - ungood@onetrue.name
   backend:externalDomain: cyccommunitysailing.org
+  # Porkbun sends their visitors to externalDomain. Monitoring counts them. infra checks they work.
+  backend:redirectDomains:
+    - cyccommunitysailing.com
+    - cyccommunitysailingcenter.com
+    - cyccommunitysailingcenter.org
   backend:safeToEvict: false
   # The GitHub App that starts csc-website's publish workflow (docs/manual-setup.md §6).
   backend:websitePublishAppId: "5792788"

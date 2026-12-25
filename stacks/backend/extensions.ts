@@ -29,6 +29,8 @@ export interface ExtensionSettings {
   formsHostname: string;
   websitePublishAppId: string | undefined;
   frozenPlansDeletable: boolean;
+  /** The Google Cloud project whose logs and uptime Monitoring reads, and the domains that send visitors on to the website. */
+  monitoring: { project: string; redirectDomains: string[] } | undefined;
 }
 
 export interface BackendPolicies {
@@ -74,6 +76,15 @@ export function backendPolicies(schemas: LoadedSchema[], settings: ExtensionSett
         siteUrl: `https://${settings.externalDomain}`,
         perIp: settings.formsPerIp,
       },
+      // The account and the log bucket are the bootstrap stack's (stacks/bootstrap/monitoring.ts).
+      monitoring: settings.monitoring
+        ? {
+            project: settings.monitoring.project,
+            serviceAccount: `website-monitor@${settings.monitoring.project}.iam.gserviceaccount.com`,
+            logView: `projects/${settings.monitoring.project}/locations/global/buckets/website-problems/views/_AllLogs`,
+            domains: [settings.externalDomain, ...settings.monitoring.redirectDomains],
+          }
+        : null,
       formsHostname: settings.formsHostname,
       engine,
     },

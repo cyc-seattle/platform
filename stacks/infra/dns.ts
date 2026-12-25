@@ -12,6 +12,9 @@ export const externalDomain = config.require("externalDomain");
 export const internalDomain = config.require("internalDomain");
 export const shortDomain = config.require("shortDomain");
 
+/** Domains whose registrar redirects visitors to the website. Their DNS isn't here. */
+export const redirectDomains = config.getObject<string[]>("redirectDomains") ?? [];
+
 const dnsApi = enableService("dns.googleapis.com");
 
 /**

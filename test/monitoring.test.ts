@@ -1,0 +1,273 @@
+import { describe, expect, it } from "vitest";
+import {
+  firstDay,
+  mondayOf,
+  pagesOf,
+  PROBES,
+  problemsOf,
+  routes,
+  uptimeOf,
+  visitorsOf,
+  type MonitoringConfig,
+} from "../stacks/backend/monitoring.cjs";
+
+const site = "https://example.org";
+const config: MonitoringConfig = {
+  project: "example-project",
+  serviceAccount: "website-monitor@example-project.iam.gserviceaccount.com",
+  logView: "projects/example-project/locations/global/buckets/website-problems/views/_AllLogs",
+  domains: ["example.org", "example.com"],
+};
+// A Wednesday.
+const start = Date.parse("2027-02-24T18:00:00Z");
+const row = (dimensions: string[], ...metrics: number[]) => ({
+  dimensionValues: dimensions.map((value) => ({ value })),
+  metricValues: metrics.map((n) => ({ value: String(n) })),
+});
+
+describe("weeks", () => {
+  it("start on Monday, and count this one", () => {
+    expect(firstDay(1, start)).toBe("2027-02-22");
+    expect(firstDay(8, start)).toBe("2027-01-04");
+    expect(firstDay(1, Date.parse("2027-02-28T12:00:00Z"))).toBe("2027-02-22");
+  });
+
+  it.each([
+    ["202701", "2027-01-04"],
+    ["202653", "2026-12-28"],
+    ["202501", "2024-12-30"],
+  ])("reads ISO week %s as the week of %s", (week, monday) => {
+    expect(mondayOf(week)).toBe(monday);
+  });
+
+  it("show a week with no visitors as 0", () => {
+    const report = { rows: [row(["202706"], 5, 12), row(["202708"], 7, 20)] };
+    expect(visitorsOf(report, "2027-02-08", start)).toEqual([
+      { week: "2027-02-08", visitors: 5, views: 12 },
+      { week: "2027-02-15", visitors: 0, views: 0 },
+      { week: "2027-02-22", visitors: 7, views: 20 },
+    ]);
+  });
+});
+
+describe("problems", () => {
+  const entry = (requestUrl: string, status: number, timestamp: string, referer?: string) => ({
+    timestamp,
+    httpRequest: { requestUrl, status, ...(referer && { referer }) },
+  });
+
+  it("count the same one once, from the latest", () => {
+    const from = `${site}/adult-sailing`;
+    expect(
+      problemsOf([
+        entry(`${site}/learn-to-row`, 404, "2027-02-23T10:00:00Z", from),
+        entry(`${site}/learn-to-row?ref=1`, 404, "2027-02-24T10:00:00Z", from),
+        entry(`${site}/donate`, 500, "2027-02-24T11:00:00Z"),
+      ]),
+    ).toEqual([
+      {
+        page: "/donate",
+        kind: "status",
+        message: "500",
+        source: "",
+        referrer: "",
+        times: 1,
+        last_seen: "2027-02-24T11:00:00Z",
+      },
+      {
+        page: "/learn-to-row",
+        kind: "not-found",
+        message: "",
+        source: "",
+        referrer: from,
+        times: 2,
+        last_seen: "2027-02-24T10:00:00Z",
+      },
+    ]);
+  });
+
+  it("read what a page reported from a visitor's browser", () => {
+    const report = new URLSearchParams({
+      kind: "file",
+      page: "/summer-camps",
+      message: "didn't load",
+      source: "/_astro/dock.webp",
+    });
+    expect(problemsOf([entry(`${site}/client-error.txt?${report}`, 200, "2027-02-24T10:00:00Z")])).toMatchObject([
+      { page: "/summer-camps", kind: "file", message: "", source: "/_astro/dock.webp" },
+    ]);
+  });
+
+  it("leave out a report the site's script didn't send, and an entry with no address", () => {
+    const at = "2027-02-24T10:00:00Z";
+    expect(
+      problemsOf([
+        entry(`${site}/client-error.txt?kind=other&page=/`, 200, at),
+        entry(`${site}/client-error.txt?kind=script&page=javascript:alert(1)`, 200, at),
+        { timestamp: at },
+      ]),
+    ).toEqual([]);
+  });
+
+  it.each(["/wp-login.php", "/blog/wp-includes/a.xml", "/.env", "/old/.git/config", "/admin.php?x=1", "/backup.zip"])(
+    "leave out %s, which only a bot asks for",
+    (path) => expect(`${site}${path}`).toMatch(new RegExp(PROBES)),
+  );
+
+  it.each([
+    "/donate",
+    "/event-details/spring-social",
+    "/_astro/dock.webp",
+    "/calendar.ics",
+    "/client-error.txt?kind=a",
+  ])("keep %s", (path) => expect(`${site}${path}`).not.toMatch(new RegExp(PROBES)));
+});
+
+it("a page whose title changed is one page", () => {
+  expect(
+    pagesOf({ rows: [row(["/", "Home"], 9), row(["/donate", "Donate"], 8), row(["/donate", "Give"], 3)] }),
+  ).toEqual([
+    { path: "/donate", title: "Donate", views: 11 },
+    { path: "/", title: "Home", views: 9 },
+  ]);
+});
+
+it("a domain is down when 2 regions can't reach it, not 1", () => {
+  const check = (host: string, boolValue: boolean) => ({
+    resource: { labels: { host } },
+    points: [{ value: { boolValue } }, { value: { boolValue: !boolValue } }],
+  });
+  const uptime = uptimeOf([
+    check("example.org", false),
+    check("example.org", true),
+    check("example.com", false),
+    check("example.com", false),
+  ]);
+  expect(Object.fromEntries(uptime)).toEqual({ "example.org": true, "example.com": false });
+});
+
+/** Answers as Google would, and records each request. `down` names a host that answers 500. */
+function harness({ settings = config, down = "" }: { settings?: MonitoringConfig | null; down?: string } = {}) {
+  const requests: { url: string; authorization: string | undefined; body: any }[] = [];
+  const errors: string[] = [];
+  let now = start;
+  const request = async (address: string, init: RequestInit = {}) => {
+    const url = new URL(address);
+    const body = init.body ? JSON.parse(String(init.body)) : undefined;
+    requests.push({ url: address, authorization: (init.headers as any)?.authorization, body });
+    if (url.host === down) return new Response("no", { status: 500 });
+    const answers: Record<string, () => unknown> = {
+      "metadata.google.internal": () => ({ access_token: "pod" }),
+      "iamcredentials.googleapis.com": () => ({
+        accessToken: "monitor",
+        expireTime: new Date(now + 60 * 60 * 1000).toISOString(),
+      }),
+      "analyticsadmin.googleapis.com": () => ({
+        accountSummaries: [{ propertySummaries: [{ property: "properties/1" }] }],
+      }),
+      "analyticsdata.googleapis.com": () => ({
+        reports:
+          body.requests.length === 5
+            ? [
+                { rows: [row(["202708"], 7, 20)] },
+                { rows: [row(["/", "Home"], 20)] },
+                { rows: [row(["google"], 4)] },
+                { rows: [row(["example.com"], 2)] },
+                { rows: [row([], 6)] },
+              ]
+            : [
+                { rows: [row(["20270224"], 1)] },
+                { rows: [row(["example.com", "20270221"], 1), row(["example.com", "20270102"], 1)] },
+              ],
+      }),
+      "logging.googleapis.com": () => ({
+        entries: [
+          { timestamp: "2027-02-24T10:00:00Z", httpRequest: { requestUrl: `${site}/learn-to-row`, status: 404 } },
+        ],
+      }),
+      "monitoring.googleapis.com": () => ({
+        timeSeries: [{ resource: { labels: { host: "example.org" } }, points: [{ value: { boolValue: true } }] }],
+      }),
+    };
+    const registry = () => ({ events: [{ eventAction: "expiration", eventDate: "2027-08-17T19:04:08Z" }] });
+    return Response.json((answers[url.host] ?? registry)());
+  };
+  let handler: ((req: any, res: any) => Promise<void>) | undefined;
+  routes({ get: (_path, h) => (handler = h) }, settings, request, { error: (_e, m) => errors.push(m) }, () => now);
+  const get = async (admin: boolean, query: Record<string, string> = {}) => {
+    const answer = { status: 200, body: undefined as any };
+    const res = {
+      status: (code: number) => ((answer.status = code), res),
+      set: () => {},
+      json: (body: unknown) => void (answer.body = body),
+    };
+    await handler!({ accountability: { admin }, query }, res);
+    return answer;
+  };
+  return { get, requests, errors, later: (ms: number) => (now += ms) };
+}
+
+describe("/monitoring/website", () => {
+  it("answers an admin with every section", async () => {
+    const { status, body } = await harness().get(true);
+    expect(status).toBe(200);
+    expect(body.data).toMatchObject({
+      problems: [{ page: "/learn-to-row", kind: "not-found", times: 1 }],
+      pages: [{ path: "/", title: "Home", views: 20 }],
+      referrers: [{ source: "google", visitors: 4 }],
+      domains: [
+        { domain: "example.org", working: true, visitors: 6, last_visitor: "2027-02-24", renews: "2027-08-17" },
+        { domain: "example.com", working: null, visitors: 2, last_visitor: "2027-02-21", renews: "2027-08-17" },
+      ],
+    });
+    expect(body.data.visitors).toHaveLength(8);
+  });
+
+  it("refuses anyone else, and asks Google nothing", async () => {
+    const { get, requests } = harness();
+    expect((await get(false)).status).toBe(403);
+    expect(requests).toEqual([]);
+  });
+
+  it("refuses a range the page doesn't offer", async () => {
+    expect((await harness().get(true, { weeks: "500" })).status).toBe(400);
+  });
+
+  it("says it isn't set up where there's no Google", async () => {
+    expect((await harness({ settings: null }).get(true)).status).toBe(503);
+  });
+
+  it("reads only the website's problems, as the account that may", async () => {
+    const { get, requests } = harness();
+    await get(true, { weeks: "4" });
+    const logs = requests.filter(({ url }) => url.includes("logging.googleapis.com"));
+    expect(logs).toHaveLength(1);
+    expect(logs[0]).toMatchObject({ authorization: "Bearer monitor", body: { resourceNames: [config.logView] } });
+    expect(logs[0]!.body.filter).toContain('timestamp>="2027-02-01T00:00:00Z"');
+    expect(requests.filter(({ url }) => url.includes("generateAccessToken"))).toHaveLength(1);
+  });
+
+  it("asks again only after 5 minutes", async () => {
+    const { get, requests, later } = harness();
+    await get(true);
+    const once = requests.length;
+    later(4 * 60 * 1000);
+    await get(true);
+    expect(requests).toHaveLength(once);
+    later(2 * 60 * 1000);
+    await get(true);
+    expect(requests.length).toBeGreaterThan(once);
+  });
+
+  it("still shows the rest when Google Analytics doesn't answer, and tries it again next time", async () => {
+    const { get, errors, requests } = harness({ down: "analyticsdata.googleapis.com" });
+    const { status, body } = await get(true);
+    expect(status).toBe(200);
+    expect(body.data).toMatchObject({ visitors: null, pages: null, referrers: null, problems: [{}] });
+    expect(body.data.domains[0]).toMatchObject({ working: true, visitors: null });
+    expect(errors).toEqual(["monitoring: couldn't read Google Analytics"]);
+    const once = requests.length;
+    await get(true);
+    expect(requests.length).toBeGreaterThan(once);
+  });
+});

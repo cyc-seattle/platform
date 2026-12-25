@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type { GroupPoliciesConfig, QueryGuardConfig, FrozenPlansConfig, WebsitePublishConfig } from "./policies.ts";
 import type { FormsConfig } from "./forms.cjs";
+import type { MonitoringConfig } from "./monitoring.cjs";
 import { FORM_990_LINES } from "./form-990-lines.ts";
 
 // The files Directus loads at start, which the cluster mounts from ConfigMaps and CI from a directory.
@@ -13,6 +14,8 @@ export interface DirectusExtensions {
   frozenPlans: FrozenPlansConfig;
   websitePublish: WebsitePublishConfig;
   forms: FormsConfig;
+  /** Null where there's no Google to ask, such as CI, and the endpoint says it isn't set up. */
+  monitoring: MonitoringConfig | null;
   /** Where the website's forms post: Listmonk's public address, which the Gateway shares with Directus. */
   formsHostname: string;
   /** The planning engine's modules, which the frozen-plans hook loads (./engine-files.ts). */
@@ -56,6 +59,7 @@ export function extensionDirs(extensions: DirectusExtensions): ExtensionDir[] {
     hook("website-publish", "website-publish.cjs", extensions.websitePublish),
     extension("cents-as-dollars", "display", "cents-display.mjs"),
     extension("forms", "endpoint", "forms.cjs", { "config.json": JSON.stringify(extensions.forms) }),
+    extension("monitoring", "endpoint", "monitoring.cjs", { "config.json": JSON.stringify(extensions.monitoring) }),
   ];
 }
 

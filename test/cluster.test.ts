@@ -94,6 +94,7 @@ beforeAll(async () => {
   pulumi.runtime.setConfig("gcp:region", "us-west1");
   pulumi.runtime.setConfig("infra:bootstrapStack", "organization/bootstrap/prod");
   pulumi.runtime.setConfig("infra:externalDomain", "example.org");
+  pulumi.runtime.setConfig("infra:redirectDomains", JSON.stringify(["example.com"]));
   pulumi.runtime.setConfig("infra:internalDomain", "example.team");
   pulumi.runtime.setConfig("infra:shortDomain", "example.link");
   pulumi.runtime.setConfig("infra:alertEmails", JSON.stringify(["alerts@example.org"]));
@@ -460,6 +461,7 @@ describe("uptime checks", () => {
       "login.example.team": "/-/health/live/",
       "example.org": "/",
       "www.example.org": "/",
+      "example.com": "/",
     });
     for (const { inputs } of checks()) {
       expect(inputs.httpCheck).toMatchObject({ port: 443, useSsl: true, validateSsl: true });
