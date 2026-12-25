@@ -540,6 +540,31 @@ resource.labels.site_name="csc-website"`;
       loggingQuery: { filter: `${siteRequests}\nhttpRequest.status=404` },
     });
   });
+
+  it("count the errors pages report from visitors' browsers, by kind and page", () => {
+    const metric = byName("gcp:logging/metric:Metric", "website-browser-errors");
+    const filter = `${siteRequests}\nhttpRequest.requestUrl=~"^https?://[^/]+/client-error[.]txt[?]"`;
+    expect(metric.filter).toBe(filter);
+    expect(metric.labelExtractors).toEqual({
+      kind: 'REGEXP_EXTRACT(httpRequest.requestUrl, "[?&]kind=([^&]*)")',
+      page: 'REGEXP_EXTRACT(httpRequest.requestUrl, "[?&]page=([^&]*)")',
+    });
+    expect(byName("gcp:logging/savedQuery:SavedQuery", "website-browser-errors")).toMatchObject({
+      visibility: "SHARED",
+      loggingQuery: { filter },
+    });
+  });
+
+  it("email the alert addresses after more than 2 browser errors on one page in a day", () => {
+    const policy = byName("gcp:monitoring/alertPolicy:AlertPolicy", "website-browser-errors");
+    expect(policy.notificationChannels).toEqual(["alerts-0_name"]);
+    expect(policy.conditions[0].conditionThreshold).toMatchObject({
+      filter: 'metric.type="logging.googleapis.com/user/website-browser-errors" AND resource.type="firebase_domain"',
+      comparison: "COMPARISON_GT",
+      thresholdValue: 2,
+      aggregations: [{ alignmentPeriod: "86400s", groupByFields: ["metric.label.page"] }],
+    });
+  });
 });
 
 describe("Artifact Registry", () => {
