@@ -26,6 +26,27 @@ Feature: The public website
   events, cancelled ones included, the program groups that follow each, and the names of the
   organizations, venues and boat classes they name. It can see nothing else. The website shows only the first name unless staff choose the full name.
 
+  People see the website's content through the Website Reader policy, and change it through the Website Writer
+  policy. A program's or program group's page is part of the catalog, so only a Catalog Writer changes it, and who's
+  on a crew list is part of Crew.
+
+  Rule: A Website Reader can see the website, and a Website Writer can change it
+
+    Example: A Website Reader sees the website, but changes none of it
+      Given a user with the Community role and the Website Reader policy
+      Then they can see the website
+      But they can't change the website's pages, policies and sponsors
+
+    Example: A Website Writer adds, edits, and deletes what's on the website
+      Given a user with the Community role and the Website Writer policy
+      Then they can see the website
+      And they can change the website's pages, policies and sponsors
+
+    Example: A Website Writer can't change a program or program group, its page included
+      Given a user with the Community role and the Website Writer policy
+      Then they can't change programs
+      And they can't change program groups
+
   Rule: The website build can see the website and its pictures
 
     Example: The website build can see every part of the website

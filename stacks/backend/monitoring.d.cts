@@ -61,7 +61,7 @@ export function visitorsOf(report: Report, start: string, now: number): NonNulla
 export function uptimeOf(series: Series[]): Map<string, boolean>;
 
 interface Request {
-  accountability?: { admin?: boolean } | null;
+  accountability?: { admin?: boolean; user?: string | null } | null;
   query: Record<string, unknown>;
 }
 interface Response {
@@ -69,11 +69,12 @@ interface Response {
   set(header: string, value: string): void;
   json(body: unknown): void;
 }
-/** The router for `config`, null where there's no Google to ask. `request` is `fetch`. */
+/** The router for `config`, null where there's no Google to ask. `request` is `fetch`, and `mayRead` lets in a non-admin. */
 export function routes(
   router: { get(path: string, handler: (req: Request, res: Response) => Promise<void>): void },
   config: MonitoringConfig | null,
   request: (url: string, init?: RequestInit) => Promise<globalThis.Response>,
   logger: { error(error: unknown, message: string): void },
+  mayRead: (user: string) => Promise<boolean>,
   now?: () => number,
 ): void;

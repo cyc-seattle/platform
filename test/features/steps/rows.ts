@@ -409,6 +409,13 @@ export const builders: Record<string, (fixed: Row) => Promise<Row>> = {
     crew_member_id: row["crew_members"],
     section_id: (await adminCreate("website_crew_sections", await newRow("website_crew_sections"))).id,
   }),
+  website_pages: async () => ({ id: randomUUID(), slug: `page-${key("page")}`.toLowerCase(), title: `Page ${runId}` }),
+  website_policies: async () => ({
+    id: randomUUID(),
+    slug: `policy-${key("policy")}`.toLowerCase(),
+    title: `Policy ${runId}`,
+  }),
+  website_sponsors: async () => ({ id: randomUUID(), name: `Sponsor ${runId}` }),
   website_crew_sections: async () => ({ id: randomUUID(), title: `Crew list ${key("section")}` }),
   // A queue no worker reads, so no sync picks the task up.
   sync_tasks: async () => {
@@ -667,6 +674,9 @@ export const changes: Record<string, () => Row> = {
   crew_qualifications: () => ({ expires_on: daysFromNow(300) }),
   crew_position_qualifications: () => ({ qualification_id: row["qualifications"] }),
   website_crew: () => ({ crew_member_id: row["crew_members"] }),
+  website_pages: () => ({ body: "Changed." }),
+  website_policies: () => ({ title: `Policy ${runId} (renamed)` }),
+  website_sponsors: () => ({ url: "https://example.org" }),
   website_crew_sections: () => ({ title: `Crew list ${key("section")}` }),
   sync_tasks: () => ({ last_error: "Changed." }),
   sync_runs: () => ({ error: "Changed." }),
@@ -783,6 +793,9 @@ async function createRows(): Promise<void> {
     ["group_policies", () => ({})],
     ["links", () => ({})],
     ["announcements", () => ({})],
+    ["website_pages", () => ({})],
+    ["website_policies", () => ({})],
+    ["website_sponsors", () => ({})],
   ];
   for (const [collection, fixed] of order) {
     const item = await adminCreate(collection, await newRow(collection, fixed()));

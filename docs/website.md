@@ -1,8 +1,9 @@
 # The public website's content
 
 The public website, cyccommunitysailing.org, is a static site in cyc-seattle/csc-website, built from
-Directus (cyc-seattle/platform#150). Staff don't edit it. Coding agents change its content through
-Directus's API and MCP, as an admin, so every text field is Markdown.
+Directus (cyc-seattle/platform#150). Coding agents change its content through Directus's API and MCP, as an
+admin, so every text field is Markdown. A person changes it with the Website Writer policy, but for programs' and
+groups' pages, which take Catalog Writer, and sees it with Website Reader ([access.md](access.md#policies)).
 
 Before you write or change any text visitors read, including a program's or group's summary and page, follow the
 website's [content style guide](https://github.com/cyc-seattle/csc-website/blob/main/docs/content-style.md). Above
@@ -118,7 +119,7 @@ message and source. Anyone can request that address, so a report is a hint to ch
 
 ## The Monitoring page
 
-Sail Team's Monitoring page shows an admin the website's problems, visitors, pages, referrers and domains. Sail Team has
+Sail Team's Website section shows an admin, a Website Reader or a Website Writer the website's problems, visitors, pages, referrers and domains. Sail Team has
 no server, so Directus's `monitoring` endpoint (`stacks/backend/monitoring.cjs`, at `/monitoring/website`) asks Google
 when someone opens it. It stores nothing, and keeps an answer in memory for 5 minutes. A section Google doesn't answer
 for is empty, and the rest still show.

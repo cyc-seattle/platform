@@ -37,6 +37,8 @@ export const policyNames = [
   "Plan Admin",
   "Link Writer",
   "Announcement Writer",
+  "Website Reader",
+  "Website Writer",
   "FreeScout Agent",
   "Listmonk Write",
   "Listmonk Send",

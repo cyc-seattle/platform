@@ -1,7 +1,7 @@
 // A Directus endpoint extension, mounted into Directus as-is: CommonJS, with no imports but Node's,
 // since an extension's folder has no node_modules of its own.
 //
-// What Sail Team's Monitoring page shows, at /monitoring/website, for admins only. It asks Google when someone opens the
+// What Sail Team's Website section shows, at /monitoring/website, for admins, Website Readers and Website Writers. It asks Google when someone opens the
 // page and stores nothing but a few minutes' answers in memory: Google Analytics for visits, Cloud Logging for problems,
 // Cloud Monitoring for uptime, and each domain's registry for when it renews (docs/website.md#the-monitoring-page).
 
@@ -352,12 +352,31 @@ function website(config, api, logger, now) {
   };
 }
 
-/** The router for `config`, which is null where there's no Google to ask, such as CI. */
-function routes(router, config, request, logger, now = Date.now) {
+/** The policies that show the website's visitors and problems. A group gives them, so they're on the user's own login. */
+const POLICIES = ["Website Reader", "Website Writer"];
+
+/** Whether this user holds one of `POLICIES`, by the database. */
+const holdsPolicy = (database) => async (user) => {
+  const held = await database("directus_access")
+    .join("directus_policies", "directus_policies.id", "directus_access.policy")
+    .where("directus_access.user", user)
+    .whereIn("directus_policies.name", POLICIES)
+    .first("directus_access.id");
+  return held !== undefined;
+};
+
+/**
+ * The router for `config`, which is null where there's no Google to ask, such as CI. `mayRead` says whether a user who
+ * isn't an admin may see it.
+ */
+function routes(router, config, request, logger, mayRead, now = Date.now) {
   const load = config && website(config, google(config, request, now), logger, now);
   router.get("/website", async (req, res) => {
     const refuse = (status, code, message) => res.status(status).json({ errors: [{ message, extensions: { code } }] });
-    if (req.accountability?.admin !== true) return refuse(403, "FORBIDDEN", "Only an admin can see monitoring.");
+    const { admin, user } = req.accountability ?? {};
+    if (admin !== true && !(user && (await mayRead(user)))) {
+      return refuse(403, "FORBIDDEN", "Only an admin, a Website Reader or a Website Writer can see monitoring.");
+    }
     if (!load) return refuse(503, "SERVICE_UNAVAILABLE", "Monitoring isn't set up here.");
     const weeks = Number(req.query.weeks ?? 8);
     if (!WEEKS.includes(weeks)) {
@@ -371,11 +390,11 @@ function routes(router, config, request, logger, now = Date.now) {
 
 module.exports = {
   id: "monitoring",
-  handler: (router, { logger }) => {
+  handler: (router, { logger, database }) => {
     // Written beside this file by `backend`, from its stack config.
     // eslint-disable-next-line @typescript-eslint/no-require-imports -- Directus loads this file as CommonJS.
     const config = require("./config.json");
-    routes(router, config, (url, init) => fetch(url, init), logger);
+    routes(router, config, (url, init) => fetch(url, init), logger, holdsPolicy(database));
   },
 };
 module.exports.PROBES = PROBES;
