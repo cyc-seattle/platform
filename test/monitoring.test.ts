@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  BOTS,
   firstDay,
   mondayOf,
   pagesOf,
@@ -121,6 +122,23 @@ describe("problems", () => {
     "/calendar.ics",
     "/client-error.txt?kind=a",
   ])("keep %s", (path) => expect(`${site}${path}`).not.toMatch(new RegExp(PROBES)));
+});
+
+describe("browser error reports", () => {
+  const chrome = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko)";
+
+  it.each([
+    "Claude-User",
+    `${chrome} HeadlessChrome/159.0.0.0 Safari/537.36`,
+    `${chrome} Chrome/159.0.0.0 Safari/537.36 (compatible; meta-webindexer/1.1)`,
+    "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)",
+  ])("from %s don't count", (agent) => expect(agent).toMatch(new RegExp(BOTS)));
+
+  it.each([
+    `${chrome} Chrome/159.0.0.0 Safari/537.36`,
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 20_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/20.1 Mobile/15E148 Safari/604.1",
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:150.0) Gecko/20100101 Firefox/150.0",
+  ])("from %s count", (agent) => expect(agent).not.toMatch(new RegExp(BOTS)));
 });
 
 it("a page whose title changed is one page", () => {
