@@ -1,6 +1,7 @@
 import * as gcp from "@pulumi/gcp";
 import { projectId } from "../../src/config.ts";
 import { enableService } from "../../src/services.ts";
+import { BOTS } from "../backend/monitoring.cjs";
 import { alertChannels } from "./alert-channels.ts";
 import { websiteLogging, websiteSiteName } from "./website.ts";
 
@@ -96,8 +97,10 @@ export const websiteErrorsAlert = new gcp.monitoring.AlertPolicy(
 
 // Errors in visitors' browsers. Each page's `src/scripts/errors.js`, in cyc-seattle/csc-website, reports one by requesting
 // this file with the error in its query, so Hosting's log holds it. Hosting answers 200, so `website-errors` never counts it.
+// A bot that skips the pictures reports them too, so its reports don't count.
 const browserErrorRequests = `${siteRequests}
-httpRequest.requestUrl=~"^https?://[^/]+/client-error[.]txt[?]"`;
+httpRequest.requestUrl=~"^https?://[^/]+/client-error[.]txt[?]"
+NOT httpRequest.userAgent=~"${BOTS}"`;
 
 export const websiteBrowserErrors = new gcp.logging.Metric(
   "website-browser-errors",

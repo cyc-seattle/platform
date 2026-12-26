@@ -116,6 +116,8 @@ load, or something the security header blocks. The report is a request for `/cli
 query, so it lands in the same log. The `website-browser-errors` metric counts them by kind and page, and more than 2 on
 one page in a day emails the same people. The shared query **Website: errors in visitors' browsers** shows each one's
 message and source. Anyone can request that address, so a report is a hint to check, not proof.
+Reports from crawlers, AI assistants and test browsers don't count, since some skip the pictures and report each one as
+failed.
 
 ## The Monitoring page
 
@@ -131,7 +133,8 @@ for is empty, and the rest still show.
 | Whether each domain works  | The uptime checks in `stacks/infra/uptime.ts`                                     |
 | When each domain renews    | The domain's registry                                                             |
 
-Problems leaves out the addresses only a bot looking for a way in asks for, such as `/wp-login.php`.
+Problems leaves out the addresses only a bot looking for a way in asks for, such as `/wp-login.php`, and what a bot's
+browser reports.
 
 The other domains, `backend:redirectDomains`, redirect to the website at Porkbun. Their visitors count only once each
 one's redirect goes to `https://cyccommunitysailing.org/?utm_source=<the domain>`, which Google Analytics reads as where

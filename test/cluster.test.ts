@@ -1,5 +1,6 @@
 import * as pulumi from "@pulumi/pulumi";
 import { beforeAll, describe, expect, it, vi } from "vitest";
+import { BOTS } from "../stacks/backend/monitoring.cjs";
 
 // The real list is keyed by CYC's domain, and this test's prod domain is example.team.
 vi.mock("../src/web-service.ts", async (importOriginal) => ({
@@ -546,7 +547,8 @@ resource.labels.site_name="csc-website"`;
 
   it("count the errors pages report from visitors' browsers, by kind and page", () => {
     const metric = byName("gcp:logging/metric:Metric", "website-browser-errors");
-    const filter = `${siteRequests}\nhttpRequest.requestUrl=~"^https?://[^/]+/client-error[.]txt[?]"`;
+    const filter = `${siteRequests}\nhttpRequest.requestUrl=~"^https?://[^/]+/client-error[.]txt[?]"
+NOT httpRequest.userAgent=~"${BOTS}"`;
     expect(metric.filter).toBe(filter);
     expect(metric.labelExtractors).toEqual({
       kind: 'REGEXP_EXTRACT(httpRequest.requestUrl, "[?&]kind=([^&]*)")',

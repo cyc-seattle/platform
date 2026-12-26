@@ -24,6 +24,13 @@ const MOST_PROBLEMS = 50;
 const PROBES =
   "^https?://[^/]+(/[^?]*)?(/[.]|/wp-|/xmlrpc|/cgi-bin|/phpmyadmin|[.](php[0-9]?|aspx?|jsp|cgi|env|sql|bak|ini|ya?ml|zip|gz|tar|rar)([/?]|$))";
 
+/**
+ * Browsers that aren't a visitor's: crawlers, AI assistants reading a page for someone, and our own tests. Some skip the
+ * pictures, so the page reports each one as failed. Cloud Logging and JavaScript both read it, as with `PROBES`.
+ */
+const BOTS =
+  "[Bb]ot/|[Cc]rawler|[Ss]pider|[Ii]ndexer|HeadlessChrome|Claude-User|ChatGPT-User|Perplexity-User|facebookexternalhit";
+
 /** The first Monday of the last `weeks` weeks, this one included, as YYYY-MM-DD. */
 function firstDay(weeks, now) {
   const today = new Date(now);
@@ -200,7 +207,7 @@ function google(config, request, now) {
       for (let page = 0; page < LOG_PAGES; page += 1) {
         const answer = await post("https://logging.googleapis.com/v2/entries:list", await bearer(), {
           resourceNames: [config.logView],
-          filter: `timestamp>="${start}T00:00:00Z"\nNOT httpRequest.requestUrl=~"${PROBES}"`,
+          filter: `timestamp>="${start}T00:00:00Z"\nNOT httpRequest.requestUrl=~"${PROBES}"\nNOT (httpRequest.requestUrl:"/client-error.txt?" AND httpRequest.userAgent=~"${BOTS}")`,
           orderBy: "timestamp desc",
           pageSize: LOG_PAGE,
           ...(pageToken && { pageToken }),
@@ -397,6 +404,7 @@ module.exports = {
     routes(router, config, (url, init) => fetch(url, init), logger, holdsPolicy(database));
   },
 };
+module.exports.BOTS = BOTS;
 module.exports.PROBES = PROBES;
 module.exports.firstDay = firstDay;
 module.exports.mondayOf = mondayOf;
