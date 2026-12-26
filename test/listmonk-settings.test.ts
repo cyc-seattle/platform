@@ -101,6 +101,10 @@ describe("Listmonk's settings", () => {
     });
     expect(mailpit["smtp"]).toEqual([expect.objectContaining({ tls_type: "none", auth_protocol: "none" })]);
   });
+
+  it("greets the SMTP server as its own hostname, not localhost, which the Workspace relay turns away", () => {
+    expect(listmonkSettings(args)["smtp"]).toEqual([expect.objectContaining({ hello_hostname: "mail.example.org" })]);
+  });
 });
 
 describe("The access sync's login", () => {

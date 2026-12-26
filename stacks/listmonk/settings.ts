@@ -145,7 +145,8 @@ export function listmonkSettings(args: ListmonkSettingsArgs): Record<string, unk
         auth_protocol: args.smtp.username === "" ? "none" : "login",
         username: args.smtp.username,
         password: args.smtp.password,
-        hello_hostname: "",
+        // Go's SMTP client otherwise says EHLO localhost, which the Workspace relay turns away.
+        hello_hostname: new URL(args.rootUrl).hostname,
         max_conns: 10,
         idle_timeout: "15s",
         wait_timeout: "5s",
