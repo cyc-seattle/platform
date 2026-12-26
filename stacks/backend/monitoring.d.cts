@@ -52,6 +52,7 @@ interface Series {
   points?: { value: { boolValue?: boolean } }[];
 }
 
+export const BOTS: string;
 export const PROBES: string;
 export function firstDay(weeks: number, now: number): string;
 export function mondayOf(isoWeek: string): string;
