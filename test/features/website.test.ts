@@ -230,6 +230,32 @@ Step("an offering in a Clubspot camp that isn't public", () => onSale(false));
 Step("an offering in no Clubspot camp, which meets on Tuesdays from 4:15 to 7:30 pm", () =>
   onSale(true, { camp: "none" }),
 );
+Step(
+  "an offering in no Clubspot camp, of a program with a page, which meets on Tuesdays from 4:15 to 7:30 pm",
+  async () => {
+    await onSale(true, { camp: "none" });
+    await adminPatch("programs", sale!.programId, { website_slug: `program-${runId}-${randomUUID().slice(0, 8)}` });
+  },
+);
+Step(
+  "an offering in no Clubspot camp, of a program in a group in a race team with a page, which meets on Tuesdays from 4:15 to 7:30 pm",
+  async () => {
+    await onSale(true, { camp: "none" });
+    const team = await adminCreate("program_groups", {
+      id: randomUUID(),
+      name: `Team ${runId}`,
+      kind: "group",
+      website_slug: `team-${runId}-${randomUUID().slice(0, 8)}`,
+    });
+    const pod = await adminCreate("program_groups", {
+      id: randomUUID(),
+      name: `Pod ${runId}`,
+      kind: "group",
+      parent_id: team.id,
+    });
+    await adminPatch("programs", sale!.programId, { program_group_id: pod.id });
+  },
+);
 Step("an offering in an archived Clubspot camp, which meets on Tuesdays from 4:15 to 7:30 pm", () =>
   onSale(true, { camp: "archived" }),
 );

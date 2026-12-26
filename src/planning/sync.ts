@@ -1,4 +1,4 @@
-// The plan-to-catalog sync's difference (cyc-seattle/platform#395): what the frozen Financial Plan in force for
+// The plan-to-catalog sync's difference (cyc-seattle/platform#395): what the Financial Plan in force for
 // a year plans that the catalog doesn't have yet, including the actuals it hasn't made (cyc-seattle/platform#430).
 // A person reviews it and applies what they choose, so it shows every difference every time, with no stored base.
 import type {
@@ -294,30 +294,29 @@ export interface BlockWarning {
   activities: { plan_activity_id: Id; date: DateString }[];
 }
 
-export type CatalogDifference =
-  | { refused: "draft" }
-  | {
-      refused?: undefined;
-      /** Each catalog term to make, link or change, which come first. */
-      terms: TermDifference[];
-      /** Each catalog session to make, link or change, or whose planned sessions disagree. */
-      sessions: SessionDifference[];
-      /** Each planned offering's actual to make or link. */
-      makes: OfferingMake[];
-      /** Planned offerings with no actual that can't be made yet. */
-      blocked: OfferingBlocked[];
-      /** Each planned catalog offering with a difference, or a plan activity skipped. */
-      offerings: OfferingDifference[];
-      /** Catalog offerings a Financial Plan for the year plans, but the plan in force doesn't. */
-      archives: SyncOffering[];
-      /**
-       * Each catalog block to make, change or archive. A plan activity whose catalog activity isn't made yet is left
-       * out, and shows once it is.
-       */
-      blocks: BlockDifference[];
-      /** Plan blocks with activities on another day. */
-      blockWarnings: BlockWarning[];
-    };
+export type CatalogDifference = {
+  /** @deprecated Never set: a draft in force syncs as a frozen plan does. Kept so callers that checked it still build. */
+  refused?: undefined;
+  /** Each catalog term to make, link or change, which come first. */
+  terms: TermDifference[];
+  /** Each catalog session to make, link or change, or whose planned sessions disagree. */
+  sessions: SessionDifference[];
+  /** Each planned offering's actual to make or link. */
+  makes: OfferingMake[];
+  /** Planned offerings with no actual that can't be made yet. */
+  blocked: OfferingBlocked[];
+  /** Each planned catalog offering with a difference, or a plan activity skipped. */
+  offerings: OfferingDifference[];
+  /** Catalog offerings a Financial Plan for the year plans, but the plan in force doesn't. */
+  archives: SyncOffering[];
+  /**
+   * Each catalog block to make, change or archive. A plan activity whose catalog activity isn't made yet is left
+   * out, and shows once it is.
+   */
+  blocks: BlockDifference[];
+  /** Plan blocks with activities on another day. */
+  blockWarnings: BlockWarning[];
+};
 
 const time = (t: TimeString): TimeString => (t.length === 5 ? `${t}:00` : t);
 const sameTime = (a: TimeString | null, b: TimeString | null) =>
@@ -488,13 +487,12 @@ const sortByDay = <T extends { date: DateString; start_time?: TimeString }>(rows
   rows.sort((a, b) => a.date.localeCompare(b.date) || (a.start_time ?? "").localeCompare(b.start_time ?? ""));
 
 /**
- * What the frozen Financial Plan in force lacks in the catalog: its terms, first; the catalog sessions and offerings
+ * What the Financial Plan in force lacks in the catalog: its terms, first; the catalog sessions and offerings
  * it plans with no actual yet, to make or link, each offering in its term; each linked catalog session's name and dates; each linked catalog offering's capacity
  * and price, its schedule, and its activities; and the catalog offerings the year's other Financial Plans plan but
- * this one doesn't. A draft is refused, so the catalog never takes numbers the board didn't approve.
+ * this one doesn't. A draft in force syncs too, so the website can show a season before the board approves it.
  */
 export function catalogDifference(input: SyncInput): CatalogDifference {
-  if (input.financialPlan.status !== "frozen") return { refused: "draft" };
   const offerings = new Map(input.offerings.map((o) => [o.id, o]));
   const planned = new Set(input.planOfferings.map((o) => o.offering_id));
   const { terms, actualOf: termOf } = termDifference(input);

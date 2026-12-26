@@ -177,7 +177,9 @@ during a newsletter send.
 
 1. [ ] Apply prod `infra` with the records, then compare the zone with Porkbun. It queries both for
        every record name the zone declares and the common ones it might lack, and exits 1 on any
-       difference. A record only Porkbun has goes into `external-records.ts` before you go on.
+       difference the switch would lose or change. A record only Porkbun has goes into
+       `external-records.ts` before you go on. A record only the zone has, such as Listmonk's `mail.`,
+       is listed but doesn't fail it.
 
    ```sh
    mise run compare-dns
@@ -201,15 +203,17 @@ during a newsletter send.
    - `host -t NS cyccommunitysailing.org` lists `ns-cloud-*.googledomains.com`.
    - `mise run compare-dns` now compares the zone with itself, so also ask public resolvers:
      `host -t MX cyccommunitysailing.org 8.8.8.8`, and the same at `1.1.1.1`.
-   - Mail from outside reaches a Workspace inbox, and mail sent out shows `spf=pass` and
-     `dmarc=pass` in its headers at the recipient.
+   - Mail from outside reaches a Workspace inbox, and mail sent out shows `spf=pass`,
+     `dkim=pass` (selector `dkim`) and `dmarc=pass` in its headers at the recipient.
    - The website loads at the bare domain and at `www`.
 
 6. [ ] Leave Porkbun's records in place for at least 2 days. To roll back, put Porkbun's name servers
        back.
-7. [ ] Add Google's DKIM: generate the key in the Admin console under **Apps → Google Workspace →
-       Gmail → Authenticate email**, add its `google._domainkey` TXT record to `external-records.ts`,
-       deploy, then press **Start authentication**.
+
+Google's DKIM needs no step of its own: Workspace already signs with selector `dkim`, and its
+`dkim._domainkey` key is in `external-records.ts` with the rest (#210). To rotate it, generate a new
+key in the Admin console under **Apps → Google Workspace → Gmail → Authenticate email** with a new
+selector, add that TXT record to `external-records.ts`, deploy, then press **Start authentication**.
 
 From then on, the domain's records change only in `external-records.ts`, never at Porkbun.
 
@@ -438,6 +442,122 @@ account's Billing Account Administrators and Users.
 - [ ] A Billing Account Administrator grants whoever applies `bootstrap` **Billing Account Costs Manager**
       (`roles/billing.costsManager`) on the billing account, under **Billing → Account management**. It
       manages budgets and reads costs, and can't change payment or link projects.
+
+## 14. Long gcloud sessions for deployers
+
+Google makes everyone sign in again every 16 hours. An Access Context Manager binding exempts the Cloud SDK (`gcloud`
+and Application Default Credentials) and the Cloud console from that for one group's members, so a deploy or a long
+script isn't cut off part way. [Google's guide](https://docs.cloud.google.com/access-context-manager/docs/session-controls-for-reauthentication)
+explains the settings.
+
+- [x] As an Access Context Manager admin on the org, bind a group with this file:
+
+```yaml
+scopedAccessSettings:
+  - scope:
+      clientScope:
+        restrictedClientApplication:
+          name: Google Cloud SDK
+    activeSettings:
+      sessionSettings:
+        sessionLength: 0s
+        sessionLengthEnabled: false
+  - scope:
+      clientScope:
+        restrictedClientApplication:
+          name: Cloud Console
+    activeSettings:
+      sessionSettings:
+        sessionLength: 0s
+        sessionLengthEnabled: false
+```
+
+```sh
+# The group key is the group's id, the last part of its name: groups/<id>.
+gcloud identity groups describe <group email> --format='value(name)'
+gcloud access-context-manager cloud-bindings create --organization=<ORG_ID> --group-key=<id> --binding-file=<file>
+```
+
+## 15. Move the website off Wix
+
+The public website moves from Wix to the `csc-website` Firebase Hosting site (#211). Do this after
+section 9, once the domain answers from Cloud DNS, and after the maintainer approves the new site at
+<https://csc-website.web.app>. The `infra` stack adds the bare domain and `www` to the site
+(`stacks/infra/website.ts`), and `www` redirects to the bare domain. Adding them changes no record:
+each step below that does is a PR to `stacks/infra/external-records.ts`, deployed like any other.
+
+### Before anything changes: export from Wix
+
+1. [ ] In the Wix dashboard, export each form's submissions to CSV (**Forms & Submissions**, then each
+       form's **Export**), every contact (**Contacts → Export**), and the newsletter's subscribers
+       (**Marketing → Email Marketing → Contacts**, filtered to subscribers). Put the files in the
+       club's shared drive, not in a repo: they hold people's details.
+2. [ ] Check that every Wix CMS collection's items and every picture in the Wix media manager are in
+       Directus. Note anything missing in #211, and load it before you go on.
+3. [ ] Note the Wix plan's renewal date, under **Settings → Billing & Payments**. The plan is cancelled
+       before it renews, so the cutover leaves at least two weeks before it.
+
+### Verify the domains ahead of the switch
+
+The domains can prove ownership and get their certificate before any visitor reaches Firebase, so
+the switch itself has no downtime.
+
+4. [ ] Read what Hosting asks for. The stack's `websiteDnsUpdates` output is only as fresh as the last
+       refresh, and is empty right after the domains are created, so ask Hosting's API. It only reads:
+
+   ```sh
+   mise exec -- bash -c 'curl -s -H "Authorization: Bearer $(gcloud auth print-access-token)" -H "x-goog-user-project: cyc-admin-scripts" https://firebasehosting.googleapis.com/v1beta1/projects/cyc-admin-scripts/sites/csc-website/customDomains'
+   ```
+
+   Each domain's `requiredDnsUpdates.desired` lists the records Hosting wants, and
+   `cert.verification.dns.desired` the ACME challenge for its certificate. Hosting deletes a domain whose
+   ownership it hasn't seen within 30 days, and a refreshed apply adds it back with a new challenge.
+
+5. [ ] Add only the TXT records to `external-records.ts`: the bare domain's `hosting-site=csc-website`
+       ownership string, in the apex TXT record beside the SPF and verification strings, and each
+       ACME challenge. Cloud DNS holds one record set per name and type, so merge into an existing one
+       rather than adding a second. Leave the A and `www` CNAME on Wix. Deploy.
+6. [ ] Wait until both domains show `ownershipState` `OWNERSHIP_ACTIVE` and a cert with state
+       `CERT_ACTIVE`, re-reading the output above after an `infra` deploy or a refresh. It can take a
+       few hours. Firebase's console (**Hosting → csc-website → Custom domains**) shows the same.
+
+### The switch
+
+7. [ ] Lower the web records' TTL to 300 in `external-records.ts`, deploy, and wait out the old TTL
+       (10 minutes), so a rollback takes effect within 5 minutes.
+8. [ ] Replace the bare domain's Wix A record and the `www` CNAME with the records step 4 lists for
+       each, deploy, and remove `redirect: true` from the bare domain's check in
+       `stacks/infra/uptime.ts`, since it now answers 200. Both domains reach `HOST_ACTIVE`.
+9. [ ] Check the real domain:
+   - `https://cyccommunitysailing.org` serves the new site with a valid certificate, and
+     `https://www.cyccommunitysailing.org/<any path>` answers 301 to the same path on the bare domain.
+   - Every page in `https://cyccommunitysailing.org/sitemap-index.xml` loads.
+   - Every old Wix address in csc-website's `firebase.json` redirects where it should.
+   - A form submits, and its mail arrives.
+   - The Logs Explorer query **Website: addresses that aren't found** ([website.md](website.md#errors))
+     shows no Wix address that needs a redirect.
+10. [ ] In [Google Search Console](https://search.google.com/search-console), for the
+        `cyccommunitysailing.org` domain property, submit `https://cyccommunitysailing.org/sitemap-index.xml`
+        and remove Wix's old sitemap.
+11. [ ] To roll back, put the Wix A record and `www` CNAME back in `external-records.ts` and deploy.
+        Keep the Wix plan until step 13.
+
+### After the switch
+
+12. [ ] For two weeks, check Search Console's **Pages** report and the website-errors alert. Each old
+        address that 404s gets a redirect in csc-website's `firebase.json`.
+13. [ ] Cancel the Wix plan before it renews, and turn off its auto-renew. Keep the domain at Porkbun;
+        Wix never held it. Close #211.
+
+## 16. The Monitoring page
+
+Sail Team's Monitoring page reads the website's errors, uptime and visits ([website.md](website.md#the-monitoring-page)).
+
+1. [ ] **`bootstrap`**: `mise run preview-bootstrap`, then `mise run deploy-bootstrap`. It makes `website-monitor`, its
+       grants, and the log bucket it reads.
+2. [ ] In Google Analytics, under **Admin**, then **Property access management**, add
+       `website-monitor@cyc-admin-scripts.iam.gserviceaccount.com` as a **Viewer** of the website's property, and no
+       other. The page finds the property by itself.
 
 ## When you add a new manual step
 

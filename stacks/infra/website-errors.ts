@@ -93,3 +93,90 @@ export const websiteErrorsAlert = new gcp.monitoring.AlertPolicy(
   },
   { dependsOn: monitoringApi },
 );
+
+// Errors in visitors' browsers. Each page's `src/scripts/errors.js`, in cyc-seattle/csc-website, reports one by requesting
+// this file with the error in its query, so Hosting's log holds it. Hosting answers 200, so `website-errors` never counts it.
+const browserErrorRequests = `${siteRequests}
+httpRequest.requestUrl=~"^https?://[^/]+/client-error[.]txt[?]"`;
+
+export const websiteBrowserErrors = new gcp.logging.Metric(
+  "website-browser-errors",
+  {
+    name: "website-browser-errors",
+    description: "Errors the public website's pages reported from visitors' browsers.",
+    filter: browserErrorRequests,
+    metricDescriptor: {
+      metricKind: "DELTA",
+      valueType: "INT64",
+      labels: [
+        {
+          key: "kind",
+          valueType: "STRING",
+          description: "script failed, file didn't load, or blocked by the security header",
+        },
+        { key: "page", valueType: "STRING", description: "The page's path, URL-encoded" },
+      ],
+    },
+    labelExtractors: {
+      kind: 'REGEXP_EXTRACT(httpRequest.requestUrl, "[?&]kind=([^&]*)")',
+      page: 'REGEXP_EXTRACT(httpRequest.requestUrl, "[?&]page=([^&]*)")',
+    },
+  },
+  { dependsOn: [loggingApi, websiteLogging] },
+);
+
+export const websiteBrowserErrorsQuery = new gcp.logging.SavedQuery(
+  "website-browser-errors",
+  {
+    name: "website-browser-errors",
+    displayName: "Website: errors in visitors' browsers",
+    description: "Every error a page of the public website reported, with its page, message and source in the address.",
+    parent: `projects/${projectId}`,
+    location: "global",
+    visibility: "SHARED",
+    loggingQuery: {
+      filter: browserErrorRequests,
+      summaryFields: [{ field: "httpRequest.requestUrl" }, { field: "httpRequest.userAgent" }],
+    },
+  },
+  { dependsOn: [loggingApi, websiteLogging] },
+);
+
+export const websiteBrowserErrorsAlert = new gcp.monitoring.AlertPolicy(
+  "website-browser-errors",
+  {
+    displayName: "The website is failing in visitors' browsers",
+    combiner: "OR",
+    conditions: [
+      {
+        // Two let one visitor's odd browser or dropped connection pass.
+        displayName: "More than 2 errors on one page in a day",
+        conditionThreshold: {
+          filter: websiteBrowserErrors.name.apply(
+            (name) => `metric.type="logging.googleapis.com/user/${name}" AND resource.type="firebase_domain"`,
+          ),
+          aggregations: [
+            {
+              alignmentPeriod: "86400s",
+              perSeriesAligner: "ALIGN_DELTA",
+              crossSeriesReducer: "REDUCE_SUM",
+              groupByFields: ["metric.label.page"],
+            },
+          ],
+          comparison: "COMPARISON_GT",
+          thresholdValue: 2,
+          duration: "0s",
+          trigger: { count: 1 },
+        },
+      },
+    ],
+    alertStrategy: { autoClose: "86400s" },
+    documentation: {
+      mimeType: "text/markdown",
+      content:
+        "One of the public website's pages reported more than 2 errors from visitors' browsers in a day. The incident names the page. The Logs Explorer's saved query \"Website: errors in visitors' browsers\" shows each one's message and source ([docs/website.md](https://cyc-seattle.github.io/platform/website/#errors)).",
+    },
+    notificationChannels: alertChannels.map((channel) => channel.name),
+  },
+  { dependsOn: monitoringApi },
+);

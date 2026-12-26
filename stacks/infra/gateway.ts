@@ -82,8 +82,11 @@ function servePublic(name: string, hostname: pulumi.Input<string>) {
     ttl: 300,
     rrdatas: [challenge.data],
   });
+  // `-2` replaced mail.'s first certificate, which Google tried before the domain moved, failed, and never retried.
+  // A new name is how to make Google try again: Pulumi makes the new one, points the map entry at it, then
+  // deletes the old one.
   const certificate = new gcp.certificatemanager.Certificate(
-    name,
+    `${name}-2`,
     { scope: "DEFAULT", managed: { domains: [hostname], dnsAuthorizations: [authorization.id] } },
     { dependsOn: certificateManagerApi },
   );

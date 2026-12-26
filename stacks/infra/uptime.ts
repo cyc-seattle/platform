@@ -2,7 +2,7 @@ import * as gcp from "@pulumi/gcp";
 import { projectId } from "../../src/config.ts";
 import { enableService } from "../../src/services.ts";
 import { alertChannels } from "./alert-channels.ts";
-import { externalDomain, internalDomain } from "./dns.ts";
+import { externalDomain, internalDomain, redirectDomains } from "./dns.ts";
 
 // Uptime and certificate checks on each public address (#170, #150 requirement 30). A new app adds
 // its address here.
@@ -21,10 +21,11 @@ export const uptimeTargets: UptimeTarget[] = [
   // Reads Directus's settings, so it fails when the database does. /server/health needs an admin.
   { host: `directus.${internalDomain}`, path: "/server/info" },
   { host: `login.${internalDomain}`, path: "/-/health/live/" },
-  { host: externalDomain, path: "/", redirect: true },
+  { host: externalDomain, path: "/" },
   { host: `www.${externalDomain}`, path: "/", redirect: true },
-  // Listmonk (#180). Its record is only in the Cloud DNS zone, so this waits on the domain's move there (#210).
-  // Its /health doesn't touch the database.
+  // A check follows redirects, so this one passes only when the website answers at the end.
+  ...redirectDomains.map((host) => ({ host, path: "/" })),
+  // Listmonk (#180). Its record is only in the Cloud DNS zone (#210). Its /health doesn't touch the database.
   { host: `mail.${externalDomain}`, path: "/health" },
 ];
 

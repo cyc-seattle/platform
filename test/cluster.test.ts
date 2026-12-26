@@ -94,6 +94,7 @@ beforeAll(async () => {
   pulumi.runtime.setConfig("gcp:region", "us-west1");
   pulumi.runtime.setConfig("infra:bootstrapStack", "organization/bootstrap/prod");
   pulumi.runtime.setConfig("infra:externalDomain", "example.org");
+  pulumi.runtime.setConfig("infra:redirectDomains", JSON.stringify(["example.com"]));
   pulumi.runtime.setConfig("infra:internalDomain", "example.team");
   pulumi.runtime.setConfig("infra:shortDomain", "example.link");
   pulumi.runtime.setConfig("infra:alertEmails", JSON.stringify(["alerts@example.org"]));
@@ -460,6 +461,7 @@ describe("uptime checks", () => {
       "login.example.team": "/-/health/live/",
       "example.org": "/",
       "www.example.org": "/",
+      "example.com": "/",
       "mail.example.org": "/health",
     });
     for (const { inputs } of checks()) {
@@ -468,13 +470,13 @@ describe("uptime checks", () => {
     }
   });
 
-  it("accept a redirect only from the website", () => {
+  it("accept a redirect only from www, which redirects to the bare domain", () => {
     const redirects = checks()
       .filter((r) =>
         r.inputs.httpCheck.acceptedResponseStatusCodes.some((c: any) => c.statusClass === "STATUS_CLASS_3XX"),
       )
       .map((r) => r.inputs.monitoredResource.labels.host);
-    expect(redirects).toEqual(["example.org", "www.example.org"]);
+    expect(redirects).toEqual(["www.example.org"]);
   });
 
   it("alert when 2 of 3 regions fail an address for 5 minutes", () => {
@@ -541,6 +543,31 @@ resource.labels.site_name="csc-website"`;
       loggingQuery: { filter: `${siteRequests}\nhttpRequest.status=404` },
     });
   });
+
+  it("count the errors pages report from visitors' browsers, by kind and page", () => {
+    const metric = byName("gcp:logging/metric:Metric", "website-browser-errors");
+    const filter = `${siteRequests}\nhttpRequest.requestUrl=~"^https?://[^/]+/client-error[.]txt[?]"`;
+    expect(metric.filter).toBe(filter);
+    expect(metric.labelExtractors).toEqual({
+      kind: 'REGEXP_EXTRACT(httpRequest.requestUrl, "[?&]kind=([^&]*)")',
+      page: 'REGEXP_EXTRACT(httpRequest.requestUrl, "[?&]page=([^&]*)")',
+    });
+    expect(byName("gcp:logging/savedQuery:SavedQuery", "website-browser-errors")).toMatchObject({
+      visibility: "SHARED",
+      loggingQuery: { filter },
+    });
+  });
+
+  it("email the alert addresses after more than 2 browser errors on one page in a day", () => {
+    const policy = byName("gcp:monitoring/alertPolicy:AlertPolicy", "website-browser-errors");
+    expect(policy.notificationChannels).toEqual(["alerts-0_name"]);
+    expect(policy.conditions[0].conditionThreshold).toMatchObject({
+      filter: 'metric.type="logging.googleapis.com/user/website-browser-errors" AND resource.type="firebase_domain"',
+      comparison: "COMPARISON_GT",
+      thresholdValue: 2,
+      aggregations: [{ alignmentPeriod: "86400s", groupByFields: ["metric.label.page"] }],
+    });
+  });
 });
 
 describe("Artifact Registry", () => {
@@ -586,7 +613,7 @@ describe("external zone", () => {
       rrdatas: ["203.0.113.10"],
     });
     expect(zoneRecords().map((r) => r.name)).toContain("prod-mail-dns-authorization");
-    expect(byName("gcp:certificatemanager/certificate:Certificate", "prod-mail").managed.domains).toEqual([
+    expect(byName("gcp:certificatemanager/certificate:Certificate", "prod-mail-2").managed.domains).toEqual([
       "mail.example.org",
     ]);
     expect(byName("gcp:certificatemanager/certificateMapEntry:CertificateMapEntry", "prod-mail").hostname).toBe(
@@ -594,10 +621,10 @@ describe("external zone", () => {
     );
   });
 
-  it("answers what Porkbun does: Wix's web records, Google mail, and Mailchimp's DKIM", () => {
+  it("answers Firebase Hosting's web records, Google mail and its DKIM, Mailchimp's DKIM, and Firebase Hosting's ownership and ACME challenges", () => {
     expect(Object.fromEntries(records().map((r) => [`${r.inputs.name} ${r.inputs.type}`, r.inputs.rrdatas]))).toEqual({
-      "example.org. A": ["185.230.63.107"],
-      "www.example.org. CNAME": ["pointing.wixdns.net."],
+      "example.org. A": ["199.36.158.100"],
+      "www.example.org. CNAME": ["csc-website.web.app."],
       "example.org. MX": [
         "1 aspmx.l.google.com.",
         "5 alt1.aspmx.l.google.com.",
@@ -608,8 +635,14 @@ describe("external zone", () => {
       "example.org. TXT": [
         '"google-site-verification=ljnCtIm2Fg6jW45IWhaoJa2arfDh9Bw1y5_Kua9I3uM"',
         '"v=spf1 include:_spf.google.com include:amazonses.com ~all"',
+        '"hosting-site=csc-website"',
       ],
       "_dmarc.example.org. TXT": ['"v=DMARC1; p=none;"'],
+      "_acme-challenge.example.org. TXT": ['"T124lm6FqE4dUdYqsLX9sqeBwBctdcpOxVW28RoMY3E"'],
+      "_acme-challenge.www.example.org. TXT": ['"jCA4CEqh85ntIdLfhoJc6N1h5S5B6uk5M9auHabjI1g"'],
+      "dkim._domainkey.example.org. TXT": [
+        '"v=DKIM1; k=rsa; p=MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQDYuvAoyG5PDrZ/DjvaHzTIMBomgTo/RdDdz1cu0FAjKSUJ9RUsu3Be5knJJtoaVo6zf+QwPZqpX6vplf/C8ATMvXnHtPMvSuDJO9Wjbam6iMvQ8S3PJUM7DzWPCbCuMwXGGaq9JwNGKHQjPWsx8x50NmM+IJyfbzWwYoecr46xTwIDAQAB"',
+      ],
       "k2._domainkey.example.org. CNAME": ["dkim2.mcsv.net."],
       "k3._domainkey.example.org. CNAME": ["dkim3.mcsv.net."],
     });

@@ -344,7 +344,7 @@ async function setOf(): Promise<string> {
 }
 
 const theOffering = () => {
-  if (difference === undefined || difference.refused) throw new Error("The sync refused.");
+  if (difference === undefined) throw new Error("The sync hasn't compared yet.");
   return difference.offerings.find((o) => o.offering.id === offering!["offering_id"])!;
 };
 
@@ -367,16 +367,13 @@ Step("it shows the offering's schedule as Tuesdays and Thursdays", () => {
     { weekday: 4, start_time: "16:15:00", end_time: "19:30:00" },
   ]);
 });
-Step("it refuses, since the plan is a draft", () => {
-  expect(difference).toEqual({ refused: "draft" });
-});
 Step("it archives the other offering", () => {
-  if (difference === undefined || difference.refused) throw new Error("The sync refused.");
+  if (difference === undefined) throw new Error("The sync hasn't compared yet.");
   expect(difference.archives.map((o) => o.id)).toEqual(others);
 });
 
 const ready = () => {
-  if (difference === undefined || difference.refused) throw new Error("The sync refused.");
+  if (difference === undefined) throw new Error("The sync hasn't compared yet.");
   return difference;
 };
 

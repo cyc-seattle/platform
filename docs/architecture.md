@@ -142,7 +142,8 @@ Light; you're already in GCP.
 - **Uptime checks**, from the `infra` stack: each public address, every 5 minutes from 3 regions. An address that
   fails from 2 of them for 5 minutes, or a certificate with under 14 days left, emails the maintainer.
 - **Website errors**: Firebase Hosting logs the public website's requests, and a path that answers more than 10
-  errors in an hour emails the maintainer ([website.md](website.md#errors)).
+  errors in an hour emails the maintainer. So does a page that fails in visitors' browsers more than twice in a day
+  ([website.md](website.md#errors)).
 
 ### Deploy model
 

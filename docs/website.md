@@ -4,6 +4,10 @@ The public website, cyccommunitysailing.org, is a static site in cyc-seattle/csc
 Directus (cyc-seattle/platform#150). Staff don't edit it. Coding agents change its content through
 Directus's API and MCP, as an admin, so every text field is Markdown.
 
+Before you write or change any text visitors read, including a program's or group's summary and page, follow the
+website's [content style guide](https://github.com/cyc-seattle/csc-website/blob/main/docs/content-style.md). Above
+all, never type a date, time or price into text: the site shows them from the catalog.
+
 ## The collections
 
 `schemas/website.yaml` holds them, in the Data Studio's Website folder:
@@ -65,8 +69,8 @@ registration, no session's link to Clubspot, no race team's Google Group, and no
 
 The website's calendar shows our own sessions and the calendars marked on the website
 (cyc-seattle/platform#124, [calendar-schema.md](calendar-schema.md)). For our own, the build reads each
-upcoming day that isn't archived of every offering of a program with a page, on sale or not, so a race
-team's practices show too. An offering it reads isn't necessarily on sale: one is on sale only when its
+upcoming day that isn't archived of every offering of a program with a page, or in a group with one, on sale or
+not, so a race team's practices show too. An offering it reads isn't necessarily on sale: one is on sale only when its
 session's Clubspot camp is set and isn't archived. For the rest, it reads each calendar on the website that
 isn't archived, its events, cancelled ones included, which program groups follow it, so the calendar
 can filter by group, and the names of its organization and its events' venues and boat classes.
@@ -105,6 +109,36 @@ the page that linked to it:
 [open it in the Logs Explorer](https://console.cloud.google.com/logs/query;query=logName%3D%22projects%2Fcyc-admin-scripts%2Flogs%2Ffirebasehosting.googleapis.com%252Fwebrequests%22%0Aresource.type%3D%22firebase_domain%22%0Aresource.labels.site_name%3D%22csc-website%22%0AhttpRequest.status%3D404?project=cyc-admin-scripts).
 Its **Log fields** pane counts them by `httpRequest.requestUrl`, the top addresses first. An old Wix
 address there needs a redirect in cyc-seattle/csc-website's `firebase.json`.
+
+Each page also reports what breaks in the visitor's browser: a script that fails, one of the site's files that doesn't
+load, or something the security header blocks. The report is a request for `/client-error.txt` with the error in its
+query, so it lands in the same log. The `website-browser-errors` metric counts them by kind and page, and more than 2 on
+one page in a day emails the same people. The shared query **Website: errors in visitors' browsers** shows each one's
+message and source. Anyone can request that address, so a report is a hint to check, not proof.
+
+## The Monitoring page
+
+Sail Team's Monitoring page shows an admin the website's problems, visitors, pages, referrers and domains. Sail Team has
+no server, so Directus's `monitoring` endpoint (`stacks/backend/monitoring.cjs`, at `/monitoring/website`) asks Google
+when someone opens it. It stores nothing, and keeps an answer in memory for 5 minutes. A section Google doesn't answer
+for is empty, and the rest still show.
+
+| Section                    | Comes from                                                                        |
+| -------------------------- | --------------------------------------------------------------------------------- |
+| Problems                   | The `website-problems` log bucket: failed requests and browser errors, for a year |
+| Visitors, pages, referrers | Google Analytics, which counts a person once in any range                         |
+| Whether each domain works  | The uptime checks in `stacks/infra/uptime.ts`                                     |
+| When each domain renews    | The domain's registry                                                             |
+
+Problems leaves out the addresses only a bot looking for a way in asks for, such as `/wp-login.php`.
+
+The other domains, `backend:redirectDomains`, redirect to the website at Porkbun. Their visitors count only once each
+one's redirect goes to `https://cyccommunitysailing.org/?utm_source=<the domain>`, which Google Analytics reads as where
+the visit came from.
+
+Directus's pod reads all this as `website-monitor`, which `stacks/bootstrap/monitoring.ts` makes. It can read that one
+log bucket, the project's metrics, and the Google Analytics property it's a Viewer of
+([manual-setup.md](manual-setup.md#16-the-monitoring-page)).
 
 ## Loading the proof of concept
 

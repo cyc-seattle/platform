@@ -4,6 +4,7 @@ mise.local.toml
 .env*
 .gcloud
 .plans/
+.scratch/
 CLAUDE.md
 .claude/
 .cursor/

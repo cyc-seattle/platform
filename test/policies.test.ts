@@ -822,14 +822,32 @@ describe("the csc-website build's rules", () => {
         { session_id: { clubspot_camp_id: { archived: { _eq: false } } } },
       ],
     };
+    // Its own page, or one of the groups it's in, such as a race team's.
+    const pageGroup = { _and: [{ website_slug: { _nnull: true } }, { archived_at: { _null: true } }] };
     const withPage = {
       _and: [
         { archived_at: { _null: true } },
-        { product_id: { programs: { _and: [{ website_slug: { _nnull: true } }, { archived_at: { _null: true } }] } } },
+        {
+          product_id: {
+            programs: {
+              _and: [
+                { archived_at: { _null: true } },
+                {
+                  _or: [
+                    { website_slug: { _nnull: true } },
+                    { program_group_id: pageGroup },
+                    { program_group_id: { parent_id: pageGroup } },
+                    { program_group_id: { parent_id: { parent_id: pageGroup } } },
+                  ],
+                },
+              ],
+            },
+          },
+        },
       ],
     };
     expect(read["offerings"]!.permissions).toEqual({ _or: [shown, withPage] });
-    expect(read["offering_schedule"]!.permissions).toEqual({ offering_id: shown });
+    expect(read["offering_schedule"]!.permissions).toEqual({ offering_id: { _or: [shown, withPage] } });
     expect(read["activities"]!.permissions).toEqual({
       _and: [
         { archived_at: { _null: true } },
