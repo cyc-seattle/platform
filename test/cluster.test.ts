@@ -623,7 +623,7 @@ describe("external zone", () => {
   it("answers Firebase Hosting's web records, Google mail and its DKIM, Mailchimp's DKIM, and Firebase Hosting's ownership and ACME challenges", () => {
     expect(Object.fromEntries(records().map((r) => [`${r.inputs.name} ${r.inputs.type}`, r.inputs.rrdatas]))).toEqual({
       "example.org. A": ["199.36.158.100"],
-      "www.example.org. CNAME": ["csc-website.web.app."],
+      "www.example.org. CNAME": ["pointing.wixdns.net."],
       "example.org. MX": [
         "1 aspmx.l.google.com.",
         "5 alt1.aspmx.l.google.com.",

@@ -14,7 +14,8 @@ export const externalRecords: DnsRecord[] = [
   // The website, on Firebase Hosting's csc-website site (#211). `www` answers 301 to the bare domain.
   // To roll back to Wix: A 185.230.63.107, and www CNAME pointing.wixdns.net.
   { name: "", type: "A", ttl: 300, rrdatas: ["199.36.158.100"] },
-  { name: "www", type: "CNAME", ttl: 300, rrdatas: ["csc-website.web.app."] },
+  // www is back on Wix while Firebase Hosting verifies it (#211); restore csc-website.web.app. then.
+  { name: "www", type: "CNAME", ttl: 300, rrdatas: ["pointing.wixdns.net."] },
 
   // Google Workspace mail.
   {
