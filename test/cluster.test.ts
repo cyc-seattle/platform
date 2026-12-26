@@ -467,13 +467,13 @@ describe("uptime checks", () => {
     }
   });
 
-  it("accept a redirect only from the website", () => {
+  it("accept a redirect only from www, which redirects to the bare domain", () => {
     const redirects = checks()
       .filter((r) =>
         r.inputs.httpCheck.acceptedResponseStatusCodes.some((c: any) => c.statusClass === "STATUS_CLASS_3XX"),
       )
       .map((r) => r.inputs.monitoredResource.labels.host);
-    expect(redirects).toEqual(["example.org", "www.example.org"]);
+    expect(redirects).toEqual(["www.example.org"]);
   });
 
   it("alert when 2 of 3 regions fail an address for 5 minutes", () => {
@@ -593,10 +593,10 @@ describe("external zone", () => {
     );
   });
 
-  it("answers Wix's web records, Google mail and its DKIM, Mailchimp's DKIM, and Firebase Hosting's ownership and ACME challenges", () => {
+  it("answers Firebase Hosting's web records, Google mail and its DKIM, Mailchimp's DKIM, and Firebase Hosting's ownership and ACME challenges", () => {
     expect(Object.fromEntries(records().map((r) => [`${r.inputs.name} ${r.inputs.type}`, r.inputs.rrdatas]))).toEqual({
-      "example.org. A": ["185.230.63.107"],
-      "www.example.org. CNAME": ["pointing.wixdns.net."],
+      "example.org. A": ["199.36.158.100"],
+      "www.example.org. CNAME": ["csc-website.web.app."],
       "example.org. MX": [
         "1 aspmx.l.google.com.",
         "5 alt1.aspmx.l.google.com.",
