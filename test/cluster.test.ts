@@ -560,14 +560,14 @@ NOT httpRequest.userAgent=~"${BOTS}"`;
     });
   });
 
-  it("email the alert addresses after more than 2 browser errors on one page in a day", () => {
+  it("email the alert addresses after more than 2 browser errors on one page in an hour", () => {
     const policy = byName("gcp:monitoring/alertPolicy:AlertPolicy", "website-browser-errors");
     expect(policy.notificationChannels).toEqual(["alerts-0_name"]);
     expect(policy.conditions[0].conditionThreshold).toMatchObject({
       filter: 'metric.type="logging.googleapis.com/user/website-browser-errors" AND resource.type="firebase_domain"',
       comparison: "COMPARISON_GT",
       thresholdValue: 2,
-      aggregations: [{ alignmentPeriod: "86400s", groupByFields: ["metric.label.page"] }],
+      aggregations: [{ alignmentPeriod: "3600s", groupByFields: ["metric.label.page"] }],
     });
   });
 });

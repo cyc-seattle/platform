@@ -153,14 +153,14 @@ export const websiteBrowserErrorsAlert = new gcp.monitoring.AlertPolicy(
     conditions: [
       {
         // Two let one visitor's odd browser or dropped connection pass.
-        displayName: "More than 2 errors on one page in a day",
+        displayName: "More than 2 errors on one page in an hour",
         conditionThreshold: {
           filter: websiteBrowserErrors.name.apply(
             (name) => `metric.type="logging.googleapis.com/user/${name}" AND resource.type="firebase_domain"`,
           ),
           aggregations: [
             {
-              alignmentPeriod: "86400s",
+              alignmentPeriod: "3600s",
               perSeriesAligner: "ALIGN_DELTA",
               crossSeriesReducer: "REDUCE_SUM",
               groupByFields: ["metric.label.page"],
@@ -173,11 +173,12 @@ export const websiteBrowserErrorsAlert = new gcp.monitoring.AlertPolicy(
         },
       },
     ],
-    alertStrategy: { autoClose: "86400s" },
+    // An open incident sends no email for new errors on its page, so it closes soon after they stop.
+    alertStrategy: { autoClose: "1800s" },
     documentation: {
       mimeType: "text/markdown",
       content:
-        "One of the public website's pages reported more than 2 errors from visitors' browsers in a day. The incident names the page. The Logs Explorer's saved query \"Website: errors in visitors' browsers\" shows each one's message and source ([docs/website.md](https://cyc-seattle.github.io/platform/website/#errors)).",
+        "One of the public website's pages reported more than 2 errors from visitors' browsers in an hour. The incident names the page. The Logs Explorer's saved query \"Website: errors in visitors' browsers\" shows each one's message and source ([docs/website.md](https://cyc-seattle.github.io/platform/website/#errors)).",
     },
     notificationChannels: alertChannels.map((channel) => channel.name),
   },

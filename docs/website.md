@@ -113,7 +113,7 @@ address there needs a redirect in cyc-seattle/csc-website's `firebase.json`.
 Each page also reports what breaks in the visitor's browser: a script that fails, one of the site's files that doesn't
 load, or something the security header blocks. The report is a request for `/client-error.txt` with the error in its
 query, so it lands in the same log. The `website-browser-errors` metric counts them by kind and page, and more than 2 on
-one page in a day emails the same people. The shared query **Website: errors in visitors' browsers** shows each one's
+one page in an hour emails the same people. The shared query **Website: errors in visitors' browsers** shows each one's
 message and source. Anyone can request that address, so a report is a hint to check, not proof.
 Reports from crawlers, AI assistants and test browsers don't count, since some skip the pictures and report each one as
 failed.
