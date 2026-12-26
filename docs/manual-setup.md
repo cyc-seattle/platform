@@ -555,9 +555,21 @@ Sail Team's Monitoring page reads the website's errors, uptime and visits ([webs
 
 1. [ ] **`bootstrap`**: `mise run preview-bootstrap`, then `mise run deploy-bootstrap`. It makes `website-monitor`, its
        grants, and the log bucket it reads.
-2. [ ] In Google Analytics, under **Admin**, then **Property access management**, add
-       `website-monitor@cyc-admin-scripts.iam.gserviceaccount.com` as a **Viewer** of the website's property, and no
-       other. The page finds the property by itself.
+2. [ ] Make `website-monitor@cyc-admin-scripts.iam.gserviceaccount.com` a **Viewer** of the website's Google Analytics
+       property, and no other. The page finds the property by itself. Google Analytics' own form refuses a new service
+       account ("This email doesn't match a Google Account"), so use Google's
+       [accessBindings.create](https://developers.google.com/analytics/devguides/config/admin/v1/rest/v1alpha/properties.accessBindings/create)
+       form, signed in as an Analytics admin:
+
+       - `parent`: `properties/<the Property ID>`, from **Admin**, then **Property details**
+       - The request body:
+
+         ```json
+         {
+           "user": "website-monitor@cyc-admin-scripts.iam.gserviceaccount.com",
+           "roles": ["predefinedRoles/viewer"]
+         }
+         ```
 
 ## When you add a new manual step
 
