@@ -25,8 +25,8 @@ export const uptimeTargets: UptimeTarget[] = [
   { host: `www.${externalDomain}`, path: "/", redirect: true },
   // A check follows redirects, so this one passes only when the website answers at the end.
   ...redirectDomains.map((host) => ({ host, path: "/" })),
-  // Listmonk's `mail.` comes back once the domain moves to Cloud DNS (#150): its record is only in
-  // that zone, so its check failed until then. Its /health doesn't touch the database.
+  // Listmonk (#180). Its record is only in the Cloud DNS zone (#210). Its /health doesn't touch the database.
+  { host: `mail.${externalDomain}`, path: "/health" },
 ];
 
 /** The days a certificate may have left before it alerts. Google renews at 30. */

@@ -462,6 +462,7 @@ describe("uptime checks", () => {
       "example.org": "/",
       "www.example.org": "/",
       "example.com": "/",
+      "mail.example.org": "/health",
     });
     for (const { inputs } of checks()) {
       expect(inputs.httpCheck).toMatchObject({ port: 443, useSsl: true, validateSsl: true });
@@ -612,7 +613,7 @@ describe("external zone", () => {
       rrdatas: ["203.0.113.10"],
     });
     expect(zoneRecords().map((r) => r.name)).toContain("prod-mail-dns-authorization");
-    expect(byName("gcp:certificatemanager/certificate:Certificate", "prod-mail").managed.domains).toEqual([
+    expect(byName("gcp:certificatemanager/certificate:Certificate", "prod-mail-2").managed.domains).toEqual([
       "mail.example.org",
     ]);
     expect(byName("gcp:certificatemanager/certificateMapEntry:CertificateMapEntry", "prod-mail").hostname).toBe(
