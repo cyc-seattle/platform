@@ -211,15 +211,22 @@ function harness({ settings = config, down = "" }: { settings?: MonitoringConfig
     return Response.json((answers[url.host] ?? registry)());
   };
   let handler: ((req: any, res: any) => Promise<void>) | undefined;
-  routes({ get: (_path, h) => (handler = h) }, settings, request, { error: (_e, m) => errors.push(m) }, () => now);
-  const get = async (admin: boolean, query: Record<string, string> = {}) => {
+  routes(
+    { get: (_path, h) => (handler = h) },
+    settings,
+    request,
+    { error: (_e, m) => errors.push(m) },
+    async (user) => user === "reader",
+    () => now,
+  );
+  const get = async (admin: boolean, query: Record<string, string> = {}, user = "someone") => {
     const answer = { status: 200, body: undefined as any };
     const res = {
       status: (code: number) => ((answer.status = code), res),
       set: () => {},
       json: (body: unknown) => void (answer.body = body),
     };
-    await handler!({ accountability: { admin }, query }, res);
+    await handler!({ accountability: { admin, user }, query }, res);
     return answer;
   };
   return { get, requests, errors, later: (ms: number) => (now += ms) };
@@ -239,6 +246,10 @@ describe("/monitoring/website", () => {
       ],
     });
     expect(body.data.visitors).toHaveLength(8);
+  });
+
+  it("answers someone whose policy lets them read it", async () => {
+    expect((await harness().get(false, {}, "reader")).status).toBe(200);
   });
 
   it("refuses anyone else, and asks Google nothing", async () => {

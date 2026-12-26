@@ -175,6 +175,8 @@ const sets: Record<string, Target[]> = {
   "qualifications held": plain("crew_qualifications"),
   // As crew.feature defines it: who's on each list on Our Crew and each group's page.
   "where crew show on the website": plain("website_crew"),
+  // What a Website Writer changes, but for the settings, one row that every scenario shares.
+  "the website's pages, policies and sponsors": plain("website_pages", "website_policies", "website_sponsors"),
   // Everything website.feature calls the website, with the lists that link its parts.
   "the website": plain(
     "website_settings",

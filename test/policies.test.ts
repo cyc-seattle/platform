@@ -54,7 +54,7 @@ describe("the group-policies hook", () => {
 });
 
 describe("the policies a group can give", () => {
-  it("are the CRM, Medical, Calendar, Catalog, Crew, Plan, Sail Team writer, and sign-in policies", () => {
+  it("are the CRM, Medical, Calendar, Catalog, Crew, Plan, Website, Sail Team writer, and sign-in policies", () => {
     expect(groupPoliciesConfig(policies).grantable).toEqual([
       "Announcement Writer",
       "CRM Reader",
@@ -74,6 +74,8 @@ describe("the policies a group can give", () => {
       "Plan Admin",
       "Plan Reader",
       "Plan Writer",
+      "Website Reader",
+      "Website Writer",
     ]);
   });
 
@@ -92,11 +94,11 @@ describe("the policies a group can give", () => {
     expect(options.enableCreate).toBe(false);
   });
 
-  it("are coarse: no row filters but the planners' by kind of plan and Crew's photos, and no field lists but red fields held back, a person's writable fields, CRM Writer's hand-set one and product names, Crew's, and the catalog fields the sync keeps", () => {
+  it("are coarse: no row filters but the planners' by kind of plan and the Website folder's files, and no field lists but red fields held back, a person's writable fields, CRM Writer's hand-set one and product names, Crew's, and the catalog fields the sync keeps", () => {
     const planners = ["Plan Writer", "Plan Admin"];
     for (const { name, rules } of policies.filter(({ name }) => !planners.includes(name))) {
       for (const rule of rules) {
-        if (name === "Crew Writer" && rule.collection === "directus_files") continue;
+        if (/^(Crew Writer|Website)/.test(name) && rule.collection === "directus_files") continue;
         if (name.startsWith("CRM") && rule.collection === "contacts" && rule.action !== "create") continue;
         expect(rule.permissions).toBeUndefined();
       }
@@ -336,6 +338,51 @@ describe("the Crew policies", () => {
     expect(files.map((rule) => rule.action)).toEqual(["create", "read", "update"]);
     for (const rule of files) {
       expect(rule.permissions).toEqual({ folder: { _eq: WEBSITE_FOLDER } });
+    }
+  });
+});
+
+describe("the Website policies", () => {
+  const website = [
+    "website_settings",
+    "website_pages",
+    "website_page_sections",
+    "website_pages_faq_topics",
+    "website_faq_topics",
+    "website_faqs",
+    "website_policies",
+    "website_policy_versions",
+    "website_sponsor_levels",
+    "website_sponsors",
+    "website_crew_sections",
+  ];
+  const elsewhere = [
+    "website_crew",
+    "website_program_gallery",
+    "website_program_faq_topics",
+    "website_program_group_gallery",
+    "website_program_group_faq_topics",
+  ];
+
+  it("let both see all of the website and its pictures, and a Website Reader change none of it", () => {
+    for (const name of ["Website Reader", "Website Writer"]) {
+      expect([...collections(name, "read")].sort()).toEqual([...website, ...elsewhere, "directus_files"].sort());
+    }
+    expect(named("Website Reader").rules.every((rule) => rule.action === "read")).toBe(true);
+  });
+
+  it("let a Website Writer change everything but a program's or group's page and who's on a crew list", () => {
+    expect([...collections("Website Writer", "create")].sort()).toEqual([...website, "directus_files"].sort());
+    expect([...collections("Website Writer", "update")].sort()).toEqual([...website, "directus_files"].sort());
+    expect([...collections("Website Writer", "delete")].sort()).toEqual([...website].sort());
+  });
+
+  it("reach only the Website folder's files, never a picture's EXIF", () => {
+    for (const { rules } of [named("Website Reader"), named("Website Writer")]) {
+      for (const rule of rules.filter(({ collection }) => collection === "directus_files")) {
+        expect(rule.permissions).toEqual({ folder: { _eq: WEBSITE_FOLDER } });
+        if (rule.action === "read") expect(rule.fields).toEqual(WEBSITE_FILE_FIELDS);
+      }
     }
   });
 });

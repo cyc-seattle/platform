@@ -111,6 +111,15 @@ export function websiteCollections(schemas: LoadedSchema[]): string[] {
   return collectionsInSchema(website);
 }
 
+/** The website's collections a Website Writer only reads: the lists on a program's or group's page, and who's crew. */
+export const WEBSITE_ELSEWHERE = [
+  "website_program_gallery",
+  "website_program_faq_topics",
+  "website_program_group_gallery",
+  "website_program_group_faq_topics",
+  "website_crew",
+];
+
 /** Crew's collections: every one in the crew schema. */
 export function crewCollections(schemas: LoadedSchema[]): string[] {
   const crew = schemas.find(({ name }) => name === "crew")?.schema;
@@ -749,6 +758,14 @@ export function groupPolicies(schemas: LoadedSchema[]): PolicyData[] {
     { collection: "staff_levels", action: "read", fields: ["id", "name", "archived_at"] },
   ];
   const websiteFolder = { folder: { _eq: WEBSITE_FOLDER } };
+  const website = websiteCollections(schemas);
+  const readWebsite = website.map((collection) => ({ collection, action: "read" as const }));
+  const readWebsiteFiles: PermissionRuleInput = {
+    collection: "directus_files",
+    action: "read",
+    permissions: websiteFolder,
+    fields: WEBSITE_FILE_FIELDS,
+  };
   return [
     {
       key: "crm-reader",
@@ -958,6 +975,30 @@ export function groupPolicies(schemas: LoadedSchema[]): PolicyData[] {
         { collection: "program_groups", action: "update", fields: ["website_crew"] },
         { collection: "directus_files", action: "create", permissions: websiteFolder },
         { collection: "directus_files", action: "read", permissions: websiteFolder, fields: WEBSITE_FILE_FIELDS },
+        { collection: "directus_files", action: "update", permissions: websiteFolder },
+      ],
+    },
+    {
+      key: "website-reader",
+      name: "Website Reader",
+      icon: "language",
+      description: "Sees the public website's content and pictures, and its visitors and problems on Sail Team.",
+      rules: [...readWebsite, readWebsiteFiles],
+    },
+    // A program's or group's page is the catalog's, so a Catalog Writer changes it, and who's on a crew list is Crew's.
+    {
+      key: "website-writer",
+      name: "Website Writer",
+      icon: "edit_document",
+      description:
+        "Changes the public website's pages, questions, policies, sponsors, menu and pictures, but not a program's or program group's page. Sees its visitors and problems on Sail Team.",
+      rules: [
+        ...readWebsite,
+        ...website
+          .filter((collection) => !WEBSITE_ELSEWHERE.includes(collection))
+          .flatMap((collection) => (["create", "update", "delete"] as const).map((action) => ({ collection, action }))),
+        readWebsiteFiles,
+        { collection: "directus_files", action: "create", permissions: websiteFolder },
         { collection: "directus_files", action: "update", permissions: websiteFolder },
       ],
     },

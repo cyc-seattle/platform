@@ -290,6 +290,8 @@ fields:
               - Plan Admin
               - Plan Reader
               - Plan Writer
+              - Website Reader
+              - Website Writer
         template: "{{policy_id.name}}"
       readonly: false
       required: false
