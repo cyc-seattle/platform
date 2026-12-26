@@ -142,6 +142,7 @@ function writeFiles(licenseKey: string): void {
     formsHostname: get("formsHostname"),
     websitePublishAppId: undefined,
     frozenPlansDeletable: get("frozenPlansDeletable"),
+    monitoring: undefined,
   });
   fs.rmSync(dir, { recursive: true, force: true });
   for (const { name, files } of extensionDirs(extensions)) {

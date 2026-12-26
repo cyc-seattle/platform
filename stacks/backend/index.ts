@@ -18,7 +18,7 @@ import {
 import * as random from "@pulumi/random";
 import { crmIdentities, type CrmIdentities } from "../../src/directus/roles.ts";
 import { prodDirectus } from "./prod-state.ts";
-import { requireStringList } from "../../src/config.ts";
+import { projectId, requireStringList } from "../../src/config.ts";
 import { familyPolicies, teamPolicies } from "./community-rules.ts";
 import { crewRules, sailTeamPolicy, type PolicyData } from "./policies.ts";
 import { loadCluster } from "../../src/app/cluster.ts";
@@ -73,6 +73,9 @@ const { extensions, frozenPlans, grantable, companions, websiteBuild } = backend
   formsHostname: config.require("formsHostname"),
   websitePublishAppId: config.get("websitePublishAppId"),
   frozenPlansDeletable: config.getBoolean("frozenPlansDeletable") ?? false,
+  monitoring: local
+    ? undefined
+    : { project: projectId, redirectDomains: config.getObject<string[]>("redirectDomains") ?? [] },
 });
 
 // Core has no SSO, and refuses a user whose provider isn't `default`, so unlicensed there are none.

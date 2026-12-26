@@ -110,6 +110,36 @@ the page that linked to it:
 Its **Log fields** pane counts them by `httpRequest.requestUrl`, the top addresses first. An old Wix
 address there needs a redirect in cyc-seattle/csc-website's `firebase.json`.
 
+Each page also reports what breaks in the visitor's browser: a script that fails, one of the site's files that doesn't
+load, or something the security header blocks. The report is a request for `/client-error.txt` with the error in its
+query, so it lands in the same log. The `website-browser-errors` metric counts them by kind and page, and more than 2 on
+one page in a day emails the same people. The shared query **Website: errors in visitors' browsers** shows each one's
+message and source. Anyone can request that address, so a report is a hint to check, not proof.
+
+## The Monitoring page
+
+Sail Team's Monitoring page shows an admin the website's problems, visitors, pages, referrers and domains. Sail Team has
+no server, so Directus's `monitoring` endpoint (`stacks/backend/monitoring.cjs`, at `/monitoring/website`) asks Google
+when someone opens it. It stores nothing, and keeps an answer in memory for 5 minutes. A section Google doesn't answer
+for is empty, and the rest still show.
+
+| Section                    | Comes from                                                                        |
+| -------------------------- | --------------------------------------------------------------------------------- |
+| Problems                   | The `website-problems` log bucket: failed requests and browser errors, for a year |
+| Visitors, pages, referrers | Google Analytics, which counts a person once in any range                         |
+| Whether each domain works  | The uptime checks in `stacks/infra/uptime.ts`                                     |
+| When each domain renews    | The domain's registry                                                             |
+
+Problems leaves out the addresses only a bot looking for a way in asks for, such as `/wp-login.php`.
+
+The other domains, `backend:redirectDomains`, redirect to the website at Porkbun. Their visitors count only once each
+one's redirect goes to `https://cyccommunitysailing.org/?utm_source=<the domain>`, which Google Analytics reads as where
+the visit came from.
+
+Directus's pod reads all this as `website-monitor`, which `stacks/bootstrap/monitoring.ts` makes. It can read that one
+log bucket, the project's metrics, and the Google Analytics property it's a Viewer of
+([manual-setup.md](manual-setup.md#16-the-monitoring-page)).
+
 ## Loading the proof of concept
 
 The proof of concept copied Wix's content into JSON and pictures. `mise run load-website` loads it

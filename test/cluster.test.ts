@@ -94,6 +94,7 @@ beforeAll(async () => {
   pulumi.runtime.setConfig("gcp:region", "us-west1");
   pulumi.runtime.setConfig("infra:bootstrapStack", "organization/bootstrap/prod");
   pulumi.runtime.setConfig("infra:externalDomain", "example.org");
+  pulumi.runtime.setConfig("infra:redirectDomains", JSON.stringify(["example.com"]));
   pulumi.runtime.setConfig("infra:internalDomain", "example.team");
   pulumi.runtime.setConfig("infra:shortDomain", "example.link");
   pulumi.runtime.setConfig("infra:alertEmails", JSON.stringify(["alerts@example.org"]));
@@ -460,6 +461,7 @@ describe("uptime checks", () => {
       "login.example.team": "/-/health/live/",
       "example.org": "/",
       "www.example.org": "/",
+      "example.com": "/",
     });
     for (const { inputs } of checks()) {
       expect(inputs.httpCheck).toMatchObject({ port: 443, useSsl: true, validateSsl: true });
@@ -538,6 +540,31 @@ resource.labels.site_name="csc-website"`;
       location: "global",
       visibility: "SHARED",
       loggingQuery: { filter: `${siteRequests}\nhttpRequest.status=404` },
+    });
+  });
+
+  it("count the errors pages report from visitors' browsers, by kind and page", () => {
+    const metric = byName("gcp:logging/metric:Metric", "website-browser-errors");
+    const filter = `${siteRequests}\nhttpRequest.requestUrl=~"^https?://[^/]+/client-error[.]txt[?]"`;
+    expect(metric.filter).toBe(filter);
+    expect(metric.labelExtractors).toEqual({
+      kind: 'REGEXP_EXTRACT(httpRequest.requestUrl, "[?&]kind=([^&]*)")',
+      page: 'REGEXP_EXTRACT(httpRequest.requestUrl, "[?&]page=([^&]*)")',
+    });
+    expect(byName("gcp:logging/savedQuery:SavedQuery", "website-browser-errors")).toMatchObject({
+      visibility: "SHARED",
+      loggingQuery: { filter },
+    });
+  });
+
+  it("email the alert addresses after more than 2 browser errors on one page in a day", () => {
+    const policy = byName("gcp:monitoring/alertPolicy:AlertPolicy", "website-browser-errors");
+    expect(policy.notificationChannels).toEqual(["alerts-0_name"]);
+    expect(policy.conditions[0].conditionThreshold).toMatchObject({
+      filter: 'metric.type="logging.googleapis.com/user/website-browser-errors" AND resource.type="firebase_domain"',
+      comparison: "COMPARISON_GT",
+      thresholdValue: 2,
+      aggregations: [{ alignmentPeriod: "86400s", groupByFields: ["metric.label.page"] }],
     });
   });
 });

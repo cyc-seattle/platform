@@ -3,6 +3,11 @@ config:
   gcp:region: us-west1
   infra:bootstrapStack: organization/bootstrap/prod
   infra:externalDomain: cyccommunitysailing.org
+  # Porkbun sends their visitors to externalDomain. The uptime checks follow it there.
+  infra:redirectDomains:
+    - cyccommunitysailing.com
+    - cyccommunitysailingcenter.com
+    - cyccommunitysailingcenter.org
   infra:internalDomain: cycsail.team
   infra:shortDomain: cycsailing.center
   infra:alertEmails:

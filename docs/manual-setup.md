@@ -549,6 +549,16 @@ the switch itself has no downtime.
 13. [ ] Cancel the Wix plan before it renews, and turn off its auto-renew. Keep the domain at Porkbun;
         Wix never held it. Close #211.
 
+## 16. The Monitoring page
+
+Sail Team's Monitoring page reads the website's errors, uptime and visits ([website.md](website.md#the-monitoring-page)).
+
+1. [ ] **`bootstrap`**: `mise run preview-bootstrap`, then `mise run deploy-bootstrap`. It makes `website-monitor`, its
+       grants, and the log bucket it reads.
+2. [ ] In Google Analytics, under **Admin**, then **Property access management**, add
+       `website-monitor@cyc-admin-scripts.iam.gserviceaccount.com` as a **Viewer** of the website's property, and no
+       other. The page finds the property by itself.
+
 ## When you add a new manual step
 
 If you add infrastructure that needs an out-of-band action, add it here.
