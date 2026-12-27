@@ -27,8 +27,8 @@ const PROBES =
   "^https?://[^/]+(/[^?]*)?(/[.]|/wp-|/xmlrpc|/cgi-bin|/phpmyadmin|[.](php[0-9]?|aspx?|jsp|cgi|env|sql|bak|ini|ya?ml|zip|gz|tar|rar)([/?]|$))";
 
 /**
- * Browsers that aren't a visitor's: crawlers, AI assistants reading a page for someone, and our own tests. Some skip the
- * pictures, so the page reports each one as failed. Cloud Logging and JavaScript both read it, as with `PROBES`.
+ * Browsers that aren't a visitor's: crawlers, AI assistants reading a page for someone, and our own tests. Cloud Logging
+ * and JavaScript both read it, as with `PROBES`.
  */
 const BOTS =
   "[Bb]ot/|[Cc]rawler|[Ss]pider|[Ii]ndexer|HeadlessChrome|Claude-User|ChatGPT-User|Perplexity-User|facebookexternalhit";
@@ -62,8 +62,9 @@ function problemOf(entry) {
   if (url.pathname === "/client-error.txt") {
     const kind = url.searchParams.get("kind");
     const page = url.searchParams.get("page") ?? "";
-    // Anyone can request that address, so it takes only what the site's own script sends.
-    if (!["script", "file", "blocked"].includes(kind) || !page.startsWith("/")) return undefined;
+    // Anyone can request that address, so it takes only what the site's own script sends. The script once sent `file`
+    // too, for a file that didn't load. Those came from bots that skip the pictures, and the log keeps them for a year.
+    if (!["script", "blocked"].includes(kind) || !page.startsWith("/")) return undefined;
     const message = url.searchParams.get("message") ?? "";
     const source = url.searchParams.get("source") ?? "";
     return { page, kind, message: kind === "script" ? message : "", source, referrer: "" };

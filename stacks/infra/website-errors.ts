@@ -97,9 +97,11 @@ export const websiteErrorsAlert = new gcp.monitoring.AlertPolicy(
 
 // Errors in visitors' browsers. Each page's `src/scripts/errors.js`, in cyc-seattle/csc-website, reports one by requesting
 // this file with the error in its query, so Hosting's log holds it. Hosting answers 200, so `website-errors` never counts it.
-// A bot that skips the pictures reports them too, so its reports don't count.
+// Reports from bots don't count, nor does a file that didn't load, which the pages reported until a bot that skips the
+// pictures set off the alert. A page someone still has open may report one.
 const browserErrorRequests = `${siteRequests}
 httpRequest.requestUrl=~"^https?://[^/]+/client-error[.]txt[?]"
+NOT httpRequest.requestUrl=~"[?&]kind=file(&|$)"
 NOT httpRequest.userAgent=~"${BOTS}"`;
 
 export const websiteBrowserErrors = new gcp.logging.Metric(

@@ -548,6 +548,7 @@ resource.labels.site_name="csc-website"`;
   it("count the errors pages report from visitors' browsers, by kind and page", () => {
     const metric = byName("gcp:logging/metric:Metric", "website-browser-errors");
     const filter = `${siteRequests}\nhttpRequest.requestUrl=~"^https?://[^/]+/client-error[.]txt[?]"
+NOT httpRequest.requestUrl=~"[?&]kind=file(&|$)"
 NOT httpRequest.userAgent=~"${BOTS}"`;
     expect(metric.filter).toBe(filter);
     expect(metric.labelExtractors).toEqual({

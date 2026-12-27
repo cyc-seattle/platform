@@ -102,13 +102,13 @@ describe("problems", () => {
 
   it("read what a page reported from a visitor's browser", () => {
     const report = new URLSearchParams({
-      kind: "file",
+      kind: "blocked",
       page: "/summer-camps",
-      message: "didn't load",
-      source: "/_astro/dock.webp",
+      message: "script-src-elem",
+      source: "https://example.com/a.js",
     });
     expect(problemsOf([entry(`${site}/client-error.txt?${report}`, 200, "2027-02-24T10:00:00Z")])).toMatchObject([
-      { page: "/summer-camps", kind: "file", message: "", source: "/_astro/dock.webp" },
+      { page: "/summer-camps", kind: "blocked", message: "", source: "https://example.com/a.js" },
     ]);
   });
 
@@ -117,6 +117,7 @@ describe("problems", () => {
     expect(
       problemsOf([
         entry(`${site}/client-error.txt?kind=other&page=/`, 200, at),
+        entry(`${site}/client-error.txt?kind=file&page=/&source=/_astro/dock.webp`, 200, at),
         entry(`${site}/client-error.txt?kind=script&page=javascript:alert(1)`, 200, at),
         { timestamp: at },
       ]),
