@@ -7,6 +7,7 @@ export { gsuiteSyncRunner } from "./gsuite-sync.ts";
 export { stateBackends } from "./state.ts";
 export { deployWebsite, websiteSiteId } from "./website.ts";
 export { websiteMonitor } from "./monitoring.ts";
+export { claudeReader } from "./claude-reader.ts";
 export { backupsProject, backupRunner } from "./backups.ts";
 export { listmonkMedia } from "./listmonk.ts";
 export { monthlyBudget } from "./budget.ts";

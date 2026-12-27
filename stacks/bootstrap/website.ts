@@ -3,7 +3,7 @@ import * as github from "@pulumi/github";
 import { projectId } from "../../src/config.ts";
 import { ServiceAccount } from "../../src/service-account.ts";
 import { enableService } from "../../src/services.ts";
-import { cscWebsite, maintainers } from "./github.ts";
+import { cscWebsite } from "./github.ts";
 import { allowEnvironment, provider, subjectPrefix } from "./workload-identity.ts";
 
 // The public website, cyccommunitysailing.org, on Firebase Hosting (#150). This adds Firebase to the
@@ -74,18 +74,16 @@ new gcp.projects.IAMMember(
 
 interface WebsiteEnvironment {
   name: string;
-  /** A maintainer must approve before the job starts. */
-  approval: boolean;
 }
 
 // csc-website's workflows call the org's deploy.yml, the only workflow the WIF provider trusts, and
 // its `deploy` task deploys the live site. It has no PR previews (cyc-seattle/csc-website#11), and
 // both environments deploy only from `main`.
 const environments: WebsiteEnvironment[] = [
-  // Code changes, after a maintainer approves.
-  { name: "prod", approval: true },
-  // Content changes from Directus and the nightly build, with no reviewer.
-  { name: "publish", approval: false },
+  // Code changes, once a maintainer merges them.
+  { name: "prod" },
+  // Content changes from Directus and the nightly build.
+  { name: "publish" },
 ];
 
 // The repo predates immutable OIDC subjects, so its tokens name it, like isthmia's.
@@ -96,10 +94,7 @@ for (const env of environments) {
     repository: cscWebsite.name,
     environment: env.name,
     deploymentBranchPolicy: { protectedBranches: false, customBranchPolicies: true },
-    reviewers: env.approval ? [{ teams: [maintainers.id.apply(Number)] }] : undefined,
-    // One maintainer, so they approve their own deploy.
-    preventSelfReview: false,
-    // Admins could otherwise skip the branch rule and the approval.
+    // Admins could otherwise skip the branch rule.
     canAdminsBypass: false,
   });
 

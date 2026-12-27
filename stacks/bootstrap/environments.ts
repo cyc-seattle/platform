@@ -1,5 +1,4 @@
 import * as pulumi from "@pulumi/pulumi";
-import * as gcp from "@pulumi/gcp";
 import * as github from "@pulumi/github";
 import { deployRunner } from "./deploy-runner.ts";
 import { maintainers, platform, sailTeam } from "./github.ts";
@@ -13,37 +12,42 @@ import { allowEnvironment, provider, subjectPrefix } from "./workload-identity.t
 
 interface Environment {
   name: string;
-  account: gcp.serviceaccount.Account;
-  accountLabel: string;
-  backendUrl: pulumi.Input<string>;
   /** A maintainer must approve before the job starts. */
   approval: boolean;
 }
 
-const environments: Environment[] = [
-  {
-    name: "prod-preview",
-    account: deployRunner,
-    accountLabel: "deploy-runner",
-    backendUrl: stateBackends.prod.url,
-    approval: false,
-  },
-  {
-    name: "prod",
-    account: deployRunner,
-    accountLabel: "deploy-runner",
-    backendUrl: stateBackends.prod.url,
-    approval: true,
-  },
-];
-
 // Each binds by the repository's immutable OIDC subject, its numeric ID.
-const repositories = [
-  { name: "platform", resource: platform, prefix: subjectPrefix("platform", platform.repoId) },
-  { name: "sail-team", resource: sailTeam, prefix: subjectPrefix("sail-team", sailTeam.repoId) },
+const repositories: {
+  name: string;
+  resource: github.Repository;
+  prefix: pulumi.Input<string>;
+  environments: Environment[];
+}[] = [
+  {
+    name: "platform",
+    resource: platform,
+    prefix: subjectPrefix("platform", platform.repoId),
+    environments: [
+      { name: "prod-preview", approval: false },
+      // Holds the databases, so a deploy that deletes or replaces something waits for a maintainer.
+      { name: "prod", approval: true },
+      // For a deploy whose preview does neither (scripts/preview-approval.ts).
+      { name: "prod-auto", approval: false },
+    ],
+  },
+  {
+    name: "sail-team",
+    resource: sailTeam,
+    prefix: subjectPrefix("sail-team", sailTeam.repoId),
+    // A maintainer already reviewed the merge that starts the deploy.
+    environments: [
+      { name: "prod-preview", approval: false },
+      { name: "prod", approval: false },
+    ],
+  },
 ];
 
-for (const { name: repo, resource, prefix } of repositories) {
+for (const { name: repo, resource, prefix, environments } of repositories) {
   for (const env of environments) {
     const environment = new github.RepositoryEnvironment(`${repo}-${env.name}`, {
       repository: resource.name,
@@ -64,8 +68,8 @@ for (const { name: repo, resource, prefix } of repositories) {
 
     const variables = {
       GCP_WORKLOAD_IDENTITY_PROVIDER: provider.name,
-      GCP_SERVICE_ACCOUNT: env.account.email,
-      PULUMI_BACKEND_URL: env.backendUrl,
+      GCP_SERVICE_ACCOUNT: deployRunner.email,
+      PULUMI_BACKEND_URL: stateBackends.prod.url,
     };
     for (const [variableName, value] of Object.entries(variables)) {
       new github.ActionsEnvironmentVariable(
@@ -75,7 +79,7 @@ for (const { name: repo, resource, prefix } of repositories) {
       );
     }
 
-    // Both prod environments share deploy-runner, so a binding per (repo, environment) pair.
-    allowEnvironment(env.account, env.accountLabel, repo, prefix, env.name);
+    // The environments share deploy-runner, so a binding per (repo, environment) pair.
+    allowEnvironment(deployRunner, "deploy-runner", repo, prefix, env.name);
   }
 }
