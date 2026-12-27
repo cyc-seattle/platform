@@ -28,10 +28,11 @@ const PROBES =
 
 /**
  * Browsers that aren't a visitor's: crawlers, AI assistants reading a page for someone, and our own tests. Some skip the
- * pictures, so the page reports each one as failed. Cloud Logging and JavaScript both read it, as with `PROBES`.
+ * pictures, so the page reports each one as failed. A real browser's name starts with a letter, but one bot's starts with
+ * a quote mark. Cloud Logging and JavaScript both read it, as with `PROBES`.
  */
 const BOTS =
-  "[Bb]ot/|[Cc]rawler|[Ss]pider|[Ii]ndexer|HeadlessChrome|Claude-User|ChatGPT-User|Perplexity-User|facebookexternalhit";
+  "^[^A-Za-z]|[Bb]ot/|[Cc]rawler|[Ss]pider|[Ii]ndexer|PageCheck|HeadlessChrome|Claude-User|ChatGPT-User|Perplexity-User|facebookexternalhit";
 
 /** The first Monday of the last `weeks` weeks, this one included, as YYYY-MM-DD. */
 function firstDay(weeks, now) {
