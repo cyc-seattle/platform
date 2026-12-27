@@ -15,11 +15,7 @@ const email = (accountId: string) => `${accountId}@example-project.iam.gservicea
 const poolName = "projects/123/locations/global/workloadIdentityPools/github";
 const providerName = `${poolName}/providers/github`;
 const orgId = "4242";
-const environments: Record<string, string[]> = {
-  platform: ["prod", "prod-auto", "prod-preview"],
-  "sail-team": ["prod", "prod-preview"],
-};
-const repos = Object.keys(environments);
+const repos = ["platform", "sail-team"];
 
 let wif: typeof import("../stacks/bootstrap/workload-identity.ts");
 
@@ -120,7 +116,7 @@ describe("workload identity bindings", () => {
 
   it("lets the prod environments on platform and sail-team assume deploy-runner, and nothing else", () => {
     expect(bindings("deploy-runner")).toEqual(
-      repos.flatMap((repo) => environments[repo]!.map((env) => subject(repo, env))).sort(),
+      repos.flatMap((repo) => ["prod", "prod-preview"].map((env) => subject(repo, env))).sort(),
     );
   });
 
@@ -154,35 +150,40 @@ describe.each(repos)("%s's environments", (repo) => {
     );
 
   // Each also publishes a site to Pages: platform its docs, sail-team its Storybook.
-  it("has exactly github-pages and the environments it deploys to", () => {
+  it("has exactly github-pages, prod-preview, and prod", () => {
     const names = ofType("github:index/repositoryEnvironment:RepositoryEnvironment")
       .filter((e) => e.inputs.repository === repo)
       .map((e) => e.inputs.environment);
-    expect(names.sort()).toEqual(["github-pages", ...environments[repo]!]);
+    expect(names.sort()).toEqual(["github-pages", "prod", "prod-preview"]);
   });
 
-  it.each(environments[repo]!)("limits %s to main, and keeps admins from bypassing that", (name) => {
-    expect(env(name).deploymentBranchPolicy).toEqual({ protectedBranches: false, customBranchPolicies: true });
-    expect(policies(name)).toEqual([expect.objectContaining({ branchPattern: "main" })]);
-    expect(env(name).canAdminsBypass).toBe(false);
+  it("limits prod-preview to main, with no reviewer", () => {
+    expect(env("prod-preview").reviewers).toBeUndefined();
+    expect(env("prod-preview").deploymentBranchPolicy).toEqual({
+      protectedBranches: false,
+      customBranchPolicies: true,
+    });
+    expect(policies("prod-preview")).toEqual([expect.objectContaining({ branchPattern: "main" })]);
   });
 
-  it.each(environments[repo]!)("points %s at deploy-runner and prod's state bucket", (name) => {
+  it("limits prod to main, and lets the one maintainer approve their own deploy", () => {
+    expect(env("prod").reviewers).toEqual([{ teams: [77] }]);
+    expect(env("prod").preventSelfReview).toBe(false);
+    expect(env("prod").deploymentBranchPolicy).toEqual({ protectedBranches: false, customBranchPolicies: true });
+    expect(policies("prod")).toEqual([expect.objectContaining({ branchPattern: "main" })]);
+  });
+
+  it("keeps admins from bypassing a protected environment", () => {
+    expect(env("prod").canAdminsBypass).toBe(false);
+    expect(env("prod-preview").canAdminsBypass).toBe(false);
+  });
+
+  it.each(["prod-preview", "prod"])("points %s at deploy-runner and prod's state bucket", (name) => {
     expect(variables(name)).toEqual({
       GCP_WORKLOAD_IDENTITY_PROVIDER: providerName,
       GCP_SERVICE_ACCOUNT: email("deploy-runner"),
       PULUMI_BACKEND_URL: "gs://example-project-pulumi-prod",
     });
-  });
-});
-
-describe("a maintainer's approval", () => {
-  it("is needed only for platform's prod, and the one maintainer may approve their own deploy", () => {
-    const reviewed = ofType("github:index/repositoryEnvironment:RepositoryEnvironment").filter(
-      (e) => e.inputs.reviewers,
-    );
-    expect(reviewed.map((e) => e.name)).toEqual(["platform-prod"]);
-    expect(reviewed[0]!.inputs).toMatchObject({ reviewers: [{ teams: [77] }], preventSelfReview: false });
   });
 });
 

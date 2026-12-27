@@ -127,8 +127,8 @@ describe("csc-website's environments", () => {
     ).toEqual(["prod", "publish"]);
   });
 
-  it("limits prod to main, with no reviewer", () => {
-    expect(env("prod").reviewers).toBeUndefined();
+  it("limits prod to main, with a maintainer's approval", () => {
+    expect(env("prod").reviewers).toEqual([{ teams: [77] }]);
     expect(policies("prod")).toEqual(["main"]);
   });
 

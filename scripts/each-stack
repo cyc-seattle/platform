@@ -6,8 +6,7 @@
 #
 # For preview, it also appends each project's result, true if it has changes and false if not, to
 # $DEPLOY_CHANGES_FILE when that's set. The org's deploy.yml reads it to skip a deploy that changes
-# nothing. It does the same with $DEPLOY_APPROVAL_FILE, true if the project's changes need a
-# maintainer's approval (scripts/preview-approval.ts).
+# nothing.
 set -euo pipefail
 
 # The docker-build provider records DOCKER_HOST in state, so a per-user socket path makes a deploy
@@ -63,13 +62,5 @@ for project in "${projects[@]}"; do
   echo "$project: changes=$changes"
   if [[ -n "${DEPLOY_CHANGES_FILE:-}" ]]; then
     echo "$changes" >> "$DEPLOY_CHANGES_FILE"
-  fi
-  if [[ -n "${DEPLOY_APPROVAL_FILE:-}" ]]; then
-    approval=false
-    if [[ "$changes" == true ]]; then
-      approval=$(node scripts/preview-approval.ts < "$out")
-    fi
-    echo "$project: approval=$approval"
-    echo "$approval" >> "$DEPLOY_APPROVAL_FILE"
   fi
 done
