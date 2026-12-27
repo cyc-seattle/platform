@@ -34,6 +34,9 @@ new gcp.serviceaccount.IAMMember(
 /** The log bucket's ID, which `stacks/backend/extensions.ts` names too. */
 const bucketId = "website-problems";
 
+/** The log view that reads the whole bucket. */
+export const websiteProblemsView = `projects/${projectId}/locations/global/buckets/${bucketId}/views/_AllLogs`;
+
 // Only failed requests and browser error reports, since each entry holds a visitor's IP address. `_Default` keeps
 // every request for 30 days.
 const problems = new gcp.logging.ProjectBucketConfig(
@@ -69,7 +72,7 @@ new gcp.projects.IAMMember(
     // Without it, the role reads every log view in the project.
     condition: {
       title: "Only the website's problems",
-      expression: `resource.name == "projects/${projectId}/locations/global/buckets/${bucketId}/views/_AllLogs"`,
+      expression: `resource.name == "${websiteProblemsView}"`,
     },
   },
   { deleteBeforeReplace: true },

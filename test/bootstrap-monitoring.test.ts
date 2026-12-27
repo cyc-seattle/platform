@@ -11,7 +11,13 @@ const created: Created[] = [];
 const byName = (name: string) => created.find((r) => r.name === name)!;
 
 const email = (accountId: string) => `${accountId}@example-project.iam.gserviceaccount.com`;
-const member = `serviceAccount:${email("website-monitor")}`;
+/** The project roles an account holds. */
+const roles = (account: string) =>
+  created
+    .filter((r) => r.type === "gcp:projects/iAMMember:IAMMember")
+    .filter((r) => r.inputs.member === `serviceAccount:${email(account)}`)
+    .map((r) => r.inputs.role)
+    .sort();
 const poolName = "projects/123/locations/global/workloadIdentityPools/github";
 const providerName = `${poolName}/providers/github`;
 const orgId = "4242";
@@ -56,20 +62,14 @@ beforeAll(async () => {
   pulumi.runtime.setConfig("gcp:region", "us-west1");
   pulumi.runtime.setConfig("github:owner", "cyc-seattle");
   pulumi.runtime.setConfig("bootstrap:githubOrgId", orgId);
-  // The module builds its resources on import, so it loads only after the mocks are set.
-  await import("../stacks/bootstrap/monitoring.ts");
+  // The modules build their resources on import, so they load only after the mocks are set.
+  await import("../stacks/bootstrap/claude-reader.ts");
   await new Promise((r) => setImmediate(r));
 });
 
 describe("website-monitor", () => {
-  const roles = () =>
-    created
-      .filter((r) => r.type === "gcp:projects/iAMMember:IAMMember" && r.inputs.member === member)
-      .map((r) => r.inputs.role)
-      .sort();
-
   it("holds only the log view accessor and the monitoring viewer", () => {
-    expect(roles()).toEqual(["roles/logging.viewAccessor", "roles/monitoring.viewer"]);
+    expect(roles("website-monitor")).toEqual(["roles/logging.viewAccessor", "roles/monitoring.viewer"]);
   });
 
   it("reads only the website's problems, not every log in the project", () => {
@@ -83,6 +83,34 @@ describe("website-monitor", () => {
       role: "roles/iam.workloadIdentityUser",
       member: "serviceAccount:example-project.svc.id.goog[prod/directus]",
     });
+  });
+});
+
+describe("claude-reader", () => {
+  it("holds only roles that read logs and status", () => {
+    expect(roles("claude-reader")).toEqual([
+      "roles/certificatemanager.viewer",
+      "roles/dns.reader",
+      "roles/firebasehosting.viewer",
+      "roles/logging.viewAccessor",
+      "roles/logging.viewer",
+      "roles/monitoring.viewer",
+    ]);
+  });
+
+  it("reads the website's problems view and no other, so no data access audit logs", () => {
+    expect(byName("claude-reader-logging.viewAccessor").inputs.condition.expression).toBe(
+      'resource.name == "projects/example-project/locations/global/buckets/website-problems/views/_AllLogs"',
+    );
+  });
+
+  it("has no key in the stack, and nothing acts as it", () => {
+    expect(created.filter((r) => r.type === "gcp:serviceaccount/key:Key")).toEqual([]);
+    expect(
+      created.filter(
+        (r) => r.type.startsWith("gcp:serviceaccount/iAM") && r.inputs.serviceAccountId?.includes("claude-reader"),
+      ),
+    ).toEqual([]);
   });
 });
 

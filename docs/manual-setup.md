@@ -571,6 +571,33 @@ Sail Team's Monitoring page reads the website's errors, uptime and visits ([webs
          }
          ```
 
+## 17. Claude's read-only access
+
+Claude's cloud sessions read prod's logs and status as `claude-reader` (`stacks/bootstrap/claude-reader.ts`), so they
+can debug without a person running `gcloud` for them. The environment's proxy holds the key and adds a token to each
+request. No session sees the key, but every session in that environment can use it.
+
+1. [ ] **`bootstrap`**: `mise run preview-bootstrap`, then `mise run deploy-bootstrap`. It makes `claude-reader` and its
+       roles.
+2. [ ] Make a key:
+
+       ```sh
+       gcloud iam service-accounts keys create claude-reader.json --project cyc-admin-scripts \
+         --iam-account claude-reader@cyc-admin-scripts.iam.gserviceaccount.com
+       ```
+
+3. [ ] In Claude's cloud environment settings, add a network secret:
+
+       - **Type**: GCP access token (with Service Account Key)
+       - **Key**: the contents of `claude-reader.json`
+       - **Scopes**: empty
+       - **Hosts**: `logging.googleapis.com`, `monitoring.googleapis.com`, `certificatemanager.googleapis.com`,
+         `dns.googleapis.com`, `firebasehosting.googleapis.com`
+
+4. [ ] Delete the file: `rm claude-reader.json`.
+
+To end the access, delete the key with `gcloud iam service-accounts keys delete`, then the network secret.
+
 ## When you add a new manual step
 
 If you add infrastructure that needs an out-of-band action, add it here.
