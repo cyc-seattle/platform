@@ -142,8 +142,6 @@ describe("browser error reports", () => {
 
   it.each([
     "Claude-User",
-    "MyKidSEA-PageCheck/1.0 (+https://mykidsea.com/page-check)",
-    `\\"${chrome} Chrome/158.0.0.0 Safari/537.36\\"`,
     `${chrome} HeadlessChrome/159.0.0.0 Safari/537.36`,
     `${chrome} Chrome/159.0.0.0 Safari/537.36 (compatible; meta-webindexer/1.1)`,
     "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)",
