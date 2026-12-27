@@ -18,20 +18,31 @@ the list only once someone clicks it. That click, with its time and IP address, 
 Listmonk then sends the visitor back to the website's "Check your email" page, the one address its
 `listmonk:trustedUrls` allows.
 
-The form has a hidden `nonce` field that people never see. Listmonk turns away a signup that fills it in.
+Two things keep bots from making Listmonk email strangers:
+
+- The form has a hidden `nonce` field that people never see. Listmonk turns away a signup that fills it in.
+- Listmonk takes a signup only with an [ALTCHA](https://altcha.org) puzzle solved (`security.captcha`). The website's
+  script gets one from `/api/public/captcha/altcha`, and the visitor's browser solves it by itself. It works once,
+  for 5 minutes. A visitor without JavaScript can't sign up, and the page tells them to email instead.
+
+Listmonk's other signup address, `/api/public/subscription`, checks neither. The Gateway sends it to Directus, which
+answers 404 (`directus-forms` in `stacks/backend/cluster.ts`).
 
 ## The contact form
 
 The contact form posts to `mail.<external domain>/forms/contact`. The Gateway sends `/forms/` there to Directus,
-and the rest of the address to Listmonk. `stacks/backend/forms.cjs` answers it:
+and the rest of the address to Listmonk, apart from the signup address above. `stacks/backend/forms.cjs` answers it:
 
 - It turns away a form from anywhere but the website (`backend:formsOrigins`), and drops one whose hidden
   `website` field a bot filled in, while telling the bot it was sent.
+- It takes a message only with an ALTCHA puzzle solved, like the newsletter's. It gives them at `/forms/challenge`, and
+  signs them with a key that each start of the pod makes, so a restart voids the ones out.
 - It allows 3 messages an hour from one address, and `backend:formsPerIp` (10) from one IP. It keeps the counts in
   the Directus pod's memory, so they're gone after an hour or a restart. The CI stack allows 1,000 per IP, since
   every integration test posts from one runner.
 - It emails `backend:contactTo`, info@, through the Workspace SMTP relay, from `noreply@` and with the visitor as
   Reply-To, then sends them to "Message sent". Nothing else keeps the message.
+- It logs why it refused a message, as `forms: refused a contact form message`, and nothing the visitor typed.
 
 ## Who can use Listmonk
 

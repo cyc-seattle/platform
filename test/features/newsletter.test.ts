@@ -1,6 +1,6 @@
 import { expect } from "vitest";
 import { newRunId } from "./cluster.ts";
-import { countAfterWait, postForm, text, waitForMail } from "./mail.ts";
+import { countAfterWait, postForm, solvePuzzle, text, waitForMail } from "./mail.ts";
 import { describeAccessFeature, onEachScenario, Step } from "./steps/index.ts";
 import { localTarget } from "./target.ts";
 
@@ -32,12 +32,13 @@ onEachScenario(() => {
 const reader = () => `reader-${runId}@example.com`;
 const theirMail = () => `to:"${reader()}"`;
 
-async function signUp(nonce = "") {
+async function signUp({ nonce = "", altcha }: { nonce?: string; altcha?: string } = {}) {
   return postForm(`${listmonkUrl()}/subscription/form`, {
     email: reader(),
     name: `Reader ${runId}`,
     l: listId,
     nonce,
+    altcha: altcha ?? (await solvePuzzle(`${listmonkUrl()}/api/public/captcha/altcha`)),
     next,
   });
 }
@@ -96,7 +97,10 @@ Step("they're on the newsletter list", async () => {
 });
 
 Step("a bot signs up for the newsletter, filling in the hidden field", async () => {
-  expect((await signUp("https://spam.example")).status).not.toBe(303);
+  expect((await signUp({ nonce: "https://spam.example" })).status).not.toBe(303);
+});
+Step("a bot signs up for the newsletter without solving the puzzle", async () => {
+  expect((await signUp({ altcha: "" })).status).not.toBe(303);
 });
 Step("no confirmation email is sent", async () => {
   expect(await countAfterWait(theirMail())).toBe(0);

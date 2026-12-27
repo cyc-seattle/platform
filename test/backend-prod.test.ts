@@ -262,6 +262,17 @@ describe("prod's Directus on the cluster", () => {
     expect(env).not.toHaveProperty("EMAIL_SMTP_PASSWORD");
   });
 
+  it("takes the forms on the public domain, and shuts Listmonk's signup address that skips the puzzle", () => {
+    const { spec } = find("kubernetes:gateway.networking.k8s.io/v1:HTTPRoute", "directus-forms").inputs;
+    expect(spec.hostnames).toEqual(["mail.example.com"]);
+    expect(spec.rules).toEqual([
+      {
+        matches: ["/forms/", "/api/public/subscription"].map((value) => ({ path: { type: "PathPrefix", value } })),
+        backendRefs: [{ name: "directus", port: 80 }],
+      },
+    ]);
+  });
+
   it("keeps Directus's info logs", () => {
     expect(container().containers[0].env.map((e: { name: string }) => e.name)).not.toContain("LOG_LEVEL");
   });

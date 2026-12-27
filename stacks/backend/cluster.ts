@@ -176,7 +176,11 @@ export async function deployDirectus(
         hostnames: [checkHostname(extensions.formsHostname, platform.domain)],
         rules: [
           {
-            matches: [{ path: { type: "PathPrefix", value: "/forms/" } }],
+            matches: [
+              { path: { type: "PathPrefix", value: "/forms/" } },
+              // Listmonk's other signup address, which skips the form's puzzle. Directus has no such page, so it's a 404.
+              { path: { type: "PathPrefix", value: "/api/public/subscription" } },
+            ],
             backendRefs: [{ name: "directus", port: 80 }],
           },
         ],
