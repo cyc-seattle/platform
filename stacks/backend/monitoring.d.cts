@@ -12,7 +12,7 @@ export interface MonitoringConfig {
 export interface Problem {
   /** The page's path. */
   page: string;
-  /** `not-found` a 404, `status` any other error, and the rest what a page reported from the visitor's browser. */
+  /** `status` an error other than a 404, and the rest what a page reported from the visitor's browser. */
   kind: "not-found" | "status" | "script" | "blocked";
   /** The status, or the script's error. */
   message: string;

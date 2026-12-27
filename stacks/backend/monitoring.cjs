@@ -64,16 +64,20 @@ function problemOf(entry) {
     const page = url.searchParams.get("page") ?? "";
     // Anyone can request that address, so it takes only what the site's own script sends. The script once sent `file`
     // too, for a file that didn't load. Those came from bots that skip the pictures, and the log keeps them for a year.
-    if (!["script", "blocked"].includes(kind) || !page.startsWith("/")) return undefined;
+    if (!["script", "blocked", "not-found"].includes(kind) || !page.startsWith("/")) return undefined;
     const message = url.searchParams.get("message") ?? "";
     const source = url.searchParams.get("source") ?? "";
-    return { page, kind, message: kind === "script" ? message : "", source, referrer: "" };
+    const from = url.searchParams.get("referrer") ?? "";
+    const referrer = kind === "not-found" && /^https?:[/][/]/.test(from) ? from : "";
+    return { page, kind, message: kind === "script" ? message : "", source, referrer };
   }
+  // Nearly every 404 in the log is a bot's. The 404 page reports the ones a visitor saw, above.
   const status = Number(request.status);
+  if (status === 404) return undefined;
   return {
     page: url.pathname,
-    kind: status === 404 ? "not-found" : "status",
-    message: status === 404 ? "" : String(status),
+    kind: "status",
+    message: String(status),
     source: "",
     referrer: request.referer ?? "",
   };
@@ -224,7 +228,7 @@ function google(config, request, now) {
       for (let page = 0; page < LOG_PAGES; page += 1) {
         const answer = await post("https://logging.googleapis.com/v2/entries:list", await bearer(), {
           resourceNames: [config.logView],
-          filter: `timestamp>="${start}T00:00:00Z"\nNOT httpRequest.requestUrl=~"${PROBES}"\nNOT (httpRequest.requestUrl:"/client-error.txt?" AND httpRequest.userAgent=~"${BOTS}")`,
+          filter: `timestamp>="${start}T00:00:00Z"\nNOT httpRequest.status=404\nNOT httpRequest.requestUrl=~"${PROBES}"\nNOT (httpRequest.requestUrl:"/client-error.txt?" AND httpRequest.userAgent=~"${BOTS}")`,
           orderBy: "timestamp desc",
           pageSize: LOG_PAGE,
           ...(pageToken && { pageToken }),

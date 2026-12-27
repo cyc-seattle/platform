@@ -135,8 +135,12 @@ for is empty, and the rest still show.
 
 The last 4 weeks show visitors by day, and a longer range by week.
 
-Problems leaves out the addresses only a bot looking for a way in asks for, such as `/wp-login.php`, and what a bot's
-browser reports.
+Problems lists a 404 only when a visitor saw the "not found" page. Nearly every 404 in the log is a bot's, so that page
+reports itself, through `/client-error.txt`, once one of its pictures has loaded, which bots skip. That misses a visitor
+with pictures off, and a file a program asks for, such as `calendar.ics`. The log keeps every 404 (above).
+
+Problems also leaves out other errors at addresses only a bot looking for a way in asks for, such as `/wp-login.php`,
+and what a bot's browser reports. A 404 in the list never sends the browser errors alert.
 
 The other domains, `backend:redirectDomains`, redirect to the website at Porkbun. Their visitors count only once each
 one's redirect goes to `https://cyccommunitysailing.org/?utm_source=<the domain>`, which Google Analytics reads as where
