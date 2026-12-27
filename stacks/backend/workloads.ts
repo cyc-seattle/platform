@@ -97,7 +97,14 @@ export function mailEnv(mailpit: boolean): EnvVar[] {
     ...(mailpit
       ? { EMAIL_SMTP_HOST: "mailpit", EMAIL_SMTP_PORT: "1025", EMAIL_SMTP_IGNORE_TLS: "true" }
       : // The relay admits by IP, so it needs no password, and takes STARTTLS on 587.
-        { EMAIL_SMTP_HOST: "smtp-relay.gmail.com", EMAIL_SMTP_PORT: "587", EMAIL_SMTP_SECURE: "false" }),
+        // A pod's own name has no domain, so Directus would otherwise say EHLO [127.0.0.1], which the relay
+        // turns away now and then with "421 Try again later".
+        {
+          EMAIL_SMTP_HOST: "smtp-relay.gmail.com",
+          EMAIL_SMTP_PORT: "587",
+          EMAIL_SMTP_SECURE: "false",
+          EMAIL_SMTP_NAME: "mail.cyccommunitysailing.org",
+        }),
     EMAIL_SMTP_POOL: "false",
   };
   return Object.entries(values).map(([name, value]) => ({ name, value }));
