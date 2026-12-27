@@ -97,6 +97,12 @@ publishes anything a failed start missed, and a term that starts or ends that da
 The hook signs in to GitHub as a GitHub App installed only on csc-website, which can only start that
 repo's workflows ([manual-setup.md](manual-setup.md#6-directus-directusdomain)).
 
+Every 5 minutes, the hook also looks at how the workflow's latest runs ended, the nightly one included. GitHub emails
+only whoever started a run, so nobody hears when one the App started fails. When a run fails, is still going after 30
+minutes, or can't be started, the hook logs an error, and the `infra` stack's alert
+(`stacks/infra/website-publish.ts`) emails the same people as every other alert. The live site keeps its last good
+version until the next publish.
+
 ## Errors
 
 Firebase Hosting writes each of the site's requests to Cloud Logging. The `infra` stack turns that on
