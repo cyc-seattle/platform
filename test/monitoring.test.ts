@@ -10,6 +10,7 @@ import {
   uptimeOf,
   visitorsByDayOf,
   visitorsOf,
+  visitsOf,
   type MonitoringConfig,
 } from "../stacks/backend/monitoring.cjs";
 
@@ -163,6 +164,29 @@ it("a page whose title changed is one page", () => {
   ]);
 });
 
+it("visits name each page by its title, and a missing address by itself", () => {
+  const title = (name: string) => `${name} | CYC Community Sailing Center`;
+  expect(
+    visitsOf(
+      { rows: [row(["google", "/donate"], 9), row(["(direct)", "/old"], 2)] },
+      { rows: [row(["google", "/donate", "www.paypal.com"], 4), row(["google", "/donate", ""], 1)] },
+      {
+        rows: [
+          row(["/donate", title("Donate")], 12),
+          row(["/donate", title("Give")], 3),
+          row(["/old", title("Page Not Found")], 2),
+        ],
+      },
+    ),
+  ).toEqual({
+    pages: [
+      { source: "google", page: "/donate", title: "Donate", visits: 9 },
+      { source: "(direct)", page: "/old", title: "", visits: 2 },
+    ],
+    links: [{ source: "google", page: "/donate", domain: "www.paypal.com", visits: 4 }],
+  });
+});
+
 it("a domain is down when 2 regions can't reach it, not 1", () => {
   const check = (host: string, boolValue: boolean) => ({
     resource: { labels: { host } },
@@ -197,8 +221,13 @@ function harness({ settings = config, down = "" }: { settings?: MonitoringConfig
         accountSummaries: [{ propertySummaries: [{ property: "properties/1" }] }],
       }),
       "analyticsdata.googleapis.com": () => ({
-        reports:
-          body.requests.length === 5
+        reports: body.requests.some((r: any) => r.dimensions?.[1]?.name === "landingPage")
+          ? [
+              { rows: [row(["google", "/"], 5)] },
+              { rows: [row(["google", "/", "www.instagram.com"], 2)] },
+              { rows: [row(["/", "Home"], 20)] },
+            ]
+          : body.requests.length === 5
             ? [
                 { rows: [row(["202708"], 7, 20)] },
                 { rows: [row(["/", "Home"], 20)] },
@@ -254,6 +283,10 @@ describe("/monitoring/website", () => {
       problems: [{ page: "/learn-to-row", kind: "not-found", times: 1 }],
       pages: [{ path: "/", title: "Home", views: 20 }],
       referrers: [{ source: "google", visitors: 4 }],
+      visits: {
+        pages: [{ source: "google", page: "/", title: "Home", visits: 5 }],
+        links: [{ source: "google", page: "/", domain: "www.instagram.com", visits: 2 }],
+      },
       domains: [
         { domain: "example.org", working: true, visitors: 6, last_visitor: "2027-02-24", renews: "2027-08-17" },
         { domain: "example.com", working: null, visitors: 2, last_visitor: "2027-02-21", renews: "2027-08-17" },
@@ -313,9 +346,12 @@ describe("/monitoring/website", () => {
     const { get, errors, requests } = harness({ down: "analyticsdata.googleapis.com" });
     const { status, body } = await get(true);
     expect(status).toBe(200);
-    expect(body.data).toMatchObject({ visitors: null, pages: null, referrers: null, problems: [{}] });
+    expect(body.data).toMatchObject({ visitors: null, pages: null, referrers: null, visits: null, problems: [{}] });
     expect(body.data.domains[0]).toMatchObject({ working: true, visitors: null });
-    expect(errors).toEqual(["monitoring: couldn't read Google Analytics"]);
+    expect(errors.sort()).toEqual([
+      "monitoring: couldn't read Google Analytics",
+      "monitoring: couldn't read visits by source",
+    ]);
     const once = requests.length;
     await get(true);
     expect(requests.length).toBeGreaterThan(once);
