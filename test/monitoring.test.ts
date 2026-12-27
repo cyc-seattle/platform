@@ -8,6 +8,7 @@ import {
   problemsOf,
   routes,
   uptimeOf,
+  visitorsByDayOf,
   visitorsOf,
   type MonitoringConfig,
 } from "../stacks/backend/monitoring.cjs";
@@ -47,6 +48,18 @@ describe("weeks", () => {
       { week: "2027-02-08", visitors: 5, views: 12 },
       { week: "2027-02-15", visitors: 0, views: 0 },
       { week: "2027-02-22", visitors: 7, views: 20 },
+    ]);
+  });
+});
+
+describe("days", () => {
+  it("show one with no visitors as 0, up to today in Seattle", () => {
+    const report = { rows: [row(["20270224"], 7, 20), row(["20270222"], 5, 12)] };
+    // Still Wednesday in Seattle, and Thursday in UTC.
+    expect(visitorsByDayOf(report, "2027-02-22", Date.parse("2027-02-25T04:00:00Z"))).toEqual([
+      { day: "2027-02-22", visitors: 5, views: 12 },
+      { day: "2027-02-23", visitors: 0, views: 0 },
+      { day: "2027-02-24", visitors: 7, views: 20 },
     ]);
   });
 });
@@ -196,6 +209,7 @@ function harness({ settings = config, down = "" }: { settings?: MonitoringConfig
             : [
                 { rows: [row(["20270224"], 1)] },
                 { rows: [row(["example.com", "20270221"], 1), row(["example.com", "20270102"], 1)] },
+                ...(body.requests.length === 3 ? [{ rows: [row(["20270224"], 3, 9)] }] : []),
               ],
       }),
       "logging.googleapis.com": () => ({
@@ -250,6 +264,13 @@ describe("/monitoring/website", () => {
 
   it("answers someone whose policy lets them read it", async () => {
     expect((await harness().get(false, {}, "reader")).status).toBe(200);
+  });
+
+  it("gives each day's visitors for 4 weeks, and only each week's for longer", async () => {
+    const { data } = (await harness().get(true, { weeks: "4" })).body;
+    expect(data.visitors_by_day).toHaveLength(24);
+    expect(data.visitors_by_day.at(-1)).toEqual({ day: "2027-02-24", visitors: 3, views: 9 });
+    expect((await harness().get(true, { weeks: "8" })).body.data.visitors_by_day).toBeNull();
   });
 
   it("refuses anyone else, and asks Google nothing", async () => {
