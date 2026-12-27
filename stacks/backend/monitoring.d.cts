@@ -28,6 +28,8 @@ export interface WebsiteMonitoring {
   problems: Problem[] | null;
   /** By week, each from its Monday, the oldest first. */
   visitors: { week: string; visitors: number; views: number }[] | null;
+  /** By day, the oldest first, for a range of 4 weeks. Null for a longer one. */
+  visitors_by_day: { day: string; visitors: number; views: number }[] | null;
   pages: { path: string; title: string; views: number }[] | null;
   referrers: { source: string; visitors: number }[] | null;
   domains: {
@@ -59,6 +61,11 @@ export function mondayOf(isoWeek: string): string;
 export function problemsOf(entries: LogEntry[]): Problem[];
 export function pagesOf(report: Report): NonNullable<WebsiteMonitoring["pages"]>;
 export function visitorsOf(report: Report, start: string, now: number): NonNullable<WebsiteMonitoring["visitors"]>;
+export function visitorsByDayOf(
+  report: Report,
+  start: string,
+  now: number,
+): NonNullable<WebsiteMonitoring["visitors_by_day"]>;
 export function uptimeOf(series: Series[]): Map<string, boolean>;
 
 interface Request {

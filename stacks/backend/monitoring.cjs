@@ -16,6 +16,8 @@ const WEEKS = [4, 8, 26, 52];
 const LOG_PAGE = 1000;
 const LOG_PAGES = 5;
 const MOST_PROBLEMS = 50;
+/** The longest range, in weeks, that shows each day's visitors. */
+const WEEKS_BY_DAY = 4;
 
 /**
  * Addresses only a bot looking for a way in asks for, such as /wp-login.php and /.env. Cloud Logging and JavaScript both
@@ -112,6 +114,20 @@ function visitorsOf(report, start, now) {
     weeks.push({ week, ...(byWeek.get(week) ?? { visitors: 0, views: 0 }) });
   }
   return weeks;
+}
+
+/** The day it is in Seattle, as YYYY-MM-DD, as Google Analytics counts the club's days. */
+const today = (now) => new Date(now).toLocaleDateString("en-CA", { timeZone: "America/Los_Angeles" });
+
+/** Every day from `start` to today, with none left out for having no visitors. */
+function visitorsByDayOf(report, start, now) {
+  const byDay = new Map(rowsOf(report).map(([date, visitors, views]) => [dayOf(date), { visitors, views }]));
+  const days = [];
+  for (let at = Date.parse(start); at <= Date.parse(today(now)); at += DAY_MS) {
+    const day = new Date(at).toISOString().slice(0, 10);
+    days.push({ day, ...(byDay.get(day) ?? { visitors: 0, views: 0 }) });
+  }
+  return days;
 }
 
 /** Views by address. A page whose title changed has a row for each, so they're added up under the title seen most. */
@@ -276,7 +292,7 @@ function website(config, api, logger, now) {
     const users = [{ name: "activeUsers" }];
     const byUsers = [{ metric: { metricName: "activeUsers" }, desc: true }];
     const byDate = [{ dimension: { dimensionName: "date" }, desc: true }];
-    const [[byWeek, pages, referrers, domains, total], [last, lastBySource]] = await Promise.all([
+    const [[byWeek, pages, referrers, domains, total], [last, lastBySource, byDay]] = await Promise.all([
       api.reports([
         {
           dateRanges,
@@ -298,6 +314,9 @@ function website(config, api, logger, now) {
       api.reports([
         { dateRanges: everRanges, dimensions: [{ name: "date" }], metrics: users, orderBys: byDate, limit: "1" },
         bySource(["sessionSource", "date"], { dateRanges: everRanges, orderBys: byDate }),
+        ...(weeks <= WEEKS_BY_DAY
+          ? [{ dateRanges, dimensions: [{ name: "date" }], metrics: [...users, { name: "screenPageViews" }] }]
+          : []),
       ]),
     ]);
     const visitors = new Map(rowsOf(domains));
@@ -308,6 +327,7 @@ function website(config, api, logger, now) {
     if (lastMain) lastVisit.set(main, dayOf(lastMain));
     return {
       visitors: visitorsOf(byWeek, start, now()),
+      visitorsByDay: byDay ? visitorsByDayOf(byDay, start, now()) : null,
       pages: pagesOf(pages),
       referrers: rowsOf(referrers).map(([source, count]) => ({ source, visitors: count })),
       byDomain: { visitors, lastVisit },
@@ -346,6 +366,7 @@ function website(config, api, logger, now) {
     return {
       problems: failures && problemsOf(failures),
       visitors: seen && seen.visitors,
+      visitors_by_day: seen && seen.visitorsByDay,
       pages: seen && seen.pages,
       referrers: seen && seen.referrers,
       domains: config.domains.map((domain, i) => ({
@@ -411,5 +432,6 @@ module.exports.mondayOf = mondayOf;
 module.exports.problemsOf = problemsOf;
 module.exports.pagesOf = pagesOf;
 module.exports.visitorsOf = visitorsOf;
+module.exports.visitorsByDayOf = visitorsByDayOf;
 module.exports.uptimeOf = uptimeOf;
 module.exports.routes = routes;

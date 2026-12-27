@@ -133,6 +133,8 @@ for is empty, and the rest still show.
 | Whether each domain works  | The uptime checks in `stacks/infra/uptime.ts`                                     |
 | When each domain renews    | The domain's registry                                                             |
 
+The last 4 weeks show visitors by day, and a longer range by week.
+
 Problems leaves out the addresses only a bot looking for a way in asks for, such as `/wp-login.php`, and what a bot's
 browser reports.
 
