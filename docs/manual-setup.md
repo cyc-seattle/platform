@@ -103,6 +103,7 @@ The rest, marked below, are internal keys with no meaningful human choice. Pulum
 | `inbox-admin-password`              | FreeScout     | **Pulumi-generated.** The break-glass admin, for when Authentik is down (§11)                          |
 | `inbox-oauth-licence`               | nobody        | The OAuth & Social Login module's licence key, kept for a rebuild (§11)                                |
 | `inbox-api-licence`                 | nobody        | The API & Webhooks module's licence key, kept for a rebuild (§11)                                      |
+| `claude-reader-key`                 | Claude        | **Pulumi-generated.** The key Claude's cloud sessions read logs with (§17)                             |
 
 ## 6. Directus (`directus.<domain>`)
 
@@ -577,26 +578,24 @@ Claude's cloud sessions read prod's logs and status as `claude-reader` (`stacks/
 can debug without a person running `gcloud` for them. The environment's proxy holds the key and adds a token to each
 request. No session sees the key, but every session in that environment can use it.
 
-1. [ ] **`bootstrap`**: `mise run preview-bootstrap`, then `mise run deploy-bootstrap`. It makes `claude-reader` and its
-       roles.
-2. [ ] Make a key:
+1. [ ] **`bootstrap`**: `mise run preview-bootstrap`, then `mise run deploy-bootstrap`. It makes `claude-reader`, its
+       roles, and its key, in the secret `claude-reader-key`.
+2. [ ] Copy the key. On Linux, use `wl-copy` or `xclip` for `pbcopy`:
 
        ```sh
-       gcloud iam service-accounts keys create claude-reader.json --project cyc-admin-scripts \
-         --iam-account claude-reader@cyc-admin-scripts.iam.gserviceaccount.com
+       gcloud secrets versions access latest --secret claude-reader-key --project cyc-admin-scripts | pbcopy
        ```
 
 3. [ ] In Claude's cloud environment settings, add a network secret:
 
        - **Type**: GCP access token (with Service Account Key)
-       - **Key**: the contents of `claude-reader.json`
+       - **Key**: paste it
        - **Scopes**: empty
        - **Hosts**: `logging.googleapis.com`, `monitoring.googleapis.com`, `certificatemanager.googleapis.com`,
          `dns.googleapis.com`, `firebasehosting.googleapis.com`
 
-4. [ ] Delete the file: `rm claude-reader.json`.
-
-To end the access, delete the key with `gcloud iam service-accounts keys delete`, then the network secret.
+To rotate the key, replace `gcp:serviceaccount/key:Key::claude-reader` in `bootstrap`, then repeat steps 2 and 3. To end
+the access, delete the key from `claude-reader.ts` and apply `bootstrap`, then delete the network secret.
 
 ## When you add a new manual step
 

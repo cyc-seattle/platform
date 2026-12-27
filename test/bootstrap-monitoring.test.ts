@@ -37,6 +37,9 @@ beforeAll(async () => {
               member: `serviceAccount:${email(args.inputs.accountId)}`,
             };
             break;
+          case "gcp:serviceaccount/key:Key":
+            state = { ...args.inputs, privateKey: Buffer.from('{"type":"service_account"}').toString("base64") };
+            break;
           case "gcp:iam/workloadIdentityPool:WorkloadIdentityPool":
             state = { ...args.inputs, name: poolName };
             break;
@@ -104,8 +107,18 @@ describe("claude-reader", () => {
     );
   });
 
-  it("has no key in the stack, and nothing acts as it", () => {
-    expect(created.filter((r) => r.type === "gcp:serviceaccount/key:Key")).toEqual([]);
+  it("has one key, which Secret Manager holds decoded and marked secret", () => {
+    const keys = created.filter((r) => r.type === "gcp:serviceaccount/key:Key");
+    expect(keys.map((k) => k.inputs.serviceAccountId)).toEqual([
+      `projects/example-project/serviceAccounts/${email("claude-reader")}`,
+    ]);
+    const version = created.find((r) => r.type === "gcp:secretmanager/secretVersion:SecretVersion")!;
+    // Pulumi passes a secret to the provider wrapped in this marker.
+    expect(JSON.stringify(version.inputs.secretData)).toContain("4dabf18193072939515e22adb298388d");
+    expect(version.inputs.secretData.value).toBe('{"type":"service_account"}');
+  });
+
+  it("is acted as by nothing", () => {
     expect(
       created.filter(
         (r) => r.type.startsWith("gcp:serviceaccount/iAM") && r.inputs.serviceAccountId?.includes("claude-reader"),
