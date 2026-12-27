@@ -13,10 +13,10 @@ export interface Problem {
   /** The page's path. */
   page: string;
   /** `not-found` a 404, `status` any other error, and the rest what a page reported from the visitor's browser. */
-  kind: "not-found" | "status" | "script" | "file" | "blocked";
+  kind: "not-found" | "status" | "script" | "blocked";
   /** The status, or the script's error. */
   message: string;
-  /** The file that failed, or the address that was blocked. */
+  /** Where the script failed, or the address that was blocked. */
   source: string;
   /** The page that linked to it, if the browser said. */
   referrer: string;
