@@ -168,7 +168,7 @@ function writeFiles(licenseKey: string): void {
       poolMax: 10,
       filesBucket: "none",
     }),
-    ...mailEnv(true),
+    ...mailEnv("mailpit"),
   ]) {
     env[name as string] = value as string;
   }
