@@ -256,6 +256,8 @@ describe("prod's Directus on the cluster", () => {
       EMAIL_SMTP_HOST: "smtp-relay.gmail.com",
       EMAIL_SMTP_PORT: "587",
       EMAIL_SMTP_SECURE: "false",
+      // Without it, Directus greets the relay as [127.0.0.1], which it sometimes turns away.
+      EMAIL_SMTP_NAME: "mail.example.com",
     });
     expect(env).not.toHaveProperty("EMAIL_SMTP_PASSWORD");
   });

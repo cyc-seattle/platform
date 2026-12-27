@@ -89,21 +89,21 @@ export function directusEnv({
   return Object.entries(values).map(([name, value]) => ({ name, value }));
 }
 
-/** Directus's mail settings: the Workspace SMTP relay, or the CI stack's Mailpit. */
-export function mailEnv(mailpit: boolean): EnvVar[] {
+/** Directus's mail settings: the Workspace SMTP relay, greeted as `helloHostname`, or the CI stack's Mailpit. */
+export function mailEnv(mail: { helloHostname: string } | "mailpit"): EnvVar[] {
   const values: Record<string, string> = {
     EMAIL_TRANSPORT: "smtp",
     EMAIL_FROM: "noreply@cyccommunitysailing.org",
-    ...(mailpit
+    ...(mail === "mailpit"
       ? { EMAIL_SMTP_HOST: "mailpit", EMAIL_SMTP_PORT: "1025", EMAIL_SMTP_IGNORE_TLS: "true" }
       : // The relay admits by IP, so it needs no password, and takes STARTTLS on 587.
-        // A pod's own name has no domain, so Directus would otherwise say EHLO [127.0.0.1], which the relay
-        // turns away now and then with "421 Try again later".
         {
           EMAIL_SMTP_HOST: "smtp-relay.gmail.com",
           EMAIL_SMTP_PORT: "587",
           EMAIL_SMTP_SECURE: "false",
-          EMAIL_SMTP_NAME: "mail.cyccommunitysailing.org",
+          // Nodemailer otherwise says EHLO [127.0.0.1], since a pod's hostname has no dot, and the relay turns
+          // some of those away with "421 4.7.0 Try again later".
+          EMAIL_SMTP_NAME: mail.helloHostname,
         }),
     EMAIL_SMTP_POOL: "false",
   };

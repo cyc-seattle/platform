@@ -129,7 +129,7 @@ export async function deployDirectus(
       }),
       secretEnv("DB_PASSWORD", db.secret, "password"),
       // The contact form's mail (./forms.cjs): the Workspace relay, which admits the cluster's address.
-      ...mailEnv(false),
+      ...mailEnv({ helloHostname: extensions.formsHostname }),
     ],
     envFrom: [{ secretRef: { name: secret.metadata.name, optional: false } }],
     // Where Directus writes: pm2's state, uploads, and the bundled app extensions.
