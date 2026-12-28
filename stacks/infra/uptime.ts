@@ -2,7 +2,7 @@ import * as gcp from "@pulumi/gcp";
 import { projectId } from "../../src/config.ts";
 import { enableService } from "../../src/services.ts";
 import { alertChannels } from "./alert-channels.ts";
-import { externalDomain, internalDomain, redirectDomains } from "./dns.ts";
+import { externalDomain, internalDomain, redirectDomains, shortDomain } from "./dns.ts";
 
 // Uptime and certificate checks on each public address (#170, #150 requirement 30). A new app adds
 // its address here.
@@ -25,6 +25,8 @@ export const uptimeTargets: UptimeTarget[] = [
   { host: `www.${externalDomain}`, path: "/", redirect: true },
   // A check follows redirects, so this one passes only when the website answers at the end.
   ...redirectDomains.map((host) => ({ host, path: "/" })),
+  // The short links, such as those on flyers. Its registrar sends any name it doesn't know to the website too.
+  { host: shortDomain, path: "/" },
   // Listmonk (#180). Its record is only in the Cloud DNS zone (#210). Its /health doesn't touch the database.
   { host: `mail.${externalDomain}`, path: "/health" },
 ];

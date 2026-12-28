@@ -463,6 +463,7 @@ describe("uptime checks", () => {
       "example.org": "/",
       "www.example.org": "/",
       "example.com": "/",
+      "example.link": "/",
       "mail.example.org": "/health",
     });
     for (const { inputs } of checks()) {
