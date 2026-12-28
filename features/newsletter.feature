@@ -3,6 +3,9 @@ Feature: The newsletter
   from the email it sends them, and that click is the record that they asked for it. Staff write and
   send it in Listmonk.
 
+  To keep bots out, the signup page has the visitor's browser solve a small puzzle. It takes a few seconds
+  at most, and the visitor has nothing to do.
+
   Rule: A signup joins the list only once it's confirmed
 
     Example: A visitor who signs up gets an email asking them to confirm
@@ -14,6 +17,12 @@ Feature: The newsletter
       Given a visitor has signed up for the newsletter
       When they confirm from the email
       Then they're on the newsletter list
+
+  Rule: A bot's signup sends no email
+
+    Example: A signup without solving the puzzle sends nothing
+      When a bot signs up for the newsletter without solving the puzzle
+      Then no confirmation email is sent
 
     Example: A signup with the hidden field filled in sends nothing
       When a bot signs up for the newsletter, filling in the hidden field

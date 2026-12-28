@@ -73,6 +73,13 @@ describe("Listmonk's settings", () => {
     });
   });
 
+  it("takes a signup only with the puzzle solved", () => {
+    expect(listmonkSettings(args)["security.captcha"]).toMatchObject({
+      altcha: { enabled: true, complexity: 300_000 },
+      hcaptcha: { enabled: false },
+    });
+  });
+
   it("puts pictures in the public bucket, or in the pod", () => {
     expect(listmonkSettings(args)).toMatchObject({
       "upload.provider": "s3",

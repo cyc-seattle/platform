@@ -1,6 +1,6 @@
 import { expect } from "vitest";
 import { newRunId } from "./cluster.ts";
-import { countAfterWait, mailUrl, postForm, search, text, waitForMail } from "./mail.ts";
+import { countAfterWait, mailUrl, postForm, search, solvePuzzle, text, waitForMail } from "./mail.ts";
 import { describeAccessFeature, onEachScenario, Step } from "./steps/index.ts";
 
 // The contact form's scenarios post to the forms endpoint as the website would, and read what it
@@ -30,7 +30,8 @@ const visitor = () => ({
 const theirMail = () => `subject:"Website message from Visitor ${runId}"`;
 
 async function send(form: Record<string, string>, origin = site) {
-  ({ location } = await postForm(`${mailUrl()}/forms/contact`, form, origin));
+  const altcha = form["altcha"] ?? (await solvePuzzle(`${mailUrl()}/forms/challenge`));
+  ({ location } = await postForm(`${mailUrl()}/forms/contact`, { ...form, altcha }, origin));
 }
 
 Step("a visitor sends a message from the contact form", async () => {
@@ -53,6 +54,9 @@ Step("replying to it writes to the visitor", async () => {
 Step("a bot sends a message from the contact form, filling in the hidden field", () =>
   send({ ...visitor(), website: "https://spam.example" }),
 );
+Step("a bot sends a message from the contact form without solving the puzzle", () =>
+  send({ ...visitor(), altcha: "" }),
+);
 Step("the bot is told the message was sent", () => {
   expect(location).toBe(`${site}/contact-us/sent`);
 });
@@ -66,6 +70,9 @@ Step("a visitor has sent 3 messages from the contact form in the past hour", asy
   delivered = 3;
 });
 Step("they send another", () => send(visitor()));
+Step("the bot is told the message wasn't sent", () => {
+  expect(location).toBe(`${site}/contact-us/not-sent`);
+});
 Step("they're told it wasn't sent, and to email info@ instead", () => {
   expect(location).toBe(`${site}/contact-us/not-sent`);
 });

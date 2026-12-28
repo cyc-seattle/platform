@@ -1,6 +1,7 @@
 import { Readable } from "node:stream";
+import { solve } from "./solve.ts";
 import { describe, expect, it } from "vitest";
-import { check, compose, limiter, routes, type FormsConfig, type Message } from "../stacks/backend/forms.cjs";
+import { check, compose, limiter, puzzles, routes, type FormsConfig, type Message } from "../stacks/backend/forms.cjs";
 
 const site = "https://example.org";
 const config: FormsConfig = {
@@ -21,9 +22,25 @@ const form = {
 /** Posts `body` to the contact route, as a browser on `origin` would, and returns where it was sent. */
 function harness(send: (m: Message) => Promise<void> = async () => {}) {
   let handler: ((req: any, res: any) => Promise<void>) | undefined;
+  let challenge: ((req: any, res: any) => void) | undefined;
   const errors: string[] = [];
-  routes({ post: (_path, h) => (handler = h) }, config, send, { error: (_e, m) => errors.push(m) });
-  const post = async (body: Record<string, string>, origin = site, ip = "198.51.100.1") => {
+  const refused: string[] = [];
+  routes({ get: (_path, h) => (challenge = h), post: (_path, h) => (handler = h) }, config, send, {
+    error: (_e, m) => errors.push(m),
+    warn: (m) => refused.push(m),
+  });
+  const ask = (origin = site) => {
+    const headers: Record<string, string> = {};
+    let puzzle: any;
+    challenge!(
+      { get: (header: string) => (header === "origin" ? origin : undefined) },
+      { set: (name: string, value: string) => (headers[name] = value), json: (body: unknown) => (puzzle = body) },
+    );
+    return { headers, puzzle };
+  };
+  /** Solves a puzzle first, as the website's script does, unless `form` brings its own answer. */
+  const post = async (form: Record<string, string>, origin = site, ip = "198.51.100.1") => {
+    const body = { altcha: form["altcha"] ?? solve(ask().puzzle), ...form };
     let location = "";
     const req = Object.assign(Readable.from([new URLSearchParams(body).toString()]), {
       ip,
@@ -32,7 +49,7 @@ function harness(send: (m: Message) => Promise<void> = async () => {}) {
     await handler!(req, { redirect: (status: number, url: string) => (location = `${status} ${url}`) });
     return location;
   };
-  return { post, errors };
+  return { post, ask, errors, refused };
 }
 
 describe("checking the contact form", () => {
@@ -95,7 +112,65 @@ describe("limits", () => {
   });
 });
 
+describe("the puzzle", () => {
+  const now = 1_800_000_000_000;
+
+  it("takes a right answer once", () => {
+    const { create, solved } = puzzles();
+    const answer = solve(create(now));
+    expect(solved(answer, now)).toBe(true);
+    expect(solved(answer, now)).toBe(false);
+  });
+
+  it("refuses an answer after 5 minutes", () => {
+    const { create, solved } = puzzles();
+    expect(solved(solve(create(now)), now + 5 * 60 * 1000)).toBe(false);
+  });
+
+  it("refuses an answer to someone else's puzzle, a changed time, and a wrong number", () => {
+    const { create, solved } = puzzles();
+    expect(solved(solve(puzzles().create(now)), now)).toBe(false);
+    const puzzle = create(now);
+    const given = JSON.parse(Buffer.from(solve(puzzle), "base64").toString());
+    const changed = (change: object) => Buffer.from(JSON.stringify({ ...given, ...change })).toString("base64");
+    expect(solved(changed({ salt: puzzle.salt.replace(/expires=\d+/, "expires=9999999999") }), now)).toBe(false);
+    expect(solved(changed({ number: given.number + 1 }), now)).toBe(false);
+    expect(solved(changed({}), now)).toBe(true);
+  });
+
+  it("refuses an answer whose digits were moved into the time, to use it twice", () => {
+    const { create, solved } = puzzles();
+    const puzzle = create(now);
+    const { number, ...given } = JSON.parse(Buffer.from(solve(puzzle), "base64").toString());
+    const [first, ...rest] = String(number);
+    const moved = { ...given, salt: puzzle.salt + first, number: Number(rest.join("") || 0) };
+    expect(solved(Buffer.from(JSON.stringify(moved)).toString("base64"), now)).toBe(false);
+  });
+
+  it.each([undefined, "", "not base64 JSON", Buffer.from("null").toString("base64")])("refuses %j", (answer) => {
+    expect(puzzles().solved(answer)).toBe(false);
+  });
+
+  it("is given to the website's pages, and never kept", () => {
+    const { ask } = harness();
+    expect(ask().headers).toEqual({
+      "Access-Control-Allow-Origin": site,
+      Vary: "Origin",
+      "Cache-Control": "no-store",
+    });
+    expect(ask("https://spam.example").headers).not.toHaveProperty("Access-Control-Allow-Origin");
+  });
+});
+
 describe("the contact route", () => {
+  it("refuses a message whose puzzle isn't solved, and logs why without what they typed", async () => {
+    const sent: Message[] = [];
+    const { post, refused } = harness(async (m) => void sent.push(m));
+    expect(await post({ ...form, altcha: "" })).toBe(`303 ${site}/contact-us/not-sent`);
+    expect(sent).toEqual([]);
+    expect(refused).toEqual(["forms: refused a contact form message: puzzle not solved"]);
+  });
+
   it("emails a message and sends the visitor to Message sent", async () => {
     const sent: Message[] = [];
     const { post } = harness(async (m) => void sent.push(m));

@@ -124,7 +124,13 @@ export function listmonkSettings(args: ListmonkSettingsArgs): Record<string, unk
     // The confirmation is the record of consent, so keep where it came from.
     "privacy.record_optin_ip": true,
     "privacy.individual_tracking": false,
+    // Also the sites whose pages may ask for the signup form's puzzle.
     "security.trusted_urls": args.trustedUrls,
+    // ALTCHA: the visitor's browser solves a small puzzle by itself, so a bot can't make Listmonk email strangers.
+    "security.captcha": {
+      altcha: { enabled: true, complexity: 300_000 },
+      hcaptcha: { enabled: false, key: "", secret: "" },
+    },
     "security.oidc": {
       enabled: true,
       provider_url: args.oidcIssuer,

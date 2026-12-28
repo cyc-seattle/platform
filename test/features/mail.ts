@@ -1,5 +1,6 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { proxyOk } from "./cluster.ts";
+import { solve } from "../solve.ts";
 import { localTarget } from "./target.ts";
 
 // What the mail features share: Mailpit, which catches every email the stack sends, and the address
@@ -43,6 +44,14 @@ export async function countAfterWait(query: string): Promise<number> {
 /** An email's plain text. */
 export async function text(mail: Mail): Promise<string> {
   return (await proxyOk("mailpit", 8025, "GET", `/api/v1/message/${mail.ID}`)).Text ?? "";
+}
+
+/** Solves the puzzle the form at `url` asks for, as the website's script does. */
+export async function solvePuzzle(url: string): Promise<string> {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`${url} answered ${response.status}: ${await response.text()}`);
+  const body = (await response.json()) as Parameters<typeof solve>[0] | { data: Parameters<typeof solve>[0] };
+  return solve("data" in body ? body.data : body);
 }
 
 /** Posts a form as a browser on `origin` would, and returns where it sends the browser next. */
