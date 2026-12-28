@@ -121,17 +121,18 @@ since bots skip the pictures on purpose.
 
 ## The Monitoring page
 
-Sail Team's Website section shows an admin, a Website Reader or a Website Writer the website's problems, visitors, pages, referrers and domains. Sail Team has
+Sail Team's Website section shows an admin, a Website Reader or a Website Writer the website's problems, visitors, referrers, landing pages, outgoing links and domains. Sail Team has
 no server, so Directus's `monitoring` endpoint (`stacks/backend/monitoring.cjs`, at `/monitoring/website`) asks Google
 when someone opens it. It stores nothing, and keeps an answer in memory for 5 minutes. A section Google doesn't answer
 for is empty, and the rest still show.
 
-| Section                    | Comes from                                                                        |
-| -------------------------- | --------------------------------------------------------------------------------- |
-| Problems                   | The `website-problems` log bucket: failed requests and browser errors, for a year |
-| Visitors, pages, referrers | Google Analytics, which counts a person once in any range                         |
-| Whether each domain works  | The uptime checks in `stacks/infra/uptime.ts`                                     |
-| When each domain renews    | The domain's registry                                                             |
+| Section                                  | Comes from                                                                                                 |
+| ---------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| Problems                                 | The `website-problems` log bucket: failed requests and browser errors, for a year                          |
+| Visitors                                 | Google Analytics, which counts a person once in any range                                                  |
+| Referrers, landing pages, outgoing links | Google Analytics, by visit, so they add up. Its enhanced measurement records the outgoing links, by domain |
+| Whether each domain works                | The uptime checks in `stacks/infra/uptime.ts`                                                              |
+| When each domain renews                  | The domain's registry                                                                                      |
 
 The last 4 weeks show visitors by day, and a longer range by week.
 

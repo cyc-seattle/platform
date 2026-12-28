@@ -16,6 +16,10 @@ const WEEKS = [4, 8, 26, 52];
 const LOG_PAGE = 1000;
 const LOG_PAGES = 5;
 const MOST_PROBLEMS = 50;
+/** The most rows of visits to read: far more than the site's sources times its pages have. */
+const MOST_VISITS = "5000";
+/** The title of csc-website's 404 page. */
+const NOT_FOUND = "Page Not Found";
 /** The longest range, in weeks, that shows each day's visitors. */
 const WEEKS_BY_DAY = 4;
 
@@ -140,6 +144,30 @@ function pagesOf(report) {
     else byPath.set(path, { path, title, views });
   }
   return [...byPath.values()].sort((a, b) => b.views - a.views).slice(0, 10);
+}
+
+/**
+ * Visits by where they came from and the page they started on, and those that followed a link to another site. Each row
+ * is a visit counted once, so the app can add rows up. `titles` names the pages, by the title seen most.
+ */
+function visitsOf(landings, clicks, titles) {
+  const titleOf = new Map();
+  for (const [path, title] of rowsOf(titles)) {
+    // Every missing address has the same title, so those go by their address.
+    const name = title.split(" | ")[0];
+    if (!titleOf.has(path)) titleOf.set(path, name === NOT_FOUND ? "" : name);
+  }
+  return {
+    pages: rowsOf(landings).map(([source, page, visits]) => ({
+      source,
+      page,
+      title: titleOf.get(page) ?? "",
+      visits,
+    })),
+    links: rowsOf(clicks)
+      .filter(([, , domain]) => domain)
+      .map(([source, page, domain, visits]) => ({ source, page, domain, visits })),
+  };
 }
 
 /** Whether each host answers: false when 2 or more regions' latest checks failed, as platform's alert counts it. */
@@ -285,7 +313,7 @@ function website(config, api, logger, now) {
     ...extra,
   });
 
-  async function visits(weeks) {
+  async function visitors(weeks) {
     const start = firstDay(weeks, now());
     const dateRanges = [{ startDate: start, endDate: "today" }];
     // The earliest day Google Analytics takes, so a domain with no last visitor has never had one.
@@ -320,8 +348,8 @@ function website(config, api, logger, now) {
           : []),
       ]),
     ]);
-    const visitors = new Map(rowsOf(domains));
-    visitors.set(main, rowsOf(total)[0]?.[0] ?? 0);
+    const byDomain = new Map(rowsOf(domains));
+    byDomain.set(main, rowsOf(total)[0]?.[0] ?? 0);
     const lastVisit = new Map();
     for (const [source, date] of rowsOf(lastBySource)) if (!lastVisit.has(source)) lastVisit.set(source, dayOf(date));
     const lastMain = rowsOf(last)[0]?.[0];
@@ -331,8 +359,41 @@ function website(config, api, logger, now) {
       visitorsByDay: byDay ? visitorsByDayOf(byDay, start, now()) : null,
       pages: pagesOf(pages),
       referrers: rowsOf(referrers).map(([source, count]) => ({ source, visitors: count })),
-      byDomain: { visitors, lastVisit },
+      byDomain: { visitors: byDomain, lastVisit },
     };
+  }
+
+  async function visitsBySource(weeks) {
+    const dateRanges = [{ startDate: firstDay(weeks, now()), endDate: "today" }];
+    // Visits add up across sources and pages. Visitors don't: one who comes twice would count twice.
+    const metrics = [{ name: "sessions" }];
+    const orderBys = [{ metric: { metricName: "sessions" }, desc: true }];
+    const [landings, clicks, titles] = await api.reports([
+      {
+        dateRanges,
+        dimensions: [{ name: "sessionSource" }, { name: "landingPage" }],
+        metrics,
+        orderBys,
+        limit: MOST_VISITS,
+      },
+      {
+        dateRanges,
+        dimensions: [{ name: "sessionSource" }, { name: "landingPage" }, { name: "linkDomain" }],
+        metrics,
+        // Google's own event for a link that leaves the site.
+        dimensionFilter: { filter: { fieldName: "eventName", stringFilter: { value: "click" } } },
+        orderBys,
+        limit: MOST_VISITS,
+      },
+      {
+        dateRanges,
+        dimensions: [{ name: "pagePath" }, { name: "pageTitle" }],
+        metrics: [{ name: "screenPageViews" }],
+        orderBys: [{ metric: { metricName: "screenPageViews" }, desc: true }],
+        limit: MOST_VISITS,
+      },
+    ]);
+    return visitsOf(landings, clicks, titles);
   }
 
   const orNull = (what, promise) =>
@@ -342,10 +403,14 @@ function website(config, api, logger, now) {
     });
 
   return async (weeks) => {
-    const [seen, failures, uptime, renews] = await Promise.all([
+    const [seen, visits, failures, uptime, renews] = await Promise.all([
       orNull(
         "Google Analytics",
-        minutes(`visits ${weeks}`, () => visits(weeks)),
+        minutes(`visitors ${weeks}`, () => visitors(weeks)),
+      ),
+      orNull(
+        "visits by source",
+        minutes(`visits by source ${weeks}`, () => visitsBySource(weeks)),
       ),
       orNull(
         "the website's log",
@@ -370,6 +435,7 @@ function website(config, api, logger, now) {
       visitors_by_day: seen && seen.visitorsByDay,
       pages: seen && seen.pages,
       referrers: seen && seen.referrers,
+      visits,
       domains: config.domains.map((domain, i) => ({
         domain,
         working: uptime?.get(domain) ?? null,
@@ -432,6 +498,7 @@ module.exports.firstDay = firstDay;
 module.exports.mondayOf = mondayOf;
 module.exports.problemsOf = problemsOf;
 module.exports.pagesOf = pagesOf;
+module.exports.visitsOf = visitsOf;
 module.exports.visitorsOf = visitorsOf;
 module.exports.visitorsByDayOf = visitorsByDayOf;
 module.exports.uptimeOf = uptimeOf;
