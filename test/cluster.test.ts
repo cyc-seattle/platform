@@ -510,7 +510,9 @@ resource.labels.site_name="csc-website"`;
 
   it("count the site's responses of 400 or more, by path and status", () => {
     const metric = byName("gcp:logging/metric:Metric", "website-errors");
-    expect(metric.filter).toBe(`${siteRequests}\nhttpRequest.status>=400`);
+    expect(metric.filter).toBe(
+      `${siteRequests}\nhttpRequest.status>=400\nNOT httpRequest.userAgent:"cyc-website-check-bot"`,
+    );
     expect(metric.labelExtractors).toEqual({
       path: 'REGEXP_EXTRACT(httpRequest.requestUrl, "^https?://[^/]+([^?#]*)")',
       status: "EXTRACT(httpRequest.status)",
