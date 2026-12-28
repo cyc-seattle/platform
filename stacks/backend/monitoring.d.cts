@@ -30,8 +30,6 @@ export interface WebsiteMonitoring {
   visitors: { week: string; visitors: number; views: number }[] | null;
   /** By day, the oldest first, for a range of 4 weeks. Null for a longer one. */
   visitors_by_day: { day: string; visitors: number; views: number }[] | null;
-  pages: { path: string; title: string; views: number }[] | null;
-  referrers: { source: string; visitors: number }[] | null;
   /** Visits by where they came from and the page they started on, the most first. */
   visits: {
     pages: { source: string; page: string; title: string; visits: number }[];
@@ -65,7 +63,6 @@ export const PROBES: string;
 export function firstDay(weeks: number, now: number): string;
 export function mondayOf(isoWeek: string): string;
 export function problemsOf(entries: LogEntry[]): Problem[];
-export function pagesOf(report: Report): NonNullable<WebsiteMonitoring["pages"]>;
 export function visitsOf(landings: Report, clicks: Report, titles: Report): NonNullable<WebsiteMonitoring["visits"]>;
 export function visitorsOf(report: Report, start: string, now: number): NonNullable<WebsiteMonitoring["visitors"]>;
 export function visitorsByDayOf(
