@@ -1,6 +1,15 @@
 import crypto from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { appJwt, debounced, dispatch, listen } from "../stacks/backend/website-publish.cjs";
+import {
+  appJwt,
+  debounced,
+  dispatch,
+  latestRuns,
+  listen,
+  watcher,
+  type WorkflowRun,
+} from "../stacks/backend/website-publish.cjs";
+import { publishFailure } from "../stacks/infra/website-publish-log.ts";
 
 const config = {
   collections: ["website_pages", "website_settings"],
@@ -68,6 +77,104 @@ describe("the website-publish hook's dispatch", () => {
     await expect(dispatch(config, pem, fetchFn)).rejects.toThrow(
       "GitHub answered 404 to /repos/cyc-seattle/csc-website/installation",
     );
+  });
+});
+
+describe("the website-publish hook's watch", () => {
+  const start = Date.UTC(2026, 0, 1, 12);
+  const minutes = (n: number) => new Date(start + n * 60_000).toISOString();
+  const run = (id: number, conclusion: string | null, ended: number, started = ended - 2): WorkflowRun => ({
+    id,
+    run_attempt: 1,
+    status: conclusion === null ? "in_progress" : "completed",
+    conclusion,
+    run_started_at: minutes(started),
+    updated_at: minutes(ended),
+    html_url: `https://github.com/cyc-seattle/csc-website/actions/runs/${id}`,
+  });
+
+  function watching() {
+    let time = start;
+    let runs: WorkflowRun[] | Error = [];
+    const logger = { error: vi.fn(), warn: vi.fn() };
+    const check = watcher(
+      async () => {
+        if (runs instanceof Error) throw runs;
+        return runs;
+      },
+      logger,
+      () => time,
+    );
+    const at = async (minute: number, now: WorkflowRun[] | Error) => {
+      time = start + minute * 60_000;
+      runs = now;
+      await check();
+      return logger.error.mock.calls.flat();
+    };
+    return { at, logger };
+  }
+
+  it("reports a failed run once, with its address", async () => {
+    const { at } = watching();
+    const message =
+      "website-publish: the website's publish failed: https://github.com/cyc-seattle/csc-website/actions/runs/1";
+    expect(await at(5, [run(1, "failure", 4)])).toEqual([message]);
+    expect(await at(10, [run(1, "failure", 4)])).toEqual([message]);
+  });
+
+  it("reports a run that timed out or never got going, and one that fails again when it's run again", async () => {
+    const { at } = watching();
+    expect(await at(5, [run(1, "timed_out", 4), run(2, "startup_failure", 4)])).toHaveLength(2);
+    expect(await at(10, [{ ...run(1, "failure", 9), run_attempt: 2 }])).toHaveLength(3);
+  });
+
+  it("says nothing of a run that worked, or one a newer run replaced", async () => {
+    const { at } = watching();
+    expect(await at(5, [run(1, "success", 4), run(2, "cancelled", 4)])).toEqual([]);
+  });
+
+  it("reports a run that failed while Directus restarted, and none from before", async () => {
+    const { at } = watching();
+    expect(await at(5, [run(2, "failure", -10), run(1, "failure", -20)])).toEqual([
+      expect.stringMatching(/failed: .*\/runs\/2$/),
+    ]);
+  });
+
+  it("reports a run still going after 30 minutes, and not before", async () => {
+    const { at } = watching();
+    expect(await at(25, [run(1, null, 0, 0)])).toEqual([]);
+    expect(await at(35, [run(1, null, 0, 0)])).toEqual([expect.stringMatching(/is stuck: .*\/runs\/1$/)]);
+  });
+
+  it("only warns when GitHub doesn't answer, and reports the failure it missed at the next check", async () => {
+    const { at, logger } = watching();
+    expect(await at(5, new Error("GitHub answered 502"))).toEqual([]);
+    expect(logger.warn).toHaveBeenCalledTimes(1);
+    expect(await at(30, [run(1, "failure", 4)])).toHaveLength(1);
+  });
+
+  it("reads the workflow's runs with a token that can't start one", async () => {
+    const bodies: unknown[] = [];
+    const fetchFn = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
+      if (init?.body !== undefined) bodies.push(JSON.parse(String(init.body)));
+      if (String(url).endsWith("/installation")) return Response.json({ id: 77 });
+      if (String(url).endsWith("/access_tokens")) return Response.json({ token: "installation-token" });
+      return Response.json({ workflow_runs: [run(1, "success", 0)] });
+    });
+    expect(await latestRuns(config, pem, fetchFn)).toEqual([run(1, "success", 0)]);
+    expect(bodies).toEqual([{ repositories: ["csc-website"], permissions: { actions: "read" } }]);
+    expect(fetchFn).toHaveBeenLastCalledWith(
+      "https://api.github.com/repos/cyc-seattle/csc-website/actions/workflows/publish.yml/runs?per_page=30",
+      expect.objectContaining({ method: "GET" }),
+    );
+  });
+
+  it("logs what the alert matches", async () => {
+    const { at } = watching();
+    const [failed, stuck] = await at(35, [run(1, "failure", 4), run(2, null, 0, 0)]);
+    // Directus prints an error as `[21:48:01.336] ERROR: <message>`.
+    for (const message of [failed, stuck, "website-publish: couldn't start the website's publish workflow"])
+      expect(`[21:48:01.336] ERROR: ${message}`).toMatch(new RegExp(publishFailure));
   });
 });
 
