@@ -3,6 +3,7 @@ import path from "node:path";
 import type { GroupPoliciesConfig, QueryGuardConfig, FrozenPlansConfig, WebsitePublishConfig } from "./policies.ts";
 import type { FormsConfig } from "./forms.cjs";
 import type { MonitoringConfig } from "./monitoring.cjs";
+import type { WebsiteAddressesConfig } from "./website-addresses.cjs";
 import { FORM_990_LINES } from "./form-990-lines.ts";
 
 // The files Directus loads at start, which the cluster mounts from ConfigMaps and CI from a directory.
@@ -13,6 +14,7 @@ export interface DirectusExtensions {
   groupPolicies: GroupPoliciesConfig;
   frozenPlans: FrozenPlansConfig;
   websitePublish: WebsitePublishConfig;
+  websiteAddresses: WebsiteAddressesConfig;
   forms: FormsConfig;
   /** Null where there's no Google to ask, such as CI, and the endpoint says it isn't set up. */
   monitoring: MonitoringConfig | null;
@@ -57,6 +59,7 @@ export function extensionDirs(extensions: DirectusExtensions): ExtensionDir[] {
     hook("crew-adults", "crew-adults.cjs", {}),
     hook("link-preview", "link-preview.cjs", {}),
     hook("website-publish", "website-publish.cjs", extensions.websitePublish),
+    hook("website-addresses", "website-addresses.cjs", extensions.websiteAddresses),
     extension("cents-as-dollars", "display", "cents-display.mjs"),
     extension("forms", "endpoint", "forms.cjs", { "config.json": JSON.stringify(extensions.forms) }),
     extension("monitoring", "endpoint", "monitoring.cjs", { "config.json": JSON.stringify(extensions.monitoring) }),

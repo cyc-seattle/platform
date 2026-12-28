@@ -355,6 +355,7 @@ describe("the Website policies", () => {
     "website_sponsor_levels",
     "website_sponsors",
     "website_crew_sections",
+    "website_addresses",
   ];
   const elsewhere = [
     "website_crew",
@@ -778,6 +779,8 @@ describe("the csc-website build's rules", () => {
     expect(own.map((rule) => rule.collection)).toEqual(
       expect.arrayContaining(["website_settings", "website_program_gallery"]),
     );
+    // The list of known addresses comes from the build, not the other way around.
+    expect(own.map((rule) => rule.collection)).not.toContain("website_addresses");
   });
 
   it("read a crew member's website fields only while they're on it, and only their current terms", () => {

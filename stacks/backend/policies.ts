@@ -120,6 +120,12 @@ export const WEBSITE_ELSEWHERE = [
   "website_crew",
 ];
 
+/**
+ * Every address the website is known by (./website-addresses.cjs). It comes from the site's build, so the build
+ * doesn't read it, and a write to it never publishes the site.
+ */
+export const WEBSITE_ADDRESSES = "website_addresses";
+
 /** Crew's collections: every one in the crew schema. */
 export function crewCollections(schemas: LoadedSchema[]): string[] {
   const crew = schemas.find(({ name }) => name === "crew")?.schema;
@@ -389,6 +395,7 @@ export function websiteBuildRules(schemas: LoadedSchema[]): PermissionRuleInput[
   return [
     ...websiteCollections(schemas)
       .filter((collection) => !WEBSITE_CREW_RULES.some((rule) => rule.collection === collection))
+      .filter((collection) => collection !== WEBSITE_ADDRESSES)
       .map((collection) => ({ collection, action: "read" as const })),
     ...WEBSITE_CREW_RULES,
     ...[...WEBSITE_CATALOG_READS, ...WEBSITE_CALENDAR_READS].map(({ collection, fields, permissions }) => ({
@@ -1224,7 +1231,10 @@ export interface WebsitePublishConfig {
 /** What ./website-publish.cjs needs. */
 export function websitePublishConfig(schemas: LoadedSchema[], appId?: string): WebsitePublishConfig {
   return {
-    collections: [...websiteCollections(schemas), ...WEBSITE_CREW_COLLECTIONS],
+    collections: [
+      ...websiteCollections(schemas).filter((collection) => collection !== WEBSITE_ADDRESSES),
+      ...WEBSITE_CREW_COLLECTIONS,
+    ],
     watched: Object.fromEntries(
       [...WEBSITE_CATALOG_READS, ...WEBSITE_CALENDAR_READS].map(({ collection, fields, watch }) => [
         collection,

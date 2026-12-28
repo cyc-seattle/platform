@@ -119,6 +119,7 @@ const extensions = {
     ref: "main",
     appId: "12345",
   },
+  websiteAddresses: { siteUrl: "https://example.org" },
   forms: { to: "info@example.org", allowedOrigins: ["https://example.org"], siteUrl: "https://example.org", perIp: 10 },
   monitoring: null,
   formsHostname: "mail.example.com",

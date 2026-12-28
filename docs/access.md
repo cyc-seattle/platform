@@ -264,8 +264,9 @@ narrower, since it lets its holder impersonate a superuser.
 
 cyc-seattle/csc-website builds the public website from Directus ([website.md](website.md)). Its build
 signs in as the Website Build machine user, with a static token `backend` generates. Its policy reads
-every `website_*` collection whole but one, Crew's public profiles, and the files in the Website folder, and
-nothing else: anything it can read could end up on the public site. Of Crew it reads a crew member's
+every `website_*` collection whole but two, and the files in the Website folder. It never sees `website_addresses`, and
+of `website_crew` it reads only Crew's public profiles. It reads nothing else: anything it can read could end up on
+the public site. Of Crew it reads a crew member's
 person, bio, photo, and `show_full_name` while they're on the website, on one of its lists in `website_crew`,
 their current terms, and each position's name: never their pay or qualifications. Of People it reads only `first_name` and
 `last_name`, and only of a person whose crew member is on the website, through the `crew_members`
