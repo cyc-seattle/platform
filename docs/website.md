@@ -101,7 +101,7 @@ Every 5 minutes, the hook also looks at how the workflow's latest runs ended, th
 only whoever started a run, so nobody hears when one the App started fails. When a run fails, is still going after 30
 minutes, or can't be started, the hook logs an error, and the `infra` stack's alert
 (`stacks/infra/website-publish.ts`) emails the same people as every other alert. The live site keeps its last good
-version until the next publish.
+version until the next publish, unless the run failed at its last step, which checks the site once it's live.
 
 ## Errors
 
