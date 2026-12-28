@@ -71,12 +71,26 @@ describe("problems", () => {
     httpRequest: { requestUrl, status, ...(referer && { referer }) },
   });
 
+  const notFound = (page: string, referrer: string) =>
+    `${site}/client-error.txt?${new URLSearchParams({ kind: "not-found", page, referrer })}`;
+
+  it("leave out a 404 in the log, since only the 404 page knows a visitor saw it", () => {
+    expect(problemsOf([entry(`${site}/settings.json`, 404, "2027-02-24T10:00:00Z")])).toEqual([]);
+  });
+
+  it("take a missing page's referrer only when it's a web address", () => {
+    const at = "2027-02-24T10:00:00Z";
+    expect(problemsOf([entry(notFound("/learn-to-row", "javascript:alert(1)"), 200, at)])).toMatchObject([
+      { page: "/learn-to-row", kind: "not-found", referrer: "" },
+    ]);
+  });
+
   it("count the same one once, from the latest", () => {
     const from = `${site}/adult-sailing`;
     expect(
       problemsOf([
-        entry(`${site}/learn-to-row`, 404, "2027-02-23T10:00:00Z", from),
-        entry(`${site}/learn-to-row?ref=1`, 404, "2027-02-24T10:00:00Z", from),
+        entry(notFound("/learn-to-row", from), 200, "2027-02-23T10:00:00Z"),
+        entry(notFound("/learn-to-row", from), 200, "2027-02-24T10:00:00Z"),
         entry(`${site}/donate`, 500, "2027-02-24T11:00:00Z"),
       ]),
     ).toEqual([
@@ -244,7 +258,10 @@ function harness({ settings = config, down = "" }: { settings?: MonitoringConfig
       }),
       "logging.googleapis.com": () => ({
         entries: [
-          { timestamp: "2027-02-24T10:00:00Z", httpRequest: { requestUrl: `${site}/learn-to-row`, status: 404 } },
+          {
+            timestamp: "2027-02-24T10:00:00Z",
+            httpRequest: { requestUrl: `${site}/client-error.txt?kind=not-found&page=/learn-to-row`, status: 200 },
+          },
         ],
       }),
       "monitoring.googleapis.com": () => ({
