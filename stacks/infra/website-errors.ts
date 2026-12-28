@@ -3,6 +3,7 @@ import { projectId } from "../../src/config.ts";
 import { enableService } from "../../src/services.ts";
 import { BOTS } from "../backend/monitoring.cjs";
 import { alertChannels } from "./alert-channels.ts";
+import { checkBot } from "./website-addresses-log.ts";
 import { websiteLogging, websiteSiteName } from "./website.ts";
 
 // Errors the public website answers, from Hosting's request log (#211). The uptime check sees the site
@@ -19,9 +20,10 @@ export const websiteErrors = new gcp.logging.Metric(
   "website-errors",
   {
     name: "website-errors",
-    description: "Requests to the public website it answered with a status of 400 or more.",
+    description: "Requests to the public website it answered with a status of 400 or more, leaving out our own checks.",
     filter: `${siteRequests}
-httpRequest.status>=400`,
+httpRequest.status>=400
+NOT httpRequest.userAgent:"${checkBot}"`,
     metricDescriptor: {
       metricKind: "DELTA",
       valueType: "INT64",

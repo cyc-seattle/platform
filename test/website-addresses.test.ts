@@ -9,7 +9,7 @@ import {
   type AddressRow,
   type SiteList,
 } from "../stacks/backend/website-addresses.cjs";
-import { addressFailure } from "../stacks/infra/website-addresses-log.ts";
+import { addressFailure, checkBot } from "../stacks/infra/website-addresses-log.ts";
 
 const site = "https://example.org";
 const now = new Date("2026-03-01T12:00:00Z");
@@ -36,7 +36,7 @@ const row = (fields: Partial<AddressRow> & { url: string }): AddressRow => ({
 
 /** A web of addresses: a number answers with that status, and a string redirects there. */
 function web(answers: Record<string, number | string | SiteList>) {
-  return vi.fn(async (input: string | URL | Request) => {
+  return vi.fn<typeof fetch>(async (input) => {
     const answer = answers[String(input)];
     if (answer === undefined) throw Object.assign(new TypeError("fetch failed"), { cause: { code: "ENOTFOUND" } });
     if (typeof answer === "number") return new Response(null, { status: answer });
@@ -162,6 +162,7 @@ describe("the website-addresses hook's run", () => {
     const wait = vi.fn(async () => {});
     const fetchFn = web(answers);
     return {
+      fetchFn,
       check: checker({ siteUrl: site, store, logger, fetchFn, now: () => now, wait }),
       logger,
       store,
@@ -206,6 +207,15 @@ describe("the website-addresses hook's run", () => {
     });
     await check();
     expect(logger.error).not.toHaveBeenCalled();
+  });
+
+  it("says who it is on every request, so the website's errors alert can leave it out", async () => {
+    const { check, fetchFn } = running(working);
+    await check();
+    expect(fetchFn.mock.calls.length).toBeGreaterThan(4);
+    for (const [, init] of fetchFn.mock.calls) {
+      expect(new Headers(init?.headers).get("user-agent")).toContain(checkBot);
+    }
   });
 
   it("skips an archived address", async () => {
