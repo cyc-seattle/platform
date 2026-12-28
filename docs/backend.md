@@ -14,6 +14,8 @@ projects with their resource names unchanged, and their states moved over with `
 - the `group-policies` hook, which gives each user the policies their groups give
 - the `website-publish` hook, which publishes the public website when its content changes
   ([website.md](website.md#publishing))
+- the `website-addresses` hook, which keeps the list of the website's addresses and checks each one after a publish
+  ([website.md](website.md#known-addresses))
 - the `monitoring` endpoint, which answers Sail Team's Monitoring page, for admins only
   ([website.md](website.md#the-monitoring-page))
 - the admins' accounts, and the clubspot-sync, gsuite-sync, and website build machine users with their

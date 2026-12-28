@@ -413,6 +413,7 @@ export const defaultViews: DefaultView[] = [
   { collection: "website_policies", sort: ["sort", "title"], fields: ["title", "in_footer", "versions"] },
   { collection: "website_sponsor_levels", sort: ["-amount_cents"], fields: ["name", "amount_cents", "sponsors"] },
   { collection: "website_sponsors", sort: ["sort", "name"], fields: ["name", "level_id", "url"] },
+  { collection: "website_addresses", sort: ["url"], fields: ["url", "kind", "title", "target", "gone_at"] },
 
   // Sync
   { collection: "sync_runs", sort: ["-started_at"], fields: ["started_at", "source", "status", "finished_at"] },

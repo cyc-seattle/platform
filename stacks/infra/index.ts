@@ -11,6 +11,7 @@ import "./alerts.ts";
 import "./backups.ts";
 import "./directus-alerts.ts";
 import "./uptime.ts";
+import "./website-addresses.ts";
 import "./website-errors.ts";
 import "./website-publish.ts";
 import "./logs.ts";

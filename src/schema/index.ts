@@ -103,6 +103,7 @@ export interface Schema {
   sync_tasks: SyncTasks[];
   terms: Terms[];
   venues: Venues[];
+  website_addresses: WebsiteAddresses[];
   website_crew: WebsiteCrew[];
   website_crew_sections: WebsiteCrewSections[];
   website_faq_topics: WebsiteFaqTopics[];
@@ -1868,6 +1869,27 @@ export interface Venues {
   address: string | null;
   /** Other names it goes by, such as on a regatta's notice of race. */
   aliases: string[] | null;
+}
+
+/** Every address people or programs may use to reach the website: its pages, calendar feeds and redirects. After each publish, each one that isn't archived is checked, and a broken one emails an alert. Add a short link or another domain here by hand. */
+export interface WebsiteAddresses {
+  id: string;
+  /** The full address, such as https://cyccommunitysailing.org/donate. */
+  url: string;
+  /** A calendar feed is what a calendar app subscribes to. */
+  kind: "page" | "redirect" | "feed";
+  /** A row from the website is kept up to date after each publish. One added by hand is never changed. */
+  source: "site" | "manual";
+  /** The page's title, from the website. */
+  title: string | null;
+  /** Where a redirect must lead, in full. Leave out what follows a ? unless it matters. */
+  target: string | null;
+  /** The day it was first on this list. */
+  first_seen: string | null;
+  /** When it dropped off the website. It still has to work, usually by a redirect, unless it's archived. */
+  gone_at: string | null;
+  /** Set when it's fine for this address not to work. It's no longer checked. */
+  archived_at: string | null;
 }
 
 /** Where a crew member shows on the website, on an Our Crew list or a program group's page. */

@@ -70,6 +70,8 @@ export function backendPolicies(schemas: LoadedSchema[], settings: ExtensionSett
       frozenPlans,
       // Set once the GitHub App exists (docs/manual-setup.md §6).
       websitePublish: websitePublishConfig(schemas, settings.websitePublishAppId),
+      // Only where the site is published from this Directus, so CI never asks the live site.
+      websiteAddresses: { siteUrl: settings.websitePublishAppId ? `https://${settings.externalDomain}` : null },
       forms: {
         to: settings.contactTo,
         allowedOrigins: settings.formsOrigins,

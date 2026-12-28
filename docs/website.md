@@ -22,6 +22,7 @@ all, never type a date, time or price into text: the site shows them from the ca
 | `website_crew`                                | Who's on each list on Our Crew and each program group's page                                           |
 | `website_policies`, `website_policy_versions` | Policies and their dated versions. The site shows the latest version that has taken effect             |
 | `website_sponsor_levels`, `website_sponsors`  | Sponsorship levels, in cents, and sponsors                                                             |
+| `website_addresses`                           | Every address the website is known by ([Known addresses](#known-addresses))                            |
 
 The rest are the join tables behind the sorted lists. A program's or a program group's page is fields
 on the catalog's row, declared in `schemas/website.yaml` ([Program and group pages](#program-and-group-pages)). Pictures are files in the Website folder, which
@@ -102,6 +103,29 @@ only whoever started a run, so nobody hears when one the App started fails. When
 minutes, or can't be started, the hook logs an error, and the `infra` stack's alert
 (`stacks/infra/website-publish.ts`) emails the same people as every other alert. The live site keeps its last good
 version until the next publish, unless the run failed at its last step, which checks the site once it's live.
+
+## Known addresses
+
+`website_addresses` lists every address people or programs may use to reach the website: its pages, its calendar feeds,
+and its redirects, such as the old Wix addresses. People still have the old ones, from a search, a bookmark or a flyer,
+and nothing on the site links to them, so nobody would notice one break.
+
+Each build of the site publishes its own list at `/addresses.json`, with the time it was built. Every 5 minutes, the
+`website-addresses` hook (`stacks/backend/website-addresses.cjs`) reads it, and a new time means the site was
+published. The hook then updates the rows, and requests every address that isn't archived:
+
+- A page or feed must load, or lead somewhere that does.
+- A redirect must lead to its `target`, in one step or several. The query counts only if the target has one. A target on
+  another site isn't requested, since that site may turn robots away.
+- An address that dropped off the site gets a `gone_at`, and must still work, usually by a redirect.
+
+An address that fails is requested again a minute later. If any still fails, the hook logs an error that names them, and
+the `infra` stack's alert (`stacks/infra/website-addresses.ts`) emails the same people as every other alert. That
+repeats after each publish, until the address works or someone sets **Archived** on its row.
+
+A row whose source is `site` follows the site's list. One added by hand, such as a short link on a printed flyer or another
+domain, keeps its address and target. A write to this collection doesn't publish the site, and the site's build can't
+read it.
 
 ## Errors
 
