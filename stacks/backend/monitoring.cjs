@@ -139,17 +139,6 @@ function visitorsByDayOf(report, start, now) {
   return days;
 }
 
-/** Views by address. A page whose title changed has a row for each, so they're added up under the title seen most. */
-function pagesOf(report) {
-  const byPath = new Map();
-  for (const [path, title, views] of rowsOf(report)) {
-    const known = byPath.get(path);
-    if (known) known.views += views;
-    else byPath.set(path, { path, title, views });
-  }
-  return [...byPath.values()].sort((a, b) => b.views - a.views).slice(0, 10);
-}
-
 /**
  * Visits by where they came from and the page they started on, and those that followed a link to another site. Each row
  * is a visit counted once, so the app can add rows up. `titles` names the pages, by the title seen most.
@@ -323,23 +312,14 @@ function website(config, api, logger, now) {
     // The earliest day Google Analytics takes, so a domain with no last visitor has never had one.
     const everRanges = [{ startDate: "2015-08-14", endDate: "today" }];
     const users = [{ name: "activeUsers" }];
-    const byUsers = [{ metric: { metricName: "activeUsers" }, desc: true }];
     const byDate = [{ dimension: { dimensionName: "date" }, desc: true }];
-    const [[byWeek, pages, referrers, domains, total], [last, lastBySource, byDay]] = await Promise.all([
+    const [[byWeek, domains, total], [last, lastBySource, byDay]] = await Promise.all([
       api.reports([
         {
           dateRanges,
           dimensions: [{ name: "isoYearIsoWeek" }],
           metrics: [...users, { name: "screenPageViews" }],
         },
-        {
-          dateRanges,
-          dimensions: [{ name: "pagePath" }, { name: "pageTitle" }],
-          metrics: [{ name: "screenPageViews" }],
-          orderBys: [{ metric: { metricName: "screenPageViews" }, desc: true }],
-          limit: "100",
-        },
-        { dateRanges, dimensions: [{ name: "sessionSource" }], metrics: users, orderBys: byUsers, limit: "10" },
         bySource(["sessionSource"], { dateRanges }),
         // With no dimension, Google counts each visitor once.
         { dateRanges, metrics: users },
@@ -361,8 +341,6 @@ function website(config, api, logger, now) {
     return {
       visitors: visitorsOf(byWeek, start, now()),
       visitorsByDay: byDay ? visitorsByDayOf(byDay, start, now()) : null,
-      pages: pagesOf(pages),
-      referrers: rowsOf(referrers).map(([source, count]) => ({ source, visitors: count })),
       byDomain: { visitors: byDomain, lastVisit },
     };
   }
@@ -437,8 +415,6 @@ function website(config, api, logger, now) {
       problems: failures && problemsOf(failures),
       visitors: seen && seen.visitors,
       visitors_by_day: seen && seen.visitorsByDay,
-      pages: seen && seen.pages,
-      referrers: seen && seen.referrers,
       visits,
       domains: config.domains.map((domain, i) => ({
         domain,
@@ -501,7 +477,6 @@ module.exports.PROBES = PROBES;
 module.exports.firstDay = firstDay;
 module.exports.mondayOf = mondayOf;
 module.exports.problemsOf = problemsOf;
-module.exports.pagesOf = pagesOf;
 module.exports.visitsOf = visitsOf;
 module.exports.visitorsOf = visitorsOf;
 module.exports.visitorsByDayOf = visitorsByDayOf;

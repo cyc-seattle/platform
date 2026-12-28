@@ -3,7 +3,6 @@ import {
   BOTS,
   firstDay,
   mondayOf,
-  pagesOf,
   PROBES,
   problemsOf,
   routes,
@@ -170,15 +169,6 @@ describe("browser error reports", () => {
   ])("from %s count", (agent) => expect(agent).not.toMatch(new RegExp(BOTS)));
 });
 
-it("a page whose title changed is one page", () => {
-  expect(
-    pagesOf({ rows: [row(["/", "Home"], 9), row(["/donate", "Donate"], 8), row(["/donate", "Give"], 3)] }),
-  ).toEqual([
-    { path: "/donate", title: "Donate", views: 11 },
-    { path: "/", title: "Home", views: 9 },
-  ]);
-});
-
 it("visits name each page by its title, and a missing address by itself", () => {
   const title = (name: string) => `${name} | CYC Community Sailing Center`;
   expect(
@@ -242,14 +232,8 @@ function harness({ settings = config, down = "" }: { settings?: MonitoringConfig
               { rows: [row(["google", "/", "www.instagram.com"], 2)] },
               { rows: [row(["/", "Home"], 20)] },
             ]
-          : body.requests.length === 5
-            ? [
-                { rows: [row(["202708"], 7, 20)] },
-                { rows: [row(["/", "Home"], 20)] },
-                { rows: [row(["google"], 4)] },
-                { rows: [row(["example.com"], 2)] },
-                { rows: [row([], 6)] },
-              ]
+          : body.requests[0].dimensions[0].name === "isoYearIsoWeek"
+            ? [{ rows: [row(["202708"], 7, 20)] }, { rows: [row(["example.com"], 2)] }, { rows: [row([], 6)] }]
             : [
                 { rows: [row(["20270224"], 1)] },
                 { rows: [row(["example.com", "20270221"], 1), row(["example.com", "20270102"], 1)] },
@@ -299,8 +283,6 @@ describe("/monitoring/website", () => {
     expect(status).toBe(200);
     expect(body.data).toMatchObject({
       problems: [{ page: "/learn-to-row", kind: "not-found", times: 1 }],
-      pages: [{ path: "/", title: "Home", views: 20 }],
-      referrers: [{ source: "google", visitors: 4 }],
       visits: {
         pages: [{ source: "google", page: "/", title: "Home", visits: 5 }],
         links: [{ source: "google", page: "/", domain: "www.instagram.com", visits: 2 }],
@@ -364,7 +346,7 @@ describe("/monitoring/website", () => {
     const { get, errors, requests } = harness({ down: "analyticsdata.googleapis.com" });
     const { status, body } = await get(true);
     expect(status).toBe(200);
-    expect(body.data).toMatchObject({ visitors: null, pages: null, referrers: null, visits: null, problems: [{}] });
+    expect(body.data).toMatchObject({ visitors: null, visits: null, problems: [{}] });
     expect(body.data.domains[0]).toMatchObject({ working: true, visitors: null });
     expect(errors.sort()).toEqual([
       "monitoring: couldn't read Google Analytics",
