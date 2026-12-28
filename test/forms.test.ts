@@ -202,7 +202,8 @@ describe("the contact route", () => {
     expect(sent).toHaveLength(3);
   });
 
-  it("refuses an 11th message an hour from one IP", async () => {
+  // It solves 11 puzzles, which can take a busy CI runner more than the usual 5 seconds.
+  it("refuses an 11th message an hour from one IP", { timeout: 30_000 }, async () => {
     const { post } = harness();
     for (let i = 0; i < 10; i++) {
       expect(await post({ ...form, email: `pat${i}@example.com` })).toBe(`303 ${site}/contact-us/sent`);
