@@ -132,7 +132,7 @@ read it.
 Firebase Hosting writes each of the site's requests to Cloud Logging. The `infra` stack turns that on
 (`stacks/infra/hosting-logging.ts`) and counts the responses with a status of 400 or more in the
 `website-errors` metric, by path and status (cyc-seattle/platform#211). When one path answers more than 10
-errors in an hour, the alert emails the same people as every other alert. Our own checks don't count, since they have
+errors in an hour, the alert opens an incident. Our own checks don't count, since they have
 their own alerts. The uptime check
 ([architecture.md](architecture.md#monitoring)) sees the site down, and this sees an address that's gone.
 
@@ -145,10 +145,15 @@ address there needs a redirect in cyc-seattle/csc-website's `firebase.json`.
 Each page also reports what breaks in the visitor's browser: a script that fails, or something the security header
 blocks. The report is a request for `/client-error.txt` with the error in its
 query, so it lands in the same log. The `website-browser-errors` metric counts them by kind and page, and more than 2 on
-one page in an hour emails the same people. The shared query **Website: errors in visitors' browsers** shows each one's
+one page in an hour open an incident. The shared query **Website: errors in visitors' browsers** shows each one's
 message and source. Anyone can request that address, so a report is a hint to check, not proof.
 Reports from crawlers, AI assistants and test browsers don't count. A file that doesn't load isn't reported at all,
 since bots skip the pictures on purpose.
+
+Nobody gets an email about these two kinds of incident, because nearly all come from bots. Claude reads them once a day, in
+the maintainer's Claude project, and tells the maintainer there about a real problem or one it can't explain. So a real one
+can wait a day. If that daily check goes away, give both policies in `stacks/infra/website-errors.ts` their
+`notificationChannels` back. Every other alert still sends an email.
 
 ## The Monitoring page
 
@@ -172,7 +177,7 @@ reports itself, through `/client-error.txt`, once one of its pictures has loaded
 with pictures off, and a file a program asks for, such as `calendar.ics`. The log keeps every 404 (above).
 
 Problems also leaves out other errors at addresses only a bot looking for a way in asks for, such as `/wp-login.php`,
-and what a bot's browser reports. A 404 in the list never sends the browser errors alert.
+and what a bot's browser reports. A 404 in the list never sets off the browser errors alert.
 
 The other domains, `backend:redirectDomains`, redirect to the website at Porkbun. Their visitors count only once each
 one's redirect goes to `https://cyccommunitysailing.org/?utm_source=<the domain>`, which Google Analytics reads as where
