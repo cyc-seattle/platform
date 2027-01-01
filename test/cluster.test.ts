@@ -520,9 +520,9 @@ resource.labels.site_name="csc-website"`;
     });
   });
 
-  it("email the alert addresses after more than 10 at one path in an hour", () => {
+  it("open an incident, without an email, after more than 10 at one path in an hour", () => {
     const policy = byName("gcp:monitoring/alertPolicy:AlertPolicy", "website-errors");
-    expect(policy.notificationChannels).toEqual(["alerts-0_name"]);
+    expect(policy.notificationChannels).toBeUndefined();
     expect(policy.alertStrategy).toEqual({ autoClose: "86400s" });
     expect(policy.conditions[0].conditionThreshold).toMatchObject({
       filter: 'metric.type="logging.googleapis.com/user/website-errors" AND resource.type="firebase_domain"',
@@ -564,9 +564,9 @@ NOT httpRequest.userAgent=~"${BOTS}"`;
     });
   });
 
-  it("email the alert addresses after more than 2 browser errors on one page in an hour", () => {
+  it("open an incident, without an email, after more than 2 browser errors on one page in an hour", () => {
     const policy = byName("gcp:monitoring/alertPolicy:AlertPolicy", "website-browser-errors");
-    expect(policy.notificationChannels).toEqual(["alerts-0_name"]);
+    expect(policy.notificationChannels).toBeUndefined();
     expect(policy.conditions[0].conditionThreshold).toMatchObject({
       filter: 'metric.type="logging.googleapis.com/user/website-browser-errors" AND resource.type="firebase_domain"',
       comparison: "COMPARISON_GT",

@@ -2,7 +2,6 @@ import * as gcp from "@pulumi/gcp";
 import { projectId } from "../../src/config.ts";
 import { enableService } from "../../src/services.ts";
 import { BOTS } from "../backend/monitoring.cjs";
-import { alertChannels } from "./alert-channels.ts";
 import { checkBot } from "./website-addresses-log.ts";
 import { websiteLogging, websiteSiteName } from "./website.ts";
 
@@ -59,6 +58,8 @@ httpRequest.status=404`,
   { dependsOn: [loggingApi, websiteLogging] },
 );
 
+// Neither alert here emails anyone: they're mostly bots' doing and can wait a day, so Claude reads their incidents once a
+// day and passes on a real problem (docs/website.md#errors).
 export const websiteErrorsAlert = new gcp.monitoring.AlertPolicy(
   "website-errors",
   {
@@ -92,7 +93,6 @@ export const websiteErrorsAlert = new gcp.monitoring.AlertPolicy(
       content:
         "One of the public website's addresses answered more than 10 errors in an hour. The incident names it. A 404 at an old Wix address needs a redirect in cyc-seattle/csc-website's `firebase.json`. The Logs Explorer's saved query \"Website: addresses that aren't found\" lists the rest ([docs/website.md](https://cyc-seattle.github.io/platform/website/#errors)).",
     },
-    notificationChannels: alertChannels.map((channel) => channel.name),
   },
   { dependsOn: monitoringApi },
 );
@@ -184,7 +184,6 @@ export const websiteBrowserErrorsAlert = new gcp.monitoring.AlertPolicy(
       content:
         "One of the public website's pages reported more than 2 errors from visitors' browsers in an hour. The incident names the page. The Logs Explorer's saved query \"Website: errors in visitors' browsers\" shows each one's message and source ([docs/website.md](https://cyc-seattle.github.io/platform/website/#errors)).",
     },
-    notificationChannels: alertChannels.map((channel) => channel.name),
   },
   { dependsOn: monitoringApi },
 );
