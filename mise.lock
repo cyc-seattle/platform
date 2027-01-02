@@ -103,76 +103,80 @@ url_api = "https://api.github.com/repos/evilmartians/lefthook/releases/assets/63
 provenance = "github-attestations"
 
 [[tools.node]]
-version = "22.23.5"
+version = "22.24.0"
 backend = "core:node"
 specifiers = ["22"]
 
 [tools.node."platforms.linux-arm64"]
-checksum = "sha256:8bd3dc69eee8f3f226315a80d7d1d4faccf217a4c8fae500168ac2e38f3bdba3"
-url = "https://nodejs.org/dist/v22.23.5/node-v22.23.5-linux-arm64.tar.gz"
+checksum = "sha256:c43161714546e5d65752727747aa2cec49248b03429bc26d406a8c1b097cee85"
+url = "https://nodejs.org/dist/v22.24.0/node-v22.24.0-linux-arm64.tar.gz"
 
 [tools.node."platforms.linux-x64"]
-checksum = "sha256:c54118104acc524633b5abe106bbf44a53126ec8b4e5fa105cb92b5d7de8a1a1"
-url = "https://nodejs.org/dist/v22.23.5/node-v22.23.5-linux-x64.tar.gz"
+checksum = "sha256:041b90ba23e6cdf953295aa9eb437e4eba1e161eb492d52b63c1860ae428a463"
+url = "https://nodejs.org/dist/v22.24.0/node-v22.24.0-linux-x64.tar.gz"
 
 [tools.node."platforms.macos-arm64"]
-checksum = "sha256:e7131995759b61a0170b646010d2ad35a5d37b4cb0d471f3e8317eac6f742f3d"
-url = "https://nodejs.org/dist/v22.23.5/node-v22.23.5-darwin-arm64.tar.gz"
+checksum = "sha256:3c50870c74752340f1413be9b5005f1b1d71dbbe8e1a890a9425568614a75b5b"
+url = "https://nodejs.org/dist/v22.24.0/node-v22.24.0-darwin-arm64.tar.gz"
 
 [tools.node."platforms.macos-x64"]
-checksum = "sha256:c53383238206b9ae4db23c5d8a63645e2e753bec8ab51a49cc81939aa64e9422"
-url = "https://nodejs.org/dist/v22.23.5/node-v22.23.5-darwin-x64.tar.gz"
+checksum = "sha256:c31d8e8e0312aa534472f9bbc08745cc00df11ec32038a29a52c34a486478741"
+url = "https://nodejs.org/dist/v22.24.0/node-v22.24.0-darwin-x64.tar.gz"
 
 [[tools.pnpm]]
-version = "10.34.9"
+version = "10.34.11"
 backend = "aqua:pnpm/pnpm"
-specifiers = ["10.34.9"]
+specifiers = ["10.34.11"]
 
 [tools.pnpm."platforms.linux-arm64"]
-checksum = "sha256:85abd31b96964e6510cecb3b366ba024287191e0ee5978e5a9e2d3beb4a377d1"
-url = "https://github.com/pnpm/pnpm/releases/download/v10.34.9/pnpm-linux-arm64"
-url_api = "https://api.github.com/repos/pnpm/pnpm/releases/assets/675654767"
+checksum = "sha256:5ee4bdff4b81233cb9c5d0134be658e9621d9db614c23b90254cfc48f0abb1f8"
+checksum_source = "mise-versions"
+url = "https://github.com/pnpm/pnpm/releases/download/v10.34.11/pnpm-linux-arm64"
+url_api = "https://api.github.com/repos/pnpm/pnpm/releases/assets/974398407"
 
 [tools.pnpm."platforms.linux-x64"]
-checksum = "sha256:3ec79240658f0ee4e8977f21ee2c598c7a8b8d06b86dc564f2ec6cb099fd8ac2"
-url = "https://github.com/pnpm/pnpm/releases/download/v10.34.9/pnpm-linux-x64"
-url_api = "https://api.github.com/repos/pnpm/pnpm/releases/assets/675654765"
+checksum = "sha256:26a235af8e06483959fa50e402b4e089387b7af6da850fdc5f57b46b68e13a57"
+checksum_source = "mise-versions"
+url = "https://github.com/pnpm/pnpm/releases/download/v10.34.11/pnpm-linux-x64"
+url_api = "https://api.github.com/repos/pnpm/pnpm/releases/assets/974398410"
 
 [tools.pnpm."platforms.macos-arm64"]
-checksum = "sha256:984b2f4316de371dc314243649e5f9ea392195d541dedbfdb990dc24d6c6e1a2"
-url = "https://github.com/pnpm/pnpm/releases/download/v10.34.9/pnpm-macos-arm64"
-url_api = "https://api.github.com/repos/pnpm/pnpm/releases/assets/675654768"
+checksum = "sha256:a4dea80c92d3cfba7ce08257b180494c8981a1ceffc3e1283ff4bd0ca0961106"
+checksum_source = "mise-versions"
+url = "https://github.com/pnpm/pnpm/releases/download/v10.34.11/pnpm-macos-arm64"
+url_api = "https://api.github.com/repos/pnpm/pnpm/releases/assets/974398411"
 
 [tools.pnpm."platforms.macos-x64"]
-checksum = "sha256:58b35a997d2d5167ef60e24b6ac0d71b76a5e1a4b3346cb1075b1dface50bd32"
-url = "https://github.com/pnpm/pnpm/releases/download/v10.34.9/pnpm-macos-x64"
-url_api = "https://api.github.com/repos/pnpm/pnpm/releases/assets/675654760"
+checksum = "sha256:4b97f13d82caccfd70d92729706ea7aed9e16547abc9bd2fb76493d1fcc34bcc"
+checksum_source = "mise-versions"
+url = "https://github.com/pnpm/pnpm/releases/download/v10.34.11/pnpm-macos-x64"
+url_api = "https://api.github.com/repos/pnpm/pnpm/releases/assets/974398406"
 
 [[tools.pulumi]]
-version = "3.277.0"
+version = "3.284.0"
 backend = "aqua:pulumi/pulumi"
-specifiers = ["3.277.0"]
+specifiers = ["3.284.0"]
 
 [tools.pulumi."platforms.linux-arm64"]
-checksum = "sha256:b9c2708bd13ffdcba79f555a0532893a9b5a44efca8e225d171b8f7b605b16ce"
-url = "https://github.com/pulumi/pulumi/releases/download/v3.277.0/pulumi-v3.277.0-linux-arm64.tar.gz"
-url_api = "https://api.github.com/repos/pulumi/pulumi/releases/assets/762986987"
+checksum = "sha256:c6fb7d0578c8ec1b8064114b61d11208bc4cf99decbee20e174361709bbca6eb"
+url = "https://github.com/pulumi/pulumi/releases/download/v3.284.0/pulumi-v3.284.0-linux-arm64.tar.gz"
+url_api = "https://api.github.com/repos/pulumi/pulumi/releases/assets/967239140"
 provenance = "cosign"
 
 [tools.pulumi."platforms.linux-x64"]
-checksum = "sha256:1e38f0fb69a14a326cf3acfaf975770e8de5d0771042f26292f0013d237b8393"
-url = "https://github.com/pulumi/pulumi/releases/download/v3.277.0/pulumi-v3.277.0-linux-x64.tar.gz"
-url_api = "https://api.github.com/repos/pulumi/pulumi/releases/assets/762987255"
+checksum = "sha256:99a2fbfe3ba54abc18f9be7683344a584ac0d16e1ae388ed4cc285847461e85b"
+url = "https://github.com/pulumi/pulumi/releases/download/v3.284.0/pulumi-v3.284.0-linux-x64.tar.gz"
+url_api = "https://api.github.com/repos/pulumi/pulumi/releases/assets/967239754"
 provenance = "cosign"
 
 [tools.pulumi."platforms.macos-arm64"]
-checksum = "sha256:7344d062adc17a10c58cf621330270a50b138ed761ac1d90faf8988992aab71b"
-url = "https://github.com/pulumi/pulumi/releases/download/v3.277.0/pulumi-v3.277.0-darwin-arm64.tar.gz"
-url_api = "https://api.github.com/repos/pulumi/pulumi/releases/assets/762986456"
+checksum = "sha256:5d2e9b8574d2cef9578496067db6ebc23b9b8010b38dc986c621a7da1ef2c2f3"
+url = "https://github.com/pulumi/pulumi/releases/download/v3.284.0/pulumi-v3.284.0-darwin-arm64.tar.gz"
+url_api = "https://api.github.com/repos/pulumi/pulumi/releases/assets/967238361"
 provenance = "cosign"
 
 [tools.pulumi."platforms.macos-x64"]
-checksum = "sha256:7f1d6a33e518fac2104900ef7ad62b485de31dca39575b09d14a5dbec81411f7"
-url = "https://github.com/pulumi/pulumi/releases/download/v3.277.0/pulumi-v3.277.0-darwin-x64.tar.gz"
-url_api = "https://api.github.com/repos/pulumi/pulumi/releases/assets/762986743"
+checksum = "sha256:4ae1525788eeb8800277deb956d0f560ff007e4bc074f034e99e6b6216578106"
+url = "https://github.com/pulumi/pulumi/releases/download/v3.284.0/pulumi-v3.284.0-darwin-x64.tar.gz"
+url_api = "https://api.github.com/repos/pulumi/pulumi/releases/assets/967238691"
 provenance = "cosign"
